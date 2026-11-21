@@ -64,6 +64,9 @@ class SyncManager {
   SyncApiException? _retryAfterFailure;
   Future<void>? _running;
   bool _requested = false;
+
+  /// 合并到下一次循环的触发原因，只用于诊断日志。
+  final Set<String> _reasons = {};
   bool _synchronizeLocal = false;
   bool _paused = false;
   bool _disposed = false;
@@ -94,7 +97,8 @@ class SyncManager {
     _paused = false;
     _cancel = CancelToken();
     _failures = 0;
-    await requestSync();
+    _log('同步会话启动 event=manager_start synchronizeLocal=$synchronizeLocal');
+    await requestSync(reason: 'start');
   }
 
   /// 进入后台：停止定时器和新的循环，但不取消在途请求。
@@ -107,12 +111,14 @@ class SyncManager {
     _requested = false;
     _retry?.cancel();
     _retry = null;
+    _log('同步已暂停 event=paused inFlight=${_running != null}');
   }
 
   Future<void> resume() {
     if (_disposed) throw StateError('同步管理器已释放');
     _paused = false;
-    return requestSync();
+    _log('同步已恢复 event=resumed');
+    return requestSync(reason: 'resume');
   }
 
   void stop() {
@@ -132,7 +138,8 @@ class SyncManager {
     await _running;
   }
 
-  Future<void> requestSync() {
+  /// [reason] 只用于诊断日志，例如 poll、local_change、network、manual。
+  Future<void> requestSync({String reason = 'manual'}) {
     if (_disposed) throw StateError('同步管理器已释放');
     if (_scope == null ||
         _paused ||
@@ -146,9 +153,12 @@ class SyncManager {
       // 服务端冷却是硬边界，轮询、本地操作和前台恢复都不能提前绕过。
       if (!(_retry?.isActive ?? false)) {
         _retry = Timer(remaining, () {
-          unawaited(requestSync());
+          unawaited(requestSync(reason: 'retry_after'));
         });
       }
+      _log(
+        '服务端冷却中，推迟同步 event=sync_deferred reason=$reason remainingMs=${remaining.inMilliseconds}',
+      );
       _publish(
         SyncStatus(
           SyncPhase.offline,
@@ -164,6 +174,7 @@ class SyncManager {
     _retry?.cancel();
     _retry = null;
     _requested = true;
+    _reasons.add(reason);
     return _running ??= _drain().whenComplete(() => _running = null);
   }
 
@@ -175,8 +186,11 @@ class SyncManager {
     final cancel = _cancel!;
     while (_requested && isCurrent()) {
       _requested = false;
+      final reasons = _reasons.join(',');
+      _reasons.clear();
+      final stopwatch = Stopwatch()..start();
       _publish(const SyncStatus(SyncPhase.syncing));
-      _log('同步循环开始 generation=$generation');
+      _log('同步循环开始 event=cycle_start generation=$generation reasons=$reasons');
       try {
         await _synchronize(scope, cancel, isCurrent);
         if (!isCurrent()) return;
@@ -188,7 +202,9 @@ class SyncManager {
         _failures = 0;
         _completedCycles++;
         _publish(const SyncStatus(SyncPhase.idle));
-        _log('同步循环完成 generation=$generation');
+        _log(
+          '同步循环完成 event=cycle_done generation=$generation cycle=$_completedCycles durationMs=${stopwatch.elapsedMilliseconds}',
+        );
       } catch (error) {
         // 编排边界统一暴露失败；持久化和协议层保留原始异常，不伪装成功。
         if (!isCurrent()) return;
@@ -225,22 +241,24 @@ class SyncManager {
             _retryAfterFailure = error;
           }
           _retry = Timer(delay!, () {
-            unawaited(requestSync());
+            unawaited(requestSync(reason: 'retry'));
           });
         }
-        _publish(
-          SyncStatus(
-            authentication
-                ? SyncPhase.authenticationRequired
-                : retryable
-                ? SyncPhase.offline
-                : SyncPhase.error,
-            error: error,
-            retryAfter: delay,
-          ),
-        );
+        final phase = authentication
+            ? SyncPhase.authenticationRequired
+            : retryable
+            ? SyncPhase.offline
+            : SyncPhase.error;
+        _publish(SyncStatus(phase, error: error, retryAfter: delay));
+        // detail 只输出代码中的固定说明，不含业务数据。
+        final detail = switch (error) {
+          SyncIdentityException(:final message) => message,
+          FormatException(:final message) => message,
+          StateError(:final message) => message,
+          _ => null,
+        };
         _log(
-          '同步循环暂停 generation=$generation errorType=${error.runtimeType} code=${error is SyncApiException ? error.code : null} retryMs=${delay?.inMilliseconds}',
+          '同步循环暂停 event=cycle_failed generation=$generation phase=${phase.name} errorType=${error.runtimeType} code=${error is SyncApiException ? error.code : null} status=$statusCode retryMs=${delay?.inMilliseconds} detail=$detail',
         );
         return;
       }
@@ -298,6 +316,7 @@ class SyncManager {
     } on SyncApiException catch (error) {
       if (error.code != 'SYNC_CURSOR_EXPIRED') rethrow;
       if (!isCurrent()) return;
+      _log('同步 Cursor 已过期，重新 Bootstrap event=cursor_expired');
       await _bootstrap(scope, cancel, isCurrent);
     }
     if (!_synchronizeLocal || !isCurrent()) return;
@@ -338,7 +357,9 @@ class SyncManager {
         ),
       );
       if (!isCurrent()) return;
-      _log('发送待传操作 mutationId=${mutation.mutationId}');
+      _log(
+        '发送待传操作 event=push_sent mutationId=${mutation.mutationId} action=${mutation.action} baseVersion=${mutation.baseVersion} resend=${entry.firstSentAt != null}',
+      );
       final SyncPushResponse response;
       try {
         response = await _remote.push(
@@ -355,6 +376,14 @@ class SyncManager {
           response.results.single.mutationId != mutation.mutationId) {
         throw const FormatException('Push 处理结果与操作不匹配');
       }
+      final result = response.results.single;
+      _log(
+        'Push 处理结果 event=push_result mutationId=${result.mutationId} status=${result.status} committed=${response.committedMutationId}${switch (result) {
+          SyncMutationRejected(:final code) => ' code=$code',
+          SyncMutationConflict(:final currentState) => ' currentState=$currentState',
+          _ => '',
+        }}',
+      );
       await _repository.inSession(isCurrent, () async {
         await _repository.savePushResponse(scope, response);
         // 与保存结果同一事务处理失败，后续投影不会误删本机资料。
@@ -373,6 +402,7 @@ class SyncManager {
       } on SyncApiException catch (error) {
         if (error.code != 'SYNC_CURSOR_EXPIRED') rethrow;
         if (!isCurrent()) return;
+        _log('同步 Cursor 已过期，重新 Bootstrap event=cursor_expired');
         await _bootstrap(scope, cancel, isCurrent);
       }
     }
@@ -419,6 +449,7 @@ class SyncManager {
       _validatePage(page, cursor);
       final recovered = await _resultRecords(scope);
       if (!isCurrent()) return;
+      final applied = _appliedMutations(page.changes);
       final records = page.changes
           .map(
             (change) =>
@@ -432,7 +463,7 @@ class SyncManager {
         serverLastMutationId: page.serverLastMutationId,
         acknowledgedMutationId: page.acknowledgedMutationId,
         replaceBaseline: false,
-        appliedMutations: _appliedMutations(page.changes),
+        appliedMutations: applied,
         matchesIntent: _matchesIntent,
         onIntentFailed: (entry) => _onIntentFailed(scope, entry),
         isCurrent: isCurrent,
@@ -441,7 +472,7 @@ class SyncManager {
             : null,
       );
       _log(
-        'Pull 原子提交 cursor=${page.nextCursor} count=${records.length} acknowledged=${page.acknowledgedMutationId}',
+        'Pull 原子提交 event=pull_page from=$cursor cursor=${page.nextCursor} count=${records.length} own=${applied.length} serverLast=${page.serverLastMutationId} acknowledged=${page.acknowledgedMutationId} hasMore=${page.hasMore}',
       );
       cursor = page.nextCursor;
       if (!page.hasMore) return;
@@ -526,6 +557,9 @@ class SyncManager {
       project: _synchronizeLocal
           ? (records, pending) => _project(scope, records, pending)
           : null,
+    );
+    _log(
+      'Bootstrap 整体提交 event=bootstrap_done baseCursor=$baseCursor cursor=$cursor records=${records.length} own=${applied.length} acknowledged=${page.acknowledgedMutationId} synchronizeLocal=$_synchronizeLocal',
     );
   }
 

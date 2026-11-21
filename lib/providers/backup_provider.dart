@@ -99,7 +99,7 @@ Future<BackupManifest> performImport(
         api: ref.read(communityCollectionApiProvider),
       ),
     );
-    AppLogger.log('Backup', 'restored_sync_identity_reset');
+    AppLogger.log('Backup', 'event=restored_sync_identity_reset');
     switchAppDatabase(candidateDatabase, (p) => ref.invalidate(p));
     await _reloadDatabaseProviders(ref);
     // 可重新下载的资源不进入备份。恢复后重建母语相关状态。
@@ -137,7 +137,7 @@ Future<void> _reloadDatabaseProviders(WidgetRef ref) async {
   await ref.read(tagListProvider.notifier).loadTags();
   await ref.read(learningProgressProvider.notifier).loadAll();
   // 同步服务随数据库重建，没有登录事件触发，按当前账号重新建立同步会话。
-  unawaited(ref.read(userSyncServiceProvider).requestSync());
+  unawaited(ref.read(userSyncServiceProvider).requestSync(reason: 'restore'));
 }
 
 /// 获取当前平台标识

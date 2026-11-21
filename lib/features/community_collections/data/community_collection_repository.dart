@@ -223,7 +223,7 @@ class CommunityCollectionRepository {
     String userId,
     Set<String> remoteIds,
   ) async {
-    var changed = false;
+    var removed = 0;
     final owned = <String>{};
     for (final collection in await subscriptions(userId)) {
       final remoteId = collection.remoteId;
@@ -232,13 +232,18 @@ class CommunityCollectionRepository {
         continue;
       }
       await removeDatabase(collection.id);
-      changed = true;
+      removed++;
     }
-    for (final remoteId in remoteIds.difference(owned)) {
+    final added = remoteIds.difference(owned);
+    for (final remoteId in added) {
       await createSubscription(userId: userId, remoteId: remoteId);
-      changed = true;
     }
-    return changed;
+    if (removed == 0 && added.isEmpty) return false;
+    AppLogger.log(
+      _logTag,
+      '订阅投影已更新 event=subscriptions_projected added=${added.length} removed=$removed total=${remoteIds.length}',
+    );
+    return true;
   }
 
   /// 订阅未能同步时保留本机资料：解除账号归属，转为不受云端投影管理的仅本机合集。
@@ -266,21 +271,31 @@ class CommunityCollectionRepository {
             : const Value.absent(),
       ),
     );
-    AppLogger.log(_logTag, '订阅未能同步，保留为仅本机合集 unavailable=$unavailable');
+    AppLogger.log(
+      _logTag,
+      '订阅未能同步，保留为仅本机合集 event=subscription_detached unavailable=$unavailable audioCount=${(await _db.collectionDao.getAudioIds(collection.id)).length}',
+    );
     return true;
   }
 
   /// 释放社区合集的同步账号归属，资料保留为仅本机，等待下次首次同步选择。
   /// [userId] 为 null 时释放全部账号（恢复备份后同步身份失效）。
-  Future<int> releaseSyncOwnership({String? userId}) =>
-      (_db.update(_db.collections)..where(
-            (row) =>
-                row.source.equals('community') &
-                (userId == null
-                    ? row.syncOwnerUserId.isNotNull()
-                    : row.syncOwnerUserId.equals(userId)),
-          ))
-          .write(const db.CollectionsCompanion(syncOwnerUserId: Value(null)));
+  Future<int> releaseSyncOwnership({String? userId}) async {
+    final released =
+        await (_db.update(_db.collections)..where(
+              (row) =>
+                  row.source.equals('community') &
+                  (userId == null
+                      ? row.syncOwnerUserId.isNotNull()
+                      : row.syncOwnerUserId.equals(userId)),
+            ))
+            .write(const db.CollectionsCompanion(syncOwnerUserId: Value(null)));
+    AppLogger.log(
+      _logTag,
+      '社区合集已释放同步归属 event=ownership_released scope=${userId == null ? 'all' : 'account'} count=$released',
+    );
+    return released;
+  }
 
   /// 其它账号拥有的社区合集归属；进入新账号前需要清理。
   Future<Set<String>> otherSyncOwners(String userId) async {
@@ -317,9 +332,14 @@ class CommunityCollectionRepository {
   }) async {
     await _db.transaction(() async {
       if (isCurrent != null && !isCurrent()) throw StateError('账号清理会话已失效');
-      for (final collection in await subscriptions(userId)) {
+      final owned = await subscriptions(userId);
+      for (final collection in owned) {
         await removeDatabase(collection.id);
       }
+      AppLogger.log(
+        _logTag,
+        '已清理账号社区订阅 event=owned_subscriptions_cleared count=${owned.length}',
+      );
       if (isCurrent != null && !isCurrent()) throw StateError('账号清理会话已失效');
     });
     await cleanupRemovedFiles();

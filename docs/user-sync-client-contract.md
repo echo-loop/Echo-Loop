@@ -47,3 +47,19 @@
 - 主动退出可选择同步后退出、放弃修改并退出、取消；无待传操作时直接退出，不依赖网络；有待传操作时，同步失败或确认后的身份变化不会执行认证退出。明确退出后清理该账号社区投影与未共享资料，不生成云端取消；普通本地合集、播客和其它账号队列保留。
 - 非主动失效只暂停并保留业务投影和待传操作；进入另一个账号前清理其它账号的业务投影，再启动新账号同步。
 - 恢复备份前 `suspendForDatabaseReplacement` 停止同步并等待在途事务；新数据库打开后、Provider 重建前执行 `resetUserSyncForRestoredDatabase`，清空全部账号同步状态并释放合集归属，之后重新首次选择。真实后端双客户端验收属于第四批剩余工作。
+
+## 诊断日志
+
+同步日志统一带 `event=<名称>`，字段为 `key=value`，只记录编号、版本、数量、状态和固定说明，不记录合集 UUID、JWT 或请求正文。集成测试按这些事件核对行为及顺序（`test/features/user_sync/support/sync_log_recorder.dart`）。
+
+| 标签 | 事件 | 用途 |
+|---|---|---|
+| `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、local_change、network、resume、retry、retry_after、manual、sign_out、restore）与失败分类 |
+| `UserSync` | `push_sent mutationId= action= baseVersion= resend=` / `push_result status= code= currentState=` | 发送内容与服务端结果 |
+| `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
+| `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
+| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `failures_dismissed` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `failures_changed count= reasons=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、界面刷新与异常处理 |
+| `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
+
+排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看之前的 `pull_page` 与 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。

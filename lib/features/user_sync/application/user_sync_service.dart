@@ -175,6 +175,8 @@ class UserSyncService {
 
   bool get _shouldRun => _foreground && _enabled;
 
+  void _log(String message) => AppLogger.log('UserSyncSession', message);
+
   bool _isCurrent(int generation, String userId) =>
       !_disposed &&
       generation == _generation &&
@@ -232,6 +234,9 @@ class UserSyncService {
       if (!_isCurrent(generation, userId)) return;
       _scope = client.scope;
       _localChanged = true;
+      _log(
+        '同步会话建立 event=session_start generation=$generation firstSyncCompleted=${client.firstSyncCompleted} planned=${client.initialSyncPlanJson != null} enabled=$_enabled foreground=$_foreground',
+      );
       final api = _createRemote(userId);
       _remote = api;
       final manager = SyncManager(
@@ -268,7 +273,9 @@ class UserSyncService {
           return;
         }
         unawaited(_updateState(generation, userId));
-        if (status.phase == SyncPhase.idle) {
+        // 循环失败时已提交的分页同样需要刷新界面，因此在任何结束状态都整理一次。
+        if (status.phase != SyncPhase.syncing &&
+            status.phase != SyncPhase.stopped) {
           unawaited(_settle(generation, userId));
         }
       });
@@ -295,15 +302,13 @@ class UserSyncService {
     if (_resettingIdentity || !_isCurrent(generation, userId)) return;
     if (!_identityResets.add(userId)) {
       // 同一次运行再次发生说明不是身份复制问题，保留错误状态供排查，不循环重置。
+      _log('同步身份再次异常，保留错误状态不再自动重置 event=identity_reset_skipped');
       unawaited(_updateState(generation, userId));
       return;
     }
     _resettingIdentity = true;
     try {
-      AppLogger.log(
-        'UserSyncSession',
-        '同步身份与服务端不一致，重置后重新首次同步 event=identity_reset',
-      );
+      _log('同步身份与服务端不一致，重置后重新首次同步 event=identity_reset');
       _poll?.cancel();
       _poll = null;
       await _manager?.stopAndWait();
@@ -327,13 +332,14 @@ class UserSyncService {
   void _startPolling() {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 30), (_) {
-      unawaited(requestSync());
+      unawaited(requestSync(reason: 'poll'));
     });
   }
 
   Future<void> setForeground(bool foreground) async {
     if (_foreground == foreground || _disposed) return;
     _foreground = foreground;
+    _log('前后台变化 event=foreground_changed foreground=$foreground');
     await _applyRunState();
   }
 
@@ -341,7 +347,7 @@ class UserSyncService {
   Future<void> setEnabled(bool enabled) async {
     if (_enabled == enabled || _disposed) return;
     _enabled = enabled;
-    AppLogger.log('UserSyncSession', '同步开关变化 enabled=$enabled');
+    _log('同步开关变化 event=sync_enabled_changed enabled=$enabled');
     await _applyRunState();
   }
 
@@ -377,14 +383,15 @@ class UserSyncService {
     }
   }
 
-  Future<void> requestSync() async {
+  /// [reason] 只用于诊断日志，记录本次同步的触发来源。
+  Future<void> requestSync({String reason = 'manual'}) async {
     if (!_shouldRun || _disposed || _loggingOut) return;
     final manager = _manager;
     if (manager == null) {
       await onSessionChanged(_currentUserId());
       return;
     }
-    await manager.requestSync();
+    await manager.requestSync(reason: reason);
     final userId = _userId;
     if (userId != null && manager.status.phase == SyncPhase.idle) {
       await _settle(_generation, userId);
@@ -427,6 +434,11 @@ class UserSyncService {
       if (!_isCurrent(generation, userId) ||
           _scope?.clientId != scope.clientId) {
         return;
+      }
+      if (!UserSyncState._sameFailures(failures, _state.failures)) {
+        _log(
+          '同步失败提示变化 event=failures_changed count=${failures.length} reasons=${failures.map((failure) => failure.reason.name).join(',')}',
+        );
       }
       _publish(
         UserSyncState(
@@ -479,6 +491,7 @@ class UserSyncService {
     await _settling;
     var scope = _scope;
     if (scope == null) throw StateError('云端检查尚未完成');
+    var choiceSummary = '';
     await _repository.inSession(() => _isCurrent(generation, userId), () async {
       final client = await _repository.requireClient(scope!);
       if (!client.bootstrapCompleted ||
@@ -521,9 +534,12 @@ class UserSyncService {
       for (final key in localOnly) {
         await _collections.detachSubscription(userId, key, unavailable: true);
       }
-      await _collections.claimLegacy(userId, except: localOnly);
+      final claimed = await _collections.claimLegacy(userId, except: localOnly);
+      var uploads = 0;
+      var cancels = 0;
       for (final key in {...synced, ...cloud}) {
         if (synced.contains(key) == cloud.contains(key)) continue;
+        synced.contains(key) ? uploads++ : cancels++;
         final record = baseline
             .where((record) => record.naturalKey == key)
             .firstOrNull;
@@ -540,13 +556,14 @@ class UserSyncService {
         InitialSyncPlan(strategy: strategy).encode(),
       );
       await _collections.projectSubscriptions(userId, synced);
+      choiceSummary =
+          'local=${local.length} cloud=${cloud.length} uploads=$uploads cancels=$cancels localOnly=${localOnly.length} claimed=$claimed';
     });
     if (!_isCurrent(generation, userId)) return;
     _scope = scope;
     _localChanged = true;
-    AppLogger.log(
-      'UserSyncSession',
-      '首次选择已保存 event=initial_choice_saved strategy=${strategy.name}',
+    _log(
+      '首次选择已保存 event=initial_choice_saved strategy=${strategy.name} $choiceSummary',
     );
     await _refreshLocal();
     if (_shouldRun && manager != null) {
@@ -575,6 +592,8 @@ class UserSyncService {
   Future<void> _settleCycle(int generation, String userId) async {
     try {
       if (!_isCurrent(generation, userId)) return;
+      // 循环进行中只提交了部分分页，结束时会再次整理，避免用半截结果刷新界面。
+      if (_manager?.status.phase == SyncPhase.syncing) return;
       final cycle = _manager?.completedCycles;
       if (cycle != null && cycle == _settledCycle && !_localChanged) return;
       _settledCycle = cycle;
@@ -596,10 +615,7 @@ class UserSyncService {
           },
         );
         if (completed) {
-          AppLogger.log(
-            'UserSyncSession',
-            '首次同步已确认 event=first_sync_completed',
-          );
+          _log('首次同步已确认 event=first_sync_completed');
         }
       }
       if (!_isCurrent(generation, userId)) return;
@@ -608,12 +624,23 @@ class UserSyncService {
       if (changed) {
         await _collections.cleanupRemovedFiles();
         if (!_isCurrent(generation, userId)) return;
+        _log('本地数据已变化，刷新列表 event=local_refresh cycle=$cycle');
         await _refreshLocal();
       }
       await _updateState(generation, userId);
-      if (!_foreground || !_isCurrent(generation, userId)) return;
+      // 同步失败（离线、限流等）时内容请求同样会失败，等下次成功循环再补全。
+      if (!_foreground ||
+          !_isCurrent(generation, userId) ||
+          (_manager != null && _manager!.status.phase != SyncPhase.idle)) {
+        return;
+      }
       // 详情补全失败由现有内容同步结果暴露，不阻止关系同步 Cursor。
-      if (changed || await _collections.hasPendingContent(userId)) {
+      final pendingContent =
+          !changed && await _collections.hasPendingContent(userId);
+      if (changed || pendingContent) {
+        _log(
+          '触发内容补全 event=content_refresh reason=${changed ? 'changed' : 'pending_content'}',
+        );
         unawaited(_refreshContent());
       }
     } catch (error, stackTrace) {
@@ -692,7 +719,7 @@ class UserSyncService {
     });
     await _refreshLocal();
     unawaited(_updateState(generation, userId));
-    unawaited(requestSync());
+    unawaited(requestSync(reason: 'local_change'));
     if (_foreground) unawaited(_refreshContent());
     return id;
   }
@@ -712,6 +739,7 @@ class UserSyncService {
       if (local.syncOwnerUserId == null) {
         // 仅本机合集（首次同步前的旧订阅或未能同步的订阅）不在云端，直接删除本机资料。
         await _collections.removeDatabase(localId);
+        _log('移除仅本机合集，不生成云端取消 event=local_only_removed');
         return;
       }
       final baseline = (await _repository.authoritativeRecords(client.scope))
@@ -727,7 +755,7 @@ class UserSyncService {
     });
     await _refreshLocal();
     unawaited(_updateState(generation, userId));
-    unawaited(requestSync());
+    unawaited(requestSync(reason: 'local_change'));
     await _collections.cleanupRemovedFiles();
   }
 
@@ -751,8 +779,11 @@ class UserSyncService {
     final scope = (await _repository.getOrCreateClient(userId)).scope;
     final pending = await _repository.pendingMutations(scope);
     if (!_isCurrent(generation, userId)) throw StateError('退出期间登录身份已变化');
+    _log(
+      '主动退出 event=sign_out discardPending=$discardPending pending=${pending.length}',
+    );
     if (!discardPending && pending.isNotEmpty) {
-      await requestSync();
+      await requestSync(reason: 'sign_out');
       if (!_isCurrent(generation, userId)) throw StateError('退出期间登录身份已变化');
       if ((await _repository.pendingMutations(scope)).isNotEmpty) {
         throw StateError('仍有未同步修改，保留登录状态');
@@ -798,9 +829,8 @@ class UserSyncService {
     String userId,
   ) {
     if (!_isCurrent(generation, userId)) return;
-    AppLogger.log(
-      'UserSyncSession',
-      '同步业务失败 generation=$generation errorType=${error.runtimeType}',
+    _log(
+      '同步业务失败 event=service_error generation=$generation errorType=${error.runtimeType}',
     );
     _publish(
       UserSyncState(
@@ -814,6 +844,7 @@ class UserSyncService {
 
   /// 替换数据库（恢复备份）前停止同步并等待在途事务结束；之后由 Provider 重建实例。
   Future<void> suspendForDatabaseReplacement() async {
+    _log('替换数据库前停止同步 event=suspended_for_restore');
     _disposed = true;
     _generation++;
     _poll?.cancel();

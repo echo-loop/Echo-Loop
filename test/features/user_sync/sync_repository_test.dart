@@ -47,6 +47,44 @@ void main() {
 
   tearDown(() => database.close());
 
+  SyncAuthoritativeRecord record({
+    String naturalKey = 'collection-1',
+    int version = 5,
+  }) => SyncAuthoritativeRecord(
+    entityType: 'collection_subscription',
+    naturalKey: naturalKey,
+    entityId: 'entity-1',
+    serverVersion: version,
+    deleted: false,
+    data: {'collectionId': naturalKey, 'serverVersion': version},
+  );
+
+  Future<void> applyPage({
+    required int? serverLast,
+    required int? acknowledged,
+    Map<int, SyncAuthoritativeRecord> applied = const {},
+  }) => repository.applyRemotePage(
+    scope: scope,
+    records: applied.values.toList(),
+    cursor: 5,
+    serverLastMutationId: serverLast,
+    acknowledgedMutationId: acknowledged,
+    replaceBaseline: false,
+    appliedMutations: applied,
+    matchesIntent: (_, _) => true,
+    onIntentFailed: (_) async {},
+    isCurrent: () => true,
+    project: null,
+  );
+
+  SyncPushResponse pushResponse(Map<String, Object?> result) =>
+      SyncPushResponse.fromJson({
+        'committedMutationId': 1,
+        'results': [
+          {'mutationId': 1, ...result},
+        ],
+      });
+
   test('本地业务变更与连续编号入队同时提交', () async {
     final first = await enqueue(writeLocal: writeCollection);
     final second = await enqueue();
@@ -267,5 +305,95 @@ void main() {
     final pending = (await store.pendingMutations(restored.scope)).single;
     expect(pending.mutation.toJson(), mutation.toJson());
     expect(pending.firstSentAt, isNotNull);
+  });
+
+  test('来源编号恢复丢失结果，未发送后继依赖的前驱在修剪时保留', () async {
+    await enqueue();
+    await repository.prepareToSend(scope, 1);
+    await repository.savePushResponse(
+      scope,
+      pushResponse({'status': 'duplicate'}),
+    );
+    await repository.enqueue(
+      scope: scope,
+      entityType: 'collection_subscription',
+      naturalKey: 'collection-1',
+      action: 'unsubscribe',
+      baseVersion: null,
+      data: {'collectionId': 'collection-1'},
+      writeLocal: (_) async {},
+    );
+    await applyPage(serverLast: 1, acknowledged: 1, applied: {1: record()});
+    final recovered = await repository.journalEntry(scope, 1);
+    expect(recovered!.reconciliation, isNull);
+    expect((recovered.result! as SyncMutationAccepted).serverVersion, 5);
+    expect(
+      (await repository.pendingMutations(scope)).single.mutation.mutationId,
+      2,
+    );
+  });
+
+  test('来源编号与本机日志不符时视为身份异常，整页不提交', () async {
+    await enqueue();
+    await repository.prepareToSend(scope, 1);
+    await expectLater(
+      applyPage(
+        serverLast: 1,
+        acknowledged: null,
+        applied: {1: record(naturalKey: 'collection-2')},
+      ),
+      throwsA(isA<SyncIdentityException>()),
+    );
+    final client = await repository.requireClient(scope);
+    expect(client.pullCursor, 0);
+    expect(client.committedMutationId, 0);
+    expect(await repository.authoritativeRecords(scope), isEmpty);
+  });
+
+  test('来源编号与已保存的拒绝结果矛盾时停止，不覆盖原结果', () async {
+    await enqueue();
+    await repository.prepareToSend(scope, 1);
+    await repository.savePushResponse(
+      scope,
+      pushResponse({
+        'status': 'rejected',
+        'naturalKey': 'collection-1',
+        'code': 'COLLECTION_NOT_FOUND',
+        'message': '模拟拒绝',
+      }),
+    );
+    await expectLater(
+      applyPage(serverLast: 1, acknowledged: 1, applied: {1: record()}),
+      throwsStateError,
+    );
+    expect(
+      (await repository.journalEntry(scope, 1))!.result,
+      isA<SyncMutationRejected>(),
+    );
+    expect((await repository.requireClient(scope)).acknowledgedMutationId, 0);
+  });
+
+  test('确认知晓只删除已安全确认的失败，未确认失败仍属于连续队列', () async {
+    await enqueue();
+    await repository.prepareToSend(scope, 1);
+    await repository.savePushResponse(
+      scope,
+      pushResponse({
+        'status': 'rejected',
+        'naturalKey': 'collection-1',
+        'code': 'COLLECTION_NOT_FOUND',
+        'message': '模拟拒绝',
+      }),
+    );
+    await repository.dismissFailures(scope);
+    expect(await repository.failedMutations(scope), hasLength(1));
+    expect(await repository.pendingMutations(scope), hasLength(1));
+
+    await applyPage(serverLast: 1, acknowledged: 1);
+    // 安全确认后仍保留最近一次失败供提示，直到用户确认知晓。
+    expect(await repository.failedMutations(scope), hasLength(1));
+    await repository.dismissFailures(scope);
+    expect(await repository.failedMutations(scope), isEmpty);
+    expect(await repository.journal(scope), isEmpty);
   });
 }

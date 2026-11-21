@@ -62,6 +62,9 @@ class MemoryServer implements SyncRemoteDataSource {
   bool failBootstrapPage = false;
   bool pagedBootstrap = false;
   Completer<void>? pullGate;
+
+  /// 阻塞 Push 处理，模拟请求在途（例如进入后台时仍未返回）。
+  Completer<void>? pushGate;
   int activePushes = 0;
   int maxActivePushes = 0;
   int? acknowledgementOverride;
@@ -72,6 +75,17 @@ class MemoryServer implements SyncRemoteDataSource {
       _records[collectionId] = _ServerRecord(subscribed: value);
 
   bool isSubscribed(String id) => _records[id]?.subscribed ?? false;
+
+  /// 模拟其它客户端直接改变订阅（变更没有本机来源编号）。
+  void applyRemote(String id, {required bool subscribe}) {
+    if (isSubscribed(id) == subscribe) return;
+    version++;
+    _records[id] = _ServerRecord(subscribed: subscribe, version: version);
+    changes.add({
+      'seq': version,
+      ...remoteRecord(version, deleted: !subscribe, id: id),
+    });
+  }
 
   int? _versionOf(String id) {
     final record = _records[id];
@@ -240,6 +254,7 @@ class MemoryServer implements SyncRemoteDataSource {
       final mutation = mutations.single;
       sent.add(mutation);
       beforePush?.call(mutation);
+      await pushGate?.future;
       if (failBeforeCommit) {
         failBeforeCommit = false;
         throw DioException.connectionError(

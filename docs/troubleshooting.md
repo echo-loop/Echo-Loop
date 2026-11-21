@@ -874,3 +874,12 @@
 - 规则：新增带 JNI 的原生依赖时，必须用 release 构建在真机验证核心路径，并检查 `usage.txt` 是否裁掉了该依赖的类；debug 与集成测试（`flutter drive` 不支持 release）都不开 R8，覆盖不到此类问题。
 - 相关代码：`android/app/proguard-rules.pro`、`lib/services/silero_vad_model.dart`。
 - 记录时间：2026-12-13。
+
+### 7.66 widget 测试中界面回调触发的真实异步流程卡住：假时间 Zone 与 runAsync 互相等待
+
+- 现象：用户同步多设备场景在 `flutter test` 下，点击首次选择弹窗的「开始同步」后，`chooseInitialStrategy` 的后续步骤（`manager_start`）恰好在 `runAsync` 内等待超时（10 秒）后才执行；在根 Zone 执行的操作里调用 `expect` 报 `OutsideTestException`；根 Zone 中未注册错误回调的异常直接让 flutter_tester 崩溃，所有用例显示 did not complete。
+- 根因：`test/flutter_test_config.dart` 固定使用假时间绑定。弹窗回调在测试的假时间 Zone 中运行，其 Drift 和服务 Future 只有在推进帧时才继续；而 `tester.runAsync` 内等待真实时间时不推进假时间，两边互相等待。`runAsync` 不能嵌套，也不能把等待放进其中。
+- 解法：场景驱动统一用三个原语：`act` 在根 Zone 启动服务或数据库操作，并在根 Zone 内注册完成与错误回调；`until` / `waitUi` 循环执行「`runAsync` 推进 10 ms 真实时间 + `pump` 一帧」，直到日志事件或界面目标出现。断言一律在测试 Zone 中执行，`act` 只返回数据。
+- 规则：同时涉及界面回调和真实异步（Drift、网络替身）的 widget 测试，不要在 `runAsync` 里等待界面触发的流程，也不要在根 Zone 回调里断言；同一驱动在原生集成测试的实时绑定下同样可用。
+- 相关代码：`test/features/user_sync/support/user_sync_device_scenarios.dart`（`_Scenario.act`、`until`、`waitUi`）。
+- 记录时间：2026-11-22。

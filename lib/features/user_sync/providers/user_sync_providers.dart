@@ -60,7 +60,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
   });
   final connectivity = Connectivity().onConnectivityChanged.listen(
     (_) {
-      unawaited(service.requestSync());
+      unawaited(service.requestSync(reason: 'network'));
     },
     onError: (Object error) {
       AppLogger.log(

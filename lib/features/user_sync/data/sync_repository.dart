@@ -132,7 +132,9 @@ class SyncRepository {
       );
       return mutation;
     });
-    _log('本地操作与待传记录已提交 mutationId=${mutation.mutationId}');
+    _log(
+      '本地操作与待传记录已提交 event=mutation_enqueued mutationId=${mutation.mutationId} action=$action baseVersion=$baseVersion',
+    );
     return mutation;
   }
 
@@ -259,7 +261,7 @@ class SyncRepository {
       }
     });
     _log(
-      'Push 结果已保存 committed=${response.committedMutationId} count=${response.results.length}，等待 Pull 安全确认',
+      'Push 结果已保存 event=push_saved committed=${response.committedMutationId} count=${response.results.length}，等待 Pull 安全确认',
     );
   }
 
@@ -445,8 +447,10 @@ class SyncRepository {
               ),
             ),
           );
+      _log(
+        '响应丢失的操作已对账 event=reconciled mutationId=${entry.mutation.mutationId} outcome=${resolution.name}',
+      );
       if (resolution == SyncReconciliation.intentNotPresent) {
-        _log('本机操作未生效 mutationId=${entry.mutation.mutationId}');
         await onIntentFailed(
           (await journalEntry(scope, entry.mutation.mutationId))!,
         );
@@ -507,7 +511,9 @@ class SyncRepository {
               resultJson: Value(jsonEncode(recovered.toJson())),
             ),
           );
-      _log('已从 Pull 恢复丢失的处理结果 mutationId=$mutationId');
+      _log(
+        '已从 Pull 恢复丢失的处理结果 event=result_recovered mutationId=$mutationId serverVersion=${record.serverVersion}',
+      );
     }
   }
 
@@ -548,6 +554,9 @@ class SyncRepository {
     await (_db.delete(
       _db.syncMutations,
     )..where((row) => _scope(row, scope) & row.mutationId.isIn(obsolete))).go();
+    _log(
+      '已清理无用日志 event=journal_pruned count=${obsolete.length} retained=${entries.length - obsolete.length}',
+    );
   }
 
   /// 每个实体最近一次操作未生效时返回该操作；被后续操作取代的失败不再展示。
@@ -574,7 +583,7 @@ class SyncRepository {
     await (_db.delete(
       _db.syncMutations,
     )..where((row) => _scope(row, scope) & row.mutationId.isIn(failed))).go();
-    _log('已确认知晓同步失败 count=${failed.length}');
+    _log('已确认知晓同步失败 event=failures_dismissed count=${failed.length}');
   });
 
   /// 删除账号的同步身份、队列和权威基线；下次启动重新 Bootstrap 并走首次选择。
@@ -595,7 +604,9 @@ class SyncRepository {
         _db.syncClientStates,
       )..where((row) => row.userId.equals(userId))).go();
     }
-    _log('同步身份已重置 scope=${userId == null ? 'all' : 'account'}');
+    _log(
+      '同步身份已重置 event=sync_state_deleted scope=${userId == null ? 'all' : 'account'}',
+    );
   });
 
   /// 保留已处理日志供失败反馈及后继操作取基础版本；不再参与乐观重放。
@@ -662,30 +673,35 @@ class SyncRepository {
   }
 
   /// 新身份重新分配连续编号；调用方先保存选择或明确放弃旧意图。
-  Future<SyncScope> renewClient(SyncScope scope, {required bool discardSent}) =>
-      _db.transaction(() async {
-        final pending = await pendingMutations(scope);
-        if (!discardSent && pending.any((entry) => entry.firstSentAt != null)) {
-          throw StateError('不能隐式放弃已发送操作');
-        }
-        await (_db.delete(
-          _db.syncMutations,
-        )..where((row) => _scope(row, scope))).go();
-        final clientId = syncClientId(_createClientId());
-        await (_db.update(
-          _db.syncClientStates,
-        )..where((row) => row.userId.equals(scope.userId))).write(
-          SyncClientStatesCompanion(
-            clientId: Value(clientId),
-            lastIssuedMutationId: const Value(0),
-            committedMutationId: const Value(0),
-            acknowledgedMutationId: const Value(0),
-            initialSyncPlanJson: const Value(null),
-            updatedAt: Value(_now()),
-          ),
-        );
-        return SyncScope(userId: scope.userId, clientId: clientId);
-      });
+  Future<SyncScope> renewClient(
+    SyncScope scope, {
+    required bool discardSent,
+  }) => _db.transaction(() async {
+    final pending = await pendingMutations(scope);
+    if (!discardSent && pending.any((entry) => entry.firstSentAt != null)) {
+      throw StateError('不能隐式放弃已发送操作');
+    }
+    await (_db.delete(
+      _db.syncMutations,
+    )..where((row) => _scope(row, scope))).go();
+    final clientId = syncClientId(_createClientId());
+    await (_db.update(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(scope.userId))).write(
+      SyncClientStatesCompanion(
+        clientId: Value(clientId),
+        lastIssuedMutationId: const Value(0),
+        committedMutationId: const Value(0),
+        acknowledgedMutationId: const Value(0),
+        initialSyncPlanJson: const Value(null),
+        updatedAt: Value(_now()),
+      ),
+    );
+    _log(
+      '已更换同步身份 event=client_renewed discarded=${pending.length} discardSent=$discardSent',
+    );
+    return SyncScope(userId: scope.userId, clientId: clientId);
+  });
 
   Future<SyncMutationRow> _requireMutation(
     SyncScope scope,
