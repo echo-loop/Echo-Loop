@@ -172,6 +172,7 @@ void main() {
           'showStoreWebCheckoutFallback': {'enabled': true},
           'aiChatAssistant': {'enabled': false},
           'inAppReview': {'enabled': true},
+          'userSync': {'enabled': true},
         },
         'limits': {
           'transcription': {
@@ -192,10 +193,19 @@ void main() {
       );
       expect(config.isEnabled(RemoteFeature.aiChatAssistant), isFalse);
       expect(config.isEnabled(RemoteFeature.inAppReview), isTrue);
+      expect(config.isEnabled(RemoteFeature.userSync), isTrue);
       expect(
         RemoteConfig.fromJson(config.toJson())
             .isEnabled(RemoteFeature.inAppReview),
         isTrue,
+      );
+      // 后端未声明同步开关（尚未部署同步接口）时保持关闭。
+      expect(
+        RemoteConfig.fromJson({
+          'version': 1,
+          'features': <String, Object?>{},
+        }).isEnabled(RemoteFeature.userSync),
+        isFalse,
       );
       expect(
         RemoteConfig.fromJson({

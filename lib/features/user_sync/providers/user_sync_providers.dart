@@ -12,6 +12,8 @@ import '../../auth/supabase_startup_gate.dart';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/data/community_sync_service.dart';
+import '../../remote_config/remote_config.dart';
+import '../../remote_config/remote_config_providers.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
@@ -29,8 +31,9 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     ]);
   }
 
+  final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
   final service = UserSyncService(
-    database: database,
+    enabled: ref.read(enabledFlag),
     repository: SyncRepository(database: database),
     collections: ref.watch(communityCollectionRepositoryProvider),
     currentUserId: currentUserId,
@@ -47,10 +50,14 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     refreshLocal: refreshLocal,
     refreshContent: () async {
       if (!ref.mounted) return;
-      await ref.read(communitySyncServiceProvider).syncAll();
-      await refreshLocal();
+      final outcome = await ref.read(communitySyncServiceProvider).syncAll();
+      // 未请求远端（节流或无订阅）时数据未变，不重新加载列表，避免界面闪烁。
+      if (outcome is CommunitySyncCompleted) await refreshLocal();
     },
   );
+  ref.listen<bool>(enabledFlag, (_, enabled) {
+    unawaited(service.setEnabled(enabled));
+  });
   final connectivity = Connectivity().onConnectivityChanged.listen(
     (_) {
       unawaited(service.requestSync());

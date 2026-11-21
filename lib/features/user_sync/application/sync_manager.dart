@@ -65,9 +65,14 @@ class SyncManager {
   Future<void>? _running;
   bool _requested = false;
   bool _synchronizeLocal = false;
+  bool _paused = false;
   bool _disposed = false;
   int _generation = 0;
   int _failures = 0;
+  int _completedCycles = 0;
+
+  /// 成功完成的同步循环数；接入层据此避免对同一循环重复整理。
+  int get completedCycles => _completedCycles;
 
   /// 选择完成之前只能读取云端基线，不投影、不上传本地旧数据。
   Future<void> start(SyncScope scope, {required bool synchronizeLocal}) async {
@@ -86,14 +91,34 @@ class SyncManager {
     }
     _scope = scope;
     _synchronizeLocal = synchronizeLocal;
+    _paused = false;
     _cancel = CancelToken();
     _failures = 0;
     await requestSync();
   }
 
+  /// 进入后台：停止定时器和新的循环，但不取消在途请求。
+  ///
+  /// 取消已发出的 Push 会让服务端已处理的操作失去响应；保留在途请求，
+  /// 由系统挂起或完成，回到前台后 [resume] 继续。
+  void pause() {
+    if (_scope == null) return;
+    _paused = true;
+    _requested = false;
+    _retry?.cancel();
+    _retry = null;
+  }
+
+  Future<void> resume() {
+    if (_disposed) throw StateError('同步管理器已释放');
+    _paused = false;
+    return requestSync();
+  }
+
   void stop() {
     _generation++;
     _scope = null;
+    _paused = false;
     _requested = false;
     _retry?.cancel();
     _retry = null;
@@ -109,8 +134,10 @@ class SyncManager {
 
   Future<void> requestSync() {
     if (_disposed) throw StateError('同步管理器已释放');
-    if (_scope == null || _status.phase == SyncPhase.authenticationRequired) {
-      return Future.value();
+    if (_scope == null ||
+        _paused ||
+        _status.phase == SyncPhase.authenticationRequired) {
+      return _running ?? Future.value();
     }
     final notBefore = _retryAfterUntil;
     final now = _now();
@@ -159,6 +186,7 @@ class SyncManager {
         );
         if (!isCurrent()) return;
         _failures = 0;
+        _completedCycles++;
         _publish(const SyncStatus(SyncPhase.idle));
         _log('同步循环完成 generation=$generation');
       } catch (error) {
@@ -183,7 +211,7 @@ class SyncManager {
             statusCode == 429 ||
             (statusCode != null && statusCode >= 500);
         Duration? delay;
-        if (retryable) {
+        if (retryable && !_paused) {
           const seconds = [1, 2, 4, 8, 16, 30];
           final base = seconds[min(_failures++, seconds.length - 1)];
           delay = error is SyncApiException && error.retryAfter != null
@@ -282,13 +310,13 @@ class SyncManager {
       );
       if (unsent.isEmpty) {
         if (client.lastIssuedMutationId != client.committedMutationId) {
-          throw StateError('Mutation 日志缺失，需要恢复客户端身份');
+          throw const SyncIdentityException('Mutation 日志缺失');
         }
         return;
       }
       final entry = unsent.first;
       if (entry.mutation.mutationId != client.committedMutationId + 1) {
-        throw StateError('Mutation 编号存在缺口，需要恢复客户端身份');
+        throw const SyncIdentityException('Mutation 编号存在缺口');
       }
       int? baseVersion;
       if (entry.firstSentAt == null && entry.predecessorMutationId != null) {
@@ -298,7 +326,7 @@ class SyncManager {
         );
         final result = predecessor?.result;
         if (result is SyncMutationAccepted) baseVersion = result.serverVersion;
-        // 响应丢失时没有可靠的原结果，保留原版本约束，接受 conflict。
+        // 响应丢失的结果由 Pull 中的来源编号恢复；仍未知时保留原版本约束，接受 conflict。
       }
       if (!isCurrent()) return;
       final mutation = await _repository.inSession(
@@ -311,20 +339,34 @@ class SyncManager {
       );
       if (!isCurrent()) return;
       _log('发送待传操作 mutationId=${mutation.mutationId}');
-      final response = await _remote.push(
-        clientId: scope.clientId,
-        mutations: [mutation],
-        cancelToken: cancel,
-      );
+      final SyncPushResponse response;
+      try {
+        response = await _remote.push(
+          clientId: scope.clientId,
+          mutations: [mutation],
+          cancelToken: cancel,
+        );
+      } on SyncApiException catch (error) {
+        if (error.code != 'MUTATION_GAP') rethrow;
+        throw const SyncIdentityException('服务端期望的 Mutation 编号与本机不连续');
+      }
       if (!isCurrent()) return;
       if (response.results.length != 1 ||
           response.results.single.mutationId != mutation.mutationId) {
         throw const FormatException('Push 处理结果与操作不匹配');
       }
-      await _repository.inSession(
-        isCurrent,
-        () => _repository.savePushResponse(scope, response),
-      );
+      await _repository.inSession(isCurrent, () async {
+        await _repository.savePushResponse(scope, response);
+        // 与保存结果同一事务处理失败，后续投影不会误删本机资料。
+        final saved = await _repository.journalEntry(
+          scope,
+          mutation.mutationId,
+        );
+        if (saved != null && saved.isFailed) {
+          await _handler(saved.mutation.entityType)
+              .onLocalIntentFailed(scope, saved);
+        }
+      });
       if (!isCurrent()) return;
       try {
         await _pull(scope, cancel, isCurrent);
@@ -340,6 +382,18 @@ class SyncManager {
     SyncAuthoritativeRecord? baseline,
     SyncMutation mutation,
   ) => _handler(mutation.entityType).matchesIntent(baseline, mutation);
+
+  Future<void> _onIntentFailed(SyncScope scope, SyncJournalEntry entry) =>
+      _handler(entry.mutation.entityType).onLocalIntentFailed(scope, entry);
+
+  /// 本机操作产生的变更，用于恢复响应丢失操作的结果。
+  Map<int, SyncAuthoritativeRecord> _appliedMutations(
+    Iterable<SyncChange> changes,
+  ) => {
+    for (final change in changes)
+      if (change.originMutationId case final mutationId?)
+        mutationId: _handler(change.record.entityType).decode(change.record),
+  };
 
   Future<List<SyncAuthoritativeRecord>> _resultRecords(SyncScope scope) async =>
       [
@@ -378,7 +432,9 @@ class SyncManager {
         serverLastMutationId: page.serverLastMutationId,
         acknowledgedMutationId: page.acknowledgedMutationId,
         replaceBaseline: false,
+        appliedMutations: _appliedMutations(page.changes),
         matchesIntent: _matchesIntent,
+        onIntentFailed: (entry) => _onIntentFailed(scope, entry),
         isCurrent: isCurrent,
         project: _synchronizeLocal
             ? (records, pending) => _project(scope, records, pending)
@@ -435,6 +491,7 @@ class SyncManager {
       }
     } while (token != null);
     var cursor = baseCursor;
+    final applied = <int, SyncAuthoritativeRecord>{};
     SyncPullResponse page;
     do {
       if (!isCurrent()) return;
@@ -445,6 +502,7 @@ class SyncManager {
       );
       if (!isCurrent()) return;
       _validatePage(page, cursor);
+      applied.addAll(_appliedMutations(page.changes));
       for (final change in page.changes) {
         final record = _handler(change.record.entityType).decode(change.record);
         final key = (record.entityType, record.naturalKey);
@@ -461,7 +519,9 @@ class SyncManager {
       serverLastMutationId: page.serverLastMutationId,
       acknowledgedMutationId: page.acknowledgedMutationId,
       replaceBaseline: true,
+      appliedMutations: applied,
       matchesIntent: _matchesIntent,
+      onIntentFailed: (entry) => _onIntentFailed(scope, entry),
       isCurrent: isCurrent,
       project: _synchronizeLocal
           ? (records, pending) => _project(scope, records, pending)

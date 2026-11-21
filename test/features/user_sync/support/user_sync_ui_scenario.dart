@@ -40,7 +40,6 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
     );
     final server = MemoryServer()..version = hasCloudHistory ? 3 : 0;
     final service = UserSyncService(
-      database: database,
       repository: repository,
       collections: collections,
       createRemote: (_) => server,

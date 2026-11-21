@@ -106,6 +106,14 @@ void main() {
       } else {
         expect(find.byType(AccountScreen), findsOneWidget);
         verifyNever(() => auth.signOut());
+        final toast = find.textContaining('同步失败');
+        for (var i = 0; i < 40 && toast.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(toast, findsOneWidget);
+        // 等待提示自动消失，清理 toast 定时器。
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });

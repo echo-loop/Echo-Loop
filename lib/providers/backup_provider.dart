@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,11 @@ import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
 import '../database/providers.dart';
+import '../features/community_collections/data/community_collection_api.dart';
+import '../features/community_collections/data/community_collection_repository.dart';
+import '../features/user_sync/application/user_sync_service.dart';
+import '../features/user_sync/data/sync_repository.dart';
+import '../features/user_sync/providers/user_sync_providers.dart';
 import '../services/backup/backup_manifest.dart';
 import '../services/backup/backup_progress.dart';
 import '../services/backup/backup_service.dart';
@@ -48,8 +54,9 @@ Future<BackupManifest> readBackupManifest(WidgetRef ref, String path) {
 
 /// 导入数据（含数据库热切换）
 ///
-/// 完整流程：校验备份 → 关闭旧数据库 → 应用 → 打开并验证新数据库 → 提交。
-/// 新数据库或 Provider 加载失败时，恢复会话会先回滚全部文件与设置，再重连旧库。
+/// 完整流程：校验备份 → 停止同步 → 关闭旧数据库 → 应用 → 打开新数据库并重置
+/// 其中的同步身份 → 验证 → 提交。新数据库或 Provider 加载失败时，恢复会话会先
+/// 回滚全部文件与设置，再重连旧库。
 Future<BackupManifest> performImport(
   WidgetRef ref,
   String zipPath, {
@@ -59,6 +66,7 @@ Future<BackupManifest> performImport(
   PreparedBackupImport? prepared;
   AppliedBackupImport? applied;
   AppDatabase? candidateDatabase;
+  var syncSuspended = false;
   var databaseWasClosed = false;
 
   try {
@@ -68,6 +76,9 @@ Future<BackupManifest> performImport(
       onProgress: onProgress,
     );
 
+    // 同步循环会在旧连接上写事务，关闭数据库前必须停止并等待其退出。
+    await ref.read(userSyncServiceProvider).suspendForDatabaseReplacement();
+    syncSuspended = true;
     await closeCurrentDatabase(
       studyTimeService: ref.read(studyTimeServiceProvider),
     );
@@ -80,6 +91,15 @@ Future<BackupManifest> performImport(
 
     candidateDatabase = AppDatabase(openConnectionWithName('echo_loop.db'));
     AppLogger.log('Backup', 'candidate_database_opened');
+    // 备份中的同步身份可能仍在其它设备使用，在新同步会话启动前重置。
+    await resetUserSyncForRestoredDatabase(
+      repository: SyncRepository(database: candidateDatabase),
+      collections: CommunityCollectionRepository(
+        database: candidateDatabase,
+        api: ref.read(communityCollectionApiProvider),
+      ),
+    );
+    AppLogger.log('Backup', 'restored_sync_identity_reset');
     switchAppDatabase(candidateDatabase, (p) => ref.invalidate(p));
     await _reloadDatabaseProviders(ref);
     // 可重新下载的资源不进入备份。恢复后重建母语相关状态。
@@ -100,6 +120,9 @@ Future<BackupManifest> performImport(
       switchAppDatabase(fallbackDb, (p) => ref.invalidate(p));
       await _reloadDatabaseProviders(ref);
       AppLogger.log('Backup', 'fallback_database_reopened');
+    } else if (syncSuspended) {
+      // 数据库未切换时 Provider 不会重建，主动重建以恢复同步。
+      ref.invalidate(userSyncServiceProvider);
     }
     rethrow;
   } finally {
@@ -113,6 +136,8 @@ Future<void> _reloadDatabaseProviders(WidgetRef ref) async {
   await ref.read(collectionListProvider.notifier).loadCollections();
   await ref.read(tagListProvider.notifier).loadTags();
   await ref.read(learningProgressProvider.notifier).loadAll();
+  // 同步服务随数据库重建，没有登录事件触发，按当前账号重新建立同步会话。
+  unawaited(ref.read(userSyncServiceProvider).requestSync());
 }
 
 /// 获取当前平台标识

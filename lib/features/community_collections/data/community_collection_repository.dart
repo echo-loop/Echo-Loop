@@ -197,26 +197,118 @@ class CommunityCollectionRepository {
           ))
           .get();
 
-  Future<int> claimLegacy(String userId) =>
-      (_db.update(_db.collections)..where(
-            (row) =>
-                row.source.equals('community') & row.syncOwnerUserId.isNull(),
-          ))
+  Future<db.Collection?> getById(String localId) =>
+      _db.collectionDao.getById(localId);
+
+  Future<db.Collection?> getByRemoteId(String remoteId) =>
+      _db.collectionDao.getByRemoteId(remoteId);
+
+  /// 认领首次同步前的旧订阅；[except] 中的合集保持仅本机（例如无法上传的已下架合集）。
+  Future<int> claimLegacy(String userId, {Set<String> except = const {}}) =>
+      (_db.update(_db.collections)..where((row) {
+            final legacy =
+                row.source.equals('community') & row.syncOwnerUserId.isNull();
+            return except.isEmpty
+                ? legacy
+                : legacy &
+                      (row.remoteId.isNull() | row.remoteId.isNotIn(except));
+          }))
           .write(db.CollectionsCompanion(syncOwnerUserId: Value(userId)));
 
-  Future<void> projectSubscriptions(
+  /// 按差异投影云端订阅集合，返回本地业务数据是否变化。
+  ///
+  /// 只处理该账号拥有的社区合集：云端取消的移除（含未共享的资料），云端新增的
+  /// 创建占位或认领同 ID 的仅本机合集；无变化时不写库，避免轮询反复触发刷新。
+  Future<bool> projectSubscriptions(
     String userId,
     Set<String> remoteIds,
   ) async {
-    final existing = await subscriptions(userId);
-    for (final collection in existing) {
-      if (!remoteIds.contains(collection.remoteId)) {
-        await removeDatabase(collection.id);
+    var changed = false;
+    final owned = <String>{};
+    for (final collection in await subscriptions(userId)) {
+      final remoteId = collection.remoteId;
+      if (remoteId != null && remoteIds.contains(remoteId)) {
+        owned.add(remoteId);
+        continue;
       }
+      await removeDatabase(collection.id);
+      changed = true;
     }
-    for (final remoteId in remoteIds) {
+    for (final remoteId in remoteIds.difference(owned)) {
       await createSubscription(userId: userId, remoteId: remoteId);
+      changed = true;
     }
+    return changed;
+  }
+
+  /// 订阅未能同步时保留本机资料：解除账号归属，转为不受云端投影管理的仅本机合集。
+  ///
+  /// [unavailable] 表示云端确认合集不可订阅，同时标记下架，界面置灰且内容刷新不再请求。
+  /// 返回本地业务数据是否变化。
+  Future<bool> detachSubscription(
+    String userId,
+    String remoteId, {
+    required bool unavailable,
+  }) async {
+    final collection = await getByRemoteId(remoteId);
+    if (collection == null ||
+        collection.source != 'community' ||
+        collection.syncOwnerUserId != userId) {
+      return false;
+    }
+    await (_db.update(
+      _db.collections,
+    )..where((row) => row.id.equals(collection.id))).write(
+      db.CollectionsCompanion(
+        syncOwnerUserId: const Value(null),
+        deprecatedAt: unavailable && collection.deprecatedAt == null
+            ? Value(DateTime.now())
+            : const Value.absent(),
+      ),
+    );
+    AppLogger.log(_logTag, '订阅未能同步，保留为仅本机合集 unavailable=$unavailable');
+    return true;
+  }
+
+  /// 释放社区合集的同步账号归属，资料保留为仅本机，等待下次首次同步选择。
+  /// [userId] 为 null 时释放全部账号（恢复备份后同步身份失效）。
+  Future<int> releaseSyncOwnership({String? userId}) =>
+      (_db.update(_db.collections)..where(
+            (row) =>
+                row.source.equals('community') &
+                (userId == null
+                    ? row.syncOwnerUserId.isNotNull()
+                    : row.syncOwnerUserId.equals(userId)),
+          ))
+          .write(const db.CollectionsCompanion(syncOwnerUserId: Value(null)));
+
+  /// 其它账号拥有的社区合集归属；进入新账号前需要清理。
+  Future<Set<String>> otherSyncOwners(String userId) async {
+    final rows =
+        await (_db.selectOnly(_db.collections, distinct: true)
+              ..addColumns([_db.collections.syncOwnerUserId])
+              ..where(
+                _db.collections.source.equals('community') &
+                    _db.collections.syncOwnerUserId.isNotNull() &
+                    _db.collections.syncOwnerUserId.equals(userId).not(),
+              ))
+            .get();
+    return {for (final row in rows) row.read(_db.collections.syncOwnerUserId)!};
+  }
+
+  /// 该账号是否有尚未补全资料的订阅；用于在同步无变化时仍重试补全。
+  Future<bool> hasPendingContent(String userId) async {
+    final row =
+        await (_db.select(_db.collections)
+              ..where(
+                (row) =>
+                    row.source.equals('community') &
+                    row.syncOwnerUserId.equals(userId) &
+                    row.communityContentPending.equals(true),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row != null;
   }
 
   Future<void> clearOwnedSubscriptions(

@@ -31,20 +31,32 @@ class TestClient {
       log: (_) {},
       handlers: [
         CollectionSubscriptionSyncHandler(
+          // 与生产投影一致：只管理本账号拥有的合集，仅本机合集不受影响。
           writeSubscriptions: (scope, ids) async {
             if (failProjection) throw StateError('模拟业务投影失败');
-            await database.delete(database.collections).go();
+            await (database.delete(
+              database.collections,
+            )..where((row) => row.syncOwnerUserId.equals('user'))).go();
             for (final id in ids) {
               await database.collectionDao.upsert(
                 CollectionsCompanion.insert(
                   id: id,
                   name: '同步占位',
                   remoteId: Value(id),
+                  syncOwnerUserId: const Value('user'),
                   createdDate: DateTime.utc(2026),
                   updatedAt: DateTime.utc(2026),
                 ),
               );
             }
+          },
+          detachSubscription: (scope, id, {required unavailable}) async {
+            detached.add((id, unavailable));
+            await (database.update(
+              database.collections,
+            )..where((row) => row.remoteId.equals(id))).write(
+              const CollectionsCompanion(syncOwnerUserId: Value(null)),
+            );
           },
         ),
       ],
@@ -57,24 +69,35 @@ class TestClient {
   late final SyncManager manager;
   late SyncScope scope;
   bool failProjection = false;
+  final List<(String, bool)> detached = [];
   Future<void> initialize() async {
     scope = (await repository.getOrCreateClient('user')).scope;
   }
 
-  Future<void> enqueue(String action, {int? baseVersion}) async {
+  Future<void> enqueue(
+    String action, {
+    int? baseVersion,
+    String id = collectionId,
+  }) async {
     await repository.enqueue(
       scope: scope,
       entityType: 'collection_subscription',
-      naturalKey: collectionId,
+      naturalKey: id,
       action: action,
       baseVersion: baseVersion,
-      data: {'collectionId': collectionId},
+      data: {'collectionId': id},
       writeLocal: (_) async {},
     );
   }
 
+  /// 本机是否保留该合集（含已转为仅本机的合集）。
   Future<bool> get subscribed async =>
       (await database.collectionDao.getById(collectionId)) != null;
+
+  /// 合集是否仍由云端投影管理。
+  Future<bool> get owned async =>
+      (await database.collectionDao.getById(collectionId))?.syncOwnerUserId ==
+      'user';
   Future<void> close() async {
     await manager.dispose();
     await database.close();
@@ -119,6 +142,8 @@ void main() {
     expect(await a.subscribed, isFalse);
     expect(await b.subscribed, isFalse);
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
+    // 已安全确认且无人依赖的成功操作不再保留在日志中。
+    expect(await a.repository.journal(a.scope), isEmpty);
     expect(server.calls.take(3), ['bootstrap', 'pull', 'push']);
   });
 
@@ -156,22 +181,54 @@ void main() {
     expect(await b.subscribed, isTrue);
   });
 
-  test('跨设备过期版本接受 conflict，不自动重提', () async {
+  test('过期视图的取消订阅接受 conflict，不覆盖其它设备重新加入的订阅', () async {
     await a.enqueue('subscribe');
     await a.manager.start(a.scope, synchronizeLocal: true);
     await b.manager.start(b.scope, synchronizeLocal: true);
+    // A 取消后又重新订阅（v3），B 仍以 v1 视图取消。
     await a.enqueue('unsubscribe', baseVersion: 1);
     await a.manager.requestSync();
-    await b.enqueue('subscribe', baseVersion: 1);
+    await a.enqueue('subscribe', baseVersion: 2);
+    await a.manager.requestSync();
+    await b.enqueue('unsubscribe', baseVersion: 1);
     await b.manager.requestSync();
-    expect(server.subscribed, isFalse);
-    expect(await b.subscribed, isFalse);
-    expect(
-      (await b.repository.journalEntry(b.scope, 1))!.result,
-      isA<SyncMutationConflict>(),
-    );
+    expect(server.subscribed, isTrue);
+    expect(await b.owned, isTrue);
+    final failed = await b.repository.failedMutations(b.scope);
+    expect(failed.single.result, isA<SyncMutationConflict>());
     expect(await b.repository.pendingMutations(b.scope), isEmpty);
-    expect(server.sent.length, 3);
+    expect(server.sent.length, 4);
+  });
+
+  test('订阅不比较版本：Bootstrap 未带墓碑的设备再次订阅直接恢复', () async {
+    await a.enqueue('subscribe');
+    await a.enqueue('unsubscribe');
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    expect(server.subscribed, isFalse);
+    // B 的 Bootstrap 不含墓碑，只能以 baseVersion=null 订阅。
+    await b.manager.start(b.scope, synchronizeLocal: true);
+    await b.enqueue('subscribe');
+    await b.manager.requestSync();
+    expect(server.subscribed, isTrue);
+    expect(await b.owned, isTrue);
+    expect(await b.repository.failedMutations(b.scope), isEmpty);
+    await a.manager.requestSync();
+    expect(await a.owned, isTrue);
+  });
+
+  test('Push 响应丢失时由 Pull 来源编号恢复结果，后继操作继承准确版本', () async {
+    await a.enqueue('subscribe');
+    await a.enqueue('unsubscribe');
+    server.loseResponse = true;
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    expect(a.manager.status.phase, SyncPhase.offline);
+    await a.manager.requestSync();
+    expect(a.manager.status.phase, SyncPhase.idle);
+    // 后继取消以恢复出的 v1 为基础，不会因原版本约束冲突而丢失用户意图。
+    expect(server.sent.map((m) => m.baseVersion), [null, 1]);
+    expect(server.subscribed, isFalse);
+    expect(await a.subscribed, isFalse);
+    expect(await a.repository.failedMutations(a.scope), isEmpty);
   });
 
   test('未完成首次选择只读基线，不覆盖本地或上传队列', () async {
@@ -240,17 +297,18 @@ void main() {
     expect(server.maxActivePushes, 0);
   });
 
-  test('服务端水位超过本机历史时停止，不上传新编号', () async {
+  test('服务端水位超过本机历史时报告身份异常，不上传新编号', () async {
     server.committed['client-a'] = 3;
     await a.manager.start(a.scope, synchronizeLocal: true);
     expect(a.manager.status.phase, SyncPhase.error);
+    expect(a.manager.status.error, isA<SyncIdentityException>());
     expect(server.sent, isEmpty);
     expect(
       (await a.repository.requireClient(a.scope)).bootstrapCompleted,
       isFalse,
     );
   });
-  test('重复 Push 后安全确认，响应丢失不臆造成功结果', () async {
+  test('重复 Push 后安全确认，响应丢失不臆造结果且不删除本机资料', () async {
     await a.enqueue('subscribe');
     server.reject = true;
     server.loseResponse = true;
@@ -263,7 +321,10 @@ void main() {
     expect(entry!.result, isNull);
     expect(entry.reconciliation, SyncReconciliation.intentNotPresent);
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
-    expect(await a.subscribed, isFalse);
+    // 原因未知时不标记下架，但本机资料保留为仅本机。
+    expect(a.detached, [(collectionId, false)]);
+    expect(await a.subscribed, isTrue);
+    expect(await a.owned, isFalse);
   });
 
   test('首次发送后失败重试信封保持原样', () async {
@@ -317,14 +378,18 @@ void main() {
     );
   });
 
-  test('墓碑未出现在 Bootstrap，conflict 补齐版本而不强制覆盖', () async {
+  test('取消订阅冲突返回的权威版本补入基线，投影恢复云端订阅', () async {
+    server.subscribed = true;
     server.version = 4;
-    await a.enqueue('subscribe');
     await a.manager.start(a.scope, synchronizeLocal: true);
-    expect(await a.subscribed, isFalse);
+    server.version = 5;
+    server.subscribed = true;
+    await a.enqueue('unsubscribe', baseVersion: 4);
+    await a.manager.requestSync();
     final record = (await a.repository.authoritativeRecords(a.scope)).single;
-    expect(record.deleted, isTrue);
-    expect(record.serverVersion, 4);
+    expect(record.deleted, isFalse);
+    expect(record.serverVersion, 5);
+    expect(await a.owned, isTrue);
     expect(server.sent.length, 1);
   });
 
@@ -391,14 +456,18 @@ void main() {
       a.repository.applyRemotePage(
         scope: a.scope,
         records: [
-          CollectionSubscriptionSyncHandler(writeSubscriptions: (_, _) async {})
-              .decode(SyncRemoteRecord.fromJson(remoteRecord(1))),
+          CollectionSubscriptionSyncHandler(
+            writeSubscriptions: (_, _) async {},
+            detachSubscription: (_, _, {required unavailable}) async {},
+          ).decode(SyncRemoteRecord.fromJson(remoteRecord(1))),
         ],
         cursor: 1,
         serverLastMutationId: null,
         acknowledgedMutationId: null,
         replaceBaseline: true,
+        appliedMutations: const {},
         matchesIntent: (_, _) => false,
+        onIntentFailed: (_) async {},
         isCurrent: () => current,
         project: (_, _) async {
           await a.database.collectionDao.upsert(
@@ -434,16 +503,68 @@ void main() {
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
   });
 
-  test('已处理 rejected 保留具体失败并停止乐观重放', () async {
+  test('订阅被拒绝时保留本机资料为仅本机，并保留具体失败', () async {
+    server.unsubscribable.add(collectionId);
     await a.enqueue('subscribe');
-    server.reject = true;
     await a.manager.start(a.scope, synchronizeLocal: true);
-    expect(await a.subscribed, isFalse);
-    expect(
-      (await a.repository.journalEntry(a.scope, 1))!.result,
-      isA<SyncMutationRejected>(),
-    );
+    expect(a.detached, [(collectionId, true)]);
+    expect(await a.subscribed, isTrue);
+    expect(await a.owned, isFalse);
+    final failed = await a.repository.failedMutations(a.scope);
+    expect(failed.single.result, isA<SyncMutationRejected>());
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
+    // 后续轮询不会因为云端没有该订阅而删除本机资料。
+    await a.manager.requestSync();
+    expect(await a.subscribed, isTrue);
+    // 确认知晓后清除失败；被后续操作取代的失败也不再展示。
+    await a.repository.dismissFailures(a.scope);
+    expect(await a.repository.failedMutations(a.scope), isEmpty);
+    expect(await a.repository.journal(a.scope), isEmpty);
+  });
+
+  test('被后续操作取代的失败在安全确认后清理', () async {
+    server.unsubscribable.add(collectionId);
+    await a.enqueue('subscribe');
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    server.unsubscribable.clear();
+    await a.enqueue('subscribe');
+    await a.manager.requestSync();
+    expect(await a.repository.failedMutations(a.scope), isEmpty);
+    expect(await a.repository.journal(a.scope), isEmpty);
+    expect(server.subscribed, isTrue);
+  });
+
+  test('服务端报告 Mutation 编号缺口时转为身份异常', () async {
+    await a.enqueue('subscribe');
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    // 服务端丢失了该客户端记录，本机下一条编号不再连续。
+    server.committed.remove('client-a');
+    await a.enqueue('unsubscribe', baseVersion: 1);
+    await a.manager.requestSync();
+    expect(a.manager.status.phase, SyncPhase.error);
+    expect(a.manager.status.error, isA<SyncIdentityException>());
+    expect(server.subscribed, isTrue);
+  });
+
+  test('暂停不取消在途请求，恢复后继续同步', () async {
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    await a.enqueue('subscribe');
+    final gate = Completer<void>();
+    server.pullGate = gate;
+    final run = a.manager.requestSync();
+    a.manager.pause();
+    // 暂停期间的触发不会开始新循环。
+    await a.manager.requestSync().timeout(Duration.zero, onTimeout: () {});
+    gate.complete();
+    server.pullGate = null;
+    await run;
+    expect(server.subscribed, isTrue);
+    final calls = server.calls.length;
+    await a.manager.requestSync();
+    expect(server.calls.length, calls);
+    await a.manager.resume();
+    expect(server.calls.length, greaterThan(calls));
+    expect(a.manager.status.phase, SyncPhase.idle);
   });
 
   test('已启动的第二客户端逐页 Pull 三次变化后收敛', () async {
@@ -464,6 +585,7 @@ void main() {
     server.committed['client-a'] = 1;
     await a.manager.start(a.scope, synchronizeLocal: true);
     expect(a.manager.status.phase, SyncPhase.error);
+    expect(a.manager.status.error, isA<SyncIdentityException>());
     expect(
       (await a.repository.requireClient(a.scope)).acknowledgedMutationId,
       0,
@@ -479,7 +601,7 @@ void main() {
     await a.database.delete(a.database.syncMutations).go();
     await a.manager.start(a.scope, synchronizeLocal: true);
     expect(a.manager.status.phase, SyncPhase.error);
-    expect(a.manager.status.error, isA<StateError>());
+    expect(a.manager.status.error, isA<SyncIdentityException>());
     expect(server.sent, isEmpty);
     expect(
       (await a.repository.requireClient(a.scope)).lastSuccessfulSyncAt,
@@ -489,6 +611,7 @@ void main() {
   test('社区 Handler 拒绝错配 UUID 和未知冲突状态', () async {
     final handler = CollectionSubscriptionSyncHandler(
       writeSubscriptions: (_, _) async {},
+      detachSubscription: (_, _, {required unavailable}) async {},
     );
     expect(
       () => handler.decode(

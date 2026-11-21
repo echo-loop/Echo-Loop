@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../widgets/app_toast.dart';
 import '../../auth/sign_in_required_dialog.dart';
 import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
@@ -80,10 +81,26 @@ Future<void> showInitialSyncChoice(
         .chooseInitialStrategy(chosen, expectedUserId: userId);
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.userSyncFailed)));
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: l10n.userSyncFailed,
+      );
     }
   }
+}
+
+/// 失败提示指明合集和原因；多个合集时只列出第一个名称并给出总数。
+String _failureMessage(AppLocalizations l10n, List<UserSyncFailure> failures) {
+  final first = failures.first;
+  final name = first.collectionName ?? l10n.userSyncFailureUnknownCollection;
+  if (failures.length > 1) {
+    return l10n.userSyncFailuresMultiple(failures.length, name);
+  }
+  return switch (first.reason) {
+    UserSyncFailureReason.unavailable => l10n.userSyncFailureUnavailable(name),
+    UserSyncFailureReason.conflict => l10n.userSyncFailureConflict(name),
+    UserSyncFailureReason.notApplied => l10n.userSyncFailureNotApplied(name),
+  };
 }
 
 /// 导航壳持有提示生命周期；选择可推迟，合集页保留入口。
@@ -157,10 +174,11 @@ class UserSyncBanner extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context)!;
+    final showFailures = !state.awaitingChoice && state.failures.isNotEmpty;
     final message = state.awaitingChoice
         ? l10n.userSyncChoose
-        : state.failureCount > 0
-        ? l10n.userSyncFailures(state.failureCount)
+        : showFailures
+        ? _failureMessage(l10n, state.failures)
         : switch (state.phase) {
             SyncPhase.syncing => l10n.userSyncRunning,
             SyncPhase.offline => l10n.userSyncOffline,
@@ -198,12 +216,17 @@ class UserSyncBanner extends ConsumerWidget {
           TextButton(
             onPressed: state.awaitingChoice
                 ? () => showInitialSyncChoice(context, ref, state)
+                : showFailures
+                // 失败是终态，重试不会改变结果；确认知晓后清除提示。
+                ? () => ref.read(userSyncServiceProvider).dismissFailures()
                 : state.phase == SyncPhase.authenticationRequired
                 ? () => openSignInPage(context)
                 : () => ref.read(userSyncServiceProvider).requestSync(),
             child: Text(
               state.awaitingChoice
                   ? l10n.userSyncChoose
+                  : showFailures
+                  ? l10n.userSyncDismissFailures
                   : state.phase == SyncPhase.authenticationRequired
                   ? l10n.authSignInButton
                   : l10n.retry,

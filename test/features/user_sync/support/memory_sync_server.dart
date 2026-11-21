@@ -6,32 +6,56 @@ import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_json.dart';
 
 const collectionId = '11111111-1111-4111-8111-111111111111';
+const otherCollectionId = '22222222-2222-4222-8222-222222222222';
 
-Map<String, Object?> remoteRecord(int version, {bool deleted = false}) => {
+Map<String, Object?> remoteRecord(
+  int version, {
+  bool deleted = false,
+  String id = collectionId,
+}) => {
   'entityType': 'collection_subscription',
-  'entityId': 'server-1',
-  'naturalKey': collectionId,
+  'entityId': 'server-$id',
+  'naturalKey': id,
   'operation': deleted ? 'delete' : 'upsert',
-  'data': {'collectionId': collectionId, 'serverVersion': version},
+  'data': {'collectionId': id, 'serverVersion': version},
 };
 
-/// 模拟账号共享服务端，两个客户端各自持有真实 SQLite 数据库。
+class _ServerRecord {
+  _ServerRecord({required this.subscribed, this.version});
+  bool subscribed;
+
+  /// null 表示测试直接设定状态，版本取当前全局 seq。
+  int? version;
+}
+
+/// 模拟账号共享服务端，与后端同步协议语义一致：
+/// 订阅是幂等的集合加入（不比较版本），取消订阅必须版本匹配；
+/// Pull 只向产生变更的客户端返回来源 Mutation ID。
 class MemoryServer implements SyncRemoteDataSource {
   final Map<String, int> committed = {};
+
+  /// 变更日志；测试可直接追加不带来源的变更。
   final List<Map<String, Object?>> changes = [];
   final List<SyncMutation> sent = [];
   final List<String> calls = [];
+  final Map<String, _ServerRecord> _records = {};
+
+  /// 这些合集的订阅返回 COLLECTION_NOT_SUBSCRIBABLE（已下架）。
+  final Set<String> unsubscribable = {};
   Object? failure;
   bool unknownEntity = false;
   bool expireAfterPush = false;
   int expiredPulls = 0;
+
+  /// 所有订阅返回 COLLECTION_NOT_FOUND。
   bool reject = false;
   bool hideWatermark = false;
   bool failBeforeCommit = false;
   Future<void> Function()? onSecondBootstrapPage;
   int bootstrapBase = 0;
   void Function(SyncMutation)? beforePush;
-  bool subscribed = false;
+
+  /// 全局 seq，也是 Pull Cursor 的上限。
   int version = 0;
   bool loseResponse = false;
   bool offline = false;
@@ -41,6 +65,19 @@ class MemoryServer implements SyncRemoteDataSource {
   int activePushes = 0;
   int maxActivePushes = 0;
   int? acknowledgementOverride;
+
+  /// 默认合集的订阅状态；直接设置时版本取当前全局 seq。
+  bool get subscribed => isSubscribed(collectionId);
+  set subscribed(bool value) =>
+      _records[collectionId] = _ServerRecord(subscribed: value);
+
+  bool isSubscribed(String id) => _records[id]?.subscribed ?? false;
+
+  int? _versionOf(String id) {
+    final record = _records[id];
+    if (record == null) return null;
+    return record.version ?? version;
+  }
 
   void checkNetwork() {
     final error = failure;
@@ -66,12 +103,14 @@ class MemoryServer implements SyncRemoteDataSource {
     if (pageToken != null) await onSecondBootstrapPage?.call();
     return SyncBootstrapResponse.fromJson({
       'baseCursor': bootstrapBase,
-      'items': subscribed && pageToken == null
+      'items': pageToken == null
           ? [
-              {
-                ...remoteRecord(version),
-                if (unknownEntity) 'entityType': 'future_entity',
-              },
+              for (final MapEntry(key: id, value: record) in _records.entries)
+                if (record.subscribed)
+                  {
+                    ...remoteRecord(_versionOf(id)!, id: id),
+                    if (unknownEntity) 'entityType': 'future_entity',
+                  },
             ]
           : [],
       'nextPageToken': pagedBootstrap && pageToken == null ? 'next' : null,
@@ -103,7 +142,16 @@ class MemoryServer implements SyncRemoteDataSource {
     final next = page.isEmpty ? version : page.last['seq'];
     final more = remaining.length > page.length;
     return SyncPullResponse.fromJson({
-      'changes': page,
+      'changes': [
+        for (final change in page)
+          {
+            for (final MapEntry(:key, :value) in change.entries)
+              if (key != 'originClientId') key: value,
+            'originMutationId': change['originClientId'] == clientId
+                ? change['originMutationId']
+                : null,
+          },
+      ],
       'nextCursor': next,
       'hasMore': more,
       'serverLastMutationId': hideWatermark ? null : committed[clientId],
@@ -112,6 +160,70 @@ class MemoryServer implements SyncRemoteDataSource {
           ? null
           : acknowledgementOverride ?? (more ? null : committed[clientId]),
     });
+  }
+
+  Map<String, Object?> _apply(
+    String clientId,
+    SyncMutation mutation,
+    bool subscribe,
+  ) {
+    final id = mutation.naturalKey;
+    version++;
+    _records[id] = _ServerRecord(subscribed: subscribe, version: version);
+    changes.add({
+      'seq': version,
+      ...remoteRecord(version, deleted: !subscribe, id: id),
+      'originClientId': clientId,
+      'originMutationId': mutation.mutationId,
+    });
+    return {
+      'mutationId': mutation.mutationId,
+      'status': 'applied',
+      'naturalKey': id,
+      'entityId': 'server-$id',
+      'serverVersion': version,
+    };
+  }
+
+  Map<String, Object?> _process(String clientId, SyncMutation mutation) {
+    final id = mutation.naturalKey;
+    final subscribe = mutation.action == 'subscribe';
+    final current = _versionOf(id);
+    if (subscribe == isSubscribed(id)) {
+      return {
+        'mutationId': mutation.mutationId,
+        'status': 'noop',
+        'naturalKey': id,
+        'entityId': current == null ? null : 'server-$id',
+        'serverVersion': current,
+      };
+    }
+    if (subscribe) {
+      if (reject || unsubscribable.contains(id)) {
+        return {
+          'mutationId': mutation.mutationId,
+          'status': 'rejected',
+          'naturalKey': id,
+          'code': reject
+              ? 'COLLECTION_NOT_FOUND'
+              : 'COLLECTION_NOT_SUBSCRIBABLE',
+          'message': '模拟不可订阅',
+        };
+      }
+      // 订阅不比较基础版本。
+      return _apply(clientId, mutation, true);
+    }
+    if (mutation.baseVersion != current) {
+      return {
+        'mutationId': mutation.mutationId,
+        'status': 'conflict',
+        'naturalKey': id,
+        'entityId': 'server-$id',
+        'currentState': 'subscribed',
+        'currentServerVersion': current,
+      };
+    }
+    return _apply(clientId, mutation, false);
   }
 
   @override
@@ -141,48 +253,14 @@ class MemoryServer implements SyncRemoteDataSource {
       if (mutation.mutationId <= last) {
         result = {'mutationId': mutation.mutationId, 'status': 'duplicate'};
       } else {
-        if (mutation.mutationId != last + 1) throw StateError('服务端编号缺口');
-        final target = mutation.action == 'subscribe';
-        if (reject) {
-          result = {
-            'mutationId': mutation.mutationId,
-            'status': 'rejected',
-            'naturalKey': collectionId,
-            'code': 'COLLECTION_NOT_FOUND',
-            'message': '模拟不存在',
-          };
-        } else if (target == subscribed) {
-          result = {
-            'mutationId': mutation.mutationId,
-            'status': 'noop',
-            'naturalKey': collectionId,
-            'entityId': version == 0 ? null : 'server-1',
-            'serverVersion': version == 0 ? null : version,
-          };
-        } else if (mutation.baseVersion != (version == 0 ? null : version)) {
-          result = {
-            'mutationId': mutation.mutationId,
-            'status': 'conflict',
-            'naturalKey': collectionId,
-            'entityId': 'server-1',
-            'currentState': subscribed ? 'subscribed' : 'unsubscribed',
-            'currentServerVersion': version,
-          };
-        } else {
-          subscribed = target;
-          version++;
-          changes.add({
-            'seq': version,
-            ...remoteRecord(version, deleted: !target),
-          });
-          result = {
-            'mutationId': mutation.mutationId,
-            'status': 'applied',
-            'naturalKey': collectionId,
-            'entityId': 'server-1',
-            'serverVersion': version,
-          };
+        if (mutation.mutationId != last + 1) {
+          throw const SyncApiException(
+            statusCode: 409,
+            code: 'MUTATION_GAP',
+            message: '模拟编号缺口',
+          );
         }
+        result = _process(clientId, mutation);
         committed[clientId] = mutation.mutationId;
       }
       if (expireAfterPush) {

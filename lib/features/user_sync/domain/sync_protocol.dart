@@ -69,10 +69,18 @@ class SyncChange {
     final json = syncObject(value);
     seq = syncInteger(json['seq'], minimum: 1);
     record = SyncRemoteRecord.fromJson(json);
+    originMutationId = syncNullableInteger(
+      json,
+      'originMutationId',
+      minimum: 1,
+    );
   }
 
   late final int seq;
   late final SyncRemoteRecord record;
+
+  /// 由本机 Mutation 产生时为其编号；其它客户端或服务端产生的变更为 null。
+  late final int? originMutationId;
 }
 
 class SyncBootstrapResponse {

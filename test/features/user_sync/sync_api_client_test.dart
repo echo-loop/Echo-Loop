@@ -108,7 +108,7 @@ void main() {
   test('Pull 分别保留处理水位和安全确认水位', () async {
     adapter.body = {
       'changes': [
-        {'seq': 8, ...remoteRecord(operation: 'delete')},
+        {'seq': 8, ...remoteRecord(operation: 'delete'), 'originMutationId': 3},
       ],
       'nextCursor': 8,
       'hasMore': true,
@@ -120,6 +120,7 @@ void main() {
     expect(page.acknowledgedMutationId, isNull);
     expect(page.hasMore, isTrue);
     expect(page.changes.single.record.operation, SyncOperation.delete);
+    expect(page.changes.single.originMutationId, 3);
     expect(adapter.requests.single.queryParameters['cursor'], 7);
   });
 
@@ -247,8 +248,8 @@ void main() {
       {
         ...pullBody(cursor: 8),
         'changes': [
-          {'seq': 8, ...remoteRecord()},
-          {'seq': 8, ...remoteRecord()},
+          {'seq': 8, ...remoteRecord(), 'originMutationId': null},
+          {'seq': 8, ...remoteRecord(), 'originMutationId': null},
         ],
       },
       {
@@ -275,6 +276,20 @@ void main() {
     );
     adapter.body = {'baseCursor': 0, 'items': []};
     await expectLater(api.bootstrap(), throwsFormatException);
+    // 来源编号缺失不能当作「非本机产生」，否则响应丢失时无法恢复结果。
+    adapter.body = {
+      'changes': [
+        {'seq': 1, ...remoteRecord()},
+      ],
+      'nextCursor': 1,
+      'hasMore': false,
+      'serverLastMutationId': null,
+      'acknowledgedMutationId': null,
+    };
+    await expectLater(
+      api.pull(clientId: 'client-1', cursor: 0),
+      throwsFormatException,
+    );
   });
 
   test('无效页大小、编号缺口、超过批次数量或字节上限均不发送请求', () async {

@@ -187,8 +187,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       context.go(AppRoutes.settings);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.userSyncFailed)),
+        showAppToast(
+          overlayState: Overlay.of(context, rootOverlay: true),
+          message: AppLocalizations.of(context)!.userSyncFailed,
         );
       }
     } finally {

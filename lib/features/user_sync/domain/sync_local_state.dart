@@ -38,6 +38,18 @@ class SyncClientState {
 /// 响应丢失时只能判断当前意图是否保留，不能还原原始成功或错误原因。
 enum SyncReconciliation { outcomeUnavailable, intentNotPresent }
 
+/// 本机同步身份与服务端记录不一致（备份恢复、数据库被复制或日志缺失）。
+///
+/// 不能沿用该 Client ID 继续编号，接入层需要重置该账号的同步状态并重新走首次选择。
+class SyncIdentityException implements Exception {
+  const SyncIdentityException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'SyncIdentityException: $message';
+}
+
 class SyncJournalEntry {
   const SyncJournalEntry({
     required this.mutation,
@@ -54,6 +66,12 @@ class SyncJournalEntry {
   final DateTime? firstSentAt;
   final SyncMutationResult? result;
   final SyncReconciliation? reconciliation;
+
+  /// 本机意图确定未生效：冲突、被拒绝，或响应丢失后权威状态不含该意图。
+  bool get isFailed =>
+      result is SyncMutationConflict ||
+      result is SyncMutationRejected ||
+      reconciliation == SyncReconciliation.intentNotPresent;
 }
 
 /// Handler 解释过的权威记录；删除记录也保留版本，以阻止旧数据复活。

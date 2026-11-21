@@ -195,7 +195,7 @@ class SyncRepository {
     await _db.transaction(() async {
       final client = await requireClient(scope);
       if (response.committedMutationId > client.lastIssuedMutationId) {
-        throw StateError('服务端处理水位超过本机历史，需要恢复客户端身份');
+        throw const SyncIdentityException('服务端处理水位超过本机历史');
       }
       final newlyCommitted =
           await (_db.select(_db.syncMutations)..where(
@@ -213,7 +213,7 @@ class SyncRepository {
       if (delta > 0 &&
           (newlyCommitted.length != delta ||
               newlyCommitted.any((row) => row.firstSentAt == null))) {
-        throw StateError('Push 确认了缺失或尚未发送的操作');
+        throw const SyncIdentityException('Push 确认了缺失或尚未发送的操作');
       }
       for (final result in response.results) {
         final row = await _requireMutation(scope, result.mutationId);
@@ -317,6 +317,10 @@ class SyncRepository {
   }
 
   /// 业务投影与 Cursor、水位共用事务；会话守卫在提交之前再次检查。
+  ///
+  /// [appliedMutations] 是本页中由本机操作产生的变更（Mutation ID → 权威记录），
+  /// 用于恢复响应丢失操作的准确结果；[onIntentFailed] 在本机意图确定未生效时、
+  /// 业务投影之前调用，由 Handler 决定如何保留本机资料。
   Future<void> applyRemotePage({
     required SyncScope scope,
     required List<SyncAuthoritativeRecord> records,
@@ -324,8 +328,10 @@ class SyncRepository {
     required int? serverLastMutationId,
     required int? acknowledgedMutationId,
     required bool replaceBaseline,
+    required Map<int, SyncAuthoritativeRecord> appliedMutations,
     required bool Function(SyncAuthoritativeRecord?, SyncMutation)
     matchesIntent,
+    required Future<void> Function(SyncJournalEntry) onIntentFailed,
     required bool Function() isCurrent,
     required Future<void> Function(
       List<SyncAuthoritativeRecord>,
@@ -346,7 +352,7 @@ class SyncRepository {
         committed > client.lastIssuedMutationId ||
         acknowledged < client.acknowledgedMutationId ||
         acknowledged > committed) {
-      throw StateError('服务端 Mutation 水位与本机历史不一致，需要恢复客户端身份');
+      throw const SyncIdentityException('服务端 Mutation 水位与本机历史不一致');
     }
     final pending = await pendingMutations(scope);
     if (pending.length !=
@@ -356,7 +362,7 @@ class SyncRepository {
               entry.$2.mutation.mutationId !=
               client.acknowledgedMutationId + entry.$1 + 1,
         )) {
-      throw StateError('Mutation 日志缺失或编号不连续，需要恢复客户端身份');
+      throw const SyncIdentityException('Mutation 日志缺失或编号不连续');
     }
     final newlyCommitted = pending
         .where(
@@ -367,7 +373,7 @@ class SyncRepository {
         .toList();
     if (newlyCommitted.length != committed - client.committedMutationId ||
         newlyCommitted.any((entry) => entry.firstSentAt == null)) {
-      throw StateError('服务端确认了缺失或未发送的操作');
+      throw const SyncIdentityException('服务端确认了缺失或未发送的操作');
     }
     if (replaceBaseline) {
       final previous = await authoritativeRecords(scope);
@@ -408,8 +414,11 @@ class SyncRepository {
         updatedAt: Value(_now()),
       ),
     );
+    await _recoverAppliedResults(scope, pending, appliedMutations, committed);
     final baseline = await authoritativeRecords(scope);
-    for (final entry in pending) {
+    for (final previous in pending) {
+      // 重新读取，包含刚恢复的处理结果。
+      final entry = (await journalEntry(scope, previous.mutation.mutationId))!;
       if (entry.mutation.mutationId > acknowledged ||
           (entry.result != null && entry.result is! SyncMutationDuplicate)) {
         continue;
@@ -436,7 +445,14 @@ class SyncRepository {
               ),
             ),
           );
+      if (resolution == SyncReconciliation.intentNotPresent) {
+        _log('本机操作未生效 mutationId=${entry.mutation.mutationId}');
+        await onIntentFailed(
+          (await journalEntry(scope, entry.mutation.mutationId))!,
+        );
+      }
     }
+    await _pruneJournal(scope, acknowledged);
     if (project != null) {
       await project(
         await authoritativeRecords(scope),
@@ -444,6 +460,142 @@ class SyncRepository {
       );
     }
     if (!isCurrent()) throw StateError('同步会话已失效');
+  });
+
+  /// Pull 中带本机来源编号的变更证明该操作已被应用；原 Push 响应丢失时据此
+  /// 恢复准确结果，后继操作才能继承真实版本，而不是退回原版本约束而冲突。
+  Future<void> _recoverAppliedResults(
+    SyncScope scope,
+    List<SyncJournalEntry> pending,
+    Map<int, SyncAuthoritativeRecord> appliedMutations,
+    int committed,
+  ) async {
+    final byId = {
+      for (final entry in pending) entry.mutation.mutationId: entry,
+    };
+    for (final MapEntry(key: mutationId, value: record)
+        in appliedMutations.entries) {
+      // 已安全确认的操作可能已清理，只恢复仍在队列中的操作。
+      final entry = byId[mutationId];
+      if (entry == null) continue;
+      if (mutationId > committed ||
+          entry.firstSentAt == null ||
+          entry.mutation.entityType != record.entityType ||
+          entry.mutation.naturalKey != record.naturalKey) {
+        throw const SyncIdentityException('服务端来源操作与本机日志不一致');
+      }
+      final result = entry.result;
+      if (result is SyncMutationAccepted &&
+          result.serverVersion == record.serverVersion) {
+        continue;
+      }
+      if (result != null && result is! SyncMutationDuplicate) {
+        throw StateError('服务端来源操作与已保存的处理结果不一致');
+      }
+      final recovered = SyncMutationResult.fromJson({
+        'mutationId': mutationId,
+        'status': 'applied',
+        'entityId': record.entityId,
+        'naturalKey': record.naturalKey,
+        'serverVersion': record.serverVersion,
+      });
+      await (_db.update(_db.syncMutations)..where(
+            (row) => _scope(row, scope) & row.mutationId.equals(mutationId),
+          ))
+          .write(
+            SyncMutationsCompanion(
+              resultJson: Value(jsonEncode(recovered.toJson())),
+            ),
+          );
+      _log('已从 Pull 恢复丢失的处理结果 mutationId=$mutationId');
+    }
+  }
+
+  /// 日志只保留仍有用途的记录：未确认操作、未发送后继依赖的成功前驱，
+  /// 以及每个实体最近一次失败（供用户查看，直到被后续操作取代或确认知晓）。
+  Future<void> _pruneJournal(SyncScope scope, int acknowledged) async {
+    final rows =
+        await (_db.select(_db.syncMutations)
+              ..where((row) => _scope(row, scope))
+              ..orderBy([(row) => OrderingTerm.asc(row.mutationId)]))
+            .get();
+    final entries = rows.map(_entry).toList(growable: false);
+    final latest = <(String, String), int>{
+      for (final entry in entries)
+        (entry.mutation.entityType, entry.mutation.naturalKey):
+            entry.mutation.mutationId,
+    };
+    final predecessors = {
+      for (final entry in entries)
+        if (entry.mutation.mutationId > acknowledged &&
+            entry.firstSentAt == null)
+          ?entry.predecessorMutationId,
+    };
+    final obsolete = [
+      for (final entry in entries)
+        if (entry.mutation.mutationId <= acknowledged &&
+            !(entry.isFailed &&
+                latest[(
+                      entry.mutation.entityType,
+                      entry.mutation.naturalKey,
+                    )] ==
+                    entry.mutation.mutationId) &&
+            !(entry.result is SyncMutationAccepted &&
+                predecessors.contains(entry.mutation.mutationId)))
+          entry.mutation.mutationId,
+    ];
+    if (obsolete.isEmpty) return;
+    await (_db.delete(
+      _db.syncMutations,
+    )..where((row) => _scope(row, scope) & row.mutationId.isIn(obsolete))).go();
+  }
+
+  /// 每个实体最近一次操作未生效时返回该操作；被后续操作取代的失败不再展示。
+  Future<List<SyncJournalEntry>> failedMutations(SyncScope scope) async {
+    final latest = <(String, String), SyncJournalEntry>{
+      for (final entry in await journal(scope))
+        (entry.mutation.entityType, entry.mutation.naturalKey): entry,
+    };
+    return latest.values
+        .where((entry) => entry.isFailed)
+        .toList(growable: false);
+  }
+
+  /// 用户确认知晓后删除已安全确认的失败记录；未确认的记录仍属于连续队列。
+  Future<void> dismissFailures(SyncScope scope) => _db.transaction(() async {
+    final client = await requireClient(scope);
+    final failed = [
+      for (final entry in await journal(scope))
+        if (entry.isFailed &&
+            entry.mutation.mutationId <= client.acknowledgedMutationId)
+          entry.mutation.mutationId,
+    ];
+    if (failed.isEmpty) return;
+    await (_db.delete(
+      _db.syncMutations,
+    )..where((row) => _scope(row, scope) & row.mutationId.isIn(failed))).go();
+    _log('已确认知晓同步失败 count=${failed.length}');
+  });
+
+  /// 删除账号的同步身份、队列和权威基线；下次启动重新 Bootstrap 并走首次选择。
+  /// [userId] 为 null 时清理全部账号，用于恢复备份后的数据库。
+  Future<void> deleteSyncState({String? userId}) => _db.transaction(() async {
+    if (userId == null) {
+      await _db.delete(_db.syncMutations).go();
+      await _db.delete(_db.syncAuthoritativeRecords).go();
+      await _db.delete(_db.syncClientStates).go();
+    } else {
+      await (_db.delete(
+        _db.syncMutations,
+      )..where((row) => row.userId.equals(userId))).go();
+      await (_db.delete(
+        _db.syncAuthoritativeRecords,
+      )..where((row) => row.userId.equals(userId))).go();
+      await (_db.delete(
+        _db.syncClientStates,
+      )..where((row) => row.userId.equals(userId))).go();
+    }
+    _log('同步身份已重置 scope=${userId == null ? 'all' : 'account'}');
   });
 
   /// 保留已处理日志供失败反馈及后继操作取基础版本；不再参与乐观重放。

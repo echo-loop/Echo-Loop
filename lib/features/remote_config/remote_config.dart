@@ -18,6 +18,10 @@ enum RemoteFeature {
 
   /// 是否启用原生评分提醒；默认关闭，需由远程配置显式开启。
   inAppReview,
+
+  /// 是否启用多端用户同步；默认关闭，由提供同步接口的后端显式开启，
+  /// 后端尚未部署或需要紧急停用时客户端不请求同步、不提示首次选择。
+  userSync,
 }
 
 class RemoteConfigContext {
@@ -69,12 +73,14 @@ class RemoteConfigFeatures {
     ),
     this.aiChatAssistant = const RemoteFeatureConfig(enabled: true),
     this.inAppReview = const RemoteFeatureConfig(enabled: false),
+    this.userSync = const RemoteFeatureConfig(enabled: false),
   });
 
   final RemoteFeatureConfig cloudDriveImport;
   final RemoteFeatureConfig showStoreWebCheckoutFallback;
   final RemoteFeatureConfig aiChatAssistant;
   final RemoteFeatureConfig inAppReview;
+  final RemoteFeatureConfig userSync;
 
   static const defaults = RemoteConfigFeatures();
 
@@ -97,6 +103,10 @@ class RemoteConfigFeatures {
         json['inAppReview'],
         enabled: defaults.inAppReview.enabled,
       ),
+      userSync: RemoteFeatureConfig.fromJson(
+        json['userSync'],
+        enabled: defaults.userSync.enabled,
+      ),
     );
   }
 
@@ -107,6 +117,7 @@ class RemoteConfigFeatures {
         showStoreWebCheckoutFallback.enabled,
       RemoteFeature.aiChatAssistant => aiChatAssistant.enabled,
       RemoteFeature.inAppReview => inAppReview.enabled,
+      RemoteFeature.userSync => userSync.enabled,
     };
   }
 
@@ -115,6 +126,7 @@ class RemoteConfigFeatures {
     'showStoreWebCheckoutFallback': showStoreWebCheckoutFallback.toJson(),
     'aiChatAssistant': aiChatAssistant.toJson(),
     'inAppReview': inAppReview.toJson(),
+    'userSync': userSync.toJson(),
   };
 }
 

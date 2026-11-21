@@ -200,7 +200,7 @@ void main() {
           ],
         }),
       ),
-      throwsStateError,
+      throwsA(isA<SyncIdentityException>()),
     );
     expect((await repository.requireClient(scope)).committedMutationId, 0);
   });

@@ -27,6 +27,7 @@ import '../services/app_network_image_cache.dart';
 import '../theme/app_theme.dart';
 import '../theme/list_item_text_styles.dart';
 import '../utils/time_format.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/common/app_popup_menu.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../widgets/dialogs/confirm_dialog.dart';
@@ -883,8 +884,10 @@ void _showRemoveCommunityConfirmDialog(
     await ref.read(communityEnrollmentProvider.notifier).remove(collection.id);
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.userSyncFailed)));
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: l10n.userSyncFailed,
+      );
     }
   }
 }

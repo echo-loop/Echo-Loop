@@ -2540,14 +2540,43 @@
       }
     }
   },
-  "userSyncFailures": "{count} changes were not applied. Check your subscriptions and retry.",
-  "@userSyncFailures": {
+  "userSyncFailureUnavailable": "“{name}” is no longer available. It stays on this device but won't sync to your other devices.",
+  "@userSyncFailureUnavailable": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "name": {
+        "type": "String"
       }
     }
   },
+  "userSyncFailureConflict": "“{name}” was changed on another device, so the change on this device wasn't applied.",
+  "@userSyncFailureConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "userSyncFailureNotApplied": "Changes to “{name}” couldn't be synced. Please try again.",
+  "@userSyncFailureNotApplied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "userSyncFailuresMultiple": "Changes to {count} collections couldn't be synced, including “{name}”.",
+  "@userSyncFailuresMultiple": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "userSyncFailureUnknownCollection": "a removed collection",
+  "userSyncDismissFailures": "Got it",
   "userSyncChecking": "Checking cloud subscriptions…",
   "userSyncRunning": "Syncing subscriptions…",
   "userSyncOffline": "Sync unavailable. Changes are saved on this device.",
