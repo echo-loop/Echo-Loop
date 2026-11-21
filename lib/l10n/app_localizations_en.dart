@@ -5497,4 +5497,83 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageCurrentMonth => 'Current Month';
+  String get userSyncTitle => 'Sync shared collections';
+
+  @override
+  String get userSyncScope =>
+      'Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.';
+
+  @override
+  String userSyncCounts(int localCount, int cloudCount) {
+    return 'On this device: $localCount · In the cloud: $cloudCount';
+  }
+
+  @override
+  String get userSyncCloud => 'Use cloud subscriptions';
+
+  @override
+  String get userSyncMerge => 'Merge both';
+
+  @override
+  String get userSyncLocal => 'Use this device';
+
+  @override
+  String get userSyncRemovalWarning =>
+      'Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.';
+
+  @override
+  String get userSyncStart => 'Start syncing';
+
+  @override
+  String get userSyncLater => 'Later';
+
+  @override
+  String get userSyncChoose => 'Choose how to sync';
+
+  @override
+  String userSyncPending(int count) {
+    return '$count changes pending';
+  }
+
+  @override
+  String userSyncFailures(int count) {
+    return '$count changes were not applied. Check your subscriptions and retry.';
+  }
+
+  @override
+  String get userSyncChecking => 'Checking cloud subscriptions…';
+
+  @override
+  String get userSyncRunning => 'Syncing subscriptions…';
+
+  @override
+  String get userSyncOffline =>
+      'Sync unavailable. Changes are saved on this device.';
+
+  @override
+  String get userSyncSignIn => 'Sign in again to continue syncing';
+
+  @override
+  String get userSyncFailed =>
+      'Sync failed. Retry, or update the app if the protocol is unsupported.';
+
+  @override
+  String get userSyncSynced => 'Subscriptions are synced';
+
+  @override
+  String userSyncLastSuccess(String time) {
+    return 'Last synced: $time';
+  }
+
+  @override
+  String get userSyncBeforeSignOut => 'Unsynced changes';
+
+  @override
+  String get userSyncSignOutAfterSync => 'Sync and sign out';
+
+  @override
+  String get userSyncDiscardSignOut => 'Discard changes and sign out';
+
+  @override
+  String get userSyncCollectionPending => 'Shared collection (details pending)';
 }

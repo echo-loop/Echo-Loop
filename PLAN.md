@@ -17,3 +17,4 @@ Echo Loop 帮助学习者围绕自己选择的音视频材料，完成精听、�
 
 - 当前产品路线图见 [TASKS.md](./TASKS.md)。
 - 开发环境与贡献方式见 [README.md](./README.md) 的“给开发者”章节。
+- 多端同步实现与验收进度见 [docs/user-sync-progress-plan.md](./docs/user-sync-progress-plan.md)。

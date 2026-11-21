@@ -16,6 +16,7 @@ import '../features/community_collections/widgets/community_badge.dart';
 import '../widgets/import_audio_sheet.dart';
 import '../features/remote_config/remote_config.dart';
 import '../features/remote_config/remote_config_providers.dart';
+import '../features/auth/sign_in_required_dialog.dart';
 import '../features/podcast/podcast_info_sheet.dart';
 import '../features/user_region/user_region_providers.dart';
 import '../models/collection.dart';
@@ -860,6 +861,13 @@ void _showRemoveCommunityConfirmDialog(
 ) async {
   final l10n = AppLocalizations.of(context)!;
 
+  final signedIn = await ensureSignedInForAction(
+    context: context,
+    ref: ref,
+    title: l10n.communityCollectionSignInRequiredTitle,
+    message: l10n.communityCollectionSignInRequiredMessage,
+  );
+  if (!signedIn || !context.mounted) return;
   final confirmed = await showConfirmDialog(
     context: context,
     title: l10n.removeCommunityConfirmTitle(collection.name),
@@ -870,8 +878,14 @@ void _showRemoveCommunityConfirmDialog(
     cancelLabel: l10n.cancel,
   );
 
-  if (confirmed == true) {
+  if (confirmed != true || !context.mounted) return;
+  try {
     await ref.read(communityEnrollmentProvider.notifier).remove(collection.id);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.userSyncFailed)));
+    }
   }
 }
 

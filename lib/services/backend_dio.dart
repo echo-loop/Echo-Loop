@@ -42,6 +42,7 @@ Options authRetryOnceOptions({
 ///
 /// 工厂统一安装 client-info 与请求日志；HTTP/2 等差异化能力由各 client 追加。
 /// 传入 [endpointRouter] 后，每次请求发送前会读取最新的区域 API 地址。
+/// 私有数据接口可关闭 [logBodies]，仅记录请求元信息。
 ///
 /// [baseUrl] 为空时表示各请求用完整 URL（header 仍随每个请求上送，故仅用于纯后端 Dio）。
 /// [appVersion] 为空/null 时省略版本 header（降级不阻断，见 [clientInfoHeaders]）。
@@ -53,6 +54,7 @@ Dio createBackendDio({
   Duration receiveTimeout = const Duration(seconds: 30),
   String apiLogTag = 'BACKEND',
   void Function(String message)? apiLogPrint,
+  bool logBodies = true,
 }) {
   final dio = Dio(
     BaseOptions(
@@ -66,7 +68,11 @@ Dio createBackendDio({
     dio.interceptors.add(RuntimeApiEndpointInterceptor(endpointRouter));
   }
   dio.interceptors.add(
-    ApiLogInterceptor(tag: apiLogTag, logPrint: apiLogPrint),
+    ApiLogInterceptor(
+      tag: apiLogTag,
+      logPrint: apiLogPrint,
+      logBodies: logBodies,
+    ),
   );
   // E6：读取权益信号响应头，服务端权益变化（退款/到期）时提示订阅层回源对账。
   dio.interceptors.add(EntitlementSignalInterceptor());
@@ -86,6 +92,7 @@ Dio createAuthenticatedBackendDio({
   Duration receiveTimeout = const Duration(seconds: 30),
   String apiLogTag = 'BACKEND',
   void Function(String message)? apiLogPrint,
+  bool logBodies = true,
 }) {
   final dio = createBackendDio(
     baseUrl: baseUrl,
@@ -95,6 +102,7 @@ Dio createAuthenticatedBackendDio({
     receiveTimeout: receiveTimeout,
     apiLogTag: apiLogTag,
     apiLogPrint: apiLogPrint,
+    logBodies: logBodies,
   );
   if (tokenCoordinator != null) {
     dio.interceptors.insert(

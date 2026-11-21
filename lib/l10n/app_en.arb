@@ -2511,5 +2511,59 @@
   "usageFeatureListenRepeat": "Cloud recognition",
   "usageCurrentDay": "Today",
   "usageCurrentWeek": "Current Week",
-  "usageCurrentMonth": "Current Month"
+  "usageCurrentMonth": "Current Month",
+  "userSyncTitle": "Sync shared collections",
+  "userSyncScope": "Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.",
+  "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",
+  "@userSyncCounts": {
+    "placeholders": {
+      "localCount": {
+        "type": "int"
+      },
+      "cloudCount": {
+        "type": "int"
+      }
+    }
+  },
+  "userSyncCloud": "Use cloud subscriptions",
+  "userSyncMerge": "Merge both",
+  "userSyncLocal": "Use this device",
+  "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.",
+  "userSyncStart": "Start syncing",
+  "userSyncLater": "Later",
+  "userSyncChoose": "Choose how to sync",
+  "userSyncPending": "{count} changes pending",
+  "@userSyncPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "userSyncFailures": "{count} changes were not applied. Check your subscriptions and retry.",
+  "@userSyncFailures": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "userSyncChecking": "Checking cloud subscriptions…",
+  "userSyncRunning": "Syncing subscriptions…",
+  "userSyncOffline": "Sync unavailable. Changes are saved on this device.",
+  "userSyncSignIn": "Sign in again to continue syncing",
+  "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",
+  "userSyncSynced": "Subscriptions are synced",
+  "userSyncLastSuccess": "Last synced: {time}",
+  "@userSyncLastSuccess": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "userSyncBeforeSignOut": "Unsynced changes",
+  "userSyncSignOutAfterSync": "Sync and sign out",
+  "userSyncDiscardSignOut": "Discard changes and sign out",
+  "userSyncCollectionPending": "Shared collection (details pending)"
 }

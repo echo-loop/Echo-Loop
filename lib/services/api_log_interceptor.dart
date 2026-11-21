@@ -27,12 +27,16 @@ class ApiLogInterceptor extends Interceptor {
   /// 日志输出函数（接收已格式化的消息体，不含 tag 前缀）
   final void Function(String message) logPrint;
 
+  /// 用户同步等私有数据接口只记录请求元信息，不输出业务正文。
+  final bool logBodies;
+
   /// 记录请求起始时间的 extra key（用于计算耗时）
   static const _startTimeKey = '_apiLogStartMs';
 
   ApiLogInterceptor({
     required this.tag,
     void Function(String message)? logPrint,
+    this.logBodies = true,
   }) : logPrint = logPrint ?? ((message) => AppLogger.log(tag, message));
 
   @override
@@ -40,7 +44,7 @@ class ApiLogInterceptor extends Interceptor {
     options.extra[_startTimeKey] = DateTime.now().millisecondsSinceEpoch;
     final buffer = StringBuffer()
       ..writeln('→ ${options.method} ${_sanitizeUri(options.uri)}');
-    if (options.data != null) {
+    if (logBodies && options.data != null) {
       buffer.writeln('  请求体: ${_stringifyBody(options.data)}');
     }
     logPrint(buffer.toString().trimRight());
@@ -57,7 +61,9 @@ class ApiLogInterceptor extends Interceptor {
         '${_httpVersionSuffix(response.extra)}',
       );
     // 流式响应体是未消费的 ResponseBody，序列化它会破坏流；只记状态行。
-    if (request.responseType == ResponseType.stream) {
+    if (!logBodies) {
+      buffer.writeln('  响应体: (已省略)');
+    } else if (request.responseType == ResponseType.stream) {
       buffer.writeln('  响应体: (流式，略)');
     } else {
       buffer.writeln('  响应体: ${_stringifyBody(response.data)}');
@@ -86,7 +92,9 @@ class ApiLogInterceptor extends Interceptor {
       buffer.writeln(
         '  状态码: ${response.statusCode} ${response.statusMessage ?? ''}',
       );
-      if (request.responseType == ResponseType.stream) {
+      if (!logBodies) {
+        buffer.writeln('  响应体: (已省略)');
+      } else if (request.responseType == ResponseType.stream) {
         buffer.writeln('  响应体: (流式，略)');
       } else {
         buffer.writeln('  响应体: ${_stringifyBody(response.data)}');

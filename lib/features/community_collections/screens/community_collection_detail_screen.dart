@@ -37,9 +37,7 @@ class _CommunityCollectionDetailScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (ref
-              .read(communityCollectionFilesProvider(widget.remoteId))
-              .value !=
+      if (ref.read(communityCollectionFilesProvider(widget.remoteId)).value !=
           null) {
         unawaited(_forceRefreshRemoteFiles());
       }
@@ -134,19 +132,28 @@ class _CommunityCollectionDetailScreenState
     );
     if (!allowed || !context.mounted) return;
     try {
+      final metadata =
+          ref
+              .read(communityCollectionFilesProvider(widget.remoteId))
+              .value
+              ?.collection ??
+          ref
+              .read(discoverCommunityCollectionsProvider)
+              .value
+              ?.items
+              .where((item) => item.id == widget.remoteId)
+              .firstOrNull;
       await ref
           .read(communityEnrollmentProvider.notifier)
-          .enroll(widget.remoteId);
+          .enroll(widget.remoteId, metadata: metadata);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.enrollFailed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.enrollFailed)));
       }
     }
   }

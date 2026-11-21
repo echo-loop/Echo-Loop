@@ -89,15 +89,13 @@ class CommunitySyncService {
 
   CommunitySyncService({
     required db.AppDatabase database,
-    required CommunityCollectionApi api,
+    required this._api,
     CommunityFileLifecycleService? fileLifecycle,
-    SharedPreferences? preferences,
+    this._preferences,
     DateTime Function()? now,
   }) : _db = database,
-       _api = api,
        _fileLifecycle =
            fileLifecycle ?? CommunityFileLifecycleService(database: database),
-       _preferences = preferences,
        _now = now ?? DateTime.now {
     _refresh = RefreshCoordinator<String, CommunitySyncOutcome>(now: _now);
   }
@@ -195,7 +193,7 @@ class CommunitySyncService {
   /// 判断单合集是否需要同步；force 忽略基线。
   /// 缺少远端 ID 的失效合集只修复一次。
   bool _shouldSyncCollection(db.Collection local, {required bool force}) {
-    if (force) return true;
+    if (force || local.communityContentPending) return true;
     if (local.remoteId == null) return local.deprecatedAt == null;
     return _now().difference(_lastSyncAt(local)) >= throttleWindow;
   }
@@ -346,7 +344,11 @@ class CommunitySyncService {
     await (_db.update(
       _db.collections,
     )..where((t) => t.id.equals(localId))).write(
-      db.CollectionsCompanion(deprecatedAt: Value(now), updatedAt: Value(now)),
+      db.CollectionsCompanion(
+        deprecatedAt: Value(now),
+        updatedAt: Value(now),
+        communityContentPending: const Value(false),
+      ),
     );
   }
 
@@ -392,6 +394,12 @@ class CommunitySyncService {
     var failedFiles = 0;
 
     await _db.transaction(() async {
+      final current = await _db.collectionDao.getById(local.id);
+      if (current == null ||
+          current.deletedAt != null ||
+          current.syncOwnerUserId != local.syncOwnerUserId) {
+        throw StateError('社区订阅已移除，丢弃迟到的内容刷新');
+      }
       for (final file in files) {
         final existingInCollection = localByRemoteId[file.id];
         final alreadyLinked = existingInCollection != null;
@@ -476,6 +484,7 @@ class CommunitySyncService {
       )..where((t) => t.id.equals(local.id))).write(
         db.CollectionsCompanion(
           source: const Value('community'),
+          communityContentPending: const Value(false),
           name: Value(catalogEntry.name),
           description: Value(catalogEntry.description),
           coverUrl: Value(catalogEntry.coverUrl),

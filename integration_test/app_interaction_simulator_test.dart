@@ -1,7 +1,6 @@
-/// 通用 App 交互模拟器 smoke test。
+/// 通用交互模拟器入口与用户同步定向场景。
 ///
-/// 该测试只验证模拟器能启动一个最小可交互页面、执行交互并采集日志，不验证某个
-/// 业务功能；具体业务测试可以将同一个模拟器复用到真实 App 页面。
+/// 复用同一模拟器核验真实界面、数据库和业务日志，并保留最小 smoke 场景。
 library;
 
 import 'package:flutter/material.dart';
@@ -9,10 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/app_interaction_simulator.dart';
 import 'helpers/test_main_setup.dart';
+import '../test/features/user_sync/support/user_sync_ui_scenario.dart';
 
 void main() {
   setupIntegrationTestBinding();
   registerCommonSetUpAll();
+  userSyncUiScenario();
+  userSyncUiScenario(hasCloudHistory: true);
 
   testWidgets('通用交互模拟器可执行点击并采集日志', (tester) async {
     tester.view.physicalSize = const Size(500, 900);

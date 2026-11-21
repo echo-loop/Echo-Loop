@@ -1,0 +1,271 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:echo_loop/database/app_database.dart';
+import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
+import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
+import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late AppDatabase database;
+  late SyncRepository repository;
+  late SyncScope scope;
+
+  Future<void> writeCollection(AppDatabase db) => db.collectionDao.upsert(
+    CollectionsCompanion.insert(
+      id: 'local-1',
+      name: '测试合集',
+      createdDate: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    ),
+  );
+
+  Future<SyncMutation> enqueue({
+    Future<void> Function(AppDatabase)? writeLocal,
+  }) => repository.enqueue(
+    scope: scope,
+    entityType: 'collection_subscription',
+    naturalKey: 'collection-1',
+    action: 'subscribe',
+    baseVersion: null,
+    data: {'collectionId': 'collection-1'},
+    writeLocal: writeLocal ?? (_) async {},
+  );
+
+  setUp(() async {
+    database = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    var nextClient = 0;
+    repository = SyncRepository(
+      database: database,
+      createClientId: () => 'client-${++nextClient}',
+    );
+    scope = (await repository.getOrCreateClient('user-a')).scope;
+  });
+
+  tearDown(() => database.close());
+
+  test('本地业务变更与连续编号入队同时提交', () async {
+    final first = await enqueue(writeLocal: writeCollection);
+    final second = await enqueue();
+    final client = await repository.requireClient(scope);
+
+    expect(await database.collectionDao.getById('local-1'), isNotNull);
+    expect([first.mutationId, second.mutationId], [1, 2]);
+    expect(client.lastIssuedMutationId, 2);
+    expect(client.acknowledgedMutationId, 0);
+    expect((await repository.pendingMutations(scope)).length, 2);
+  });
+
+  test('业务写入抛错时回滚业务、队列和编号', () async {
+    await expectLater(
+      enqueue(
+        writeLocal: (db) async {
+          await writeCollection(db);
+          throw StateError('模拟本地写入失败');
+        },
+      ),
+      throwsStateError,
+    );
+    expect(await database.collectionDao.getById('local-1'), isNull);
+    expect(await repository.pendingMutations(scope), isEmpty);
+    expect((await enqueue()).mutationId, 1);
+  });
+
+  test('队列写入失败时本地业务写入也回滚', () async {
+    await database.customStatement('''
+      CREATE TRIGGER reject_sync_mutation BEFORE INSERT ON sync_mutations
+      BEGIN SELECT RAISE(ABORT, '模拟队列写入失败'); END
+    ''');
+    await expectLater(
+      enqueue(writeLocal: writeCollection),
+      throwsA(isA<Exception>()),
+    );
+    expect(await database.collectionDao.getById('local-1'), isNull);
+    expect((await repository.requireClient(scope)).lastIssuedMutationId, 0);
+  });
+
+  test('并发入队仍分配连续且唯一的编号', () async {
+    final mutations = await Future.wait(List.generate(10, (_) => enqueue()));
+    expect(mutations.map((m) => m.mutationId).toSet().length, 10);
+    expect(
+      (await repository.pendingMutations(scope))
+          .map((m) => m.mutation.mutationId),
+      List.generate(10, (i) => i + 1),
+    );
+  });
+
+  test('账号不共享 Client ID、队列或编号', () async {
+    await enqueue();
+    final other = await repository.getOrCreateClient('user-b');
+    expect(other.scope.clientId, isNot(scope.clientId));
+    expect(other.lastIssuedMutationId, 0);
+    expect(await repository.pendingMutations(other.scope), isEmpty);
+    final forged = SyncScope(userId: 'user-b', clientId: scope.clientId);
+    await expectLater(repository.pendingMutations(forged), throwsStateError);
+  });
+
+  test('已发送操作只能重试原内容，拒绝修改基础版本', () async {
+    final mutation = await enqueue();
+    final first = await repository.prepareToSend(scope, mutation.mutationId);
+    final retry = await repository.prepareToSend(scope, mutation.mutationId);
+    expect(retry.toJson(), first.toJson());
+    await expectLater(
+      repository.prepareToSend(scope, mutation.mutationId, baseVersion: 9),
+      throwsStateError,
+    );
+  });
+
+  test('同一实体连续操作记录依赖，未发送操作可确定后继基础版本', () async {
+    await enqueue();
+    await enqueue();
+    final pending = await repository.pendingMutations(scope);
+    expect(pending.first.predecessorMutationId, isNull);
+    expect(pending.last.predecessorMutationId, 1);
+    final prepared = await repository.prepareToSend(scope, 2, baseVersion: 9);
+    expect(prepared.baseVersion, 9);
+    expect(
+      (await repository.prepareToSend(scope, 2)).toJson(),
+      prepared.toJson(),
+    );
+  });
+
+  test('伪造账号范围不能执行本地业务写入', () async {
+    final forged = SyncScope(userId: 'other-user', clientId: scope.clientId);
+    await expectLater(
+      repository.enqueue(
+        scope: forged,
+        entityType: 'collection_subscription',
+        naturalKey: 'key',
+        action: 'subscribe',
+        baseVersion: null,
+        data: {},
+        writeLocal: writeCollection,
+      ),
+      throwsStateError,
+    );
+    expect(await database.collectionDao.getById('local-1'), isNull);
+  });
+
+  test('Push 提交与 conflict 结果持久化，但不安全确认或删除队列', () async {
+    await enqueue();
+    await repository.prepareToSend(scope, 1);
+    await repository.savePushResponse(
+      scope,
+      SyncPushResponse.fromJson({
+        'committedMutationId': 1,
+        'results': [
+          {
+            'mutationId': 1,
+            'status': 'conflict',
+            'entityId': 'server-1',
+            'naturalKey': 'collection-1',
+            'currentState': 'unsubscribed',
+            'currentServerVersion': 7,
+          },
+        ],
+      }),
+    );
+    final client = await repository.requireClient(scope);
+    final pending = await repository.pendingMutations(scope);
+    expect(client.committedMutationId, 1);
+    expect(client.acknowledgedMutationId, 0);
+    expect(pending.single.result, isA<SyncMutationConflict>());
+    await repository.savePushResponse(
+      scope,
+      SyncPushResponse.fromJson({
+        'committedMutationId': 1,
+        'results': [
+          {'mutationId': 1, 'status': 'duplicate'},
+        ],
+      }),
+    );
+    expect(
+      (await repository.pendingMutations(scope)).single.result,
+      isA<SyncMutationConflict>(),
+    );
+  });
+
+  test('非法 Push 结果不会推进提交水位或覆盖已存结果', () async {
+    await enqueue();
+    await expectLater(
+      repository.savePushResponse(
+        scope,
+        SyncPushResponse.fromJson({
+          'committedMutationId': 2,
+          'results': [
+            {'mutationId': 2, 'status': 'duplicate'},
+          ],
+        }),
+      ),
+      throwsStateError,
+    );
+    expect((await repository.requireClient(scope)).committedMutationId, 0);
+  });
+
+  test('权威版本守卫防止旧更新复活墓碑并按账号隔离', () async {
+    SyncAuthoritativeRecord record(int version, bool deleted) =>
+        SyncAuthoritativeRecord(
+          entityType: 'collection_subscription',
+          naturalKey: 'collection-1',
+          entityId: 'server-1',
+          serverVersion: version,
+          deleted: deleted,
+          data: {'collectionId': 'collection-1', 'serverVersion': version},
+        );
+    expect(
+      await repository.saveAuthoritativeRecord(scope, record(9, true)),
+      isTrue,
+    );
+    expect(
+      await repository.saveAuthoritativeRecord(scope, record(8, false)),
+      isFalse,
+    );
+    expect(
+      await repository.saveAuthoritativeRecord(scope, record(9, false)),
+      isFalse,
+    );
+    expect(
+      (await repository.authoritativeRecords(scope)).single.deleted,
+      isTrue,
+    );
+    final other = await repository.getOrCreateClient('user-b');
+    expect(await repository.authoritativeRecords(other.scope), isEmpty);
+  });
+
+  test('磁盘重启恢复 Client ID、队列、发送内容和编号', () async {
+    await database.close();
+    final dir = Directory.systemTemp.createTempSync('user_sync_restart_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/test.sqlite');
+    var disk = AppDatabase(
+      NativeDatabase(file, setup: configureAppDatabaseConnection),
+    );
+    var store = SyncRepository(database: disk);
+    final original = await store.getOrCreateClient('disk-user');
+    final mutation = await store.enqueue(
+      scope: original.scope,
+      entityType: 'collection_subscription',
+      naturalKey: 'collection-1',
+      action: 'subscribe',
+      baseVersion: null,
+      data: {'collectionId': 'collection-1'},
+      writeLocal: (_) async {},
+    );
+    await store.prepareToSend(original.scope, mutation.mutationId);
+    await disk.close();
+    disk = AppDatabase(
+      NativeDatabase(file, setup: configureAppDatabaseConnection),
+    );
+    addTearDown(disk.close);
+    store = SyncRepository(database: disk);
+    final restored = await store.getOrCreateClient('disk-user');
+    expect(restored.scope.clientId, original.scope.clientId);
+    expect(restored.lastIssuedMutationId, 1);
+    final pending = (await store.pendingMutations(restored.scope)).single;
+    expect(pending.mutation.toJson(), mutation.toJson());
+    expect(pending.firstSentAt, isNotNull);
+  });
+}

@@ -1,0 +1,483 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+
+import '../../../services/app_logger.dart';
+import '../data/sync_api_client.dart';
+import '../data/sync_repository.dart';
+import '../domain/sync_entity_handler.dart';
+import '../domain/sync_local_state.dart';
+import '../domain/sync_protocol.dart';
+
+enum SyncPhase {
+  stopped,
+  syncing,
+  idle,
+  offline,
+  authenticationRequired,
+  error,
+}
+
+class SyncStatus {
+  const SyncStatus(this.phase, {this.error, this.retryAfter});
+  final SyncPhase phase;
+  final Object? error;
+  final Duration? retryAfter;
+}
+
+/// 只负责同步协议循环；前台轮询、首次选择及账号 JWT 绑定由接入层负责。
+class SyncManager {
+  SyncManager({
+    required this._repository,
+    required this._remote,
+    required List<SyncEntityHandler> handlers,
+    double Function()? jitter,
+    DateTime Function()? now,
+    void Function(String)? log,
+  }) : _now = now ?? DateTime.now,
+       _jitter = jitter ?? Random().nextDouble,
+       _log = log ?? ((message) => AppLogger.log('UserSync', message)) {
+    for (final handler in handlers) {
+      if (_handlers.containsKey(handler.entityType)) {
+        throw ArgumentError('同步实体 Handler 重复');
+      }
+      _handlers[handler.entityType] = handler;
+    }
+  }
+
+  final SyncRepository _repository;
+  final SyncRemoteDataSource _remote;
+  final DateTime Function() _now;
+  final double Function() _jitter;
+  final void Function(String) _log;
+  final Map<String, SyncEntityHandler> _handlers = {};
+  final StreamController<SyncStatus> _statuses = StreamController.broadcast();
+  SyncStatus _status = const SyncStatus(SyncPhase.stopped);
+  SyncStatus get status => _status;
+  Stream<SyncStatus> get statuses => _statuses.stream;
+  SyncScope? _scope;
+  CancelToken? _cancel;
+  Timer? _retry;
+  DateTime? _retryAfterUntil;
+  String? _retryAfterUserId;
+  SyncApiException? _retryAfterFailure;
+  Future<void>? _running;
+  bool _requested = false;
+  bool _synchronizeLocal = false;
+  bool _disposed = false;
+  int _generation = 0;
+  int _failures = 0;
+
+  /// 选择完成之前只能读取云端基线，不投影、不上传本地旧数据。
+  Future<void> start(SyncScope scope, {required bool synchronizeLocal}) async {
+    if (_disposed) throw StateError('同步管理器已释放');
+    stop();
+    final generation = _generation;
+    final previous = _running;
+    if (previous != null) await previous;
+    if (_disposed || _scope != null || _generation != generation) {
+      throw StateError('同步管理器启动已被替代');
+    }
+    if (_retryAfterUserId != scope.userId) {
+      _retryAfterUntil = null;
+      _retryAfterFailure = null;
+      _retryAfterUserId = null;
+    }
+    _scope = scope;
+    _synchronizeLocal = synchronizeLocal;
+    _cancel = CancelToken();
+    _failures = 0;
+    await requestSync();
+  }
+
+  void stop() {
+    _generation++;
+    _scope = null;
+    _requested = false;
+    _retry?.cancel();
+    _retry = null;
+    _cancel?.cancel('同步会话结束');
+    _cancel = null;
+    _publish(const SyncStatus(SyncPhase.stopped));
+  }
+
+  Future<void> stopAndWait() async {
+    stop();
+    await _running;
+  }
+
+  Future<void> requestSync() {
+    if (_disposed) throw StateError('同步管理器已释放');
+    if (_scope == null || _status.phase == SyncPhase.authenticationRequired) {
+      return Future.value();
+    }
+    final notBefore = _retryAfterUntil;
+    final now = _now();
+    if (notBefore != null && now.isBefore(notBefore)) {
+      final remaining = notBefore.difference(now);
+      // 服务端冷却是硬边界，轮询、本地操作和前台恢复都不能提前绕过。
+      if (!(_retry?.isActive ?? false)) {
+        _retry = Timer(remaining, () {
+          unawaited(requestSync());
+        });
+      }
+      _publish(
+        SyncStatus(
+          SyncPhase.offline,
+          error: _retryAfterFailure,
+          retryAfter: remaining,
+        ),
+      );
+      return _running ?? Future.value();
+    }
+    _retryAfterUntil = null;
+    _retryAfterFailure = null;
+    _retryAfterUserId = null;
+    _retry?.cancel();
+    _retry = null;
+    _requested = true;
+    return _running ??= _drain().whenComplete(() => _running = null);
+  }
+
+  Future<void> _drain() async {
+    final scope = _scope!;
+    final generation = _generation;
+    bool isCurrent() =>
+        !_disposed && _generation == generation && _scope == scope;
+    final cancel = _cancel!;
+    while (_requested && isCurrent()) {
+      _requested = false;
+      _publish(const SyncStatus(SyncPhase.syncing));
+      _log('同步循环开始 generation=$generation');
+      try {
+        await _synchronize(scope, cancel, isCurrent);
+        if (!isCurrent()) return;
+        await _repository.inSession(
+          isCurrent,
+          () => _repository.markSuccessful(scope),
+        );
+        if (!isCurrent()) return;
+        _failures = 0;
+        _publish(const SyncStatus(SyncPhase.idle));
+        _log('同步循环完成 generation=$generation');
+      } catch (error) {
+        // 编排边界统一暴露失败；持久化和协议层保留原始异常，不伪装成功。
+        if (!isCurrent()) return;
+        _requested = false;
+        final statusCode = switch (error) {
+          SyncApiException(:final statusCode) => statusCode,
+          DioException(:final response) => response?.statusCode,
+          _ => null,
+        };
+        final authentication = statusCode == 401;
+        final retryable =
+            error is DioException &&
+                {
+                  DioExceptionType.connectionTimeout,
+                  DioExceptionType.sendTimeout,
+                  DioExceptionType.receiveTimeout,
+                  DioExceptionType.connectionError,
+                  DioExceptionType.unknown,
+                }.contains(error.type) ||
+            statusCode == 429 ||
+            (statusCode != null && statusCode >= 500);
+        Duration? delay;
+        if (retryable) {
+          const seconds = [1, 2, 4, 8, 16, 30];
+          final base = seconds[min(_failures++, seconds.length - 1)];
+          delay = error is SyncApiException && error.retryAfter != null
+              ? error.retryAfter
+              : Duration(
+                  milliseconds: (base * 1000 * (1 + _jitter() * .2)).round(),
+                );
+          if (error is SyncApiException && error.retryAfter != null) {
+            _retryAfterUntil = _now().add(delay!);
+            _retryAfterUserId = scope.userId;
+            _retryAfterFailure = error;
+          }
+          _retry = Timer(delay!, () {
+            unawaited(requestSync());
+          });
+        }
+        _publish(
+          SyncStatus(
+            authentication
+                ? SyncPhase.authenticationRequired
+                : retryable
+                ? SyncPhase.offline
+                : SyncPhase.error,
+            error: error,
+            retryAfter: delay,
+          ),
+        );
+        _log(
+          '同步循环暂停 generation=$generation errorType=${error.runtimeType} code=${error is SyncApiException ? error.code : null} retryMs=${delay?.inMilliseconds}',
+        );
+        return;
+      }
+    }
+  }
+
+  SyncEntityHandler _handler(String entityType) =>
+      _handlers[entityType] ?? (throw const FormatException('未知同步实体，需要升级客户端'));
+
+  Future<void> _project(
+    SyncScope scope,
+    List<SyncAuthoritativeRecord> baseline,
+    List<SyncJournalEntry> pending,
+  ) async {
+    final records = <(String, String), SyncAuthoritativeRecord>{
+      for (final record in baseline)
+        (record.entityType, record.naturalKey): record,
+    };
+    for (final record in baseline) {
+      _handler(record.entityType);
+    }
+    for (final entry in pending) {
+      if (entry.result is SyncMutationConflict ||
+          entry.result is SyncMutationRejected) {
+        continue;
+      }
+      final mutation = entry.mutation;
+      final key = (mutation.entityType, mutation.naturalKey);
+      records[key] = _handler(mutation.entityType)
+          .replay(records[key], mutation);
+    }
+    for (final handler in _handlers.values) {
+      await handler.project(
+        scope,
+        records.values
+            .where((record) => record.entityType == handler.entityType)
+            .toList(growable: false),
+      );
+    }
+  }
+
+  Future<void> _synchronize(
+    SyncScope scope,
+    CancelToken cancel,
+    bool Function() isCurrent,
+  ) async {
+    var client = await _repository.requireClient(scope);
+    if (!isCurrent()) return;
+    try {
+      if (!client.bootstrapCompleted) {
+        await _bootstrap(scope, cancel, isCurrent);
+      } else {
+        await _pull(scope, cancel, isCurrent);
+      }
+    } on SyncApiException catch (error) {
+      if (error.code != 'SYNC_CURSOR_EXPIRED') rethrow;
+      if (!isCurrent()) return;
+      await _bootstrap(scope, cancel, isCurrent);
+    }
+    if (!_synchronizeLocal || !isCurrent()) return;
+    while (isCurrent()) {
+      client = await _repository.requireClient(scope);
+      final pending = await _repository.pendingMutations(scope);
+      if (!isCurrent()) return;
+      final unsent = pending.where(
+        (entry) => entry.mutation.mutationId > client.committedMutationId,
+      );
+      if (unsent.isEmpty) {
+        if (client.lastIssuedMutationId != client.committedMutationId) {
+          throw StateError('Mutation 日志缺失，需要恢复客户端身份');
+        }
+        return;
+      }
+      final entry = unsent.first;
+      if (entry.mutation.mutationId != client.committedMutationId + 1) {
+        throw StateError('Mutation 编号存在缺口，需要恢复客户端身份');
+      }
+      int? baseVersion;
+      if (entry.firstSentAt == null && entry.predecessorMutationId != null) {
+        final predecessor = await _repository.journalEntry(
+          scope,
+          entry.predecessorMutationId!,
+        );
+        final result = predecessor?.result;
+        if (result is SyncMutationAccepted) baseVersion = result.serverVersion;
+        // 响应丢失时没有可靠的原结果，保留原版本约束，接受 conflict。
+      }
+      if (!isCurrent()) return;
+      final mutation = await _repository.inSession(
+        isCurrent,
+        () => _repository.prepareToSend(
+          scope,
+          entry.mutation.mutationId,
+          baseVersion: baseVersion,
+        ),
+      );
+      if (!isCurrent()) return;
+      _log('发送待传操作 mutationId=${mutation.mutationId}');
+      final response = await _remote.push(
+        clientId: scope.clientId,
+        mutations: [mutation],
+        cancelToken: cancel,
+      );
+      if (!isCurrent()) return;
+      if (response.results.length != 1 ||
+          response.results.single.mutationId != mutation.mutationId) {
+        throw const FormatException('Push 处理结果与操作不匹配');
+      }
+      await _repository.inSession(
+        isCurrent,
+        () => _repository.savePushResponse(scope, response),
+      );
+      if (!isCurrent()) return;
+      try {
+        await _pull(scope, cancel, isCurrent);
+      } on SyncApiException catch (error) {
+        if (error.code != 'SYNC_CURSOR_EXPIRED') rethrow;
+        if (!isCurrent()) return;
+        await _bootstrap(scope, cancel, isCurrent);
+      }
+    }
+  }
+
+  bool _matchesIntent(
+    SyncAuthoritativeRecord? baseline,
+    SyncMutation mutation,
+  ) => _handler(mutation.entityType).matchesIntent(baseline, mutation);
+
+  Future<List<SyncAuthoritativeRecord>> _resultRecords(SyncScope scope) async =>
+      [
+        for (final entry in await _repository.pendingMutations(scope))
+          if (_handler(entry.mutation.entityType).recordFromResult(entry)
+              case final record?)
+            record,
+      ];
+
+  Future<void> _pull(
+    SyncScope scope,
+    CancelToken cancel,
+    bool Function() isCurrent,
+  ) async {
+    var cursor = (await _repository.requireClient(scope)).pullCursor;
+    while (isCurrent()) {
+      final page = await _remote.pull(
+        clientId: scope.clientId,
+        cursor: cursor,
+        cancelToken: cancel,
+      );
+      if (!isCurrent()) return;
+      _validatePage(page, cursor);
+      final recovered = await _resultRecords(scope);
+      if (!isCurrent()) return;
+      final records = page.changes
+          .map(
+            (change) =>
+                _handler(change.record.entityType).decode(change.record),
+          )
+          .toList();
+      await _repository.applyRemotePage(
+        scope: scope,
+        records: [...recovered, ...records],
+        cursor: page.nextCursor,
+        serverLastMutationId: page.serverLastMutationId,
+        acknowledgedMutationId: page.acknowledgedMutationId,
+        replaceBaseline: false,
+        matchesIntent: _matchesIntent,
+        isCurrent: isCurrent,
+        project: _synchronizeLocal
+            ? (records, pending) => _project(scope, records, pending)
+            : null,
+      );
+      _log(
+        'Pull 原子提交 cursor=${page.nextCursor} count=${records.length} acknowledged=${page.acknowledgedMutationId}',
+      );
+      cursor = page.nextCursor;
+      if (!page.hasMore) return;
+    }
+  }
+
+  void _validatePage(SyncPullResponse page, int cursor) {
+    if (page.nextCursor < cursor ||
+        page.changes.any((change) => change.seq <= cursor)) {
+      throw const FormatException('Pull Cursor 无效');
+    }
+  }
+
+  Future<void> _bootstrap(
+    SyncScope scope,
+    CancelToken cancel,
+    bool Function() isCurrent,
+  ) async {
+    final records = <(String, String), SyncAuthoritativeRecord>{
+      for (final record in await _resultRecords(scope))
+        (record.entityType, record.naturalKey): record,
+    };
+    String? token;
+    int? baseCursor;
+    final seenTokens = <String>{};
+    do {
+      if (!isCurrent()) return;
+      final page = await _remote.bootstrap(
+        pageToken: token,
+        cancelToken: cancel,
+      );
+      if (!isCurrent()) return;
+      baseCursor ??= page.baseCursor;
+      if (baseCursor != page.baseCursor) {
+        throw const FormatException('Bootstrap 基准 Cursor 不一致');
+      }
+      for (final item in page.items) {
+        final record = _handler(item.entityType).decode(item);
+        final key = (record.entityType, record.naturalKey);
+        if ((records[key]?.serverVersion ?? -1) < record.serverVersion) {
+          records[key] = record;
+        }
+      }
+      token = page.nextPageToken;
+      if (token != null && !seenTokens.add(token)) {
+        throw const FormatException('Bootstrap 分页 Token 重复');
+      }
+    } while (token != null);
+    var cursor = baseCursor;
+    SyncPullResponse page;
+    do {
+      if (!isCurrent()) return;
+      page = await _remote.pull(
+        clientId: scope.clientId,
+        cursor: cursor,
+        cancelToken: cancel,
+      );
+      if (!isCurrent()) return;
+      _validatePage(page, cursor);
+      for (final change in page.changes) {
+        final record = _handler(change.record.entityType).decode(change.record);
+        final key = (record.entityType, record.naturalKey);
+        if ((records[key]?.serverVersion ?? -1) < record.serverVersion) {
+          records[key] = record;
+        }
+      }
+      cursor = page.nextCursor;
+    } while (page.hasMore);
+    await _repository.applyRemotePage(
+      scope: scope,
+      records: records.values.toList(),
+      cursor: cursor,
+      serverLastMutationId: page.serverLastMutationId,
+      acknowledgedMutationId: page.acknowledgedMutationId,
+      replaceBaseline: true,
+      matchesIntent: _matchesIntent,
+      isCurrent: isCurrent,
+      project: _synchronizeLocal
+          ? (records, pending) => _project(scope, records, pending)
+          : null,
+    );
+  }
+
+  void _publish(SyncStatus status) {
+    _status = status;
+    if (!_statuses.isClosed) _statuses.add(status);
+  }
+
+  Future<void> dispose() async {
+    stop();
+    _disposed = true;
+    await _running;
+    await _statuses.close();
+  }
+}

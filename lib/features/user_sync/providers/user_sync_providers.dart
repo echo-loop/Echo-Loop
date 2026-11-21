@@ -1,0 +1,76 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../database/providers.dart';
+import '../../../providers/audio_library_provider.dart';
+import '../../../providers/collection_provider.dart';
+import '../../../services/runtime_endpoint_router.dart';
+import '../../auth/providers/auth_providers.dart';
+import '../../auth/supabase_startup_gate.dart';
+import '../../../services/app_logger.dart';
+import '../../community_collections/data/community_collection_repository.dart';
+import '../../community_collections/data/community_sync_service.dart';
+import '../application/user_sync_service.dart';
+import '../data/sync_api_client.dart';
+import '../data/sync_repository.dart';
+
+final userSyncServiceProvider = Provider<UserSyncService>((ref) {
+  final database = ref.watch(appDatabaseProvider);
+  String? currentUserId() => ref.mounted && ref.read(supabaseSdkReadyProvider)
+      ? ref.read(supabaseAuthClientProvider).currentUser?.id
+      : null;
+  Future<void> refreshLocal() async {
+    if (!ref.mounted) return;
+    await Future.wait([
+      ref.read(audioLibraryProvider.notifier).loadLibrary(),
+      ref.read(collectionListProvider.notifier).loadCollections(),
+    ]);
+  }
+
+  final service = UserSyncService(
+    database: database,
+    repository: SyncRepository(database: database),
+    collections: ref.watch(communityCollectionRepositoryProvider),
+    currentUserId: currentUserId,
+    createRemote: (userId) {
+      final coordinator = ref.read(supabaseTokenCoordinatorProvider);
+      if (coordinator == null) throw StateError('同步鉴权尚未就绪');
+      return SyncApiClient.authenticated(
+        tokenCoordinator: coordinator,
+        endpointRouter: runtimeEndpointRouter,
+        expectedUserId: userId,
+        currentUserId: currentUserId,
+      );
+    },
+    refreshLocal: refreshLocal,
+    refreshContent: () async {
+      if (!ref.mounted) return;
+      await ref.read(communitySyncServiceProvider).syncAll();
+      await refreshLocal();
+    },
+  );
+  final connectivity = Connectivity().onConnectivityChanged.listen(
+    (_) {
+      unawaited(service.requestSync());
+    },
+    onError: (Object error) {
+      AppLogger.log(
+        'UserSyncNetwork',
+        '网络辅助监听不可用 errorType=${error.runtimeType}',
+      );
+    },
+  );
+  ref.onDispose(() {
+    unawaited(connectivity.cancel());
+    unawaited(service.dispose());
+  });
+  return service;
+});
+
+final userSyncStateProvider = StreamProvider<UserSyncState>((ref) async* {
+  final service = ref.watch(userSyncServiceProvider);
+  yield service.state;
+  yield* service.states;
+});

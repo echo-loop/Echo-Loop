@@ -1,3 +1,5 @@
+import 'features/user_sync/providers/user_sync_providers.dart';
+
 import 'package:flutter/material.dart';
 
 import 'dart:async';
@@ -376,6 +378,16 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
       ProviderScope.containerOf(context),
       onChanged: (previous, next) {
         if (next.hasValue) {
+          final sync = ref.read(userSyncServiceProvider);
+          final lifecycle = WidgetsBinding.instance.lifecycleState;
+          unawaited(
+            sync.setForeground(
+              lifecycle == null ||
+                  lifecycle == AppLifecycleState.resumed ||
+                  lifecycle == AppLifecycleState.inactive,
+            ),
+          );
+          unawaited(sync.onSessionChanged(next.value?.user.id));
           unawaited(
             ref
                 .read(onboardingSyncProvider)
@@ -447,6 +459,9 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
     switch (state) {
       case AppLifecycleState.resumed:
         if (ref.read(localStartupProvider).hasValue) {
+          unawaited(ref.read(userSyncServiceProvider).setForeground(true));
+        }
+        if (ref.read(localStartupProvider).hasValue) {
           _triggerCommunitySync();
         }
         final session = ref.read(supabaseSessionProvider).value;
@@ -474,13 +489,19 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
         }
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
+        if (ref.read(localStartupProvider).hasValue) {
+          unawaited(ref.read(userSyncServiceProvider).setForeground(false));
+        }
         // 立即刷新 PostHog 埋点队列，避免 Application Backgrounded 等事件
         // 卡在内存队列里，App 被 OS 挂起 / 杀进程时丢失。
         // PostHog 默认 flushAt=20 / flushInterval=30s，单纯依赖默认策略
         // 在快速切后台场景容易丢。
         unawaited(Posthog().flush());
-      case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
+        if (ref.read(localStartupProvider).hasValue) {
+          unawaited(ref.read(userSyncServiceProvider).setForeground(false));
+        }
+      case AppLifecycleState.inactive:
       // no-op
     }
   }

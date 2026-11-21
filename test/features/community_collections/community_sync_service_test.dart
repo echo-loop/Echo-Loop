@@ -7,7 +7,8 @@ import 'package:echo_loop/features/community_collections/data/community_sync_ser
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:echo_loop/database/app_database.dart' show configureAppDatabaseConnection;
+import 'package:echo_loop/database/app_database.dart'
+    show configureAppDatabaseConnection;
 
 class _FakeCommunityApi extends CommunityCollectionApi {
   _FakeCommunityApi(this.catalogEntries, this.filesByCollection, {this.failId})
@@ -16,6 +17,7 @@ class _FakeCommunityApi extends CommunityCollectionApi {
   final List<PublicCollectionCatalogEntry> catalogEntries;
   final Map<String, List<CommunityCollectionFile>> filesByCollection;
   final String? failId;
+  Future<void> Function()? beforeDetail;
   var collectionsCalls = 0;
   final detailCalls = <String>[];
 
@@ -38,6 +40,7 @@ class _FakeCommunityApi extends CommunityCollectionApi {
     if (collectionId == failId) {
       throw StateError('collection failed: $collectionId');
     }
+    await beforeDetail?.call();
     return CommunityCollectionDetailPage(
       collection: catalogEntries.firstWhere((item) => item.id == collectionId),
       items: filesByCollection[collectionId] ?? const [],
@@ -50,11 +53,71 @@ void main() {
   late db.AppDatabase database;
 
   setUp(() {
-    database = db.AppDatabase(NativeDatabase.memory(setup: configureAppDatabaseConnection));
+    database = db.AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
   });
 
   tearDown(() async {
     await database.close();
+  });
+
+  test('资料待补全的新订阅绕过节流，成功后恢复常规刷新基线', () async {
+    final now = DateTime(2026, 1, 1, 12);
+    await _insertCollection(database, 'local-1', 'remote-1', '占位');
+    await (database.update(
+      database.collections,
+    )..where((row) => row.id.equals('local-1'))).write(
+      db.CollectionsCompanion(
+        createdDate: Value(now),
+        communityContentPending: const Value(true),
+      ),
+    );
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', '新资料')],
+      {
+        'remote-1': [_file('new-file', '文件')],
+      },
+    );
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      now: () => now,
+    );
+    await service.syncAll();
+    expect(api.detailCalls, ['remote-1']);
+    expect(
+      (await database.collectionDao.getById('local-1'))!
+          .communityContentPending,
+      isFalse,
+    );
+    expect((await database.collectionDao.getById('local-1'))!.name, '新资料');
+    await service.syncAll();
+    expect(api.detailCalls.length, 1);
+  });
+
+  test('移除订阅后的迟到内容响应不能重新创建音频或关联', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', 'One')],
+      {
+        'remote-1': [_file('new-file', '迟到文件')],
+      },
+    );
+    api.beforeDetail = () => database.collectionDao.hardDelete('local-1');
+    final service = CommunitySyncService(database: database, api: api);
+    final outcome = await service.syncAll(force: true);
+    expect(
+      outcome,
+      isA<CommunitySyncCompleted>().having(
+        (result) => result.failedCollections,
+        '丢弃迟到响应',
+        1,
+      ),
+    );
+    expect(await database.collectionDao.getById('local-1'), isNull);
+    expect(await database.audioItemDao.getByRemoteAudioId('new-file'), isNull);
+    expect(await database.select(database.collectionAudioItems).get(), isEmpty);
   });
 
   test('一个合集请求失败不会阻止其它已订阅合集更新', () async {

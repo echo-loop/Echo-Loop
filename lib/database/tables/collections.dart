@@ -33,6 +33,13 @@ class Collections extends Table {
   /// 与 [source]=community 联合唯一。
   TextColumn get remoteId => text().nullable()();
 
+  /// 社区订阅的账号归属；历史订阅在首次选择时认领，本地和播客保持 null。
+  TextColumn get syncOwnerUserId => text().nullable()();
+
+  /// 新订阅尚未取得完整资料，重启后仍需补全，不受常规刷新节流限制。
+  BoolColumn get communityContentPending =>
+      boolean().withDefault(const Constant(false))();
+
   /// 社区合集封面图 URL；用户自建合集目前为 null。
   TextColumn get coverUrl => text().nullable()();
 

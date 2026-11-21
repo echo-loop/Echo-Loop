@@ -58,4 +58,4 @@ final class CommunityCollectionRepositoryProvider
 }
 
 String _$communityCollectionRepositoryHash() =>
-    r'30e7c00a38a9f6583acc7bc935fc10f3973029cc';
+    r'caff939a31ac8da8e55120fdf7c74187fcecf381';

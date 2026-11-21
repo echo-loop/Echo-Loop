@@ -5224,4 +5224,79 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get usageCurrentMonth => '本月';
+  String get userSyncTitle => '同步社区订阅';
+
+  @override
+  String get userSyncScope => '当前只同步订阅关系，学习进度、收藏和音频文件暂不上云。';
+
+  @override
+  String userSyncCounts(int localCount, int cloudCount) {
+    return '本机 $localCount 个 · 云端 $cloudCount 个';
+  }
+
+  @override
+  String get userSyncCloud => '以云端为准';
+
+  @override
+  String get userSyncMerge => '合并两端';
+
+  @override
+  String get userSyncLocal => '以本机为准';
+
+  @override
+  String get userSyncRemovalWarning => '替换或退出会移除相应社区合集及未共享的音频和学习记录。学习记录尚未上云。';
+
+  @override
+  String get userSyncStart => '开始同步';
+
+  @override
+  String get userSyncLater => '稍后';
+
+  @override
+  String get userSyncChoose => '选择同步方式';
+
+  @override
+  String userSyncPending(int count) {
+    return '待同步 $count 项';
+  }
+
+  @override
+  String userSyncFailures(int count) {
+    return '有 $count 项修改未应用，请检查订阅后重试';
+  }
+
+  @override
+  String get userSyncChecking => '正在检查云端订阅…';
+
+  @override
+  String get userSyncRunning => '正在同步订阅…';
+
+  @override
+  String get userSyncOffline => '同步暂不可用，本机修改已保留';
+
+  @override
+  String get userSyncSignIn => '登录已失效，请重新登录以继续同步';
+
+  @override
+  String get userSyncFailed => '同步失败，请重试；若提示版本不兼容，请更新应用';
+
+  @override
+  String get userSyncSynced => '订阅已同步';
+
+  @override
+  String userSyncLastSuccess(String time) {
+    return '最近同步：$time';
+  }
+
+  @override
+  String get userSyncBeforeSignOut => '退出前处理待同步修改';
+
+  @override
+  String get userSyncSignOutAfterSync => '同步后退出';
+
+  @override
+  String get userSyncDiscardSignOut => '放弃修改并退出';
+
+  @override
+  String get userSyncCollectionPending => '共享合集（资料待补全）';
 }

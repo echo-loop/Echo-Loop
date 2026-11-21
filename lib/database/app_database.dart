@@ -38,6 +38,7 @@ import 'tables/memory_schedules.dart';
 import 'tables/memory_review_events.dart';
 import 'tables/memory_review_queue_entries.dart';
 import 'tables/video_subtitle_masks.dart';
+import 'tables/user_sync.dart';
 import '../models/study_stage.dart';
 import 'daos/audio_item_dao.dart';
 import 'daos/collection_dao.dart';
@@ -62,6 +63,7 @@ import 'daos/video_subtitle_mask_dao.dart';
 part 'app_database.g.dart';
 
 /// Echo Loop 应用数据库。
+/// 统一管理本地业务数据及用户同步元数据。
 @DriftDatabase(
   tables: [
     AudioItems,
@@ -85,6 +87,9 @@ part 'app_database.g.dart';
     MemoryReviewEvents,
     MemoryReviewQueueEntries,
     VideoSubtitleMasks,
+    SyncClientStates,
+    SyncMutations,
+    SyncAuthoritativeRecords,
   ],
   daos: [
     AudioItemDao,
@@ -106,6 +111,9 @@ part 'app_database.g.dart';
     MemoryScheduleDao,
     FavoriteReviewDao,
     VideoSubtitleMaskDao,
+    SyncClientStates,
+    SyncMutations,
+    SyncAuthoritativeRecords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -949,9 +957,27 @@ class AppDatabase extends _$AppDatabase {
           ''');
           await _createFavoriteReviewIndexes();
         }
-        // v71→v72：删除已停用的 TTS 合成缓存索引表。
+        // v71→v72：清理停用缓存，并建立同步持久化基础设施。
         if (from < 72) {
           await customStatement('DROP TABLE IF EXISTS tts_cache');
+          if (!await _tableExists('sync_client_states')) {
+            await m.createTable(syncClientStates);
+          }
+          if (!await _tableExists('sync_mutations')) {
+            await m.createTable(syncMutations);
+          }
+          if (!await _tableExists('sync_authoritative_records')) {
+            await m.createTable(syncAuthoritativeRecords);
+          }
+        }
+        // v72→v73：旧社区订阅不自动认领，由首次同步选择决定归属。
+        if (from < 73) {
+          await _addColumnIfNotExists('collections', 'sync_owner_user_id', 'TEXT');
+          await _addColumnIfNotExists(
+            'collections',
+            'community_content_pending',
+            'INTEGER NOT NULL DEFAULT 0 CHECK (community_content_pending IN (0, 1))',
+          );
         }
         // v72→v73：为网盘订阅新增独立的来源字段。
         if (from < 73) {

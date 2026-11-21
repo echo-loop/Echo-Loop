@@ -9763,6 +9763,143 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Current Month'**
   String get usageCurrentMonth;
+  /// No description provided for @userSyncTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync shared collections'**
+  String get userSyncTitle;
+
+  /// No description provided for @userSyncScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.'**
+  String get userSyncScope;
+
+  /// No description provided for @userSyncCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'On this device: {localCount} · In the cloud: {cloudCount}'**
+  String userSyncCounts(int localCount, int cloudCount);
+
+  /// No description provided for @userSyncCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Use cloud subscriptions'**
+  String get userSyncCloud;
+
+  /// No description provided for @userSyncMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge both'**
+  String get userSyncMerge;
+
+  /// No description provided for @userSyncLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this device'**
+  String get userSyncLocal;
+
+  /// No description provided for @userSyncRemovalWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.'**
+  String get userSyncRemovalWarning;
+
+  /// No description provided for @userSyncStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start syncing'**
+  String get userSyncStart;
+
+  /// No description provided for @userSyncLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get userSyncLater;
+
+  /// No description provided for @userSyncChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how to sync'**
+  String get userSyncChoose;
+
+  /// No description provided for @userSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changes pending'**
+  String userSyncPending(int count);
+
+  /// No description provided for @userSyncFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changes were not applied. Check your subscriptions and retry.'**
+  String userSyncFailures(int count);
+
+  /// No description provided for @userSyncChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking cloud subscriptions…'**
+  String get userSyncChecking;
+
+  /// No description provided for @userSyncRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing subscriptions…'**
+  String get userSyncRunning;
+
+  /// No description provided for @userSyncOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync unavailable. Changes are saved on this device.'**
+  String get userSyncOffline;
+
+  /// No description provided for @userSyncSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again to continue syncing'**
+  String get userSyncSignIn;
+
+  /// No description provided for @userSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed. Retry, or update the app if the protocol is unsupported.'**
+  String get userSyncFailed;
+
+  /// No description provided for @userSyncSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions are synced'**
+  String get userSyncSynced;
+
+  /// No description provided for @userSyncLastSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced: {time}'**
+  String userSyncLastSuccess(String time);
+
+  /// No description provided for @userSyncBeforeSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsynced changes'**
+  String get userSyncBeforeSignOut;
+
+  /// No description provided for @userSyncSignOutAfterSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync and sign out'**
+  String get userSyncSignOutAfterSync;
+
+  /// No description provided for @userSyncDiscardSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes and sign out'**
+  String get userSyncDiscardSignOut;
+
+  /// No description provided for @userSyncCollectionPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared collection (details pending)'**
+  String get userSyncCollectionPending;
 }
 
 class _AppLocalizationsDelegate

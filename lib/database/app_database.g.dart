@@ -2124,6 +2124,32 @@ class $CollectionsTable extends Collections
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _syncOwnerUserIdMeta = const VerificationMeta(
+    'syncOwnerUserId',
+  );
+  @override
+  late final GeneratedColumn<String> syncOwnerUserId = GeneratedColumn<String>(
+    'sync_owner_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _communityContentPendingMeta =
+      const VerificationMeta('communityContentPending');
+  @override
+  late final GeneratedColumn<bool> communityContentPending =
+      GeneratedColumn<bool>(
+        'community_content_pending',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("community_content_pending" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   static const VerificationMeta _coverUrlMeta = const VerificationMeta(
     'coverUrl',
   );
@@ -2300,6 +2326,8 @@ class $CollectionsTable extends Collections
     syncStatus,
     source,
     remoteId,
+    syncOwnerUserId,
+    communityContentPending,
     coverUrl,
     coverUrlChina,
     localCoverPath,
@@ -2388,6 +2416,24 @@ class $CollectionsTable extends Collections
       context.handle(
         _remoteIdMeta,
         remoteId.isAcceptableOrUnknown(data['remote_id']!, _remoteIdMeta),
+      );
+    }
+    if (data.containsKey('sync_owner_user_id')) {
+      context.handle(
+        _syncOwnerUserIdMeta,
+        syncOwnerUserId.isAcceptableOrUnknown(
+          data['sync_owner_user_id']!,
+          _syncOwnerUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('community_content_pending')) {
+      context.handle(
+        _communityContentPendingMeta,
+        communityContentPending.isAcceptableOrUnknown(
+          data['community_content_pending']!,
+          _communityContentPendingMeta,
+        ),
       );
     }
     if (data.containsKey('cover_url')) {
@@ -2567,6 +2613,14 @@ class $CollectionsTable extends Collections
         DriftSqlType.string,
         data['${effectivePrefix}remote_id'],
       ),
+      syncOwnerUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sync_owner_user_id'],
+      ),
+      communityContentPending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}community_content_pending'],
+      )!,
       coverUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
@@ -2668,6 +2722,12 @@ class Collection extends DataClass implements Insertable<Collection> {
   /// 与 [source]=community 联合唯一。
   final String? remoteId;
 
+  /// 社区订阅的账号归属；历史订阅在首次选择时认领，本地和播客保持 null。
+  final String? syncOwnerUserId;
+
+  /// 新订阅尚未取得完整资料，重启后仍需补全，不受常规刷新节流限制。
+  final bool communityContentPending;
+
   /// 社区合集封面图 URL；用户自建合集目前为 null。
   final String? coverUrl;
 
@@ -2722,6 +2782,8 @@ class Collection extends DataClass implements Insertable<Collection> {
     required this.syncStatus,
     required this.source,
     this.remoteId,
+    this.syncOwnerUserId,
+    required this.communityContentPending,
     this.coverUrl,
     this.coverUrlChina,
     this.localCoverPath,
@@ -2754,6 +2816,10 @@ class Collection extends DataClass implements Insertable<Collection> {
     if (!nullToAbsent || remoteId != null) {
       map['remote_id'] = Variable<String>(remoteId);
     }
+    if (!nullToAbsent || syncOwnerUserId != null) {
+      map['sync_owner_user_id'] = Variable<String>(syncOwnerUserId);
+    }
+    map['community_content_pending'] = Variable<bool>(communityContentPending);
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
     }
@@ -2821,6 +2887,10 @@ class Collection extends DataClass implements Insertable<Collection> {
       remoteId: remoteId == null && nullToAbsent
           ? const Value.absent()
           : Value(remoteId),
+      syncOwnerUserId: syncOwnerUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncOwnerUserId),
+      communityContentPending: Value(communityContentPending),
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
@@ -2884,6 +2954,10 @@ class Collection extends DataClass implements Insertable<Collection> {
       syncStatus: serializer.fromJson<int>(json['syncStatus']),
       source: serializer.fromJson<String>(json['source']),
       remoteId: serializer.fromJson<String?>(json['remoteId']),
+      syncOwnerUserId: serializer.fromJson<String?>(json['syncOwnerUserId']),
+      communityContentPending: serializer.fromJson<bool>(
+        json['communityContentPending'],
+      ),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       coverUrlChina: serializer.fromJson<String?>(json['coverUrlChina']),
       localCoverPath: serializer.fromJson<String?>(json['localCoverPath']),
@@ -2918,6 +2992,10 @@ class Collection extends DataClass implements Insertable<Collection> {
       'syncStatus': serializer.toJson<int>(syncStatus),
       'source': serializer.toJson<String>(source),
       'remoteId': serializer.toJson<String?>(remoteId),
+      'syncOwnerUserId': serializer.toJson<String?>(syncOwnerUserId),
+      'communityContentPending': serializer.toJson<bool>(
+        communityContentPending,
+      ),
       'coverUrl': serializer.toJson<String?>(coverUrl),
       'coverUrlChina': serializer.toJson<String?>(coverUrlChina),
       'localCoverPath': serializer.toJson<String?>(localCoverPath),
@@ -2950,6 +3028,8 @@ class Collection extends DataClass implements Insertable<Collection> {
     int? syncStatus,
     String? source,
     Value<String?> remoteId = const Value.absent(),
+    Value<String?> syncOwnerUserId = const Value.absent(),
+    bool? communityContentPending,
     Value<String?> coverUrl = const Value.absent(),
     Value<String?> coverUrlChina = const Value.absent(),
     Value<String?> localCoverPath = const Value.absent(),
@@ -2975,6 +3055,11 @@ class Collection extends DataClass implements Insertable<Collection> {
     syncStatus: syncStatus ?? this.syncStatus,
     source: source ?? this.source,
     remoteId: remoteId.present ? remoteId.value : this.remoteId,
+    syncOwnerUserId: syncOwnerUserId.present
+        ? syncOwnerUserId.value
+        : this.syncOwnerUserId,
+    communityContentPending:
+        communityContentPending ?? this.communityContentPending,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     coverUrlChina: coverUrlChina.present
         ? coverUrlChina.value
@@ -3028,6 +3113,12 @@ class Collection extends DataClass implements Insertable<Collection> {
           : this.syncStatus,
       source: data.source.present ? data.source.value : this.source,
       remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
+      syncOwnerUserId: data.syncOwnerUserId.present
+          ? data.syncOwnerUserId.value
+          : this.syncOwnerUserId,
+      communityContentPending: data.communityContentPending.present
+          ? data.communityContentPending.value
+          : this.communityContentPending,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       coverUrlChina: data.coverUrlChina.present
           ? data.coverUrlChina.value
@@ -3086,6 +3177,8 @@ class Collection extends DataClass implements Insertable<Collection> {
           ..write('syncStatus: $syncStatus, ')
           ..write('source: $source, ')
           ..write('remoteId: $remoteId, ')
+          ..write('syncOwnerUserId: $syncOwnerUserId, ')
+          ..write('communityContentPending: $communityContentPending, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('coverUrlChina: $coverUrlChina, ')
           ..write('localCoverPath: $localCoverPath, ')
@@ -3116,6 +3209,8 @@ class Collection extends DataClass implements Insertable<Collection> {
     syncStatus,
     source,
     remoteId,
+    syncOwnerUserId,
+    communityContentPending,
     coverUrl,
     coverUrlChina,
     localCoverPath,
@@ -3145,6 +3240,8 @@ class Collection extends DataClass implements Insertable<Collection> {
           other.syncStatus == this.syncStatus &&
           other.source == this.source &&
           other.remoteId == this.remoteId &&
+          other.syncOwnerUserId == this.syncOwnerUserId &&
+          other.communityContentPending == this.communityContentPending &&
           other.coverUrl == this.coverUrl &&
           other.coverUrlChina == this.coverUrlChina &&
           other.localCoverPath == this.localCoverPath &&
@@ -3172,6 +3269,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
   final Value<int> syncStatus;
   final Value<String> source;
   final Value<String?> remoteId;
+  final Value<String?> syncOwnerUserId;
+  final Value<bool> communityContentPending;
   final Value<String?> coverUrl;
   final Value<String?> coverUrlChina;
   final Value<String?> localCoverPath;
@@ -3198,6 +3297,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.syncStatus = const Value.absent(),
     this.source = const Value.absent(),
     this.remoteId = const Value.absent(),
+    this.syncOwnerUserId = const Value.absent(),
+    this.communityContentPending = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.coverUrlChina = const Value.absent(),
     this.localCoverPath = const Value.absent(),
@@ -3225,6 +3326,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.syncStatus = const Value.absent(),
     this.source = const Value.absent(),
     this.remoteId = const Value.absent(),
+    this.syncOwnerUserId = const Value.absent(),
+    this.communityContentPending = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.coverUrlChina = const Value.absent(),
     this.localCoverPath = const Value.absent(),
@@ -3255,6 +3358,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Expression<int>? syncStatus,
     Expression<String>? source,
     Expression<String>? remoteId,
+    Expression<String>? syncOwnerUserId,
+    Expression<bool>? communityContentPending,
     Expression<String>? coverUrl,
     Expression<String>? coverUrlChina,
     Expression<String>? localCoverPath,
@@ -3282,6 +3387,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       if (syncStatus != null) 'sync_status': syncStatus,
       if (source != null) 'source': source,
       if (remoteId != null) 'remote_id': remoteId,
+      if (syncOwnerUserId != null) 'sync_owner_user_id': syncOwnerUserId,
+      if (communityContentPending != null)
+        'community_content_pending': communityContentPending,
       if (coverUrl != null) 'cover_url': coverUrl,
       if (coverUrlChina != null) 'cover_url_china': coverUrlChina,
       if (localCoverPath != null) 'local_cover_path': localCoverPath,
@@ -3313,6 +3421,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Value<int>? syncStatus,
     Value<String>? source,
     Value<String?>? remoteId,
+    Value<String?>? syncOwnerUserId,
+    Value<bool>? communityContentPending,
     Value<String?>? coverUrl,
     Value<String?>? coverUrlChina,
     Value<String?>? localCoverPath,
@@ -3340,6 +3450,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       syncStatus: syncStatus ?? this.syncStatus,
       source: source ?? this.source,
       remoteId: remoteId ?? this.remoteId,
+      syncOwnerUserId: syncOwnerUserId ?? this.syncOwnerUserId,
+      communityContentPending:
+          communityContentPending ?? this.communityContentPending,
       coverUrl: coverUrl ?? this.coverUrl,
       coverUrlChina: coverUrlChina ?? this.coverUrlChina,
       localCoverPath: localCoverPath ?? this.localCoverPath,
@@ -3390,6 +3503,14 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     }
     if (remoteId.present) {
       map['remote_id'] = Variable<String>(remoteId.value);
+    }
+    if (syncOwnerUserId.present) {
+      map['sync_owner_user_id'] = Variable<String>(syncOwnerUserId.value);
+    }
+    if (communityContentPending.present) {
+      map['community_content_pending'] = Variable<bool>(
+        communityContentPending.value,
+      );
     }
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
@@ -3458,6 +3579,8 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
           ..write('syncStatus: $syncStatus, ')
           ..write('source: $source, ')
           ..write('remoteId: $remoteId, ')
+          ..write('syncOwnerUserId: $syncOwnerUserId, ')
+          ..write('communityContentPending: $communityContentPending, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('coverUrlChina: $coverUrlChina, ')
           ..write('localCoverPath: $localCoverPath, ')
@@ -15539,6 +15662,1959 @@ class VideoSubtitleMasksCompanion
   }
 }
 
+class $SyncClientStatesTable extends SyncClientStates
+    with TableInfo<$SyncClientStatesTable, SyncClientStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncClientStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _clientIdMeta = const VerificationMeta(
+    'clientId',
+  );
+  @override
+  late final GeneratedColumn<String> clientId = GeneratedColumn<String>(
+    'client_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastIssuedMutationIdMeta =
+      const VerificationMeta('lastIssuedMutationId');
+  @override
+  late final GeneratedColumn<int> lastIssuedMutationId = GeneratedColumn<int>(
+    'last_issued_mutation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _committedMutationIdMeta =
+      const VerificationMeta('committedMutationId');
+  @override
+  late final GeneratedColumn<int> committedMutationId = GeneratedColumn<int>(
+    'committed_mutation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _acknowledgedMutationIdMeta =
+      const VerificationMeta('acknowledgedMutationId');
+  @override
+  late final GeneratedColumn<int> acknowledgedMutationId = GeneratedColumn<int>(
+    'acknowledged_mutation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _pullCursorMeta = const VerificationMeta(
+    'pullCursor',
+  );
+  @override
+  late final GeneratedColumn<int> pullCursor = GeneratedColumn<int>(
+    'pull_cursor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _bootstrapCompletedMeta =
+      const VerificationMeta('bootstrapCompleted');
+  @override
+  late final GeneratedColumn<bool> bootstrapCompleted = GeneratedColumn<bool>(
+    'bootstrap_completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("bootstrap_completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _firstSyncCompletedMeta =
+      const VerificationMeta('firstSyncCompleted');
+  @override
+  late final GeneratedColumn<bool> firstSyncCompleted = GeneratedColumn<bool>(
+    'first_sync_completed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("first_sync_completed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _initialSyncPlanJsonMeta =
+      const VerificationMeta('initialSyncPlanJson');
+  @override
+  late final GeneratedColumn<String> initialSyncPlanJson =
+      GeneratedColumn<String>(
+        'initial_sync_plan_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastSuccessfulSyncAtMeta =
+      const VerificationMeta('lastSuccessfulSyncAt');
+  @override
+  late final GeneratedColumn<DateTime> lastSuccessfulSyncAt =
+      GeneratedColumn<DateTime>(
+        'last_successful_sync_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    clientId,
+    lastIssuedMutationId,
+    committedMutationId,
+    acknowledgedMutationId,
+    pullCursor,
+    bootstrapCompleted,
+    firstSyncCompleted,
+    initialSyncPlanJson,
+    lastSuccessfulSyncAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_client_states';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncClientStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('client_id')) {
+      context.handle(
+        _clientIdMeta,
+        clientId.isAcceptableOrUnknown(data['client_id']!, _clientIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clientIdMeta);
+    }
+    if (data.containsKey('last_issued_mutation_id')) {
+      context.handle(
+        _lastIssuedMutationIdMeta,
+        lastIssuedMutationId.isAcceptableOrUnknown(
+          data['last_issued_mutation_id']!,
+          _lastIssuedMutationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('committed_mutation_id')) {
+      context.handle(
+        _committedMutationIdMeta,
+        committedMutationId.isAcceptableOrUnknown(
+          data['committed_mutation_id']!,
+          _committedMutationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('acknowledged_mutation_id')) {
+      context.handle(
+        _acknowledgedMutationIdMeta,
+        acknowledgedMutationId.isAcceptableOrUnknown(
+          data['acknowledged_mutation_id']!,
+          _acknowledgedMutationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pull_cursor')) {
+      context.handle(
+        _pullCursorMeta,
+        pullCursor.isAcceptableOrUnknown(data['pull_cursor']!, _pullCursorMeta),
+      );
+    }
+    if (data.containsKey('bootstrap_completed')) {
+      context.handle(
+        _bootstrapCompletedMeta,
+        bootstrapCompleted.isAcceptableOrUnknown(
+          data['bootstrap_completed']!,
+          _bootstrapCompletedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('first_sync_completed')) {
+      context.handle(
+        _firstSyncCompletedMeta,
+        firstSyncCompleted.isAcceptableOrUnknown(
+          data['first_sync_completed']!,
+          _firstSyncCompletedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('initial_sync_plan_json')) {
+      context.handle(
+        _initialSyncPlanJsonMeta,
+        initialSyncPlanJson.isAcceptableOrUnknown(
+          data['initial_sync_plan_json']!,
+          _initialSyncPlanJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_successful_sync_at')) {
+      context.handle(
+        _lastSuccessfulSyncAtMeta,
+        lastSuccessfulSyncAt.isAcceptableOrUnknown(
+          data['last_successful_sync_at']!,
+          _lastSuccessfulSyncAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {userId, clientId},
+  ];
+  @override
+  SyncClientStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncClientStateRow(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      clientId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client_id'],
+      )!,
+      lastIssuedMutationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_issued_mutation_id'],
+      )!,
+      committedMutationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}committed_mutation_id'],
+      )!,
+      acknowledgedMutationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}acknowledged_mutation_id'],
+      )!,
+      pullCursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}pull_cursor'],
+      )!,
+      bootstrapCompleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}bootstrap_completed'],
+      )!,
+      firstSyncCompleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}first_sync_completed'],
+      )!,
+      initialSyncPlanJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}initial_sync_plan_json'],
+      ),
+      lastSuccessfulSyncAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_successful_sync_at'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncClientStatesTable createAlias(String alias) {
+    return $SyncClientStatesTable(attachedDatabase, alias);
+  }
+}
+
+class SyncClientStateRow extends DataClass
+    implements Insertable<SyncClientStateRow> {
+  final String userId;
+  final String clientId;
+  final int lastIssuedMutationId;
+  final int committedMutationId;
+  final int acknowledgedMutationId;
+  final int pullCursor;
+  final bool bootstrapCompleted;
+  final bool firstSyncCompleted;
+  final String? initialSyncPlanJson;
+  final DateTime? lastSuccessfulSyncAt;
+  final DateTime updatedAt;
+  const SyncClientStateRow({
+    required this.userId,
+    required this.clientId,
+    required this.lastIssuedMutationId,
+    required this.committedMutationId,
+    required this.acknowledgedMutationId,
+    required this.pullCursor,
+    required this.bootstrapCompleted,
+    required this.firstSyncCompleted,
+    this.initialSyncPlanJson,
+    this.lastSuccessfulSyncAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['client_id'] = Variable<String>(clientId);
+    map['last_issued_mutation_id'] = Variable<int>(lastIssuedMutationId);
+    map['committed_mutation_id'] = Variable<int>(committedMutationId);
+    map['acknowledged_mutation_id'] = Variable<int>(acknowledgedMutationId);
+    map['pull_cursor'] = Variable<int>(pullCursor);
+    map['bootstrap_completed'] = Variable<bool>(bootstrapCompleted);
+    map['first_sync_completed'] = Variable<bool>(firstSyncCompleted);
+    if (!nullToAbsent || initialSyncPlanJson != null) {
+      map['initial_sync_plan_json'] = Variable<String>(initialSyncPlanJson);
+    }
+    if (!nullToAbsent || lastSuccessfulSyncAt != null) {
+      map['last_successful_sync_at'] = Variable<DateTime>(lastSuccessfulSyncAt);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  SyncClientStatesCompanion toCompanion(bool nullToAbsent) {
+    return SyncClientStatesCompanion(
+      userId: Value(userId),
+      clientId: Value(clientId),
+      lastIssuedMutationId: Value(lastIssuedMutationId),
+      committedMutationId: Value(committedMutationId),
+      acknowledgedMutationId: Value(acknowledgedMutationId),
+      pullCursor: Value(pullCursor),
+      bootstrapCompleted: Value(bootstrapCompleted),
+      firstSyncCompleted: Value(firstSyncCompleted),
+      initialSyncPlanJson: initialSyncPlanJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(initialSyncPlanJson),
+      lastSuccessfulSyncAt: lastSuccessfulSyncAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSuccessfulSyncAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SyncClientStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncClientStateRow(
+      userId: serializer.fromJson<String>(json['userId']),
+      clientId: serializer.fromJson<String>(json['clientId']),
+      lastIssuedMutationId: serializer.fromJson<int>(
+        json['lastIssuedMutationId'],
+      ),
+      committedMutationId: serializer.fromJson<int>(
+        json['committedMutationId'],
+      ),
+      acknowledgedMutationId: serializer.fromJson<int>(
+        json['acknowledgedMutationId'],
+      ),
+      pullCursor: serializer.fromJson<int>(json['pullCursor']),
+      bootstrapCompleted: serializer.fromJson<bool>(json['bootstrapCompleted']),
+      firstSyncCompleted: serializer.fromJson<bool>(json['firstSyncCompleted']),
+      initialSyncPlanJson: serializer.fromJson<String?>(
+        json['initialSyncPlanJson'],
+      ),
+      lastSuccessfulSyncAt: serializer.fromJson<DateTime?>(
+        json['lastSuccessfulSyncAt'],
+      ),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'clientId': serializer.toJson<String>(clientId),
+      'lastIssuedMutationId': serializer.toJson<int>(lastIssuedMutationId),
+      'committedMutationId': serializer.toJson<int>(committedMutationId),
+      'acknowledgedMutationId': serializer.toJson<int>(acknowledgedMutationId),
+      'pullCursor': serializer.toJson<int>(pullCursor),
+      'bootstrapCompleted': serializer.toJson<bool>(bootstrapCompleted),
+      'firstSyncCompleted': serializer.toJson<bool>(firstSyncCompleted),
+      'initialSyncPlanJson': serializer.toJson<String?>(initialSyncPlanJson),
+      'lastSuccessfulSyncAt': serializer.toJson<DateTime?>(
+        lastSuccessfulSyncAt,
+      ),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SyncClientStateRow copyWith({
+    String? userId,
+    String? clientId,
+    int? lastIssuedMutationId,
+    int? committedMutationId,
+    int? acknowledgedMutationId,
+    int? pullCursor,
+    bool? bootstrapCompleted,
+    bool? firstSyncCompleted,
+    Value<String?> initialSyncPlanJson = const Value.absent(),
+    Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+    DateTime? updatedAt,
+  }) => SyncClientStateRow(
+    userId: userId ?? this.userId,
+    clientId: clientId ?? this.clientId,
+    lastIssuedMutationId: lastIssuedMutationId ?? this.lastIssuedMutationId,
+    committedMutationId: committedMutationId ?? this.committedMutationId,
+    acknowledgedMutationId:
+        acknowledgedMutationId ?? this.acknowledgedMutationId,
+    pullCursor: pullCursor ?? this.pullCursor,
+    bootstrapCompleted: bootstrapCompleted ?? this.bootstrapCompleted,
+    firstSyncCompleted: firstSyncCompleted ?? this.firstSyncCompleted,
+    initialSyncPlanJson: initialSyncPlanJson.present
+        ? initialSyncPlanJson.value
+        : this.initialSyncPlanJson,
+    lastSuccessfulSyncAt: lastSuccessfulSyncAt.present
+        ? lastSuccessfulSyncAt.value
+        : this.lastSuccessfulSyncAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  SyncClientStateRow copyWithCompanion(SyncClientStatesCompanion data) {
+    return SyncClientStateRow(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      clientId: data.clientId.present ? data.clientId.value : this.clientId,
+      lastIssuedMutationId: data.lastIssuedMutationId.present
+          ? data.lastIssuedMutationId.value
+          : this.lastIssuedMutationId,
+      committedMutationId: data.committedMutationId.present
+          ? data.committedMutationId.value
+          : this.committedMutationId,
+      acknowledgedMutationId: data.acknowledgedMutationId.present
+          ? data.acknowledgedMutationId.value
+          : this.acknowledgedMutationId,
+      pullCursor: data.pullCursor.present
+          ? data.pullCursor.value
+          : this.pullCursor,
+      bootstrapCompleted: data.bootstrapCompleted.present
+          ? data.bootstrapCompleted.value
+          : this.bootstrapCompleted,
+      firstSyncCompleted: data.firstSyncCompleted.present
+          ? data.firstSyncCompleted.value
+          : this.firstSyncCompleted,
+      initialSyncPlanJson: data.initialSyncPlanJson.present
+          ? data.initialSyncPlanJson.value
+          : this.initialSyncPlanJson,
+      lastSuccessfulSyncAt: data.lastSuccessfulSyncAt.present
+          ? data.lastSuccessfulSyncAt.value
+          : this.lastSuccessfulSyncAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncClientStateRow(')
+          ..write('userId: $userId, ')
+          ..write('clientId: $clientId, ')
+          ..write('lastIssuedMutationId: $lastIssuedMutationId, ')
+          ..write('committedMutationId: $committedMutationId, ')
+          ..write('acknowledgedMutationId: $acknowledgedMutationId, ')
+          ..write('pullCursor: $pullCursor, ')
+          ..write('bootstrapCompleted: $bootstrapCompleted, ')
+          ..write('firstSyncCompleted: $firstSyncCompleted, ')
+          ..write('initialSyncPlanJson: $initialSyncPlanJson, ')
+          ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    clientId,
+    lastIssuedMutationId,
+    committedMutationId,
+    acknowledgedMutationId,
+    pullCursor,
+    bootstrapCompleted,
+    firstSyncCompleted,
+    initialSyncPlanJson,
+    lastSuccessfulSyncAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncClientStateRow &&
+          other.userId == this.userId &&
+          other.clientId == this.clientId &&
+          other.lastIssuedMutationId == this.lastIssuedMutationId &&
+          other.committedMutationId == this.committedMutationId &&
+          other.acknowledgedMutationId == this.acknowledgedMutationId &&
+          other.pullCursor == this.pullCursor &&
+          other.bootstrapCompleted == this.bootstrapCompleted &&
+          other.firstSyncCompleted == this.firstSyncCompleted &&
+          other.initialSyncPlanJson == this.initialSyncPlanJson &&
+          other.lastSuccessfulSyncAt == this.lastSuccessfulSyncAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
+  final Value<String> userId;
+  final Value<String> clientId;
+  final Value<int> lastIssuedMutationId;
+  final Value<int> committedMutationId;
+  final Value<int> acknowledgedMutationId;
+  final Value<int> pullCursor;
+  final Value<bool> bootstrapCompleted;
+  final Value<bool> firstSyncCompleted;
+  final Value<String?> initialSyncPlanJson;
+  final Value<DateTime?> lastSuccessfulSyncAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const SyncClientStatesCompanion({
+    this.userId = const Value.absent(),
+    this.clientId = const Value.absent(),
+    this.lastIssuedMutationId = const Value.absent(),
+    this.committedMutationId = const Value.absent(),
+    this.acknowledgedMutationId = const Value.absent(),
+    this.pullCursor = const Value.absent(),
+    this.bootstrapCompleted = const Value.absent(),
+    this.firstSyncCompleted = const Value.absent(),
+    this.initialSyncPlanJson = const Value.absent(),
+    this.lastSuccessfulSyncAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncClientStatesCompanion.insert({
+    required String userId,
+    required String clientId,
+    this.lastIssuedMutationId = const Value.absent(),
+    this.committedMutationId = const Value.absent(),
+    this.acknowledgedMutationId = const Value.absent(),
+    this.pullCursor = const Value.absent(),
+    this.bootstrapCompleted = const Value.absent(),
+    this.firstSyncCompleted = const Value.absent(),
+    this.initialSyncPlanJson = const Value.absent(),
+    this.lastSuccessfulSyncAt = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       clientId = Value(clientId),
+       updatedAt = Value(updatedAt);
+  static Insertable<SyncClientStateRow> custom({
+    Expression<String>? userId,
+    Expression<String>? clientId,
+    Expression<int>? lastIssuedMutationId,
+    Expression<int>? committedMutationId,
+    Expression<int>? acknowledgedMutationId,
+    Expression<int>? pullCursor,
+    Expression<bool>? bootstrapCompleted,
+    Expression<bool>? firstSyncCompleted,
+    Expression<String>? initialSyncPlanJson,
+    Expression<DateTime>? lastSuccessfulSyncAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (clientId != null) 'client_id': clientId,
+      if (lastIssuedMutationId != null)
+        'last_issued_mutation_id': lastIssuedMutationId,
+      if (committedMutationId != null)
+        'committed_mutation_id': committedMutationId,
+      if (acknowledgedMutationId != null)
+        'acknowledged_mutation_id': acknowledgedMutationId,
+      if (pullCursor != null) 'pull_cursor': pullCursor,
+      if (bootstrapCompleted != null) 'bootstrap_completed': bootstrapCompleted,
+      if (firstSyncCompleted != null)
+        'first_sync_completed': firstSyncCompleted,
+      if (initialSyncPlanJson != null)
+        'initial_sync_plan_json': initialSyncPlanJson,
+      if (lastSuccessfulSyncAt != null)
+        'last_successful_sync_at': lastSuccessfulSyncAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncClientStatesCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? clientId,
+    Value<int>? lastIssuedMutationId,
+    Value<int>? committedMutationId,
+    Value<int>? acknowledgedMutationId,
+    Value<int>? pullCursor,
+    Value<bool>? bootstrapCompleted,
+    Value<bool>? firstSyncCompleted,
+    Value<String?>? initialSyncPlanJson,
+    Value<DateTime?>? lastSuccessfulSyncAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return SyncClientStatesCompanion(
+      userId: userId ?? this.userId,
+      clientId: clientId ?? this.clientId,
+      lastIssuedMutationId: lastIssuedMutationId ?? this.lastIssuedMutationId,
+      committedMutationId: committedMutationId ?? this.committedMutationId,
+      acknowledgedMutationId:
+          acknowledgedMutationId ?? this.acknowledgedMutationId,
+      pullCursor: pullCursor ?? this.pullCursor,
+      bootstrapCompleted: bootstrapCompleted ?? this.bootstrapCompleted,
+      firstSyncCompleted: firstSyncCompleted ?? this.firstSyncCompleted,
+      initialSyncPlanJson: initialSyncPlanJson ?? this.initialSyncPlanJson,
+      lastSuccessfulSyncAt: lastSuccessfulSyncAt ?? this.lastSuccessfulSyncAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (clientId.present) {
+      map['client_id'] = Variable<String>(clientId.value);
+    }
+    if (lastIssuedMutationId.present) {
+      map['last_issued_mutation_id'] = Variable<int>(
+        lastIssuedMutationId.value,
+      );
+    }
+    if (committedMutationId.present) {
+      map['committed_mutation_id'] = Variable<int>(committedMutationId.value);
+    }
+    if (acknowledgedMutationId.present) {
+      map['acknowledged_mutation_id'] = Variable<int>(
+        acknowledgedMutationId.value,
+      );
+    }
+    if (pullCursor.present) {
+      map['pull_cursor'] = Variable<int>(pullCursor.value);
+    }
+    if (bootstrapCompleted.present) {
+      map['bootstrap_completed'] = Variable<bool>(bootstrapCompleted.value);
+    }
+    if (firstSyncCompleted.present) {
+      map['first_sync_completed'] = Variable<bool>(firstSyncCompleted.value);
+    }
+    if (initialSyncPlanJson.present) {
+      map['initial_sync_plan_json'] = Variable<String>(
+        initialSyncPlanJson.value,
+      );
+    }
+    if (lastSuccessfulSyncAt.present) {
+      map['last_successful_sync_at'] = Variable<DateTime>(
+        lastSuccessfulSyncAt.value,
+      );
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncClientStatesCompanion(')
+          ..write('userId: $userId, ')
+          ..write('clientId: $clientId, ')
+          ..write('lastIssuedMutationId: $lastIssuedMutationId, ')
+          ..write('committedMutationId: $committedMutationId, ')
+          ..write('acknowledgedMutationId: $acknowledgedMutationId, ')
+          ..write('pullCursor: $pullCursor, ')
+          ..write('bootstrapCompleted: $bootstrapCompleted, ')
+          ..write('firstSyncCompleted: $firstSyncCompleted, ')
+          ..write('initialSyncPlanJson: $initialSyncPlanJson, ')
+          ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncMutationsTable extends SyncMutations
+    with TableInfo<$SyncMutationsTable, SyncMutationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncMutationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _clientIdMeta = const VerificationMeta(
+    'clientId',
+  );
+  @override
+  late final GeneratedColumn<String> clientId = GeneratedColumn<String>(
+    'client_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mutationIdMeta = const VerificationMeta(
+    'mutationId',
+  );
+  @override
+  late final GeneratedColumn<int> mutationId = GeneratedColumn<int>(
+    'mutation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _naturalKeyMeta = const VerificationMeta(
+    'naturalKey',
+  );
+  @override
+  late final GeneratedColumn<String> naturalKey = GeneratedColumn<String>(
+    'natural_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _baseVersionMeta = const VerificationMeta(
+    'baseVersion',
+  );
+  @override
+  late final GeneratedColumn<int> baseVersion = GeneratedColumn<int>(
+    'base_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _dataJsonMeta = const VerificationMeta(
+    'dataJson',
+  );
+  @override
+  late final GeneratedColumn<String> dataJson = GeneratedColumn<String>(
+    'data_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _predecessorMutationIdMeta =
+      const VerificationMeta('predecessorMutationId');
+  @override
+  late final GeneratedColumn<int> predecessorMutationId = GeneratedColumn<int>(
+    'predecessor_mutation_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _firstSentAtMeta = const VerificationMeta(
+    'firstSentAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstSentAt = GeneratedColumn<DateTime>(
+    'first_sent_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resultJsonMeta = const VerificationMeta(
+    'resultJson',
+  );
+  @override
+  late final GeneratedColumn<String> resultJson = GeneratedColumn<String>(
+    'result_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    clientId,
+    mutationId,
+    entityType,
+    naturalKey,
+    action,
+    baseVersion,
+    dataJson,
+    predecessorMutationId,
+    createdAt,
+    firstSentAt,
+    resultJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_mutations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncMutationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('client_id')) {
+      context.handle(
+        _clientIdMeta,
+        clientId.isAcceptableOrUnknown(data['client_id']!, _clientIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clientIdMeta);
+    }
+    if (data.containsKey('mutation_id')) {
+      context.handle(
+        _mutationIdMeta,
+        mutationId.isAcceptableOrUnknown(data['mutation_id']!, _mutationIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_mutationIdMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('natural_key')) {
+      context.handle(
+        _naturalKeyMeta,
+        naturalKey.isAcceptableOrUnknown(data['natural_key']!, _naturalKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_naturalKeyMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('base_version')) {
+      context.handle(
+        _baseVersionMeta,
+        baseVersion.isAcceptableOrUnknown(
+          data['base_version']!,
+          _baseVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('data_json')) {
+      context.handle(
+        _dataJsonMeta,
+        dataJson.isAcceptableOrUnknown(data['data_json']!, _dataJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataJsonMeta);
+    }
+    if (data.containsKey('predecessor_mutation_id')) {
+      context.handle(
+        _predecessorMutationIdMeta,
+        predecessorMutationId.isAcceptableOrUnknown(
+          data['predecessor_mutation_id']!,
+          _predecessorMutationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('first_sent_at')) {
+      context.handle(
+        _firstSentAtMeta,
+        firstSentAt.isAcceptableOrUnknown(
+          data['first_sent_at']!,
+          _firstSentAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('result_json')) {
+      context.handle(
+        _resultJsonMeta,
+        resultJson.isAcceptableOrUnknown(data['result_json']!, _resultJsonMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, clientId, mutationId};
+  @override
+  SyncMutationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncMutationRow(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      clientId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}client_id'],
+      )!,
+      mutationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}mutation_id'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      naturalKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}natural_key'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      baseVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}base_version'],
+      ),
+      dataJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}data_json'],
+      )!,
+      predecessorMutationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}predecessor_mutation_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      firstSentAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_sent_at'],
+      ),
+      resultJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}result_json'],
+      ),
+    );
+  }
+
+  @override
+  $SyncMutationsTable createAlias(String alias) {
+    return $SyncMutationsTable(attachedDatabase, alias);
+  }
+}
+
+class SyncMutationRow extends DataClass implements Insertable<SyncMutationRow> {
+  final String userId;
+  final String clientId;
+  final int mutationId;
+  final String entityType;
+  final String naturalKey;
+  final String action;
+  final int? baseVersion;
+  final String dataJson;
+  final int? predecessorMutationId;
+  final DateTime createdAt;
+  final DateTime? firstSentAt;
+  final String? resultJson;
+  const SyncMutationRow({
+    required this.userId,
+    required this.clientId,
+    required this.mutationId,
+    required this.entityType,
+    required this.naturalKey,
+    required this.action,
+    this.baseVersion,
+    required this.dataJson,
+    this.predecessorMutationId,
+    required this.createdAt,
+    this.firstSentAt,
+    this.resultJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['client_id'] = Variable<String>(clientId);
+    map['mutation_id'] = Variable<int>(mutationId);
+    map['entity_type'] = Variable<String>(entityType);
+    map['natural_key'] = Variable<String>(naturalKey);
+    map['action'] = Variable<String>(action);
+    if (!nullToAbsent || baseVersion != null) {
+      map['base_version'] = Variable<int>(baseVersion);
+    }
+    map['data_json'] = Variable<String>(dataJson);
+    if (!nullToAbsent || predecessorMutationId != null) {
+      map['predecessor_mutation_id'] = Variable<int>(predecessorMutationId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || firstSentAt != null) {
+      map['first_sent_at'] = Variable<DateTime>(firstSentAt);
+    }
+    if (!nullToAbsent || resultJson != null) {
+      map['result_json'] = Variable<String>(resultJson);
+    }
+    return map;
+  }
+
+  SyncMutationsCompanion toCompanion(bool nullToAbsent) {
+    return SyncMutationsCompanion(
+      userId: Value(userId),
+      clientId: Value(clientId),
+      mutationId: Value(mutationId),
+      entityType: Value(entityType),
+      naturalKey: Value(naturalKey),
+      action: Value(action),
+      baseVersion: baseVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(baseVersion),
+      dataJson: Value(dataJson),
+      predecessorMutationId: predecessorMutationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(predecessorMutationId),
+      createdAt: Value(createdAt),
+      firstSentAt: firstSentAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firstSentAt),
+      resultJson: resultJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resultJson),
+    );
+  }
+
+  factory SyncMutationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncMutationRow(
+      userId: serializer.fromJson<String>(json['userId']),
+      clientId: serializer.fromJson<String>(json['clientId']),
+      mutationId: serializer.fromJson<int>(json['mutationId']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      naturalKey: serializer.fromJson<String>(json['naturalKey']),
+      action: serializer.fromJson<String>(json['action']),
+      baseVersion: serializer.fromJson<int?>(json['baseVersion']),
+      dataJson: serializer.fromJson<String>(json['dataJson']),
+      predecessorMutationId: serializer.fromJson<int?>(
+        json['predecessorMutationId'],
+      ),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      firstSentAt: serializer.fromJson<DateTime?>(json['firstSentAt']),
+      resultJson: serializer.fromJson<String?>(json['resultJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'clientId': serializer.toJson<String>(clientId),
+      'mutationId': serializer.toJson<int>(mutationId),
+      'entityType': serializer.toJson<String>(entityType),
+      'naturalKey': serializer.toJson<String>(naturalKey),
+      'action': serializer.toJson<String>(action),
+      'baseVersion': serializer.toJson<int?>(baseVersion),
+      'dataJson': serializer.toJson<String>(dataJson),
+      'predecessorMutationId': serializer.toJson<int?>(predecessorMutationId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'firstSentAt': serializer.toJson<DateTime?>(firstSentAt),
+      'resultJson': serializer.toJson<String?>(resultJson),
+    };
+  }
+
+  SyncMutationRow copyWith({
+    String? userId,
+    String? clientId,
+    int? mutationId,
+    String? entityType,
+    String? naturalKey,
+    String? action,
+    Value<int?> baseVersion = const Value.absent(),
+    String? dataJson,
+    Value<int?> predecessorMutationId = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> firstSentAt = const Value.absent(),
+    Value<String?> resultJson = const Value.absent(),
+  }) => SyncMutationRow(
+    userId: userId ?? this.userId,
+    clientId: clientId ?? this.clientId,
+    mutationId: mutationId ?? this.mutationId,
+    entityType: entityType ?? this.entityType,
+    naturalKey: naturalKey ?? this.naturalKey,
+    action: action ?? this.action,
+    baseVersion: baseVersion.present ? baseVersion.value : this.baseVersion,
+    dataJson: dataJson ?? this.dataJson,
+    predecessorMutationId: predecessorMutationId.present
+        ? predecessorMutationId.value
+        : this.predecessorMutationId,
+    createdAt: createdAt ?? this.createdAt,
+    firstSentAt: firstSentAt.present ? firstSentAt.value : this.firstSentAt,
+    resultJson: resultJson.present ? resultJson.value : this.resultJson,
+  );
+  SyncMutationRow copyWithCompanion(SyncMutationsCompanion data) {
+    return SyncMutationRow(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      clientId: data.clientId.present ? data.clientId.value : this.clientId,
+      mutationId: data.mutationId.present
+          ? data.mutationId.value
+          : this.mutationId,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      naturalKey: data.naturalKey.present
+          ? data.naturalKey.value
+          : this.naturalKey,
+      action: data.action.present ? data.action.value : this.action,
+      baseVersion: data.baseVersion.present
+          ? data.baseVersion.value
+          : this.baseVersion,
+      dataJson: data.dataJson.present ? data.dataJson.value : this.dataJson,
+      predecessorMutationId: data.predecessorMutationId.present
+          ? data.predecessorMutationId.value
+          : this.predecessorMutationId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      firstSentAt: data.firstSentAt.present
+          ? data.firstSentAt.value
+          : this.firstSentAt,
+      resultJson: data.resultJson.present
+          ? data.resultJson.value
+          : this.resultJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncMutationRow(')
+          ..write('userId: $userId, ')
+          ..write('clientId: $clientId, ')
+          ..write('mutationId: $mutationId, ')
+          ..write('entityType: $entityType, ')
+          ..write('naturalKey: $naturalKey, ')
+          ..write('action: $action, ')
+          ..write('baseVersion: $baseVersion, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('predecessorMutationId: $predecessorMutationId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('firstSentAt: $firstSentAt, ')
+          ..write('resultJson: $resultJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    clientId,
+    mutationId,
+    entityType,
+    naturalKey,
+    action,
+    baseVersion,
+    dataJson,
+    predecessorMutationId,
+    createdAt,
+    firstSentAt,
+    resultJson,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncMutationRow &&
+          other.userId == this.userId &&
+          other.clientId == this.clientId &&
+          other.mutationId == this.mutationId &&
+          other.entityType == this.entityType &&
+          other.naturalKey == this.naturalKey &&
+          other.action == this.action &&
+          other.baseVersion == this.baseVersion &&
+          other.dataJson == this.dataJson &&
+          other.predecessorMutationId == this.predecessorMutationId &&
+          other.createdAt == this.createdAt &&
+          other.firstSentAt == this.firstSentAt &&
+          other.resultJson == this.resultJson);
+}
+
+class SyncMutationsCompanion extends UpdateCompanion<SyncMutationRow> {
+  final Value<String> userId;
+  final Value<String> clientId;
+  final Value<int> mutationId;
+  final Value<String> entityType;
+  final Value<String> naturalKey;
+  final Value<String> action;
+  final Value<int?> baseVersion;
+  final Value<String> dataJson;
+  final Value<int?> predecessorMutationId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> firstSentAt;
+  final Value<String?> resultJson;
+  final Value<int> rowid;
+  const SyncMutationsCompanion({
+    this.userId = const Value.absent(),
+    this.clientId = const Value.absent(),
+    this.mutationId = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.naturalKey = const Value.absent(),
+    this.action = const Value.absent(),
+    this.baseVersion = const Value.absent(),
+    this.dataJson = const Value.absent(),
+    this.predecessorMutationId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.firstSentAt = const Value.absent(),
+    this.resultJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncMutationsCompanion.insert({
+    required String userId,
+    required String clientId,
+    required int mutationId,
+    required String entityType,
+    required String naturalKey,
+    required String action,
+    this.baseVersion = const Value.absent(),
+    required String dataJson,
+    this.predecessorMutationId = const Value.absent(),
+    required DateTime createdAt,
+    this.firstSentAt = const Value.absent(),
+    this.resultJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       clientId = Value(clientId),
+       mutationId = Value(mutationId),
+       entityType = Value(entityType),
+       naturalKey = Value(naturalKey),
+       action = Value(action),
+       dataJson = Value(dataJson),
+       createdAt = Value(createdAt);
+  static Insertable<SyncMutationRow> custom({
+    Expression<String>? userId,
+    Expression<String>? clientId,
+    Expression<int>? mutationId,
+    Expression<String>? entityType,
+    Expression<String>? naturalKey,
+    Expression<String>? action,
+    Expression<int>? baseVersion,
+    Expression<String>? dataJson,
+    Expression<int>? predecessorMutationId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? firstSentAt,
+    Expression<String>? resultJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (clientId != null) 'client_id': clientId,
+      if (mutationId != null) 'mutation_id': mutationId,
+      if (entityType != null) 'entity_type': entityType,
+      if (naturalKey != null) 'natural_key': naturalKey,
+      if (action != null) 'action': action,
+      if (baseVersion != null) 'base_version': baseVersion,
+      if (dataJson != null) 'data_json': dataJson,
+      if (predecessorMutationId != null)
+        'predecessor_mutation_id': predecessorMutationId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (firstSentAt != null) 'first_sent_at': firstSentAt,
+      if (resultJson != null) 'result_json': resultJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncMutationsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? clientId,
+    Value<int>? mutationId,
+    Value<String>? entityType,
+    Value<String>? naturalKey,
+    Value<String>? action,
+    Value<int?>? baseVersion,
+    Value<String>? dataJson,
+    Value<int?>? predecessorMutationId,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? firstSentAt,
+    Value<String?>? resultJson,
+    Value<int>? rowid,
+  }) {
+    return SyncMutationsCompanion(
+      userId: userId ?? this.userId,
+      clientId: clientId ?? this.clientId,
+      mutationId: mutationId ?? this.mutationId,
+      entityType: entityType ?? this.entityType,
+      naturalKey: naturalKey ?? this.naturalKey,
+      action: action ?? this.action,
+      baseVersion: baseVersion ?? this.baseVersion,
+      dataJson: dataJson ?? this.dataJson,
+      predecessorMutationId:
+          predecessorMutationId ?? this.predecessorMutationId,
+      createdAt: createdAt ?? this.createdAt,
+      firstSentAt: firstSentAt ?? this.firstSentAt,
+      resultJson: resultJson ?? this.resultJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (clientId.present) {
+      map['client_id'] = Variable<String>(clientId.value);
+    }
+    if (mutationId.present) {
+      map['mutation_id'] = Variable<int>(mutationId.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (naturalKey.present) {
+      map['natural_key'] = Variable<String>(naturalKey.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (baseVersion.present) {
+      map['base_version'] = Variable<int>(baseVersion.value);
+    }
+    if (dataJson.present) {
+      map['data_json'] = Variable<String>(dataJson.value);
+    }
+    if (predecessorMutationId.present) {
+      map['predecessor_mutation_id'] = Variable<int>(
+        predecessorMutationId.value,
+      );
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (firstSentAt.present) {
+      map['first_sent_at'] = Variable<DateTime>(firstSentAt.value);
+    }
+    if (resultJson.present) {
+      map['result_json'] = Variable<String>(resultJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncMutationsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('clientId: $clientId, ')
+          ..write('mutationId: $mutationId, ')
+          ..write('entityType: $entityType, ')
+          ..write('naturalKey: $naturalKey, ')
+          ..write('action: $action, ')
+          ..write('baseVersion: $baseVersion, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('predecessorMutationId: $predecessorMutationId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('firstSentAt: $firstSentAt, ')
+          ..write('resultJson: $resultJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncAuthoritativeRecordsTable extends SyncAuthoritativeRecords
+    with TableInfo<$SyncAuthoritativeRecordsTable, SyncAuthoritativeRecordRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncAuthoritativeRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sync_client_states (user_id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _naturalKeyMeta = const VerificationMeta(
+    'naturalKey',
+  );
+  @override
+  late final GeneratedColumn<String> naturalKey = GeneratedColumn<String>(
+    'natural_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverVersionMeta = const VerificationMeta(
+    'serverVersion',
+  );
+  @override
+  late final GeneratedColumn<int> serverVersion = GeneratedColumn<int>(
+    'server_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataJsonMeta = const VerificationMeta(
+    'dataJson',
+  );
+  @override
+  late final GeneratedColumn<String> dataJson = GeneratedColumn<String>(
+    'data_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    entityType,
+    naturalKey,
+    entityId,
+    serverVersion,
+    dataJson,
+    deleted,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_authoritative_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncAuthoritativeRecordRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('natural_key')) {
+      context.handle(
+        _naturalKeyMeta,
+        naturalKey.isAcceptableOrUnknown(data['natural_key']!, _naturalKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_naturalKeyMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    }
+    if (data.containsKey('server_version')) {
+      context.handle(
+        _serverVersionMeta,
+        serverVersion.isAcceptableOrUnknown(
+          data['server_version']!,
+          _serverVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_serverVersionMeta);
+    }
+    if (data.containsKey('data_json')) {
+      context.handle(
+        _dataJsonMeta,
+        dataJson.isAcceptableOrUnknown(data['data_json']!, _dataJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataJsonMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, entityType, naturalKey};
+  @override
+  SyncAuthoritativeRecordRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncAuthoritativeRecordRow(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      naturalKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}natural_key'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      ),
+      serverVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_version'],
+      )!,
+      dataJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}data_json'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncAuthoritativeRecordsTable createAlias(String alias) {
+    return $SyncAuthoritativeRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class SyncAuthoritativeRecordRow extends DataClass
+    implements Insertable<SyncAuthoritativeRecordRow> {
+  final String userId;
+  final String entityType;
+  final String naturalKey;
+  final String? entityId;
+  final int serverVersion;
+  final String dataJson;
+  final bool deleted;
+  const SyncAuthoritativeRecordRow({
+    required this.userId,
+    required this.entityType,
+    required this.naturalKey,
+    this.entityId,
+    required this.serverVersion,
+    required this.dataJson,
+    required this.deleted,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['entity_type'] = Variable<String>(entityType);
+    map['natural_key'] = Variable<String>(naturalKey);
+    if (!nullToAbsent || entityId != null) {
+      map['entity_id'] = Variable<String>(entityId);
+    }
+    map['server_version'] = Variable<int>(serverVersion);
+    map['data_json'] = Variable<String>(dataJson);
+    map['deleted'] = Variable<bool>(deleted);
+    return map;
+  }
+
+  SyncAuthoritativeRecordsCompanion toCompanion(bool nullToAbsent) {
+    return SyncAuthoritativeRecordsCompanion(
+      userId: Value(userId),
+      entityType: Value(entityType),
+      naturalKey: Value(naturalKey),
+      entityId: entityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entityId),
+      serverVersion: Value(serverVersion),
+      dataJson: Value(dataJson),
+      deleted: Value(deleted),
+    );
+  }
+
+  factory SyncAuthoritativeRecordRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncAuthoritativeRecordRow(
+      userId: serializer.fromJson<String>(json['userId']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      naturalKey: serializer.fromJson<String>(json['naturalKey']),
+      entityId: serializer.fromJson<String?>(json['entityId']),
+      serverVersion: serializer.fromJson<int>(json['serverVersion']),
+      dataJson: serializer.fromJson<String>(json['dataJson']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'entityType': serializer.toJson<String>(entityType),
+      'naturalKey': serializer.toJson<String>(naturalKey),
+      'entityId': serializer.toJson<String?>(entityId),
+      'serverVersion': serializer.toJson<int>(serverVersion),
+      'dataJson': serializer.toJson<String>(dataJson),
+      'deleted': serializer.toJson<bool>(deleted),
+    };
+  }
+
+  SyncAuthoritativeRecordRow copyWith({
+    String? userId,
+    String? entityType,
+    String? naturalKey,
+    Value<String?> entityId = const Value.absent(),
+    int? serverVersion,
+    String? dataJson,
+    bool? deleted,
+  }) => SyncAuthoritativeRecordRow(
+    userId: userId ?? this.userId,
+    entityType: entityType ?? this.entityType,
+    naturalKey: naturalKey ?? this.naturalKey,
+    entityId: entityId.present ? entityId.value : this.entityId,
+    serverVersion: serverVersion ?? this.serverVersion,
+    dataJson: dataJson ?? this.dataJson,
+    deleted: deleted ?? this.deleted,
+  );
+  SyncAuthoritativeRecordRow copyWithCompanion(
+    SyncAuthoritativeRecordsCompanion data,
+  ) {
+    return SyncAuthoritativeRecordRow(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      naturalKey: data.naturalKey.present
+          ? data.naturalKey.value
+          : this.naturalKey,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      serverVersion: data.serverVersion.present
+          ? data.serverVersion.value
+          : this.serverVersion,
+      dataJson: data.dataJson.present ? data.dataJson.value : this.dataJson,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncAuthoritativeRecordRow(')
+          ..write('userId: $userId, ')
+          ..write('entityType: $entityType, ')
+          ..write('naturalKey: $naturalKey, ')
+          ..write('entityId: $entityId, ')
+          ..write('serverVersion: $serverVersion, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('deleted: $deleted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    userId,
+    entityType,
+    naturalKey,
+    entityId,
+    serverVersion,
+    dataJson,
+    deleted,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncAuthoritativeRecordRow &&
+          other.userId == this.userId &&
+          other.entityType == this.entityType &&
+          other.naturalKey == this.naturalKey &&
+          other.entityId == this.entityId &&
+          other.serverVersion == this.serverVersion &&
+          other.dataJson == this.dataJson &&
+          other.deleted == this.deleted);
+}
+
+class SyncAuthoritativeRecordsCompanion
+    extends UpdateCompanion<SyncAuthoritativeRecordRow> {
+  final Value<String> userId;
+  final Value<String> entityType;
+  final Value<String> naturalKey;
+  final Value<String?> entityId;
+  final Value<int> serverVersion;
+  final Value<String> dataJson;
+  final Value<bool> deleted;
+  final Value<int> rowid;
+  const SyncAuthoritativeRecordsCompanion({
+    this.userId = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.naturalKey = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.serverVersion = const Value.absent(),
+    this.dataJson = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncAuthoritativeRecordsCompanion.insert({
+    required String userId,
+    required String entityType,
+    required String naturalKey,
+    this.entityId = const Value.absent(),
+    required int serverVersion,
+    required String dataJson,
+    required bool deleted,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       entityType = Value(entityType),
+       naturalKey = Value(naturalKey),
+       serverVersion = Value(serverVersion),
+       dataJson = Value(dataJson),
+       deleted = Value(deleted);
+  static Insertable<SyncAuthoritativeRecordRow> custom({
+    Expression<String>? userId,
+    Expression<String>? entityType,
+    Expression<String>? naturalKey,
+    Expression<String>? entityId,
+    Expression<int>? serverVersion,
+    Expression<String>? dataJson,
+    Expression<bool>? deleted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (entityType != null) 'entity_type': entityType,
+      if (naturalKey != null) 'natural_key': naturalKey,
+      if (entityId != null) 'entity_id': entityId,
+      if (serverVersion != null) 'server_version': serverVersion,
+      if (dataJson != null) 'data_json': dataJson,
+      if (deleted != null) 'deleted': deleted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncAuthoritativeRecordsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? entityType,
+    Value<String>? naturalKey,
+    Value<String?>? entityId,
+    Value<int>? serverVersion,
+    Value<String>? dataJson,
+    Value<bool>? deleted,
+    Value<int>? rowid,
+  }) {
+    return SyncAuthoritativeRecordsCompanion(
+      userId: userId ?? this.userId,
+      entityType: entityType ?? this.entityType,
+      naturalKey: naturalKey ?? this.naturalKey,
+      entityId: entityId ?? this.entityId,
+      serverVersion: serverVersion ?? this.serverVersion,
+      dataJson: dataJson ?? this.dataJson,
+      deleted: deleted ?? this.deleted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (naturalKey.present) {
+      map['natural_key'] = Variable<String>(naturalKey.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (serverVersion.present) {
+      map['server_version'] = Variable<int>(serverVersion.value);
+    }
+    if (dataJson.present) {
+      map['data_json'] = Variable<String>(dataJson.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncAuthoritativeRecordsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('entityType: $entityType, ')
+          ..write('naturalKey: $naturalKey, ')
+          ..write('entityId: $entityId, ')
+          ..write('serverVersion: $serverVersion, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('deleted: $deleted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -15584,6 +17660,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $MemoryReviewQueueEntriesTable(this);
   late final $VideoSubtitleMasksTable videoSubtitleMasks =
       $VideoSubtitleMasksTable(this);
+  late final $SyncClientStatesTable syncClientStates = $SyncClientStatesTable(
+    this,
+  );
+  late final $SyncMutationsTable syncMutations = $SyncMutationsTable(this);
+  late final $SyncAuthoritativeRecordsTable syncAuthoritativeRecords =
+      $SyncAuthoritativeRecordsTable(this);
   late final AudioItemDao audioItemDao = AudioItemDao(this as AppDatabase);
   late final CollectionDao collectionDao = CollectionDao(this as AppDatabase);
   late final BookmarkDao bookmarkDao = BookmarkDao(this as AppDatabase);
@@ -15656,6 +17738,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     memoryReviewEvents,
     memoryReviewQueueEntries,
     videoSubtitleMasks,
+    syncClientStates,
+    syncMutations,
+    syncAuthoritativeRecords,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -15742,6 +17827,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('video_subtitle_masks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'sync_client_states',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [
+        TableUpdate('sync_authoritative_records', kind: UpdateKind.delete),
+      ],
     ),
   ]);
 }
@@ -17410,6 +19504,8 @@ typedef $$CollectionsTableCreateCompanionBuilder =
       Value<int> syncStatus,
       Value<String> source,
       Value<String?> remoteId,
+      Value<String?> syncOwnerUserId,
+      Value<bool> communityContentPending,
       Value<String?> coverUrl,
       Value<String?> coverUrlChina,
       Value<String?> localCoverPath,
@@ -17438,6 +19534,8 @@ typedef $$CollectionsTableUpdateCompanionBuilder =
       Value<int> syncStatus,
       Value<String> source,
       Value<String?> remoteId,
+      Value<String?> syncOwnerUserId,
+      Value<bool> communityContentPending,
       Value<String?> coverUrl,
       Value<String?> coverUrlChina,
       Value<String?> localCoverPath,
@@ -17537,6 +19635,16 @@ class $$CollectionsTableFilterComposer
 
   ColumnFilters<String> get remoteId => $composableBuilder(
     column: $table.remoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncOwnerUserId => $composableBuilder(
+    column: $table.syncOwnerUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get communityContentPending => $composableBuilder(
+    column: $table.communityContentPending,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17695,6 +19803,16 @@ class $$CollectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get syncOwnerUserId => $composableBuilder(
+    column: $table.syncOwnerUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get communityContentPending => $composableBuilder(
+    column: $table.communityContentPending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get coverUrl => $composableBuilder(
     column: $table.coverUrl,
     builder: (column) => ColumnOrderings(column),
@@ -17810,6 +19928,16 @@ class $$CollectionsTableAnnotationComposer
 
   GeneratedColumn<String> get remoteId =>
       $composableBuilder(column: $table.remoteId, builder: (column) => column);
+
+  GeneratedColumn<String> get syncOwnerUserId => $composableBuilder(
+    column: $table.syncOwnerUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get communityContentPending => $composableBuilder(
+    column: $table.communityContentPending,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get coverUrl =>
       $composableBuilder(column: $table.coverUrl, builder: (column) => column);
@@ -17948,6 +20076,8 @@ class $$CollectionsTableTableManager
                 Value<int> syncStatus = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> remoteId = const Value.absent(),
+                Value<String?> syncOwnerUserId = const Value.absent(),
+                Value<bool> communityContentPending = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
                 Value<String?> coverUrlChina = const Value.absent(),
                 Value<String?> localCoverPath = const Value.absent(),
@@ -17974,6 +20104,8 @@ class $$CollectionsTableTableManager
                 syncStatus: syncStatus,
                 source: source,
                 remoteId: remoteId,
+                syncOwnerUserId: syncOwnerUserId,
+                communityContentPending: communityContentPending,
                 coverUrl: coverUrl,
                 coverUrlChina: coverUrlChina,
                 localCoverPath: localCoverPath,
@@ -18002,6 +20134,8 @@ class $$CollectionsTableTableManager
                 Value<int> syncStatus = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> remoteId = const Value.absent(),
+                Value<String?> syncOwnerUserId = const Value.absent(),
+                Value<bool> communityContentPending = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
                 Value<String?> coverUrlChina = const Value.absent(),
                 Value<String?> localCoverPath = const Value.absent(),
@@ -18028,6 +20162,8 @@ class $$CollectionsTableTableManager
                 syncStatus: syncStatus,
                 source: source,
                 remoteId: remoteId,
+                syncOwnerUserId: syncOwnerUserId,
+                communityContentPending: communityContentPending,
                 coverUrl: coverUrl,
                 coverUrlChina: coverUrlChina,
                 localCoverPath: localCoverPath,
@@ -25443,6 +27579,1213 @@ typedef $$VideoSubtitleMasksTableProcessedTableManager =
       VideoSubtitleMaskRecord,
       PrefetchHooks Function({bool audioItemId})
     >;
+typedef $$SyncClientStatesTableCreateCompanionBuilder =
+    SyncClientStatesCompanion Function({
+      required String userId,
+      required String clientId,
+      Value<int> lastIssuedMutationId,
+      Value<int> committedMutationId,
+      Value<int> acknowledgedMutationId,
+      Value<int> pullCursor,
+      Value<bool> bootstrapCompleted,
+      Value<bool> firstSyncCompleted,
+      Value<String?> initialSyncPlanJson,
+      Value<DateTime?> lastSuccessfulSyncAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$SyncClientStatesTableUpdateCompanionBuilder =
+    SyncClientStatesCompanion Function({
+      Value<String> userId,
+      Value<String> clientId,
+      Value<int> lastIssuedMutationId,
+      Value<int> committedMutationId,
+      Value<int> acknowledgedMutationId,
+      Value<int> pullCursor,
+      Value<bool> bootstrapCompleted,
+      Value<bool> firstSyncCompleted,
+      Value<String?> initialSyncPlanJson,
+      Value<DateTime?> lastSuccessfulSyncAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$SyncClientStatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $SyncClientStatesTable,
+          SyncClientStateRow
+        > {
+  $$SyncClientStatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<
+    $SyncAuthoritativeRecordsTable,
+    List<SyncAuthoritativeRecordRow>
+  >
+  _syncAuthoritativeRecordsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.syncAuthoritativeRecords,
+        aliasName:
+            'sync_client_states__user_id__sync_authoritative_records__user_id',
+      );
+
+  $$SyncAuthoritativeRecordsTableProcessedTableManager
+  get syncAuthoritativeRecordsRefs {
+    final manager =
+        $$SyncAuthoritativeRecordsTableTableManager(
+          $_db,
+          $_db.syncAuthoritativeRecords,
+        ).filter(
+          (f) => f.userId.userId.sqlEquals($_itemColumn<String>('user_id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _syncAuthoritativeRecordsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$SyncClientStatesTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncClientStatesTable> {
+  $$SyncClientStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastIssuedMutationId => $composableBuilder(
+    column: $table.lastIssuedMutationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get committedMutationId => $composableBuilder(
+    column: $table.committedMutationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get acknowledgedMutationId => $composableBuilder(
+    column: $table.acknowledgedMutationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pullCursor => $composableBuilder(
+    column: $table.pullCursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get bootstrapCompleted => $composableBuilder(
+    column: $table.bootstrapCompleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get firstSyncCompleted => $composableBuilder(
+    column: $table.firstSyncCompleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get initialSyncPlanJson => $composableBuilder(
+    column: $table.initialSyncPlanJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> syncAuthoritativeRecordsRefs(
+    Expression<bool> Function($$SyncAuthoritativeRecordsTableFilterComposer f)
+    f,
+  ) {
+    final $$SyncAuthoritativeRecordsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.userId,
+          referencedTable: $db.syncAuthoritativeRecords,
+          getReferencedColumn: (t) => t.userId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SyncAuthoritativeRecordsTableFilterComposer(
+                $db: $db,
+                $table: $db.syncAuthoritativeRecords,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$SyncClientStatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncClientStatesTable> {
+  $$SyncClientStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastIssuedMutationId => $composableBuilder(
+    column: $table.lastIssuedMutationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get committedMutationId => $composableBuilder(
+    column: $table.committedMutationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get acknowledgedMutationId => $composableBuilder(
+    column: $table.acknowledgedMutationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pullCursor => $composableBuilder(
+    column: $table.pullCursor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get bootstrapCompleted => $composableBuilder(
+    column: $table.bootstrapCompleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get firstSyncCompleted => $composableBuilder(
+    column: $table.firstSyncCompleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get initialSyncPlanJson => $composableBuilder(
+    column: $table.initialSyncPlanJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncClientStatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncClientStatesTable> {
+  $$SyncClientStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get clientId =>
+      $composableBuilder(column: $table.clientId, builder: (column) => column);
+
+  GeneratedColumn<int> get lastIssuedMutationId => $composableBuilder(
+    column: $table.lastIssuedMutationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get committedMutationId => $composableBuilder(
+    column: $table.committedMutationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get acknowledgedMutationId => $composableBuilder(
+    column: $table.acknowledgedMutationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get pullCursor => $composableBuilder(
+    column: $table.pullCursor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get bootstrapCompleted => $composableBuilder(
+    column: $table.bootstrapCompleted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get firstSyncCompleted => $composableBuilder(
+    column: $table.firstSyncCompleted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get initialSyncPlanJson => $composableBuilder(
+    column: $table.initialSyncPlanJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastSuccessfulSyncAt => $composableBuilder(
+    column: $table.lastSuccessfulSyncAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> syncAuthoritativeRecordsRefs<T extends Object>(
+    Expression<T> Function($$SyncAuthoritativeRecordsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$SyncAuthoritativeRecordsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.userId,
+          referencedTable: $db.syncAuthoritativeRecords,
+          getReferencedColumn: (t) => t.userId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SyncAuthoritativeRecordsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.syncAuthoritativeRecords,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$SyncClientStatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncClientStatesTable,
+          SyncClientStateRow,
+          $$SyncClientStatesTableFilterComposer,
+          $$SyncClientStatesTableOrderingComposer,
+          $$SyncClientStatesTableAnnotationComposer,
+          $$SyncClientStatesTableCreateCompanionBuilder,
+          $$SyncClientStatesTableUpdateCompanionBuilder,
+          (SyncClientStateRow, $$SyncClientStatesTableReferences),
+          SyncClientStateRow,
+          PrefetchHooks Function({bool syncAuthoritativeRecordsRefs})
+        > {
+  $$SyncClientStatesTableTableManager(
+    _$AppDatabase db,
+    $SyncClientStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncClientStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncClientStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncClientStatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> clientId = const Value.absent(),
+                Value<int> lastIssuedMutationId = const Value.absent(),
+                Value<int> committedMutationId = const Value.absent(),
+                Value<int> acknowledgedMutationId = const Value.absent(),
+                Value<int> pullCursor = const Value.absent(),
+                Value<bool> bootstrapCompleted = const Value.absent(),
+                Value<bool> firstSyncCompleted = const Value.absent(),
+                Value<String?> initialSyncPlanJson = const Value.absent(),
+                Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncClientStatesCompanion(
+                userId: userId,
+                clientId: clientId,
+                lastIssuedMutationId: lastIssuedMutationId,
+                committedMutationId: committedMutationId,
+                acknowledgedMutationId: acknowledgedMutationId,
+                pullCursor: pullCursor,
+                bootstrapCompleted: bootstrapCompleted,
+                firstSyncCompleted: firstSyncCompleted,
+                initialSyncPlanJson: initialSyncPlanJson,
+                lastSuccessfulSyncAt: lastSuccessfulSyncAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String clientId,
+                Value<int> lastIssuedMutationId = const Value.absent(),
+                Value<int> committedMutationId = const Value.absent(),
+                Value<int> acknowledgedMutationId = const Value.absent(),
+                Value<int> pullCursor = const Value.absent(),
+                Value<bool> bootstrapCompleted = const Value.absent(),
+                Value<bool> firstSyncCompleted = const Value.absent(),
+                Value<String?> initialSyncPlanJson = const Value.absent(),
+                Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncClientStatesCompanion.insert(
+                userId: userId,
+                clientId: clientId,
+                lastIssuedMutationId: lastIssuedMutationId,
+                committedMutationId: committedMutationId,
+                acknowledgedMutationId: acknowledgedMutationId,
+                pullCursor: pullCursor,
+                bootstrapCompleted: bootstrapCompleted,
+                firstSyncCompleted: firstSyncCompleted,
+                initialSyncPlanJson: initialSyncPlanJson,
+                lastSuccessfulSyncAt: lastSuccessfulSyncAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncClientStatesTable, SyncClientStateRow>(
+                    table,
+                  ),
+                  $$SyncClientStatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({syncAuthoritativeRecordsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (syncAuthoritativeRecordsRefs) db.syncAuthoritativeRecords,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (syncAuthoritativeRecordsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      SyncClientStateRow,
+                      $SyncClientStatesTable,
+                      SyncAuthoritativeRecordRow,
+                      $SyncAuthoritativeRecordsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$SyncClientStatesTableReferences
+                          ._syncAuthoritativeRecordsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$SyncClientStatesTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).syncAuthoritativeRecordsRefs,
+                      currentColumn: 'user_id',
+                      referencedColumn: 'user_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SyncClientStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncClientStatesTable,
+      SyncClientStateRow,
+      $$SyncClientStatesTableFilterComposer,
+      $$SyncClientStatesTableOrderingComposer,
+      $$SyncClientStatesTableAnnotationComposer,
+      $$SyncClientStatesTableCreateCompanionBuilder,
+      $$SyncClientStatesTableUpdateCompanionBuilder,
+      (SyncClientStateRow, $$SyncClientStatesTableReferences),
+      SyncClientStateRow,
+      PrefetchHooks Function({bool syncAuthoritativeRecordsRefs})
+    >;
+typedef $$SyncMutationsTableCreateCompanionBuilder =
+    SyncMutationsCompanion Function({
+      required String userId,
+      required String clientId,
+      required int mutationId,
+      required String entityType,
+      required String naturalKey,
+      required String action,
+      Value<int?> baseVersion,
+      required String dataJson,
+      Value<int?> predecessorMutationId,
+      required DateTime createdAt,
+      Value<DateTime?> firstSentAt,
+      Value<String?> resultJson,
+      Value<int> rowid,
+    });
+typedef $$SyncMutationsTableUpdateCompanionBuilder =
+    SyncMutationsCompanion Function({
+      Value<String> userId,
+      Value<String> clientId,
+      Value<int> mutationId,
+      Value<String> entityType,
+      Value<String> naturalKey,
+      Value<String> action,
+      Value<int?> baseVersion,
+      Value<String> dataJson,
+      Value<int?> predecessorMutationId,
+      Value<DateTime> createdAt,
+      Value<DateTime?> firstSentAt,
+      Value<String?> resultJson,
+      Value<int> rowid,
+    });
+
+class $$SyncMutationsTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncMutationsTable> {
+  $$SyncMutationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get mutationId => $composableBuilder(
+    column: $table.mutationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get predecessorMutationId => $composableBuilder(
+    column: $table.predecessorMutationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get firstSentAt => $composableBuilder(
+    column: $table.firstSentAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resultJson => $composableBuilder(
+    column: $table.resultJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncMutationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncMutationsTable> {
+  $$SyncMutationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get clientId => $composableBuilder(
+    column: $table.clientId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get mutationId => $composableBuilder(
+    column: $table.mutationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get predecessorMutationId => $composableBuilder(
+    column: $table.predecessorMutationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get firstSentAt => $composableBuilder(
+    column: $table.firstSentAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resultJson => $composableBuilder(
+    column: $table.resultJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncMutationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncMutationsTable> {
+  $$SyncMutationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get clientId =>
+      $composableBuilder(column: $table.clientId, builder: (column) => column);
+
+  GeneratedColumn<int> get mutationId => $composableBuilder(
+    column: $table.mutationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<int> get baseVersion => $composableBuilder(
+    column: $table.baseVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dataJson =>
+      $composableBuilder(column: $table.dataJson, builder: (column) => column);
+
+  GeneratedColumn<int> get predecessorMutationId => $composableBuilder(
+    column: $table.predecessorMutationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get firstSentAt => $composableBuilder(
+    column: $table.firstSentAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resultJson => $composableBuilder(
+    column: $table.resultJson,
+    builder: (column) => column,
+  );
+}
+
+class $$SyncMutationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncMutationsTable,
+          SyncMutationRow,
+          $$SyncMutationsTableFilterComposer,
+          $$SyncMutationsTableOrderingComposer,
+          $$SyncMutationsTableAnnotationComposer,
+          $$SyncMutationsTableCreateCompanionBuilder,
+          $$SyncMutationsTableUpdateCompanionBuilder,
+          (
+            SyncMutationRow,
+            BaseReferences<_$AppDatabase, $SyncMutationsTable, SyncMutationRow>,
+          ),
+          SyncMutationRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncMutationsTableTableManager(_$AppDatabase db, $SyncMutationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncMutationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncMutationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncMutationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> clientId = const Value.absent(),
+                Value<int> mutationId = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<String> naturalKey = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<int?> baseVersion = const Value.absent(),
+                Value<String> dataJson = const Value.absent(),
+                Value<int?> predecessorMutationId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> firstSentAt = const Value.absent(),
+                Value<String?> resultJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncMutationsCompanion(
+                userId: userId,
+                clientId: clientId,
+                mutationId: mutationId,
+                entityType: entityType,
+                naturalKey: naturalKey,
+                action: action,
+                baseVersion: baseVersion,
+                dataJson: dataJson,
+                predecessorMutationId: predecessorMutationId,
+                createdAt: createdAt,
+                firstSentAt: firstSentAt,
+                resultJson: resultJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String clientId,
+                required int mutationId,
+                required String entityType,
+                required String naturalKey,
+                required String action,
+                Value<int?> baseVersion = const Value.absent(),
+                required String dataJson,
+                Value<int?> predecessorMutationId = const Value.absent(),
+                required DateTime createdAt,
+                Value<DateTime?> firstSentAt = const Value.absent(),
+                Value<String?> resultJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncMutationsCompanion.insert(
+                userId: userId,
+                clientId: clientId,
+                mutationId: mutationId,
+                entityType: entityType,
+                naturalKey: naturalKey,
+                action: action,
+                baseVersion: baseVersion,
+                dataJson: dataJson,
+                predecessorMutationId: predecessorMutationId,
+                createdAt: createdAt,
+                firstSentAt: firstSentAt,
+                resultJson: resultJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncMutationsTable, SyncMutationRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SyncMutationsTable,
+                    SyncMutationRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncMutationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncMutationsTable,
+      SyncMutationRow,
+      $$SyncMutationsTableFilterComposer,
+      $$SyncMutationsTableOrderingComposer,
+      $$SyncMutationsTableAnnotationComposer,
+      $$SyncMutationsTableCreateCompanionBuilder,
+      $$SyncMutationsTableUpdateCompanionBuilder,
+      (
+        SyncMutationRow,
+        BaseReferences<_$AppDatabase, $SyncMutationsTable, SyncMutationRow>,
+      ),
+      SyncMutationRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SyncAuthoritativeRecordsTableCreateCompanionBuilder =
+    SyncAuthoritativeRecordsCompanion Function({
+      required String userId,
+      required String entityType,
+      required String naturalKey,
+      Value<String?> entityId,
+      required int serverVersion,
+      required String dataJson,
+      required bool deleted,
+      Value<int> rowid,
+    });
+typedef $$SyncAuthoritativeRecordsTableUpdateCompanionBuilder =
+    SyncAuthoritativeRecordsCompanion Function({
+      Value<String> userId,
+      Value<String> entityType,
+      Value<String> naturalKey,
+      Value<String?> entityId,
+      Value<int> serverVersion,
+      Value<String> dataJson,
+      Value<bool> deleted,
+      Value<int> rowid,
+    });
+
+final class $$SyncAuthoritativeRecordsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $SyncAuthoritativeRecordsTable,
+          SyncAuthoritativeRecordRow
+        > {
+  $$SyncAuthoritativeRecordsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SyncClientStatesTable _userIdTable(_$AppDatabase db) =>
+      db.syncClientStates.createAlias(
+        'sync_authoritative_records__user_id__sync_client_states__user_id',
+      );
+
+  $$SyncClientStatesTableProcessedTableManager get userId {
+    final $_column = $_itemColumn<String>('user_id')!;
+
+    final manager = $$SyncClientStatesTableTableManager(
+      $_db,
+      $_db.syncClientStates,
+    ).filter((f) => f.userId.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SyncAuthoritativeRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncAuthoritativeRecordsTable> {
+  $$SyncAuthoritativeRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SyncClientStatesTableFilterComposer get userId {
+    final $$SyncClientStatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.userId,
+      referencedTable: $db.syncClientStates,
+      getReferencedColumn: (t) => t.userId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SyncClientStatesTableFilterComposer(
+            $db: $db,
+            $table: $db.syncClientStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SyncAuthoritativeRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncAuthoritativeRecordsTable> {
+  $$SyncAuthoritativeRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SyncClientStatesTableOrderingComposer get userId {
+    final $$SyncClientStatesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.userId,
+      referencedTable: $db.syncClientStates,
+      getReferencedColumn: (t) => t.userId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SyncClientStatesTableOrderingComposer(
+            $db: $db,
+            $table: $db.syncClientStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SyncAuthoritativeRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncAuthoritativeRecordsTable> {
+  $$SyncAuthoritativeRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get naturalKey => $composableBuilder(
+    column: $table.naturalKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<int> get serverVersion => $composableBuilder(
+    column: $table.serverVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dataJson =>
+      $composableBuilder(column: $table.dataJson, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  $$SyncClientStatesTableAnnotationComposer get userId {
+    final $$SyncClientStatesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.userId,
+      referencedTable: $db.syncClientStates,
+      getReferencedColumn: (t) => t.userId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SyncClientStatesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.syncClientStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SyncAuthoritativeRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncAuthoritativeRecordsTable,
+          SyncAuthoritativeRecordRow,
+          $$SyncAuthoritativeRecordsTableFilterComposer,
+          $$SyncAuthoritativeRecordsTableOrderingComposer,
+          $$SyncAuthoritativeRecordsTableAnnotationComposer,
+          $$SyncAuthoritativeRecordsTableCreateCompanionBuilder,
+          $$SyncAuthoritativeRecordsTableUpdateCompanionBuilder,
+          (
+            SyncAuthoritativeRecordRow,
+            $$SyncAuthoritativeRecordsTableReferences,
+          ),
+          SyncAuthoritativeRecordRow,
+          PrefetchHooks Function({bool userId})
+        > {
+  $$SyncAuthoritativeRecordsTableTableManager(
+    _$AppDatabase db,
+    $SyncAuthoritativeRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncAuthoritativeRecordsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$SyncAuthoritativeRecordsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SyncAuthoritativeRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<String> naturalKey = const Value.absent(),
+                Value<String?> entityId = const Value.absent(),
+                Value<int> serverVersion = const Value.absent(),
+                Value<String> dataJson = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncAuthoritativeRecordsCompanion(
+                userId: userId,
+                entityType: entityType,
+                naturalKey: naturalKey,
+                entityId: entityId,
+                serverVersion: serverVersion,
+                dataJson: dataJson,
+                deleted: deleted,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String entityType,
+                required String naturalKey,
+                Value<String?> entityId = const Value.absent(),
+                required int serverVersion,
+                required String dataJson,
+                required bool deleted,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncAuthoritativeRecordsCompanion.insert(
+                userId: userId,
+                entityType: entityType,
+                naturalKey: naturalKey,
+                entityId: entityId,
+                serverVersion: serverVersion,
+                dataJson: dataJson,
+                deleted: deleted,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $SyncAuthoritativeRecordsTable,
+                    SyncAuthoritativeRecordRow
+                  >(table),
+                  $$SyncAuthoritativeRecordsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({userId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (userId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.userId,
+                        referencedTable:
+                            $$SyncAuthoritativeRecordsTableReferences
+                                ._userIdTable(db),
+                        referencedColumn:
+                            $$SyncAuthoritativeRecordsTableReferences
+                                ._userIdTable(db)
+                                .userId,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SyncAuthoritativeRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncAuthoritativeRecordsTable,
+      SyncAuthoritativeRecordRow,
+      $$SyncAuthoritativeRecordsTableFilterComposer,
+      $$SyncAuthoritativeRecordsTableOrderingComposer,
+      $$SyncAuthoritativeRecordsTableAnnotationComposer,
+      $$SyncAuthoritativeRecordsTableCreateCompanionBuilder,
+      $$SyncAuthoritativeRecordsTableUpdateCompanionBuilder,
+      (SyncAuthoritativeRecordRow, $$SyncAuthoritativeRecordsTableReferences),
+      SyncAuthoritativeRecordRow,
+      PrefetchHooks Function({bool userId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -25494,4 +28837,13 @@ class $AppDatabaseManager {
       );
   $$VideoSubtitleMasksTableTableManager get videoSubtitleMasks =>
       $$VideoSubtitleMasksTableTableManager(_db, _db.videoSubtitleMasks);
+  $$SyncClientStatesTableTableManager get syncClientStates =>
+      $$SyncClientStatesTableTableManager(_db, _db.syncClientStates);
+  $$SyncMutationsTableTableManager get syncMutations =>
+      $$SyncMutationsTableTableManager(_db, _db.syncMutations);
+  $$SyncAuthoritativeRecordsTableTableManager get syncAuthoritativeRecords =>
+      $$SyncAuthoritativeRecordsTableTableManager(
+        _db,
+        _db.syncAuthoritativeRecords,
+      );
 }

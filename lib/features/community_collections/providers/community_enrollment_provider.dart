@@ -2,10 +2,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../analytics/analytics_providers.dart';
 import '../../../analytics/models/event_names.dart';
-import '../../../providers/audio_library_provider.dart';
-import '../../../providers/collection_provider.dart';
 import '../../../services/app_logger.dart';
 import '../data/community_collection_repository.dart';
+import '../models/community_collection_models.dart';
+import '../../user_sync/providers/user_sync_providers.dart';
 
 part 'community_enrollment_provider.g.dart';
 
@@ -28,13 +28,20 @@ class CommunityEnrollment extends _$CommunityEnrollment {
   @override
   void build() {}
 
-  /// 拉取 v2 元数据并加入本地合集。
-  Future<CommunityEnrollResult> enroll(String remoteId) async {
-    final repository = ref.read(communityCollectionRepositoryProvider);
+  /// 使用已缓存元数据立即加入本地，并排队同步订阅关系。
+  Future<CommunityEnrollResult> enroll(
+    String remoteId, {
+    PublicCollectionCatalogEntry? metadata,
+  }) async {
+    final service = ref.read(userSyncServiceProvider);
     try {
-      final localId = await repository.enroll(remoteId);
-      await ref.read(audioLibraryProvider.notifier).loadLibrary();
-      await ref.read(collectionListProvider.notifier).loadCollections();
+      final localId = await service.subscribe(remoteId, metadata: metadata);
+      if (!ref.mounted) {
+        return CommunityEnrollResult(
+          localCollectionId: localId,
+          createdNew: true,
+        );
+      }
       ref.read(analyticsServiceProvider).track(
         Events.communityCollectionEnroll,
         {EventParams.remoteId: remoteId},
@@ -49,7 +56,7 @@ class CommunityEnrollment extends _$CommunityEnrollment {
         createdNew: false,
       );
     } catch (error, stackTrace) {
-      AppLogger.log(_logTag, 'enroll failed: $error');
+      AppLogger.log(_logTag, '加入社区订阅失败 errorType=${error.runtimeType}');
       AppLogger.log(_logTag, stackTrace.toString());
       rethrow;
     }
@@ -57,10 +64,6 @@ class CommunityEnrollment extends _$CommunityEnrollment {
 
   /// 移除社区合集及其本地媒体和学习记录。
   Future<void> remove(String localCollectionId) async {
-    await ref
-        .read(communityCollectionRepositoryProvider)
-        .remove(localCollectionId);
-    await ref.read(audioLibraryProvider.notifier).loadLibrary();
-    await ref.read(collectionListProvider.notifier).loadCollections();
+    await ref.read(userSyncServiceProvider).unsubscribe(localCollectionId);
   }
 }

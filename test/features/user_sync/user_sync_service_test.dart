@@ -1,0 +1,480 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:echo_loop/database/app_database.dart';
+import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
+import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
+import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
+import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
+import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
+import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
+import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
+import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:mocktail/mocktail.dart';
+
+import 'support/memory_sync_server.dart';
+
+class MockCommunityApi extends Mock implements CommunityCollectionApi {}
+
+void main() {
+  late AppDatabase database;
+  late SyncRepository repository;
+  late CommunityCollectionRepository collections;
+  late MemoryServer server;
+  late UserSyncService service;
+  late Directory directory;
+  String? currentUser;
+  var clientSequence = 0;
+  Future<void> start() => service.onSessionChanged(currentUser);
+  Future<SyncScope> scope() async =>
+      (await repository.getOrCreateClient(currentUser!)).scope;
+  Future<void> addLegacy({String id = 'legacy', String? owner}) =>
+      database.collectionDao.upsert(
+        CollectionsCompanion.insert(
+          id: id,
+          name: '旧订阅',
+          source: const Value('community'),
+          remoteId: const Value(collectionId),
+          syncOwnerUserId: Value(owner),
+          createdDate: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+
+  UserSyncService createService() => UserSyncService(
+    database: database,
+    repository: repository,
+    collections: collections,
+    createRemote: (_) => server,
+    currentUserId: () => currentUser,
+    refreshLocal: () async {},
+    refreshContent: () async {},
+  );
+
+  setUp(() async {
+    database = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    repository = SyncRepository(
+      database: database,
+      createClientId: () => 'client-${++clientSequence}',
+    );
+    directory = Directory.systemTemp.createTempSync('user-sync-third-');
+    collections = CommunityCollectionRepository(
+      database: database,
+      api: MockCommunityApi(),
+      docsDir: () async => directory,
+    );
+    currentUser = 'user-a';
+    server = MemoryServer();
+    service = createService();
+  });
+  tearDown(() async {
+    await service.dispose();
+    await database.close();
+    directory.deleteSync(recursive: true);
+  });
+
+  test('离线订阅立即落库并入队，不等待远端元数据', () async {
+    server.offline = true;
+    await start();
+    final id = await service.subscribe(
+      collectionId,
+      metadata: PublicCollectionCatalogEntry(
+        id: collectionId,
+        name: '已缓存合集',
+        description: null,
+        coverUrl: null,
+        fileCount: 1,
+        publishedAt: DateTime.utc(2026),
+      ),
+    );
+    final local = await database.collectionDao.getById(id);
+    expect(local!.name, '已缓存合集');
+    expect(local.syncOwnerUserId, currentUser);
+    expect(
+      (await repository.pendingMutations(await scope())).single.mutation.action,
+      'subscribe',
+    );
+    expect(server.sent, isEmpty);
+  });
+
+  test('未登录时业务入口拒绝订阅和取消', () async {
+    currentUser = null;
+    await start();
+    await expectLater(service.subscribe(collectionId), throwsStateError);
+    await expectLater(service.unsubscribe('local'), throwsStateError);
+    expect(await database.collectionDao.getAllActive(), isEmpty);
+  });
+
+  test('旧订阅检查失败时不认领、不投影、不误判云端为空', () async {
+    await addLegacy();
+    server.offline = true;
+    await start();
+    expect(
+      (await database.collectionDao.getById('legacy'))!.syncOwnerUserId,
+      isNull,
+    );
+    expect(service.state.awaitingChoice, isFalse);
+    expect(server.sent, isEmpty);
+  });
+
+  for (final strategy in InitialSyncStrategy.values) {
+    test('首次 ${strategy.name} 策略持久化并完成安全确认', () async {
+      await addLegacy();
+      // 仅有墓碑也表示云端有历史。
+      server.version = 3;
+      server.subscribed = false;
+      await start();
+      expect(service.state.awaitingChoice, isTrue);
+      expect(service.state.hasCloudHistory, isTrue);
+      expect(
+        (await database.collectionDao.getById('legacy'))!.syncOwnerUserId,
+        isNull,
+      );
+      await service.chooseInitialStrategy(strategy);
+      await service.requestSync();
+      final client = await repository.requireClient(await scope());
+      expect(client.firstSyncCompleted, isTrue);
+      expect(
+        InitialSyncPlan.decode(client.initialSyncPlanJson!).strategy,
+        strategy,
+      );
+      expect(server.subscribed, strategy != InitialSyncStrategy.cloud);
+      expect(
+        (await collections.subscriptions(currentUser!)).isNotEmpty,
+        strategy != InitialSyncStrategy.cloud,
+      );
+      expect(server.sent.length, strategy == InitialSyncStrategy.cloud ? 0 : 2);
+    });
+  }
+
+  test('选择前本地操作重建 Client ID，选择后的取消不会被初始化覆盖', () async {
+    await start();
+    final before = await scope();
+    final id = await service.subscribe(collectionId);
+    server.offline = true;
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    final after = await scope();
+    expect(after.clientId, isNot(before.clientId));
+    await service.unsubscribe(id);
+    server.offline = false;
+    await service.requestSync();
+    expect(server.subscribed, isFalse);
+    expect(await collections.subscriptions(currentUser!), isEmpty);
+    expect((await repository.requireClient(after)).firstSyncCompleted, isTrue);
+  });
+
+  test('选择后断网重启恢复计划，不再次弹出选择', () async {
+    await addLegacy();
+    await start();
+    server.offline = true;
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    final previous = await scope();
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(service.state.awaitingChoice, isFalse);
+    expect((await scope()).clientId, previous.clientId);
+    server.offline = false;
+    await service.requestSync();
+    expect(server.subscribed, isTrue);
+    expect(
+      (await repository.requireClient(previous)).firstSyncCompleted,
+      isTrue,
+    );
+  });
+
+  test('退出同步失败不放弃队列；明确放弃后清理账号且不生成取消操作', () async {
+    await start();
+    await service.subscribe(collectionId);
+    server.offline = true;
+    await expectLater(
+      service.signOut(
+        discardPending: false,
+        signOut: () async {
+          currentUser = null;
+        },
+      ),
+      throwsStateError,
+    );
+    expect(currentUser, 'user-a');
+    expect(await service.pendingCount(), 1);
+    final oldScope = await scope();
+    await service.signOut(
+      discardPending: true,
+      signOut: () async {
+        currentUser = null;
+      },
+    );
+    expect(await collections.subscriptions('user-a'), isEmpty);
+    final renewed = await repository.getOrCreateClient('user-a');
+    expect(renewed.scope.clientId, isNot(oldScope.clientId));
+    expect(await repository.pendingMutations(renewed.scope), isEmpty);
+    expect(server.sent, isEmpty);
+  });
+
+  test('非主动认证失效只暂停，换账号清理旧投影并保留旧队列', () async {
+    await start();
+    await service.subscribe(collectionId);
+    final oldScope = await scope();
+    currentUser = null;
+    await start();
+    expect((await collections.subscriptions('user-a')).length, 1);
+    expect((await repository.pendingMutations(oldScope)).length, 1);
+    currentUser = 'user-b';
+    await start();
+    expect(await collections.subscriptions('user-a'), isEmpty);
+    expect((await repository.pendingMutations(oldScope)).length, 1);
+    expect(
+      (await repository.requireClient(await scope())).lastIssuedMutationId,
+      0,
+    );
+  });
+
+  test('取消订阅与入队失败一起回滚，资料不会被清理', () async {
+    await start();
+    final id = await service.subscribe(collectionId);
+    await database.customStatement(
+      "CREATE TRIGGER reject_unsubscribe BEFORE INSERT ON sync_mutations WHEN NEW.action = 'unsubscribe' BEGIN SELECT RAISE(ABORT, '模拟队列失败'); END",
+    );
+    await expectLater(service.unsubscribe(id), throwsA(isA<Exception>()));
+    expect(await database.collectionDao.getById(id), isNotNull);
+    expect((await repository.pendingMutations(await scope())).length, 1);
+  });
+
+  test('账号切换丢弃旧的迟到 Bootstrap', () async {
+    final gate = Completer<void>();
+    server.pullGate = gate;
+    final first = start();
+    await Future<void>.delayed(Duration.zero);
+    currentUser = 'user-b';
+    final second = start();
+    gate.complete();
+    await Future.wait([first, second]);
+    expect(
+      (await repository.getOrCreateClient('user-a')).bootstrapCompleted,
+      isFalse,
+    );
+    expect(
+      (await repository.getOrCreateClient('user-b')).bootstrapCompleted,
+      isTrue,
+    );
+  });
+  test('前台每 30 秒轮询，后台取消轮询及网络恢复触发', () {
+    fakeAsync((clock) {
+      var started = false;
+      service.onSessionChanged(currentUser).then((_) {
+        started = true;
+      });
+      clock.flushMicrotasks();
+      expect(started, isTrue);
+      final before = server.calls.length;
+      clock.elapse(const Duration(seconds: 29));
+      clock.flushMicrotasks();
+      expect(server.calls.length, before);
+      clock.elapse(const Duration(seconds: 1));
+      clock.flushMicrotasks();
+      expect(server.calls.length, greaterThan(before));
+      service.setForeground(false);
+      clock.flushMicrotasks();
+      final paused = server.calls.length;
+      clock.elapse(const Duration(seconds: 90));
+      clock.flushMicrotasks();
+      service.requestSync();
+      clock.flushMicrotasks();
+      expect(server.calls.length, paused);
+      service.setForeground(true);
+      clock.flushMicrotasks();
+      expect(server.calls.length, greaterThan(paused));
+      service.setForeground(false);
+      clock.flushMicrotasks();
+    });
+  });
+
+  test('未知墓碑初始化只重试一次，再冲突时保留失败并停止强制覆盖', () async {
+    await addLegacy();
+    server.version = 3;
+    await start();
+    server.beforePush = (mutation) {
+      if (mutation.mutationId == 2) server.version = 4;
+    };
+    await service.chooseInitialStrategy(InitialSyncStrategy.local);
+    await service.requestSync();
+    expect(server.sent.length, 2);
+    expect(server.subscribed, isFalse);
+    final client = await repository.requireClient(await scope());
+    expect(client.firstSyncCompleted, isFalse);
+    expect(
+      InitialSyncPlan.decode(client.initialSyncPlanJson!).retriedKeys,
+      contains(collectionId),
+    );
+    expect(service.state.failureCount, 1);
+    await service.requestSync();
+    expect(server.sent.length, 2);
+  });
+
+  test('退出只移除该账号订阅，普通合集、共享音频及其它账号队列保留', () async {
+    await start();
+    final community = await service.subscribe(collectionId);
+    await database.collectionDao.upsert(
+      CollectionsCompanion.insert(
+        id: 'local',
+        name: '本地',
+        createdDate: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await database.audioItemDao.upsert(
+      AudioItemsCompanion.insert(
+        id: 'shared',
+        name: '音频',
+        addedDate: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await database.collectionDao.addAudio('local', 'shared');
+    await database.collectionDao.addAudio(community, 'shared');
+    final other = await repository.getOrCreateClient('other');
+    await repository.enqueue(
+      scope: other.scope,
+      entityType: 'collection_subscription',
+      naturalKey: collectionId,
+      action: 'subscribe',
+      baseVersion: null,
+      data: {'collectionId': collectionId},
+      writeLocal: (_) async {},
+    );
+    await service.signOut(
+      discardPending: true,
+      signOut: () async {
+        currentUser = null;
+      },
+    );
+    expect(await database.collectionDao.getById(community), isNull);
+    expect(await database.collectionDao.getById('local'), isNotNull);
+    expect(await database.audioItemDao.getById('shared'), isNotNull);
+    expect((await repository.pendingMutations(other.scope)).length, 1);
+    expect(server.sent, isEmpty);
+  });
+
+  test('认证退出失败恢复原账号同步，不清理本地资料', () async {
+    await start();
+    final id = await service.subscribe(collectionId);
+    await expectLater(
+      service.signOut(
+        discardPending: true,
+        signOut: () async {
+          throw StateError('模拟认证退出失败');
+        },
+      ),
+      throwsStateError,
+    );
+    expect(service.activeUserId, 'user-a');
+    expect(await database.collectionDao.getById(id), isNotNull);
+    await service.unsubscribe(id);
+  });
+
+  test('旧账号弹窗的选择和退出不能作用到新账号', () async {
+    await start();
+    currentUser = 'user-b';
+    await start();
+    await expectLater(
+      service.chooseInitialStrategy(
+        InitialSyncStrategy.local,
+        expectedUserId: 'user-a',
+      ),
+      throwsStateError,
+    );
+    var signedOut = false;
+    await expectLater(
+      service.signOut(
+        discardPending: true,
+        expectedUserId: 'user-a',
+        signOut: () async {
+          signedOut = true;
+        },
+      ),
+      throwsStateError,
+    );
+    expect(signedOut, isFalse);
+  });
+  test('同步后退出等待期间换账号，不退出新账号', () async {
+    await start();
+    final gate = Completer<void>();
+    server.pullGate = gate;
+    var signedOut = false;
+    final logout = service.signOut(
+      discardPending: false,
+      expectedUserId: 'user-a',
+      signOut: () async {
+        signedOut = true;
+      },
+    );
+    final assertion = expectLater(logout, throwsStateError);
+    currentUser = 'user-b';
+    final switched = start();
+    gate.complete();
+    await assertion;
+    await switched;
+    expect(signedOut, isFalse);
+    expect(service.activeUserId, 'user-b');
+  });
+  test('陌生合集占位保持真实加入时间并持久化待补全状态', () async {
+    server.offline = true;
+    await start();
+    final id = await service.subscribe(collectionId);
+    final local = await database.collectionDao.getById(id);
+    expect(local!.createdDate.year, DateTime.now().year);
+    expect(local.name, isNot(collectionId));
+    expect(local.communityContentPending, isTrue);
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(
+      (await database.collectionDao.getById(id))!.communityContentPending,
+      isTrue,
+    );
+  });
+  test('429 冷却期间轮询、网络恢复及前台恢复都不提前发请求', () {
+    fakeAsync((clock) {
+      server.failure = const SyncApiException(
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+        message: '模拟限流',
+        retryAfter: Duration(seconds: 60),
+      );
+      service.onSessionChanged(currentUser);
+      clock.flushMicrotasks();
+      final before = server.calls.length;
+      clock.elapse(const Duration(seconds: 30));
+      clock.flushMicrotasks();
+      service.requestSync();
+      clock.flushMicrotasks();
+      expect(server.calls.length, before);
+      service.setForeground(false);
+      clock.flushMicrotasks();
+      service.setForeground(true);
+      clock.flushMicrotasks();
+      expect(server.calls.length, before);
+      service.setForeground(false);
+      clock.flushMicrotasks();
+    });
+  });
+  test('无待传修改时退出不依赖额外同步请求', () async {
+    await start();
+    final before = server.calls.length;
+    await service.signOut(
+      discardPending: false,
+      signOut: () async {
+        currentUser = null;
+      },
+    );
+    expect(server.calls.length, before);
+    expect(service.activeUserId, isNull);
+  });
+}

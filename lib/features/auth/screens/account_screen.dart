@@ -14,6 +14,7 @@ import '../../../widgets/app_toast.dart';
 import '../../../widgets/common/text_context_menu.dart';
 import '../../profile/widgets/profile_edit_section.dart';
 import '../providers/auth_providers.dart';
+import '../../user_sync/providers/user_sync_providers.dart';
 
 enum AuthDisplayProvider { apple, google, email, unknown }
 
@@ -142,10 +143,54 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       if (action != null) {
         await action();
       } else {
-        await ref.read(authControllerProvider).signOut();
+        final service = ref.read(userSyncServiceProvider);
+        final userId = service.activeUserId;
+        final pending = await service.pendingCount();
+        if (!mounted) return;
+        final l10n = AppLocalizations.of(context)!;
+        final discard = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+              pending > 0 ? l10n.userSyncBeforeSignOut : l10n.authSignOut,
+            ),
+            content: Text(l10n.userSyncRemovalWarning),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.cancel),
+              ),
+              if (pending > 0)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.userSyncDiscardSignOut),
+                ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(
+                  pending > 0
+                      ? l10n.userSyncSignOutAfterSync
+                      : l10n.authSignOut,
+                ),
+              ),
+            ],
+          ),
+        );
+        if (discard == null || !mounted) return;
+        await service.signOut(
+          discardPending: discard,
+          expectedUserId: userId,
+          signOut: ref.read(authControllerProvider).signOut,
+        );
       }
       if (!mounted) return;
       context.go(AppRoutes.settings);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context)!.userSyncFailed)),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _isSigningOut = false);

@@ -166,17 +166,15 @@ class _DiscoverCommunityCollectionsScreenState
     try {
       final result = await ref
           .read(communityEnrollmentProvider.notifier)
-          .enroll(item.id);
+          .enroll(item.id, metadata: item);
       if (mounted && result.createdNew) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.enrollFailed)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.enrollFailed)));
       }
     } finally {
       if (mounted) setState(() => _enrolling.remove(item.id));
