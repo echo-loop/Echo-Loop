@@ -7,13 +7,12 @@ import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
+import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
 import 'package:echo_loop/features/user_sync/widgets/user_sync_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'memory_sync_server.dart';
 
 /// 社区合集 UUID 生成：`collection(3)` → `00000000-0000-4000-8000-000000000003`。
 String collection(int index) =>
@@ -25,16 +24,18 @@ String collection(int index) =>
 class SyncDevice {
   SyncDevice(
     this.name, {
-    required this.server,
+    required this.remoteFor,
     this.userId = 'user-a',
-    this.accounts = const {},
+    this.createClientId,
   });
 
   final String name;
-  final MemoryServer server;
 
-  /// 其它账号使用的服务端；未列出的账号使用 [server]。
-  final Map<String, MemoryServer> accounts;
+  /// 按账号创建服务端连接；同一服务端可被多台设备共享。
+  final SyncRemoteDataSource Function(String userId) remoteFor;
+
+  /// 指定时用于生成 Client ID，模拟复制数据库得到的同一身份。
+  final String Function()? createClientId;
   String? userId;
   late final AppDatabase database;
   late final SyncRepository repository;
@@ -51,7 +52,10 @@ class SyncDevice {
     database = AppDatabase(
       NativeDatabase.memory(setup: configureAppDatabaseConnection),
     );
-    repository = SyncRepository(database: database);
+    repository = SyncRepository(
+      database: database,
+      createClientId: createClientId,
+    );
     _directory = Directory.systemTemp.createTempSync('user-sync-$name-');
     collections = CommunityCollectionRepository(
       database: database,
@@ -66,7 +70,7 @@ class SyncDevice {
     service = UserSyncService(
       repository: repository,
       collections: collections,
-      createRemote: (userId) => accounts[userId] ?? server,
+      createRemote: remoteFor,
       currentUserId: () => userId,
       refreshLocal: _reloadVisible,
       // 内容补全依赖社区目录接口，这里只计数，资料补全由社区内容测试覆盖。

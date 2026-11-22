@@ -52,6 +52,8 @@
 - 7.63 同一版本备份恢复提示「请先更新应用」：迁移版本常量落后于迁移链末尾
 - 7.64 CocoaPods 下载 ONNX Runtime 失败：改用 SPM 运行本地 Silero VAD
 - 7.65 Android release 一开始口语练习录音即闪退：R8 裁剪 ONNX Runtime Java 类
+- 7.66 widget 测试界面回调触发的真实异步流程卡住：假时间 Zone 与 runAsync 互相等待
+- 7.67 flutter test 连接本地后端请求全部 400、固定令牌被 Token Gate 拒绝
 
 ---
 
@@ -882,4 +884,13 @@
 - 解法：场景驱动统一用三个原语：`act` 在根 Zone 启动服务或数据库操作，并在根 Zone 内注册完成与错误回调；`until` / `waitUi` 循环执行「`runAsync` 推进 10 ms 真实时间 + `pump` 一帧」，直到日志事件或界面目标出现。断言一律在测试 Zone 中执行，`act` 只返回数据。
 - 规则：同时涉及界面回调和真实异步（Drift、网络替身）的 widget 测试，不要在 `runAsync` 里等待界面触发的流程，也不要在根 Zone 回调里断言；同一驱动在原生集成测试的实时绑定下同样可用。
 - 相关代码：`test/features/user_sync/support/user_sync_device_scenarios.dart`（`_Scenario.act`、`until`、`waitUi`）。
+- 记录时间：2026-11-22。
+
+### 7.67 flutter test 里连接本地后端：请求全部返回 400，固定令牌被 Token Gate 拒绝
+
+- 现象：用户同步联调测试（`test/features/user_sync/user_sync_backend_e2e_test.dart`）用 Dio 访问本地后端时，所有请求都得到 400 且后端 `dev.log` 没有对应请求；改用固定 access token 驱动生产 `SupabaseTokenCoordinator` 时，每次请求都先尝试刷新会话。
+- 根因：`TestWidgetsFlutterBinding` 初始化时设置 `HttpOverrides.global = _MockHttpOverrides()`，所有 `HttpClient` 请求在本进程内直接返回 400。Token Gate 对无法确认到期时间的 token fail closed（`expiresAt == null` 视为不可用）。
+- 解法：联调测试在 `setUpAll` 中设 `HttpOverrides.global = null`（每个测试文件是独立 isolate，不影响其它测试）；固定会话从 JWT 的 `exp` 解析 `expiresAt`，刷新回调保持原令牌，让服务端 401 原样回到同步流程。
+- 规则：需要真实网络的 widget/单元测试必须显式移除 HTTP 覆盖；不要为测试放宽 Token Gate 的到期判断。数据库核对使用只读连接并在会话内设 `default_transaction_read_only = on`，只查询与同步相关的表。
+- 相关代码：`test/features/user_sync/support/backend_sync_remote.dart`、`support/sync_database_probe.dart`、`scripts/test_user_sync_backend.sh`。
 - 记录时间：2026-11-22。

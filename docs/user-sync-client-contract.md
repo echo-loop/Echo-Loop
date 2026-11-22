@@ -62,4 +62,22 @@
 | `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `failures_changed count= reasons=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、界面刷新与异常处理 |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 
-排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看之前的 `pull_page` 与 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。
+排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看紧随其后的 `pull_page`（投影在 Pull 事务内执行，事务提交后才输出 `pull_page`，所以投影日志在前）以及更早的 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。
+
+后端对应日志（`fluency-frontend` 本地运行时输出到 `dev.log`）按 `userId`、`clientId` 关联客户端：
+
+| 后端日志 | 字段 | 对应客户端事件 |
+|---|---|---|
+| `user-sync: bootstrap page completed` | `baseCursor` `itemCount` `hasNextPage` `firstPage` | `bootstrap_done baseCursor= records=` |
+| `user-sync: pull completed` | `cursor` `nextCursor` `changeCount` `hasMore` `serverLastMutationId` `acknowledgedMutationId` | `pull_page from= cursor= count= serverLast= acknowledged=` |
+| `user-sync: push completed` | `firstMutationId` `mutationCount` `committedMutationId` `statuses`（`rejected:<code>`、`conflict:<当前版本>`） | `push_sent` / `push_result` |
+| `user-sync: <接口>: protocol anomaly` | 错误码 | `cycle_failed code=` |
+
+### 真实后端联调
+
+`scripts/test_user_sync_backend.sh` 运行 `test/features/user_sync/user_sync_backend_e2e_test.dart`：设备使用生产 `SyncApiClient.authenticated`（Token Gate、client-info 头、401 单次重试）连接本地后端，服务端行为全部真实，离线、响应丢失和请求在途只在客户端一侧注入；每步再用只读连接核对 `user_sync_state`、`user_sync_clients`、`user_sync_changes`、`user_collection_subscriptions`（按测试账号过滤）及 `collections` 的 `id/status`。
+
+- 前置：`(cd ../fluency-frontend && pnpm run dev --filter=app 2>&1 | tee dev.log)`；环境变量 `ECHO_LOOP_DB_READ_ONLY_URI`。
+- 账号：脚本用后端 `.env.local` 的 service role 为专用账号 `user-sync-e2e@echo-loop.top` 签发一次性登录（不发邮件），令牌只经环境变量传给测试进程。
+- 写入范围：只通过同步接口写该账号的同步数据。每个场景开始前和全部结束后通过接口取消该账号全部订阅（清理用 `e2e-reset-` 前缀的 Client ID）；变更日志按设计保留，断言只针对场景开始后的新变更。
+- 未设置 `USER_SYNC_E2E_API`、`USER_SYNC_E2E_TOKEN`、`USER_SYNC_E2E_USER_ID`、`ECHO_LOOP_DB_READ_ONLY_URI` 时整组跳过，不影响常规 `flutter test`。
