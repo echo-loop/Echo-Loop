@@ -11,36 +11,30 @@ import 'package:echo_loop/services/supabase_token_coordinator.dart';
 
 /// 联调环境配置，全部来自环境变量；任一缺失时联调测试跳过。
 ///
-/// 由 `scripts/test_user_sync_backend.sh` 为专用测试账号签发令牌后注入。
+/// 测试账号与访问令牌由维护者提供，不在本仓库记录。
 class BackendSyncConfig {
   const BackendSyncConfig({
     required this.apiBaseUrl,
     required this.accessToken,
     required this.userId,
-    required this.databaseUri,
   });
 
   final String apiBaseUrl;
   final String accessToken;
   final String userId;
 
-  /// 只读数据库连接串，仅用于核对同步相关表。
-  final String databaseUri;
-
   static BackendSyncConfig? fromEnvironment() {
     final env = Platform.environment;
     final api = env['USER_SYNC_E2E_API'];
     final token = env['USER_SYNC_E2E_TOKEN'];
     final userId = env['USER_SYNC_E2E_USER_ID'];
-    final database = env['ECHO_LOOP_DB_READ_ONLY_URI'];
-    if ([api, token, userId, database].any((value) => value == null)) {
+    if ([api, token, userId].any((value) => value == null)) {
       return null;
     }
     return BackendSyncConfig(
       apiBaseUrl: api!,
       accessToken: token!,
       userId: userId!.toLowerCase(),
-      databaseUri: database!,
     );
   }
 }

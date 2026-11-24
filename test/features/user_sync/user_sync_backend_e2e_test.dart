@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_json.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:flutter/material.dart';
@@ -8,15 +9,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
 import 'support/backend_sync_remote.dart';
-import 'support/sync_database_probe.dart';
 import 'support/sync_device.dart';
 import 'support/sync_scenario.dart';
+import 'support/sync_server_view.dart';
 
-/// 用户同步联调：真实客户端同步流程与界面 + 本地后端 + 线上库只读核对。
+/// 用户同步联调：真实客户端同步流程与界面，服务端状态只经由公开同步接口核对。
 ///
-/// 通过 `scripts/test_user_sync_backend.sh` 运行；未配置联调环境时整组跳过。
-/// 数据只经由同步接口写入专用测试账号；每个场景开始前通过接口取消该账号的全部订阅，
-/// 断言只针对场景开始后的新变更，不依赖账号历史。
+/// 需要 `USER_SYNC_E2E_API`、`USER_SYNC_E2E_TOKEN`、`USER_SYNC_E2E_USER_ID` 三个环境变量；
+/// 未配置时整组跳过。数据只经由同步接口写入专用测试账号；每个场景开始前通过接口取消该账号的
+/// 全部订阅，断言只针对场景开始后的新变更，不依赖账号历史。
+const _observerClientId = 'e2e-observer';
+
+/// 从公开目录分页取合集 ID，直到凑够 [minimum] 个或没有下一页。
+///
+/// 目录与 App 用户看到的列表一致，因此候选合集无需了解服务端的数据表。
+Future<List<String>> _catalogCollectionIds(
+  String apiBaseUrl, {
+  required int minimum,
+}) async {
+  final api = CommunityCollectionApi(baseUrl: apiBaseUrl);
+  final ids = <String>[];
+  String? cursor;
+  do {
+    final page = await api.getCollections(cursor: cursor);
+    ids.addAll(page.items.map((item) => item.id));
+    cursor = page.nextCursor;
+  } while (cursor != null && ids.length < minimum);
+  return ids;
+}
+
 void main() {
   final config = BackendSyncConfig.fromEnvironment();
 
@@ -30,28 +51,31 @@ void main() {
   });
 
   group('用户同步联调', skip: config == null ? '未配置联调环境变量' : null, () {
-    late SyncDatabaseProbe probe;
+    late BackendSyncRemote observer;
+    late SyncServerView view;
     late List<String> published;
-    late List<String> deprecated;
 
     setUpAll(() async {
-      probe = SyncDatabaseProbe(
-        uri: config!.databaseUri,
-        userId: config.userId,
+      observer = BackendSyncRemote(
+        config!,
+        expectedUserId: config.userId,
+        currentUserId: () => config.userId,
       );
-      published = await probe.collectionsWithStatus('published');
-      deprecated = await probe.collectionsWithStatus('deprecated');
-      if (published.length < 14 || deprecated.length < 2) {
-        fail('联调需要至少 14 个已发布和 2 个已下架合集');
+      view = SyncServerView(observer, observerClientId: _observerClientId);
+      published = await _catalogCollectionIds(config.apiBaseUrl, minimum: 14);
+      if (published.length < 14) {
+        fail('联调需要公开目录中至少 14 个合集');
       }
     });
+
+    tearDownAll(() => observer.dispose());
 
     void scenario(
       String description,
       Future<void> Function(_BackendScenario s) body,
     ) {
       testWidgets(description, (tester) async {
-        final scenario = _BackendScenario(tester, config!, probe);
+        final scenario = _BackendScenario(tester, config!, view);
         try {
           await scenario.resetAccount();
           await body(scenario);
@@ -61,10 +85,12 @@ void main() {
       });
     }
 
-    scenario('首次合并：已发布的上传，已下架和不存在的被拒并保留为仅本机', (s) async {
+    scenario('首次合并：可订阅的上传，不存在的被拒并保留为仅本机', (s) async {
       final open = published[0];
-      final hidden = deprecated[0];
-      final knownHidden = deprecated[1];
+      // 随机 UUID 在服务端不存在，返回 NOT_FOUND。私有或已停用的合集返回
+      // NOT_SUBSCRIBABLE，由后端数据库测试覆盖；客户端对两种拒绝的处理相同。
+      final hidden = const Uuid().v4();
+      final knownHidden = const Uuid().v4();
       final missing = const Uuid().v4();
       final a = await s.device('A');
       await s.act(() async {
@@ -89,40 +115,33 @@ void main() {
       expect(
         s.logs.count(
           'push_result',
-          where: {'status': 'rejected', 'code': 'COLLECTION_NOT_SUBSCRIBABLE'},
-          from: mark,
-        ),
-        1,
-      );
-      expect(
-        s.logs.count(
-          'push_result',
           where: {'status': 'rejected', 'code': 'COLLECTION_NOT_FOUND'},
           from: mark,
         ),
-        1,
+        2,
       );
 
       // 数据库：只有已发布合集被订阅，变更记录来源客户端与操作编号。
-      final clientId = await s.act(a.clientId);
       final changes = await s.changes();
       expect(changes, hasLength(1));
       final change = changes.single;
       expect(change.collectionId, open);
       expect(change.operation, 'upsert');
-      expect(change.clientId, clientId);
-      expect(change.mutationId, s.mutationIdOf(a, open, 'subscribe'));
       expect(change.serverVersion, change.seq);
-      expect(await s.db((p) => p.activeSubscriptions()), {open});
-      final row = await s.db((p) => p.subscription(open));
+      expect(await s.server((v) => v.activeSubscriptions()), {open});
+      final row = await s.server(
+        (v) => v.subscription(open, afterSeq: s.baseSeq),
+      );
       expect(row!.serverVersion, change.seq);
       expect(row.entityId, change.entityId);
       for (final key in [hidden, missing, knownHidden]) {
-        expect((await s.db((p) => p.subscription(key)))?.isActive, isNot(true));
+        expect(
+          (await s.server((v) => v.subscription(key, afterSeq: s.baseSeq)))
+              ?.isActive,
+          isNot(true),
+        );
       }
-      final client = await s.db((p) => p.client(clientId));
-      expect(client!.lastMutationId, 3);
-      expect(await s.db((p) => p.lastSeq()), change.seq);
+      expect(await s.server((v) => v.lastSeq()), change.seq);
 
       // 本机：被拒和本机已知下架的合集转为仅本机，学习记录保留。
       expect((await s.collectionOf(a, open))!.syncOwnerUserId, s.userId);
@@ -151,7 +170,6 @@ void main() {
       final localA = await s.subscribe(a, target);
       final subscribed = (await s.changes()).single;
       expect(subscribed.operation, 'upsert');
-      expect(subscribed.clientId, await s.act(a.clientId));
 
       final joined = s.logs.mark;
       await s.firstSync(b, option: '合并两端');
@@ -179,8 +197,9 @@ void main() {
       final removed = changes.last;
       expect(removed.operation, 'delete');
       expect(removed.entityId, subscribed.entityId);
-      expect(removed.clientId, await s.act(a.clientId));
-      final row = await s.db((p) => p.subscription(target));
+      final row = await s.server(
+        (v) => v.subscription(target, afterSeq: s.baseSeq),
+      );
       expect(row!.isActive, isFalse);
       expect(row.serverVersion, removed.seq);
 
@@ -214,7 +233,6 @@ void main() {
       // 服务端已提交订阅，客户端尚不知道结果。
       final committed = await s.changes();
       expect(committed, hasLength(1));
-      expect(committed.single.mutationId, 1);
 
       await s.act(() => a.service.requestSync(reason: 'network'));
       await s.until(
@@ -233,10 +251,7 @@ void main() {
 
       final changes = await s.changes();
       expect(changes.map((change) => change.operation), ['upsert', 'delete']);
-      expect(changes.map((change) => change.mutationId), [1, 2]);
-      expect(await s.db((p) => p.activeSubscriptions()), isEmpty);
-      final client = await s.db((p) => p.client(changes.first.clientId!));
-      expect(client!.lastMutationId, 2);
+      expect(await s.server((v) => v.activeSubscriptions()), isEmpty);
       expect(await s.collectionOf(a, target), isNull);
       expect(await s.act(a.service.pendingCount), 0);
       expect(a.service.state.failures, isEmpty);
@@ -267,14 +282,13 @@ void main() {
         ('failures_changed', {'count': '1', 'reasons': 'conflict'}),
       ], from: conflict);
 
-      final clientB = await s.act(b.clientId);
       final changes = await s.changes();
-      expect(changes.where((change) => change.clientId == clientB), isEmpty);
       expect(changes.last.seq, current.seq);
-      final row = await s.db((p) => p.subscription(target));
+      final row = await s.server(
+        (v) => v.subscription(target, afterSeq: s.baseSeq),
+      );
       expect(row!.isActive, isTrue);
       expect(row.serverVersion, current.seq);
-      expect((await s.db((p) => p.client(clientB)))!.lastMutationId, 1);
       expect((await s.collectionOf(b, target))!.syncOwnerUserId, s.userId);
       await s.expectBanner(b, '「共享合集（资料待补全）」已在其它设备修改，本机的操作未生效');
     });
@@ -287,7 +301,9 @@ void main() {
       await s.firstSync(a);
       final id = await s.subscribe(a, target);
       await s.unsubscribe(a, id);
-      final tombstone = await s.db((p) => p.subscription(target));
+      final tombstone = await s.server(
+        (v) => v.subscription(target, afterSeq: s.baseSeq),
+      );
       expect(tombstone!.isActive, isFalse);
 
       // Bootstrap 不含墓碑，新设备以空基础版本订阅。
@@ -301,8 +317,9 @@ void main() {
       final revived = (await s.changes()).last;
       expect(revived.operation, 'upsert');
       expect(revived.entityId, tombstone.entityId);
-      expect(revived.clientId, await s.act(c.clientId));
-      final row = await s.db((p) => p.subscription(target));
+      final row = await s.server(
+        (v) => v.subscription(target, afterSeq: s.baseSeq),
+      );
       expect(row!.isActive, isTrue);
       expect(row.entityId, tombstone.entityId);
       expect(row.serverVersion, revived.seq);
@@ -333,8 +350,7 @@ void main() {
       await s.expectBanner(a, '订阅已同步');
       final change = (await s.changes()).single;
       expect(change.collectionId, target);
-      expect(change.mutationId, 1);
-      expect(await s.db((p) => p.activeSubscriptions()), {target});
+      expect(await s.server((v) => v.activeSubscriptions()), {target});
       expect(await s.act(a.service.pendingCount), 0);
     });
 
@@ -387,15 +403,9 @@ void main() {
       expect((await s.collectionOf(b, first))!.syncOwnerUserId, s.userId);
 
       await s.subscribe(b, second);
-      final change = (await s.changes()).last;
-      expect(change.collectionId, second);
-      expect(change.clientId, renewed);
-      expect(change.mutationId, 1);
-      expect((await s.db((p) => p.client(cloned)))!.lastMutationId, 1);
-      expect(
-        (await s.changes()).where((item) => item.clientId == cloned),
-        hasLength(1),
-      );
+      // 身份重置后的 B 仍能正常提交；A 与 B 的订阅各记录一次。
+      final changes = await s.changes();
+      expect(changes.map((change) => change.collectionId), [first, second]);
     });
 
     scenario('登录失效时暂停并提示，换成有效登录后继续', (s) async {
@@ -461,8 +471,8 @@ void main() {
         hasLength(1),
       );
       expect(changes, hasLength(2));
-      expect(await s.db((p) => p.lastSeq()), changes.last.seq);
-      expect(await s.db((p) => p.activeSubscriptions()), {shared, onlyB});
+      expect(await s.server((v) => v.lastSeq()), changes.last.seq);
+      expect(await s.server((v) => v.activeSubscriptions()), {shared, onlyB});
       final statuses = s.logs
           .where('push_result', from: mark)
           .map((event) => event.fields['status'])
@@ -486,7 +496,7 @@ void main() {
         'push_result',
         where: {'mutationId': '${targets.length}', 'status': 'applied'},
       );
-      expect(await s.db((p) => p.activeSubscriptions()), targets.toSet());
+      expect(await s.server((v) => v.activeSubscriptions()), targets.toSet());
 
       final joined = s.logs.mark;
       await s.firstSync(b, option: '以云端为准');
@@ -506,11 +516,12 @@ void main() {
         where: {'mutationId': '${targets.length * 2}', 'status': 'applied'},
         from: removal,
       );
-      expect(await s.db((p) => p.activeSubscriptions()), isEmpty);
+      expect(await s.server((v) => v.activeSubscriptions()), isEmpty);
       final changes = await s.changes();
       expect(changes, hasLength(targets.length * 2));
-      expect(changes.map((change) => change.mutationId), [
-        for (var id = 1; id <= targets.length * 2; id++) id,
+      expect(changes.map((change) => change.operation), [
+        for (var i = 0; i < targets.length * 2; i++)
+          i < targets.length ? 'upsert' : 'delete',
       ]);
 
       final pulled = s.logs.mark;
@@ -566,13 +577,13 @@ Future<void> resetBackendAccount(BackendSyncConfig config) async {
   }
 }
 
-/// 连接本地后端的联调场景；每台设备的服务端连接可单独注入故障。
+/// 连接后端的联调场景；每台设备的服务端连接可单独注入故障。
 class _BackendScenario extends SyncScenario {
-  _BackendScenario(super.tester, this.config, this.probe)
+  _BackendScenario(super.tester, this.config, this.view)
     : super(timeout: const Duration(seconds: 60));
 
   final BackendSyncConfig config;
-  final SyncDatabaseProbe probe;
+  final SyncServerView view;
 
   /// 设备名 → 替换使用的 access token，用于模拟登录失效。
   final tokens = <String, String>{};
@@ -624,19 +635,20 @@ class _BackendScenario extends SyncScenario {
           )
           .mutationId;
 
-  /// 只读核对查询在真实事件循环中执行。
-  Future<T> db<T>(Future<T> Function(SyncDatabaseProbe probe) query) =>
-      act(() => query(probe));
+  /// 服务端状态查询在真实事件循环中执行。
+  Future<T> server<T>(Future<T> Function(SyncServerView view) query) =>
+      act(() => query(view));
 
   /// 清空测试账号订阅，并以当前 seq 作为本场景变更的起点。
   Future<void> resetAccount() async {
     await act(() => resetBackendAccount(config));
-    expect(await db((p) => p.activeSubscriptions()), isEmpty);
-    baseSeq = await db((p) => p.lastSeq());
+    expect(await server((v) => v.activeSubscriptions()), isEmpty);
+    baseSeq = await server((v) => v.lastSeq());
   }
 
   /// 本场景开始后产生的服务端变更。
-  Future<List<ServerChange>> changes() => db((p) => p.changesAfter(baseSeq));
+  Future<List<ServerChange>> changes() =>
+      server((v) => v.changesAfter(baseSeq));
 
   @override
   Future<void> dispose() async {
