@@ -888,9 +888,18 @@
 
 ### 7.67 flutter test 里连接本地后端：请求全部返回 400，固定令牌被 Token Gate 拒绝
 
-- 现象：用户同步联调测试（`test/features/user_sync/user_sync_backend_e2e_test.dart`）用 Dio 访问本地后端时，所有请求都得到 400 且后端 `dev.log` 没有对应请求；改用固定 access token 驱动生产 `SupabaseTokenCoordinator` 时，每次请求都先尝试刷新会话。
+- 现象：用户同步联调测试（`test/features/user_sync/user_sync_backend_e2e_test.dart`）用 Dio 访问本地后端时，所有请求都得到 400；改用固定 access token 驱动生产 `SupabaseTokenCoordinator` 时，每次请求都先尝试刷新会话。
 - 根因：`TestWidgetsFlutterBinding` 初始化时设置 `HttpOverrides.global = _MockHttpOverrides()`，所有 `HttpClient` 请求在本进程内直接返回 400。Token Gate 对无法确认到期时间的 token fail closed（`expiresAt == null` 视为不可用）。
 - 解法：联调测试在 `setUpAll` 中设 `HttpOverrides.global = null`（每个测试文件是独立 isolate，不影响其它测试）；固定会话从 JWT 的 `exp` 解析 `expiresAt`，刷新回调保持原令牌，让服务端 401 原样回到同步流程。
-- 规则：需要真实网络的 widget/单元测试必须显式移除 HTTP 覆盖；不要为测试放宽 Token Gate 的到期判断。数据库核对使用只读连接并在会话内设 `default_transaction_read_only = on`，只查询与同步相关的表。
-- 相关代码：`test/features/user_sync/support/backend_sync_remote.dart`、`support/sync_database_probe.dart`、`scripts/test_user_sync_backend.sh`。
+- 规则：需要真实网络的 widget/单元测试必须显式移除 HTTP 覆盖；不要为测试放宽 Token Gate 的到期判断。
+- 相关代码：`test/features/user_sync/support/backend_sync_remote.dart`。
 - 记录时间：2026-11-22。
+
+### 7.67 社区合集首次同步后显示「已下架」，刷新详情页又恢复：云端拒绝订阅被当作下架
+
+- 现象：首次同步（合并两端）后，部分社区合集被标记「已下架」，同步失败横幅提示「N 个合集的修改未能同步」。进入合集详情页刷新后标记消失，但合集只保留在本机，没有同步到其它设备。
+- 根因：云端拒绝订阅（`COLLECTION_NOT_FOUND`）时，客户端 `detachSubscription(unavailable: true)` 写入 `deprecatedAt`，界面显示「已下架」。随后详情页内容补全读到 200，`_restore` 清除了标记，界面看起来正常，但合集仍是仅本机，没有同步。
+- 解法：修正客户端错误状态映射：云端拒绝订阅时不再标记合集已下架；详情刷新后同时核对同步归属。
+- 规则：同步失败状态要区分「不存在」「不可订阅」「已下架」，界面文案不能混用；刷新成功清除下架标记时，同时确认同步归属是否仍然有效。
+- 相关代码：`lib/features/community_collections/data/community_collection_repository.dart`（`detachSubscription`）、`lib/features/community_collections/data/community_sync_service.dart`（`_restore`）、`lib/features/user_sync/domain/collection_subscription_sync_handler.dart`。
+- 记录时间：2026-11-24。

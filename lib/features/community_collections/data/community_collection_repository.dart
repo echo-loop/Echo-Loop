@@ -248,7 +248,8 @@ class CommunityCollectionRepository {
 
   /// 订阅未能同步时保留本机资料：解除账号归属，转为不受云端投影管理的仅本机合集。
   ///
-  /// [unavailable] 表示云端确认合集不可订阅，同时标记下架，界面置灰且内容刷新不再请求。
+  /// [unavailable] 表示云端确认合集不可订阅，同时标记下架，界面置灰。下架后内容刷新仍按节流周期
+  /// 请求详情（404 时不重复标记，200 时由 `_restore` 清除标记）。
   /// 返回本地业务数据是否变化。
   Future<bool> detachSubscription(
     String userId,
