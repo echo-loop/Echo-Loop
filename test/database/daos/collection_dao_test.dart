@@ -86,4 +86,49 @@ void main() {
       expect(await db.collectionDao.getAudioIds('c1'), ['a1']);
     });
   });
+
+  group('CollectionDao.getAllVisible', () {
+    /// 预置一个社区订阅行；[pending] 表示资料尚未补全。
+    Future<void> seedCommunity(String id, {required bool pending}) async {
+      final now = DateTime(2026, 1, 1);
+      await db.collectionDao.upsert(
+        CollectionsCompanion(
+          id: Value(id),
+          name: Value(id),
+          createdDate: Value(now),
+          updatedAt: Value(now),
+          source: const Value('community'),
+          remoteId: Value('remote-$id'),
+          communityContentPending: Value(pending),
+        ),
+      );
+    }
+
+    test('待补全的社区订阅行不对用户展示', () async {
+      await seedCollection('local');
+      await seedCommunity('pending', pending: true);
+      await seedCommunity('ready', pending: false);
+
+      final visible = await db.collectionDao.getAllVisible();
+
+      expect(visible.map((c) => c.id), unorderedEquals(['local', 'ready']));
+    });
+
+    test('仍保留待补全行本身，供补全与同步投影使用', () async {
+      await seedCommunity('pending', pending: true);
+
+      expect(await db.collectionDao.getAllActive(), hasLength(1));
+    });
+
+    test('补全完成后同一行变为可见', () async {
+      await seedCommunity('c1', pending: true);
+      expect(await db.collectionDao.getAllVisible(), isEmpty);
+
+      await (db.update(db.collections)..where((t) => t.id.equals('c1'))).write(
+        const CollectionsCompanion(communityContentPending: Value(false)),
+      );
+
+      expect((await db.collectionDao.getAllVisible()).single.id, 'c1');
+    });
+  });
 }

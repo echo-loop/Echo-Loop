@@ -176,7 +176,7 @@ class CollectionList extends _$CollectionList {
 
     try {
       final dao = ref.read(collectionDaoProvider);
-      final dbCollections = await dao.getAllActive();
+      final dbCollections = await dao.getAllVisible();
       AppLogger.log(
         'StartupLoad',
         'collections query ok: dbRows=${dbCollections.length}',
