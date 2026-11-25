@@ -60,7 +60,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         GuideFlow(
           flowId: GuideFlowIds.libraryCreateCollection,
           // 搜索态下创建按钮不在 AppBar 上，引导目标不可见，不启动。
-          shouldRun: !collectionState.isLoading && !_isSearching,
+          shouldRun: !collectionState.isLoadingWithoutContent && !_isSearching,
           steps: [stepCreateCollection],
         ),
       ],
@@ -165,7 +165,7 @@ class _CollectionListBody extends ConsumerWidget {
   }
 
   Widget _buildInner(CollectionState state) {
-    if (state.isLoading) {
+    if (state.isLoadingWithoutContent) {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.isEmpty) return const CollectionEmptyState();

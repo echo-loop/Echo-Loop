@@ -26,7 +26,7 @@ class LibrarySearchResults extends ConsumerWidget {
       audioLibraryProvider.select((state) => state.audioItems),
     );
 
-    if (collectionState.isLoading) {
+    if (collectionState.isLoadingWithoutContent) {
       return const Center(child: CircularProgressIndicator());
     }
 
