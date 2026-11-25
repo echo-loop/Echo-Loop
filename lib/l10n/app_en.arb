@@ -2531,29 +2531,7 @@
   "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.",
   "userSyncStart": "Start syncing",
   "userSyncLater": "Later",
-  "userSyncChoose": "Choose how to sync",
-  "userSyncPending": "{count} changes pending",
-  "@userSyncPending": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "userSyncChecking": "Checking cloud subscriptions…",
-  "userSyncRunning": "Syncing subscriptions…",
-  "userSyncOffline": "Sync unavailable. Changes are saved on this device.",
-  "userSyncSignIn": "Sign in again to continue syncing",
   "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",
-  "userSyncSynced": "Subscriptions are synced",
-  "userSyncLastSuccess": "Last synced: {time}",
-  "@userSyncLastSuccess": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
   "userSyncBeforeSignOut": "Unsynced changes",
   "userSyncSignOutAfterSync": "Sync and sign out",
   "userSyncDiscardSignOut": "Discard changes and sign out",

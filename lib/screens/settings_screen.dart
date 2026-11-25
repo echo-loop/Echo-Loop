@@ -36,6 +36,7 @@ import '../config/app_store_config.dart';
 import '../config/client_distribution.dart';
 import '../features/auth/providers/auth_providers.dart';
 import '../features/auth/screens/account_screen.dart';
+import '../features/user_sync/widgets/user_sync_button.dart';
 import '../features/profile/providers/user_profile_provider.dart';
 import '../features/profile/widgets/user_avatar.dart';
 import '../features/rating_prompt/presentation/rating_prompt_status_dialog.dart';
@@ -112,7 +113,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settingsController = ref.read(appSettingsProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settings)),
+      appBar: AppBar(
+        title: Text(l10n.settings),
+        actions: const [UserSyncButton()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.m),
         children: [

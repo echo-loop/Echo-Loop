@@ -2,7 +2,8 @@ import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_banner.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,12 +48,12 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: const Scaffold(body: UserSyncBanner()),
+            home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, '选择同步方式'));
+      await tester.tap(find.byTooltip('同步社区订阅'));
       await tester.pumpAndSettle();
       expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
       expect(find.text('本机 2 个 · 云端 ${history ? 1 : 0} 个'), findsOneWidget);
@@ -81,35 +82,61 @@ void main() {
       ).called(1);
     });
   }
-  testWidgets('同步失败不在横幅展示合集级提示，只保留通用状态与重试', (tester) async {
-    final service = _Service();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          userSyncServiceProvider.overrideWithValue(service),
-          userSyncStateProvider.overrideWithValue(
-            const AsyncData(
-              UserSyncState(
-                userId: 'user-a',
-                phase: SyncPhase.idle,
-                pendingCount: 1,
-              ),
-            ),
+  group('同步按钮', () {
+    Future<void> pumpButton(
+      WidgetTester tester,
+      _Service service,
+      UserSyncState state,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userSyncServiceProvider.overrideWithValue(service),
+            userSyncStateProvider.overrideWithValue(AsyncData(state)),
+          ],
+          child: MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
           ),
-        ],
-        child: MaterialApp(
-          locale: const Locale('zh'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const Scaffold(body: UserSyncBanner()),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+    }
 
-    expect(find.text('知道了'), findsNothing);
-    expect(find.textContaining('未能同步'), findsNothing);
-    expect(find.text('重试'), findsOneWidget);
+    testWidgets('同步未启用时不显示', (tester) async {
+      await pumpButton(
+        tester,
+        _Service(),
+        const UserSyncState(userId: 'user-a', phase: SyncPhase.stopped),
+      );
+      expect(find.byType(IconButton), findsNothing);
+    });
+
+    testWidgets('空闲时点击触发手动同步', (tester) async {
+      final service = _Service();
+      when(() => service.requestSync(reason: any(named: 'reason')))
+          .thenAnswer((_) async {});
+      await pumpButton(
+        tester,
+        service,
+        const UserSyncState(userId: 'user-a', phase: SyncPhase.idle),
+      );
+      await tester.tap(find.byTooltip('同步社区订阅'));
+      await tester.pumpAndSettle();
+      verify(() => service.requestSync(reason: any(named: 'reason'))).called(1);
+    });
+
+    testWidgets('同步进行中禁用按钮，避免重复触发', (tester) async {
+      await pumpButton(
+        tester,
+        _Service(),
+        const UserSyncState(userId: 'user-a', phase: SyncPhase.syncing),
+      );
+      final button = tester.widget<IconButton>(find.byType(IconButton));
+      expect(button.onPressed, isNull);
+    });
   });
 
   testWidgets('首次选择等待登录路由退出，返回主壳后自动提示', (tester) async {

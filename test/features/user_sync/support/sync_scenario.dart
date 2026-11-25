@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:echo_loop/database/app_database.dart';
+import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
+import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -188,8 +190,36 @@ class SyncScenario {
     matching: finder,
   );
 
-  Future<void> expectBanner(SyncDevice device, String text) =>
-      waitUi(on(device, find.text(text)));
+  /// 同步状态不再以界面文案呈现，断言以服务状态为准。
+  Future<void> expectPhase(SyncDevice device, SyncPhase phase) =>
+      waitState(device, (state) => state.phase == phase, '阶段 $phase');
+
+  /// 等待设备完成同步：空闲、无待传，且不在首次选择或初始化中。
+  Future<void> expectSynced(SyncDevice device) => waitState(
+    device,
+    (state) =>
+        state.phase == SyncPhase.idle &&
+        state.pendingCount == 0 &&
+        !state.awaitingChoice &&
+        !state.isInitializing,
+    '同步完成',
+  );
+
+  Future<void> waitState(
+    SyncDevice device,
+    bool Function(UserSyncState state) matches,
+    String description,
+  ) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!matches(device.service.state)) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw TestFailure(
+          '等待$description超时，当前: ${device.service.state.phase}\n同步日志:\n${logs.describe()}',
+        );
+      }
+      await step();
+    }
+  }
 
   /// 在首次选择弹窗中确认；[option] 为有云端历史时的策略名称。
   Future<void> confirmInitialChoice({String? option, int from = 0}) async {

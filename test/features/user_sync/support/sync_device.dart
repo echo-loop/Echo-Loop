@@ -10,7 +10,8 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_banner.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -167,16 +168,20 @@ class SyncDevice {
     if (_directory.existsSync()) _directory.deleteSync(recursive: true);
   }
 
-  /// 设备界面：真实同步横幅、首次选择自动提示，以及本机合集列表。
+  /// 设备界面：真实同步按钮、首次选择自动提示，以及本机合集列表。
   Widget view() => UncontrolledProviderScope(
     key: ValueKey('device-$name'),
     container: container,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('设备 $name'),
+        Row(
+          children: [
+            Expanded(child: Text('设备 $name')),
+            const UserSyncButton(),
+          ],
+        ),
         const UserSyncPromptListener(),
-        const UserSyncBanner(),
         Expanded(
           child: ValueListenableBuilder(
             valueListenable: visibleCollections,

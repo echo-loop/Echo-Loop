@@ -5528,37 +5528,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userSyncLater => 'Later';
 
   @override
-  String get userSyncChoose => 'Choose how to sync';
-
-  @override
-  String userSyncPending(int count) {
-    return '$count changes pending';
-  }
-
-  @override
-  String get userSyncChecking => 'Checking cloud subscriptions…';
-
-  @override
-  String get userSyncRunning => 'Syncing subscriptions…';
-
-  @override
-  String get userSyncOffline =>
-      'Sync unavailable. Changes are saved on this device.';
-
-  @override
-  String get userSyncSignIn => 'Sign in again to continue syncing';
-
-  @override
   String get userSyncFailed =>
       'Sync failed. Retry, or update the app if the protocol is unsupported.';
-
-  @override
-  String get userSyncSynced => 'Subscriptions are synced';
-
-  @override
-  String userSyncLastSuccess(String time) {
-    return 'Last synced: $time';
-  }
 
   @override
   String get userSyncBeforeSignOut => 'Unsynced changes';

@@ -10,7 +10,7 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_banner.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,15 +81,13 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const Scaffold(
-            body: SafeArea(child: Column(children: [UserSyncBanner()])),
-          ),
+          home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
         ),
       ),
     );
-    await simulator.waitFor(find.text('选择同步方式'));
+    await simulator.waitFor(find.byTooltip('同步社区订阅'));
     await simulator.tap(
-      find.widgetWithText(TextButton, '选择同步方式'),
+      find.byTooltip('同步社区订阅'),
       action: 'open_initial_sync_choice',
     );
     expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
@@ -119,7 +117,6 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
     });
     // 后台轮询可持续安排帧；等待明确业务目标，不要求原生窗口全局静止。
     await tester.pump(const Duration(milliseconds: 100));
-    await simulator.waitFor(find.text('订阅已同步'));
     final client = await tester.runAsync(
       () => repository.getOrCreateClient('user-a'),
     );

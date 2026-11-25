@@ -13,7 +13,6 @@ import '../widgets/common/svg_action_icon.dart';
 import '../widgets/guide_flow.dart';
 import 'collection_screen.dart';
 import 'library_search_results.dart';
-import '../features/user_sync/widgets/user_sync_banner.dart';
 
 /// 资源库页面 — 合集列表，支持全局搜索
 class LibraryScreen extends ConsumerStatefulWidget {
@@ -158,7 +157,6 @@ class _CollectionListBody extends ConsumerWidget {
     return Column(
       children: [
         const DiscoverEntryBanner(),
-        const UserSyncBanner(),
         Expanded(child: _buildInner(collectionState)),
       ],
     );

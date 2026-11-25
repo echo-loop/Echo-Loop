@@ -216,6 +216,7 @@
 - **失败只记诊断日志**：`SyncManager._onIntentFailed` 作为本机意图未生效的唯一入口，记录 `event=mutation_failed mutationId= entityType= cause=`，不含合集 UUID；本机资料处理保持不变。
 - **队列不再保留失败记录**：安全确认后的失败随日志修剪删除，移除 `failedMutations`、`dismissFailures`、`UserSyncFailure`、`UserSyncFailureReason`、`UserSyncState.failures` 及相关 l10n 文案。
 - 上文「失败提示」的横幅设计（第四批评审修复记录）已由本记录取代。
+- **同步入口改为按钮**：去掉常驻的同步状态横幅（`UserSyncBanner`，只为首次选择和登录提供入口，且「订阅已同步」时仍显示「重试」）。「我的」页 AppBar 增加同步图标按钮 `UserSyncButton`，同步未启用时隐藏，按状态分派动作。原横幅所在文件重命名为 `user_sync_prompts.dart`（保留首次选择弹窗与提示监听），删除仅横幅使用的 8 个 l10n 文案。
 - 验证：`flutter analyze lib/features/user_sync lib/l10n test/features/user_sync` 无问题；`flutter test test/features/user_sync test/features/community_collections` +188 ~11，通过（~11 为需要真实后端的联调用例，本地跳过）。
 
 ## 5. 验证与交付要求

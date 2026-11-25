@@ -5,6 +5,7 @@ import 'package:echo_loop/features/community_collections/data/community_collecti
 import 'package:echo_loop/features/user_sync/domain/sync_json.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:flutter/material.dart';
+import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
 
@@ -214,7 +215,7 @@ void main() {
       ], from: pulled);
       expect(await s.collectionOf(b, target), isNull);
       expect(await s.learning(b, 'audio-b'), isFalse);
-      await s.expectBanner(b, '订阅已同步');
+      await s.expectSynced(b);
     });
 
     scenario('Push 已提交但响应丢失：从 Pull 来源编号恢复，紧接的取消不冲突', (s) async {
@@ -288,7 +289,6 @@ void main() {
       expect(row!.isActive, isTrue);
       expect(row.serverVersion, current.seq);
       expect((await s.collectionOf(b, target))!.syncOwnerUserId, s.userId);
-      expect(s.on(b, find.text('知道了')), findsNothing);
     });
 
     scenario('新设备再次订阅已取消的合集：复活同一行，不冲突', (s) async {
@@ -338,14 +338,14 @@ void main() {
       final mark = s.logs.mark;
       await s.act(() => a.service.subscribe(target));
       await s.until('cycle_failed', where: {'phase': 'offline'}, from: mark);
-      await s.expectBanner(a, '同步暂不可用，本机修改已保留');
+      await s.expectPhase(a, SyncPhase.offline);
       expect(await s.changes(), isEmpty);
       expect(await s.act(a.service.pendingCount), 1);
 
       s.remoteOf(a).offline = false;
       await s.act(() => a.service.requestSync(reason: 'network'));
       await s.until('push_result', where: {'status': 'applied'}, from: mark);
-      await s.expectBanner(a, '订阅已同步');
+      await s.expectSynced(a);
       final change = (await s.changes()).single;
       expect(change.collectionId, target);
       expect(await s.server((v) => v.activeSubscriptions()), {target});
@@ -418,13 +418,13 @@ void main() {
         from: mark,
       );
       expect(failed.fields['status'], '401');
-      await s.expectBanner(a, '登录已失效，请重新登录以继续同步');
+      await s.expectPhase(a, SyncPhase.authenticationRequired);
       expect(await s.changes(), isEmpty);
 
       s.tokens.remove('A');
       await s.replaceService(a);
       await s.firstSync(a);
-      await s.expectBanner(a, '订阅已同步');
+      await s.expectSynced(a);
     });
 
     scenario('两台设备同时提交：seq 连续无空洞，同一合集只记一次变更', (s) async {

@@ -2122,29 +2122,7 @@
   "userSyncRemovalWarning": "替换或退出会移除相应社区合集及未共享的音频和学习记录。学习记录尚未上云。",
   "userSyncStart": "开始同步",
   "userSyncLater": "稍后",
-  "userSyncChoose": "选择同步方式",
-  "userSyncPending": "待同步 {count} 项",
-  "@userSyncPending": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "userSyncChecking": "正在检查云端订阅…",
-  "userSyncRunning": "正在同步订阅…",
-  "userSyncOffline": "同步暂不可用，本机修改已保留",
-  "userSyncSignIn": "登录已失效，请重新登录以继续同步",
   "userSyncFailed": "同步失败，请重试；若提示版本不兼容，请更新应用",
-  "userSyncSynced": "订阅已同步",
-  "userSyncLastSuccess": "最近同步：{time}",
-  "@userSyncLastSuccess": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
   "userSyncBeforeSignOut": "退出前处理待同步修改",
   "userSyncSignOutAfterSync": "同步后退出",
   "userSyncDiscardSignOut": "放弃修改并退出",

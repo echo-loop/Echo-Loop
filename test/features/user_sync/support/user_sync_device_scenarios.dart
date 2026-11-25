@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:flutter/material.dart';
@@ -82,8 +83,7 @@ void userSyncDeviceScenarios() {
       );
       expect(s.server.isSubscribed(collection(2)), isTrue);
       expect(s.server.isSubscribed(collection(1)), isFalse);
-      // 失败不向用户展示：横幅没有「知道了」，本机资料保留并标记为仅本机。
-      expect(s.on(a, find.text('知道了')), findsNothing);
+      // 失败不向用户展示，本机资料保留并标记为仅本机。
       expect(s.on(a, find.text('仅本机')), findsOneWidget);
 
       // 之后的轮询不会因云端没有该订阅而删除本机资料。
@@ -91,7 +91,7 @@ void userSyncDeviceScenarios() {
       await s.act(() => a.service.requestSync(reason: 'poll'));
       expect(s.logs.count('subscriptions_projected', from: poll), 0);
       expect(await s.learning(a, 'audio-x'), isTrue);
-      await s.expectBanner(a, '订阅已同步');
+      await s.expectSynced(a);
     });
 
     _scenario('另一设备取消订阅时硬删除本机资料；无变化轮询不写库也不刷新', (s) async {
@@ -130,7 +130,7 @@ void userSyncDeviceScenarios() {
         await s.act(() => b.database.audioItemDao.getById('audio-b')),
         isNull,
       );
-      await s.waitUi(s.on(b, find.text('订阅已同步')));
+      await s.expectSynced(b);
       expect(s.on(b, find.byType(ListTile)), findsNothing);
     });
 
@@ -180,7 +180,7 @@ void userSyncDeviceScenarios() {
       await s.act(() => a.service.subscribe(collection(1)));
       await s.until('cycle_failed', where: {'phase': 'offline'}, from: mark);
       await s.waitUi(s.on(a, find.text('共享合集（资料待补全）')));
-      await s.expectBanner(a, '同步暂不可用，本机修改已保留');
+      await s.expectPhase(a, SyncPhase.offline);
       expect(s.server.sent, isEmpty);
       // 离线时不尝试补全资料，等同步成功后再补。
       expect(s.logs.count('content_refresh', from: mark), 0);
@@ -193,7 +193,7 @@ void userSyncDeviceScenarios() {
         where: {'reason': 'pending_content'},
         from: mark,
       );
-      await s.expectBanner(a, '订阅已同步');
+      await s.expectSynced(a);
       expect(s.server.isSubscribed(collection(1)), isTrue);
       expect(await s.act(a.service.pendingCount), 0);
     });
@@ -226,7 +226,6 @@ void userSyncDeviceScenarios() {
         (await s.collectionOf(b, collection(1)))!.syncOwnerUserId,
         'user-a',
       );
-      expect(s.on(b, find.text('知道了')), findsNothing);
     });
 
     _scenario('Bootstrap 不含墓碑的新设备再次订阅已取消的合集，不冲突', (s) async {
@@ -289,7 +288,7 @@ void userSyncDeviceScenarios() {
       await s.act(() => a.service.requestSync(reason: 'poll'));
       await s.until('identity_reset_skipped', from: again);
       expect(await s.act(a.clientId), renewed);
-      await s.expectBanner(a, '同步失败，请重试；若提示版本不兼容，请更新应用');
+      await s.expectPhase(a, SyncPhase.error);
     });
 
     _scenario('恢复备份后重置全部同步身份，重新首次选择且不重复上传', (s) async {
@@ -342,7 +341,7 @@ void userSyncDeviceScenarios() {
       }
       expect(s.server.calls, isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(s.on(a, find.text('选择同步方式')), findsNothing);
+      expect(a.service.state.awaitingChoice, isFalse);
       expect(await s.act(a.service.pendingCount), 1);
 
       final mark = s.logs.mark;
@@ -456,7 +455,7 @@ void userSyncDeviceScenarios() {
       final failed = await s.until('cycle_failed', from: mark);
       expect(failed.fields['phase'], 'error');
       expect(failed.fields['errorType'], 'FormatException');
-      await s.expectBanner(a, '同步失败，请重试；若提示版本不兼容，请更新应用');
+      await s.expectPhase(a, SyncPhase.error);
       expect(find.byType(AlertDialog), findsNothing);
       final client = await s.act(
         () => a.repository.getOrCreateClient('user-a'),
@@ -494,7 +493,7 @@ void userSyncDeviceScenarios() {
         ),
         1,
       );
-      await s.expectBanner(a, '同步暂不可用，本机修改已保留');
+      await s.expectPhase(a, SyncPhase.offline);
 
       // 新会话直接遇到鉴权失效。
       s.server.failure = const SyncApiException(
@@ -510,12 +509,12 @@ void userSyncDeviceScenarios() {
         where: {'phase': 'authenticationRequired'},
         from: unauthorized,
       );
-      await s.expectBanner(a, '登录已失效，请重新登录以继续同步');
+      await s.expectPhase(a, SyncPhase.authenticationRequired);
       s.server.failure = null;
       final recovered = s.logs.mark;
       await s.act(a.start);
       await s.until('cycle_done', from: recovered);
-      await s.expectBanner(a, '订阅已同步');
+      await s.expectSynced(a);
     });
   });
 }

@@ -9817,59 +9817,11 @@ abstract class AppLocalizations {
   /// **'Later'**
   String get userSyncLater;
 
-  /// No description provided for @userSyncChoose.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose how to sync'**
-  String get userSyncChoose;
-
-  /// No description provided for @userSyncPending.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} changes pending'**
-  String userSyncPending(int count);
-
-  /// No description provided for @userSyncChecking.
-  ///
-  /// In en, this message translates to:
-  /// **'Checking cloud subscriptions…'**
-  String get userSyncChecking;
-
-  /// No description provided for @userSyncRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Syncing subscriptions…'**
-  String get userSyncRunning;
-
-  /// No description provided for @userSyncOffline.
-  ///
-  /// In en, this message translates to:
-  /// **'Sync unavailable. Changes are saved on this device.'**
-  String get userSyncOffline;
-
-  /// No description provided for @userSyncSignIn.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in again to continue syncing'**
-  String get userSyncSignIn;
-
   /// No description provided for @userSyncFailed.
   ///
   /// In en, this message translates to:
   /// **'Sync failed. Retry, or update the app if the protocol is unsupported.'**
   String get userSyncFailed;
-
-  /// No description provided for @userSyncSynced.
-  ///
-  /// In en, this message translates to:
-  /// **'Subscriptions are synced'**
-  String get userSyncSynced;
-
-  /// No description provided for @userSyncLastSuccess.
-  ///
-  /// In en, this message translates to:
-  /// **'Last synced: {time}'**
-  String userSyncLastSuccess(String time);
 
   /// No description provided for @userSyncBeforeSignOut.
   ///

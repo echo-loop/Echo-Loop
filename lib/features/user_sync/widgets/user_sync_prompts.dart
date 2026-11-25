@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../widgets/app_toast.dart';
-import '../../auth/sign_in_required_dialog.dart';
 import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
 import '../domain/initial_sync_plan.dart';
@@ -148,70 +147,5 @@ class _UserSyncPromptListenerState
   Widget build(BuildContext context) {
     ref.listen(userSyncStateProvider, (previous, next) => _offer(next.value));
     return const SizedBox.shrink();
-  }
-}
-
-class UserSyncBanner extends ConsumerWidget {
-  const UserSyncBanner({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(userSyncStateProvider).value;
-    if (state == null || state.phase == SyncPhase.stopped) {
-      return const SizedBox.shrink();
-    }
-    final l10n = AppLocalizations.of(context)!;
-    final message = state.awaitingChoice
-        ? l10n.userSyncChoose
-        : switch (state.phase) {
-            SyncPhase.syncing => l10n.userSyncRunning,
-            SyncPhase.offline => l10n.userSyncOffline,
-            SyncPhase.authenticationRequired => l10n.userSyncSignIn,
-            SyncPhase.error => l10n.userSyncFailed,
-            _ =>
-              state.isInitializing
-                  ? l10n.userSyncChecking
-                  : state.pendingCount > 0
-                  ? l10n.userSyncPending(state.pendingCount)
-                  : l10n.userSyncSynced,
-          };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_sync_outlined, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(message, style: Theme.of(context).textTheme.bodySmall),
-                if (state.lastSuccess case final last?)
-                  Text(
-                    l10n.userSyncLastSuccess(
-                      MaterialLocalizations.of(context)
-                          .formatTimeOfDay(TimeOfDay.fromDateTime(last)),
-                    ),
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: state.awaitingChoice
-                ? () => showInitialSyncChoice(context, ref, state)
-                : state.phase == SyncPhase.authenticationRequired
-                ? () => openSignInPage(context)
-                : () => ref.read(userSyncServiceProvider).requestSync(),
-            child: Text(
-              state.awaitingChoice
-                  ? l10n.userSyncChoose
-                  : state.phase == SyncPhase.authenticationRequired
-                  ? l10n.authSignInButton
-                  : l10n.retry,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

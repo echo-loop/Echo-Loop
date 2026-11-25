@@ -62,7 +62,7 @@ import '../widgets/common/prewarm_visibility.dart';
 import '../widgets/startup_splash_screen.dart';
 import 'app_router.dart' show AppRoutes, rootNavigatorKey, rootRouteObserver;
 import 'widgets/main_shell_navigation_rail.dart';
-import '../features/user_sync/widgets/user_sync_banner.dart';
+import '../features/user_sync/widgets/user_sync_prompts.dart';
 
 /// 主导航壳组件 — 包含 NavigationRail / NavigationBar + 内容区域
 class MainShell extends ConsumerStatefulWidget {
