@@ -131,6 +131,19 @@ void main() {
     expect(await database.collectionDao.getAllActive(), isEmpty);
   });
 
+  test('重复取消同一合集不报错，只入队一次取消操作', () async {
+    await start();
+    final id = await service.subscribe(collectionId);
+    server.offline = true;
+    await service.unsubscribe(id);
+
+    await service.unsubscribe(id);
+
+    final actions = (await repository.pendingMutations(await scope()))
+        .map((entry) => entry.mutation.action);
+    expect(actions.where((action) => action == 'unsubscribe'), hasLength(1));
+  });
+
   test('旧订阅检查失败时不认领、不投影、不误判云端为空', () async {
     await addLegacy();
     server.offline = true;

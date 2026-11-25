@@ -62,8 +62,14 @@ class CommunityEnrollment extends _$CommunityEnrollment {
     }
   }
 
-  /// 移除社区合集及其本地媒体和学习记录。
+  /// 移除社区合集及其本地媒体和学习记录。失败时记录异常后继续抛出，由界面提示用户。
   Future<void> remove(String localCollectionId) async {
-    await ref.read(userSyncServiceProvider).unsubscribe(localCollectionId);
+    try {
+      await ref.read(userSyncServiceProvider).unsubscribe(localCollectionId);
+    } catch (error, stackTrace) {
+      AppLogger.log(_logTag, '移除社区订阅失败 errorType=${error.runtimeType}');
+      AppLogger.log(_logTag, stackTrace.toString());
+      rethrow;
+    }
   }
 }

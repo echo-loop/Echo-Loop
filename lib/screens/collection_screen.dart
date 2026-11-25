@@ -883,6 +883,7 @@ void _showRemoveCommunityConfirmDialog(
   try {
     await ref.read(communityEnrollmentProvider.notifier).remove(collection.id);
   } catch (_) {
+    // 异常已由 CommunityEnrollment.remove 记录到诊断日志，这里只负责提示用户。
     if (context.mounted) {
       showAppToast(
         overlayState: Overlay.of(context, rootOverlay: true),
