@@ -14,6 +14,7 @@ import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/data/community_sync_service.dart';
 import '../../remote_config/remote_config.dart';
 import '../../remote_config/remote_config_providers.dart';
+import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
@@ -80,4 +81,10 @@ final userSyncStateProvider = StreamProvider<UserSyncState>((ref) async* {
   final service = ref.watch(userSyncServiceProvider);
   yield service.state;
   yield* service.states;
+});
+
+/// 同步入口是否可见：同步已启用且有账号（状态未停止）。未启用时设置页隐藏同步行。
+final userSyncAvailableProvider = Provider<bool>((ref) {
+  final phase = ref.watch(userSyncStateProvider).value?.phase;
+  return phase != null && phase != SyncPhase.stopped;
 });

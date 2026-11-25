@@ -9769,6 +9769,12 @@ abstract class AppLocalizations {
   /// **'Sync shared collections'**
   String get userSyncTitle;
 
+  /// No description provided for @userSyncDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync data'**
+  String get userSyncDataTitle;
+
   /// No description provided for @userSyncScope.
   ///
   /// In en, this message translates to:

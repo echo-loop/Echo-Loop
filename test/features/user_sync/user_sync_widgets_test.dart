@@ -2,7 +2,7 @@ import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_entry.dart';
 import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -48,12 +48,16 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
+            home: Scaffold(
+              body: ListView(
+                children: [UserSyncTile(leading: Icon(Icons.sync))],
+              ),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('同步社区订阅'));
+      await tester.tap(find.widgetWithText(ListTile, '同步数据'));
       await tester.pumpAndSettle();
       expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
       expect(find.text('本机 2 个 · 云端 ${history ? 1 : 0} 个'), findsOneWidget);
@@ -82,8 +86,8 @@ void main() {
       ).called(1);
     });
   }
-  group('同步按钮', () {
-    Future<void> pumpButton(
+  group('同步入口', () {
+    Future<void> pumpEntry(
       WidgetTester tester,
       _Service service,
       UserSyncState state,
@@ -98,44 +102,81 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
+            home: Scaffold(
+              body: ListView(
+                children: [UserSyncTile(leading: Icon(Icons.sync))],
+              ),
+            ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // 旋转动画会持续排帧，不能 pumpAndSettle。
+      await tester.pump();
     }
 
-    testWidgets('同步未启用时不显示', (tester) async {
-      await pumpButton(
-        tester,
-        _Service(),
-        const UserSyncState(userId: 'user-a', phase: SyncPhase.stopped),
+    test('同步未启用时入口不可见', () {
+      final container = ProviderContainer(
+        overrides: [
+          userSyncStateProvider.overrideWithValue(
+            const AsyncData(
+              UserSyncState(userId: 'user-a', phase: SyncPhase.stopped),
+            ),
+          ),
+        ],
       );
-      expect(find.byType(IconButton), findsNothing);
+      addTearDown(container.dispose);
+      expect(container.read(userSyncAvailableProvider), isFalse);
     });
 
-    testWidgets('空闲时点击触发手动同步', (tester) async {
+    testWidgets('空闲时点击入口触发手动同步', (tester) async {
       final service = _Service();
       when(() => service.requestSync(reason: any(named: 'reason')))
           .thenAnswer((_) async {});
-      await pumpButton(
+      await pumpEntry(
         tester,
         service,
         const UserSyncState(userId: 'user-a', phase: SyncPhase.idle),
       );
-      await tester.tap(find.byTooltip('同步社区订阅'));
+      await tester.tap(find.widgetWithText(ListTile, '同步数据'));
       await tester.pumpAndSettle();
       verify(() => service.requestSync(reason: any(named: 'reason'))).called(1);
     });
 
-    testWidgets('同步进行中禁用按钮，避免重复触发', (tester) async {
-      await pumpButton(
+    testWidgets('同步进行中禁用入口，图标持续旋转', (tester) async {
+      await pumpEntry(
         tester,
         _Service(),
         const UserSyncState(userId: 'user-a', phase: SyncPhase.syncing),
       );
-      final button = tester.widget<IconButton>(find.byType(IconButton));
-      expect(button.onPressed, isNull);
+      final tile = tester.widget<ListTile>(find.byType(ListTile));
+      expect(tile.enabled, isFalse);
+      final rotation = tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byType(UserSyncSpinningIcon),
+          matching: find.byType(RotationTransition),
+        ),
+      );
+      final start = rotation.turns.value;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(rotation.turns.value, isNot(start));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('空闲时入口图标保持静止', (tester) async {
+      await pumpEntry(
+        tester,
+        _Service(),
+        const UserSyncState(userId: 'user-a', phase: SyncPhase.idle),
+      );
+      final rotation = tester.widget<RotationTransition>(
+        find.descendant(
+          of: find.byType(UserSyncSpinningIcon),
+          matching: find.byType(RotationTransition),
+        ),
+      );
+      final start = rotation.turns.value;
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(rotation.turns.value, start);
     });
   });
 

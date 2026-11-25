@@ -2513,6 +2513,7 @@
   "usageCurrentWeek": "Current Week",
   "usageCurrentMonth": "Current Month",
   "userSyncTitle": "Sync shared collections",
+  "userSyncDataTitle": "Sync data",
   "userSyncScope": "Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.",
   "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",
   "@userSyncCounts": {

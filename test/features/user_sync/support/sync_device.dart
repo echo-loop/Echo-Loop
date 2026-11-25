@@ -10,7 +10,7 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_entry.dart';
 import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -175,13 +175,9 @@ class SyncDevice {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('设备 $name')),
-            const UserSyncButton(),
-          ],
-        ),
+        Text('设备 $name'),
         const UserSyncPromptListener(),
+        const UserSyncTile(leading: Icon(Icons.sync)),
         Expanded(
           child: ValueListenableBuilder(
             valueListenable: visibleCollections,

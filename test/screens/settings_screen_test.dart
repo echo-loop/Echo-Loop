@@ -15,6 +15,9 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
+import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
+import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
 import 'package:echo_loop/providers/app_update_provider.dart';
 import 'package:echo_loop/providers/developer_options_provider.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -174,6 +177,42 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(findSvgAsset('assets/icon/china_flag.svg'), findsNothing);
+      });
+
+      testWidgets('同步启用时开发者选项显示同步数据行，未启用时隐藏', (tester) async {
+        const syncTitle = 'Sync data';
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: [
+              ...buildOverrides(),
+              userSyncStateProvider.overrideWithValue(
+                const AsyncData(
+                  UserSyncState(userId: 'user-a', phase: SyncPhase.idle),
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Time Machine'), 200);
+        expect(find.text(syncTitle), findsOneWidget);
+
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: [
+              ...buildOverrides(),
+              userSyncStateProvider.overrideWithValue(
+                const AsyncData(
+                  UserSyncState(userId: 'user-a', phase: SyncPhase.stopped),
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(syncTitle), findsNothing);
       });
 
       testWidgets('显示主题设置项', (tester) async {

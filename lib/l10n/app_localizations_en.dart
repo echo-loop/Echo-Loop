@@ -5500,6 +5500,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userSyncTitle => 'Sync shared collections';
 
   @override
+  String get userSyncDataTitle => 'Sync data';
+
+  @override
   String get userSyncScope =>
       'Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.';
 

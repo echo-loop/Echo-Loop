@@ -5227,6 +5227,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncTitle => '同步社区订阅';
 
   @override
+  String get userSyncDataTitle => '同步数据';
+
+  @override
   String get userSyncScope => '当前只同步订阅关系，学习进度、收藏和音频文件暂不上云。';
 
   @override

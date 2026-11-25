@@ -36,7 +36,8 @@ import '../config/app_store_config.dart';
 import '../config/client_distribution.dart';
 import '../features/auth/providers/auth_providers.dart';
 import '../features/auth/screens/account_screen.dart';
-import '../features/user_sync/widgets/user_sync_button.dart';
+import '../features/user_sync/providers/user_sync_providers.dart';
+import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../features/profile/providers/user_profile_provider.dart';
 import '../features/profile/widgets/user_avatar.dart';
 import '../features/rating_prompt/presentation/rating_prompt_status_dialog.dart';
@@ -113,10 +114,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settingsController = ref.read(appSettingsProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.settings),
-        actions: const [UserSyncButton()],
-      ),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.m),
         children: [
@@ -737,6 +735,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             }
           },
         ),
+        // 同步数据（调试用）：同步未启用（未登录或功能关闭）时隐藏。
+        if (ref.watch(userSyncAvailableProvider))
+          UserSyncTile(leading: _emojiIcon('🔄')),
         UserRegionOverrideTile(leading: _emojiIcon('🌏')),
         ListTile(
           leading: _emojiIcon('🔧'),

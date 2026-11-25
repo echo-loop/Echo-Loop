@@ -2104,6 +2104,7 @@
   "usageCurrentWeek": "本周",
   "usageCurrentMonth": "本月",
   "userSyncTitle": "同步社区订阅",
+  "userSyncDataTitle": "同步数据",
   "userSyncScope": "当前只同步订阅关系，学习进度、收藏和音频文件暂不上云。",
   "userSyncCounts": "本机 {localCount} 个 · 云端 {cloudCount} 个",
   "@userSyncCounts": {

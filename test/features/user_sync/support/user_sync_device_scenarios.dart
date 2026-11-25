@@ -131,7 +131,16 @@ void userSyncDeviceScenarios() {
         isNull,
       );
       await s.expectSynced(b);
-      expect(s.on(b, find.byType(ListTile)), findsNothing);
+      expect(
+        s.on(
+          b,
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(ListTile),
+          ),
+        ),
+        findsNothing,
+      );
     });
 
     _scenario('Push 响应丢失后立即取消：从 Pull 来源编号恢复结果，取消不冲突', (s) async {

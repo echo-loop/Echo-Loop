@@ -10,7 +10,7 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_button.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_entry.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,13 +81,15 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(appBar: AppBar(actions: [UserSyncButton()])),
+          home: Scaffold(
+            body: ListView(children: [UserSyncTile(leading: Icon(Icons.sync))]),
+          ),
         ),
       ),
     );
-    await simulator.waitFor(find.byTooltip('同步社区订阅'));
+    await simulator.waitFor(find.widgetWithText(ListTile, '同步数据'));
     await simulator.tap(
-      find.byTooltip('同步社区订阅'),
+      find.widgetWithText(ListTile, '同步数据'),
       action: 'open_initial_sync_choice',
     );
     expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);

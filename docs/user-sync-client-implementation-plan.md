@@ -219,6 +219,9 @@
 - **同步入口改为按钮**：去掉常驻的同步状态横幅（`UserSyncBanner`，只为首次选择和登录提供入口，且「订阅已同步」时仍显示「重试」）。「我的」页 AppBar 增加同步图标按钮 `UserSyncButton`，同步未启用时隐藏，按状态分派动作。原横幅所在文件重命名为 `user_sync_prompts.dart`（保留首次选择弹窗与提示监听），删除仅横幅使用的 8 个 l10n 文案。
 - 验证：`flutter analyze lib/features/user_sync lib/l10n test/features/user_sync` 无问题；`flutter test test/features/user_sync test/features/community_collections` +188 ~11，通过（~11 为需要真实后端的联调用例，本地跳过）。
 
+- **入口再调整**：移除「我的」页顶部同步按钮；同步行移入「开发者选项」并改名「同步数据」（`UserSyncTile`，同步启用时显示）；资源库标题双击作为快捷方式（`UserSyncShortcutTitle`）。两者共用 `triggerUserSyncEntry`。同步进行中，行图标与标题旁图标持续旋转（`UserSyncSpinningIcon`），便于调试时观察同步是否在进行。
+- 验证：`flutter analyze` 改动范围无问题；用户同步、合集、资源库、设置页测试 +254 ~11 通过（~11 为需真实后端的联调用例）；macOS 交互模拟器「社区订阅」2 项、多设备场景 14 项通过。旋转动画在真机上的观感尚未目测。
+
 ## 5. 验证与交付要求
 
 优先采用真实 Drift 内存数据库、可控时间和 Mock 网络边界，覆盖：

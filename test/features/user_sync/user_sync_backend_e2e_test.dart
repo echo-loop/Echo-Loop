@@ -525,7 +525,16 @@ void main() {
       await s.until('local_refresh', from: pulled);
       expect(s.logs.count('local_refresh', from: pulled), 1);
       expect(await s.act(() => b.collections.subscriptions(s.userId)), isEmpty);
-      expect(s.on(b, find.byType(ListTile)), findsNothing);
+      expect(
+        s.on(
+          b,
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(ListTile),
+          ),
+        ),
+        findsNothing,
+      );
     });
   });
 }
