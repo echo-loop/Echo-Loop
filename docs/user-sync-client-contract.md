@@ -25,7 +25,7 @@
 - 正常执行 Pull → 单条 Push → Pull；只有安全确认水位以内的操作退出乐观重放。conflict/rejected 不自动换版本重提。服务端订阅不比较基础版本，只有取消订阅可能 conflict。
 - 首发前保存信封，重试保持原内容。后继操作仅继承已保存的前驱成功版本。Pull 变更的 `originMutationId` 证明本机操作已被应用，原响应丢失时在 Pull 事务中恢复准确结果；仍无法恢复时保留原版本约束，允许冲突，避免把跨设备版本当成本机成功版本。
 - Bootstrap 收齐全部分页并重放增量后整体提交。普通 Pull 每页原子提交基线、水位、业务投影及 Cursor。Cursor 过期重新 Bootstrap，保留已知墓碑版本及待传意图。
-- 已处理日志只保留未发送后继依赖的成功前驱和每个实体最近一次失败；失败在用户确认知晓（`dismissFailures`）或被后续操作取代后清理。`pendingMutations` 始终只返回尚未安全确认的操作。
+- 已处理日志只保留未发送后继依赖的成功前驱；已安全确认的失败处理结果已在保存时写入业务表，随日志修剪删除，不再保留在队列中。失败不向用户展示，只记入诊断日志 `mutation_failed`。`pendingMutations` 始终只返回尚未安全确认的操作。
 - 原 Push 响应丢失或仅收到 duplicate 时，在安全确认事务内保存本地 `SyncReconciliation`。`outcomeUnavailable` 表示当前状态与意图一致但原处理结果未知；`intentNotPresent` 表示当前权威状态未保留该意图。两者都不冒充原服务端成功或错误码。
 - 服务端水位超前、倒退、确认未发送操作、日志缺失或编号缺口（含服务端 `MUTATION_GAP`）以 `SyncIdentityException` 停止循环，核心不会自行重置编号。接入层收到后按账号清空同步状态、释放合集归属并重新 Bootstrap 和首次选择；同一次运行只自动重置一次。
 
@@ -37,7 +37,7 @@
 - `UserSyncService` 在前台每 30 秒同步；启动、恢复、本地操作和 connectivity 辅助信号立即请求同步，实际请求结果决定网络状态。后台 `pause` 管理器和定时器但不取消在途请求，恢复前台 `resume`。
 - 远程配置 `userSync` 客户端默认关闭，由提供同步接口的后端（`user-sync` 开关）下发开启；关闭时不请求同步、不提示首次选择，本地操作仍入队。
 - 同一同步循环只整理一次；本地业务数据变化时才清理磁盘、刷新列表和触发内容补全，仍有待补全资料时继续重试补全。内容刷新未请求远端时不重新加载列表。
-- `userSyncStateProvider` 暴露初始化、核心阶段、待传数量、最近成功时间和失败列表（合集名称与原因）；合集页显示轻量状态，失败时提供「知道了」清除，其它错误提供重试。首次选择等待主导航壳可见后自动提示，避免覆盖登录路由。
+- `userSyncStateProvider` 暴露初始化、核心阶段、待传数量和最近成功时间；同步状态横幅只显示通用状态，其它错误提供重试，不展示合集级失败提示。首次选择等待主导航壳可见后自动提示，避免覆盖登录路由。
 
 ## 首次选择与退出
 
@@ -56,10 +56,11 @@
 |---|---|---|
 | `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、local_change、network、resume、retry、retry_after、manual、sign_out、restore）与失败分类 |
 | `UserSync` | `push_sent mutationId= action= baseVersion= resend=` / `push_result status= code= currentState=` | 发送内容与服务端结果 |
+| `UserSync` | `mutation_failed mutationId= entityType= cause=` | 本机操作确定未生效（`cause=rejected code=` / `conflict` / `intentNotPresent`）；失败的唯一留痕位置，不含 Natural Key |
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
-| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `failures_dismissed` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `failures_changed count= reasons=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、界面刷新与异常处理 |
+| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、界面刷新与异常处理 |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 
 排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看紧随其后的 `pull_page`（投影在 Pull 事务内执行，事务提交后才输出 `pull_page`，所以投影日志在前）以及更早的 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。

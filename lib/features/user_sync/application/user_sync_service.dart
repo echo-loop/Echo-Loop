@@ -11,43 +11,6 @@ import '../domain/sync_local_state.dart';
 import '../domain/sync_protocol.dart';
 import 'sync_manager.dart';
 
-/// 本机订阅操作未生效的原因，决定界面提示文案。
-enum UserSyncFailureReason {
-  /// 合集已下架或不存在；订阅保留在本机，但无法同步到其它设备。
-  unavailable,
-
-  /// 其它设备先修改了该订阅，本机操作未生效。
-  conflict,
-
-  /// 服务端未应用本机操作（被拒绝或处理结果丢失）。
-  notApplied,
-}
-
-/// 一个合集最近一次同步未生效的操作。
-class UserSyncFailure {
-  const UserSyncFailure({
-    required this.collectionId,
-    required this.collectionName,
-    required this.reason,
-  });
-
-  final String collectionId;
-
-  /// 本机合集名称；合集已不在本机时为 null。
-  final String? collectionName;
-  final UserSyncFailureReason reason;
-
-  @override
-  bool operator ==(Object other) =>
-      other is UserSyncFailure &&
-      other.collectionId == collectionId &&
-      other.collectionName == collectionName &&
-      other.reason == reason;
-
-  @override
-  int get hashCode => Object.hash(collectionId, collectionName, reason);
-}
-
 class UserSyncState {
   const UserSyncState({
     this.userId,
@@ -58,7 +21,6 @@ class UserSyncState {
     this.localCount = 0,
     this.cloudCount = 0,
     this.pendingCount = 0,
-    this.failures = const [],
     this.lastSuccess,
     this.error,
   });
@@ -70,11 +32,8 @@ class UserSyncState {
   final int localCount;
   final int cloudCount;
   final int pendingCount;
-  final List<UserSyncFailure> failures;
   final DateTime? lastSuccess;
   final Object? error;
-
-  int get failureCount => failures.length;
 
   @override
   bool operator ==(Object other) =>
@@ -88,8 +47,7 @@ class UserSyncState {
       other.cloudCount == cloudCount &&
       other.pendingCount == pendingCount &&
       other.lastSuccess == lastSuccess &&
-      identical(other.error, error) &&
-      _sameFailures(other.failures, failures);
+      identical(other.error, error);
 
   @override
   int get hashCode => Object.hash(
@@ -103,16 +61,7 @@ class UserSyncState {
     pendingCount,
     lastSuccess,
     error,
-    Object.hashAll(failures),
   );
-
-  static bool _sameFailures(List<UserSyncFailure> a, List<UserSyncFailure> b) {
-    if (a.length != b.length) return false;
-    for (var index = 0; index < a.length; index++) {
-      if (a[index] != b[index]) return false;
-    }
-    return true;
-  }
 }
 
 /// 恢复备份后的数据库不能沿用其中的同步身份：同一 Client ID 可能仍在其它设备使用，
@@ -398,16 +347,6 @@ class UserSyncService {
     }
   }
 
-  /// 用户确认知晓同步失败后清除提示。
-  Future<void> dismissFailures() async {
-    final userId = _requireUser();
-    final generation = _generation;
-    final scope = _scope;
-    if (scope == null) return;
-    await _repository.dismissFailures(scope);
-    await _updateState(generation, userId);
-  }
-
   Future<void> _updateState(int generation, String userId) async {
     final scope = _scope;
     try {
@@ -419,26 +358,9 @@ class UserSyncService {
         userId,
         includeLegacy: true,
       );
-      final failures = <UserSyncFailure>[];
-      for (final entry in await _repository.failedMutations(scope)) {
-        final collectionId = entry.mutation.naturalKey;
-        failures.add(
-          UserSyncFailure(
-            collectionId: collectionId,
-            collectionName: (await _collections.getByRemoteId(collectionId))
-                ?.name,
-            reason: _failureReason(entry),
-          ),
-        );
-      }
       if (!_isCurrent(generation, userId) ||
           _scope?.clientId != scope.clientId) {
         return;
-      }
-      if (!UserSyncState._sameFailures(failures, _state.failures)) {
-        _log(
-          '同步失败提示变化 event=failures_changed count=${failures.length} reasons=${failures.map((failure) => failure.reason.name).join(',')}',
-        );
       }
       _publish(
         UserSyncState(
@@ -455,7 +377,6 @@ class UserSyncService {
           localCount: locals.length,
           cloudCount: records.where((record) => !record.deleted).length,
           pendingCount: pending.length,
-          failures: List.unmodifiable(failures),
           lastSuccess: client.lastSuccessfulSyncAt,
           error: _manager?.status.error,
         ),
@@ -465,16 +386,6 @@ class UserSyncService {
       _report(error, stackTrace, generation, userId);
     }
   }
-
-  UserSyncFailureReason _failureReason(SyncJournalEntry entry) =>
-      switch (entry.result) {
-        SyncMutationRejected(:final code)
-            when code == 'COLLECTION_NOT_SUBSCRIBABLE' ||
-                code == 'COLLECTION_NOT_FOUND' =>
-          UserSyncFailureReason.unavailable,
-        SyncMutationConflict() => UserSyncFailureReason.conflict,
-        _ => UserSyncFailureReason.notApplied,
-      };
 
   Future<void> chooseInitialStrategy(
     InitialSyncStrategy strategy, {
@@ -836,7 +747,6 @@ class UserSyncService {
       UserSyncState(
         phase: SyncPhase.error,
         pendingCount: _state.pendingCount,
-        failures: _state.failures,
         error: error,
       ),
     );

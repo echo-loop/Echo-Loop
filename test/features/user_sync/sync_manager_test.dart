@@ -194,8 +194,6 @@ void main() {
     await b.manager.requestSync();
     expect(server.subscribed, isTrue);
     expect(await b.owned, isTrue);
-    final failed = await b.repository.failedMutations(b.scope);
-    expect(failed.single.result, isA<SyncMutationConflict>());
     expect(await b.repository.pendingMutations(b.scope), isEmpty);
     expect(server.sent.length, 4);
   });
@@ -211,7 +209,6 @@ void main() {
     await b.manager.requestSync();
     expect(server.subscribed, isTrue);
     expect(await b.owned, isTrue);
-    expect(await b.repository.failedMutations(b.scope), isEmpty);
     await a.manager.requestSync();
     expect(await a.owned, isTrue);
   });
@@ -228,7 +225,7 @@ void main() {
     expect(server.sent.map((m) => m.baseVersion), [null, 1]);
     expect(server.subscribed, isFalse);
     expect(await a.subscribed, isFalse);
-    expect(await a.repository.failedMutations(a.scope), isEmpty);
+    expect(await a.repository.pendingMutations(a.scope), isEmpty);
   });
 
   test('未完成首次选择只读基线，不覆盖本地或上传队列', () async {
@@ -317,11 +314,9 @@ void main() {
     await a.manager.requestSync();
     expect(server.sent.length, 2);
     expect(server.sent[0].toJson(), server.sent[1].toJson());
-    final entry = await a.repository.journalEntry(a.scope, 1);
-    expect(entry!.result, isNull);
-    expect(entry.reconciliation, SyncReconciliation.intentNotPresent);
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
-    // 原因未知时不标记下架，但本机资料保留为仅本机。
+    // 失败已安全确认并随日志修剪删除；原因未知时不标记下架，本机资料保留为仅本机。
+    expect(await a.repository.journal(a.scope), isEmpty);
     expect(a.detached, [(collectionId, false)]);
     expect(await a.subscribed, isTrue);
     expect(await a.owned, isFalse);
@@ -510,15 +505,11 @@ void main() {
     expect(a.detached, [(collectionId, true)]);
     expect(await a.subscribed, isTrue);
     expect(await a.owned, isFalse);
-    final failed = await a.repository.failedMutations(a.scope);
-    expect(failed.single.result, isA<SyncMutationRejected>());
     expect(await a.repository.pendingMutations(a.scope), isEmpty);
     // 后续轮询不会因为云端没有该订阅而删除本机资料。
     await a.manager.requestSync();
     expect(await a.subscribed, isTrue);
-    // 确认知晓后清除失败；被后续操作取代的失败也不再展示。
-    await a.repository.dismissFailures(a.scope);
-    expect(await a.repository.failedMutations(a.scope), isEmpty);
+    // 失败只记诊断日志，安全确认后不再保留在队列中。
     expect(await a.repository.journal(a.scope), isEmpty);
   });
 
@@ -529,7 +520,6 @@ void main() {
     server.unsubscribable.clear();
     await a.enqueue('subscribe');
     await a.manager.requestSync();
-    expect(await a.repository.failedMutations(a.scope), isEmpty);
     expect(await a.repository.journal(a.scope), isEmpty);
     expect(server.subscribed, isTrue);
   });

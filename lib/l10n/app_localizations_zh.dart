@@ -5261,32 +5261,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String userSyncFailureUnavailable(String name) {
-    return '「$name」已下架，已保留在本机，不会同步到其它设备';
-  }
-
-  @override
-  String userSyncFailureConflict(String name) {
-    return '「$name」已在其它设备修改，本机的操作未生效';
-  }
-
-  @override
-  String userSyncFailureNotApplied(String name) {
-    return '「$name」的修改未能同步，请重新操作';
-  }
-
-  @override
-  String userSyncFailuresMultiple(int count, String name) {
-    return '$count 个合集的修改未能同步，包括「$name」';
-  }
-
-  @override
-  String get userSyncFailureUnknownCollection => '已移除的合集';
-
-  @override
-  String get userSyncDismissFailures => '知道了';
-
-  @override
   String get userSyncChecking => '正在检查云端订阅…';
 
   @override

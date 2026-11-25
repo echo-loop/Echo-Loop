@@ -373,7 +373,7 @@ void main() {
     expect((await repository.requireClient(scope)).acknowledgedMutationId, 0);
   });
 
-  test('确认知晓只删除已安全确认的失败，未确认失败仍属于连续队列', () async {
+  test('未确认的失败仍属于连续队列，安全确认后不再保留在日志中', () async {
     await enqueue();
     await repository.prepareToSend(scope, 1);
     await repository.savePushResponse(
@@ -385,15 +385,10 @@ void main() {
         'message': '模拟拒绝',
       }),
     );
-    await repository.dismissFailures(scope);
-    expect(await repository.failedMutations(scope), hasLength(1));
     expect(await repository.pendingMutations(scope), hasLength(1));
 
     await applyPage(serverLast: 1, acknowledged: 1);
-    // 安全确认后仍保留最近一次失败供提示，直到用户确认知晓。
-    expect(await repository.failedMutations(scope), hasLength(1));
-    await repository.dismissFailures(scope);
-    expect(await repository.failedMutations(scope), isEmpty);
+    expect(await repository.pendingMutations(scope), isEmpty);
     expect(await repository.journal(scope), isEmpty);
   });
 }

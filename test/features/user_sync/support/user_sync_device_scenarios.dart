@@ -65,6 +65,10 @@ void userSyncDeviceScenarios() {
           'push_result',
           {'status': 'rejected', 'code': 'COLLECTION_NOT_SUBSCRIBABLE'},
         ),
+        (
+          'mutation_failed',
+          {'cause': 'rejected', 'code': 'COLLECTION_NOT_SUBSCRIBABLE'},
+        ),
         ('subscription_detached', {'unavailable': 'true', 'audioCount': '1'}),
         ('first_sync_completed', {}),
       ]);
@@ -78,7 +82,8 @@ void userSyncDeviceScenarios() {
       );
       expect(s.server.isSubscribed(collection(2)), isTrue);
       expect(s.server.isSubscribed(collection(1)), isFalse);
-      await s.expectBanner(a, '「旧合集甲」已下架，已保留在本机，不会同步到其它设备');
+      // 失败不向用户展示：横幅没有「知道了」，本机资料保留并标记为仅本机。
+      expect(s.on(a, find.text('知道了')), findsNothing);
       expect(s.on(a, find.text('仅本机')), findsOneWidget);
 
       // 之后的轮询不会因云端没有该订阅而删除本机资料。
@@ -86,9 +91,6 @@ void userSyncDeviceScenarios() {
       await s.act(() => a.service.requestSync(reason: 'poll'));
       expect(s.logs.count('subscriptions_projected', from: poll), 0);
       expect(await s.learning(a, 'audio-x'), isTrue);
-
-      await s.tap(s.on(a, find.text('知道了')), 'dismiss_sync_failures');
-      await s.until('failures_dismissed', from: poll);
       await s.expectBanner(a, '订阅已同步');
     });
 
@@ -128,7 +130,6 @@ void userSyncDeviceScenarios() {
         await s.act(() => b.database.audioItemDao.getById('audio-b')),
         isNull,
       );
-      expect(b.service.state.failures, isEmpty);
       await s.waitUi(s.on(b, find.text('订阅已同步')));
       expect(s.on(b, find.byType(ListTile)), findsNothing);
     });
@@ -168,7 +169,6 @@ void userSyncDeviceScenarios() {
       expect(s.server.isSubscribed(collection(1)), isFalse);
       expect(await s.collectionOf(a, collection(1)), isNull);
       expect(await s.act(a.service.pendingCount), 0);
-      expect(a.service.state.failures, isEmpty);
     });
 
     _scenario('离线订阅立即可见并提示离线，恢复网络后同步完成', (s) async {
@@ -214,19 +214,19 @@ void userSyncDeviceScenarios() {
         final localB = (await b.byRemoteId(collection(1)))!.id;
         await b.service.unsubscribe(localB);
       });
-      await s.until('failures_changed', from: conflict);
+      await s.until('mutation_failed', from: conflict);
       s.logs.expectInOrder([
         ('push_sent', {'action': 'unsubscribe', 'baseVersion': '1'}),
         ('push_result', {'status': 'conflict', 'currentState': 'subscribed'}),
+        ('mutation_failed', {'cause': 'conflict'}),
         ('subscriptions_projected', {'added': '1'}),
-        ('failures_changed', {'count': '1', 'reasons': 'conflict'}),
       ], from: conflict);
       expect(s.server.isSubscribed(collection(1)), isTrue);
       expect(
         (await s.collectionOf(b, collection(1)))!.syncOwnerUserId,
         'user-a',
       );
-      await s.expectBanner(b, '「共享合集（资料待补全）」已在其它设备修改，本机的操作未生效');
+      expect(s.on(b, find.text('知道了')), findsNothing);
     });
 
     _scenario('Bootstrap 不含墓碑的新设备再次订阅已取消的合集，不冲突', (s) async {
@@ -245,7 +245,7 @@ void userSyncDeviceScenarios() {
         ('push_result', {'status': 'applied'}),
         ('subscriptions_projected', {'added': '1'}),
       ], from: mark);
-      expect(s.logs.count('failures_changed', from: mark), 0);
+      expect(s.logs.count('mutation_failed', from: mark), 0);
       expect(s.server.isSubscribed(collection(1)), isTrue);
     });
 
@@ -385,7 +385,6 @@ void userSyncDeviceScenarios() {
       expect(s.logs.count('cycle_failed', from: mark), 0);
       expect(s.server.sent, hasLength(1));
       expect(await s.act(a.service.pendingCount), 0);
-      expect(a.service.state.failures, isEmpty);
     });
 
     _scenario('切换账号清理旧账号投影，新账号重新首次选择', (s) async {

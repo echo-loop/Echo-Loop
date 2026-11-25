@@ -392,8 +392,7 @@ class SyncManager {
           mutation.mutationId,
         );
         if (saved != null && saved.isFailed) {
-          await _handler(saved.mutation.entityType)
-              .onLocalIntentFailed(scope, saved);
+          await _onIntentFailed(scope, saved);
         }
       });
       if (!isCurrent()) return;
@@ -413,8 +412,20 @@ class SyncManager {
     SyncMutation mutation,
   ) => _handler(mutation.entityType).matchesIntent(baseline, mutation);
 
-  Future<void> _onIntentFailed(SyncScope scope, SyncJournalEntry entry) =>
-      _handler(entry.mutation.entityType).onLocalIntentFailed(scope, entry);
+  /// 本机操作确定未生效：失败不向用户展示，只记入诊断日志；本机资料由 Handler 处理。
+  /// 日志不含实体 Natural Key（合集 UUID），便于在不泄露合集的前提下定位原因。
+  Future<void> _onIntentFailed(SyncScope scope, SyncJournalEntry entry) async {
+    _log(
+      '同步操作未生效 event=mutation_failed mutationId=${entry.mutation.mutationId} entityType=${entry.mutation.entityType} cause=${_failureCause(entry)}',
+    );
+    await _handler(entry.mutation.entityType).onLocalIntentFailed(scope, entry);
+  }
+
+  String _failureCause(SyncJournalEntry entry) => switch (entry.result) {
+    SyncMutationRejected(:final code) => 'rejected code=$code',
+    SyncMutationConflict() => 'conflict',
+    _ => 'intentNotPresent',
+  };
 
   /// 本机操作产生的变更，用于恢复响应丢失操作的结果。
   Map<int, SyncAuthoritativeRecord> _appliedMutations(

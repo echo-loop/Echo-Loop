@@ -517,8 +517,9 @@ class SyncRepository {
     }
   }
 
-  /// 日志只保留仍有用途的记录：未确认操作、未发送后继依赖的成功前驱，
-  /// 以及每个实体最近一次失败（供用户查看，直到被后续操作取代或确认知晓）。
+  /// 日志只保留仍有用途的记录：未确认操作，以及未发送后继依赖的成功前驱。
+  /// 已安全确认的失败（被拒绝、冲突或未生效）处理结果已在保存时写入业务表，
+  /// 失败只通过诊断日志留痕，不再保留在队列中。
   Future<void> _pruneJournal(SyncScope scope, int acknowledged) async {
     final rows =
         await (_db.select(_db.syncMutations)
@@ -526,11 +527,6 @@ class SyncRepository {
               ..orderBy([(row) => OrderingTerm.asc(row.mutationId)]))
             .get();
     final entries = rows.map(_entry).toList(growable: false);
-    final latest = <(String, String), int>{
-      for (final entry in entries)
-        (entry.mutation.entityType, entry.mutation.naturalKey):
-            entry.mutation.mutationId,
-    };
     final predecessors = {
       for (final entry in entries)
         if (entry.mutation.mutationId > acknowledged &&
@@ -540,12 +536,6 @@ class SyncRepository {
     final obsolete = [
       for (final entry in entries)
         if (entry.mutation.mutationId <= acknowledged &&
-            !(entry.isFailed &&
-                latest[(
-                      entry.mutation.entityType,
-                      entry.mutation.naturalKey,
-                    )] ==
-                    entry.mutation.mutationId) &&
             !(entry.result is SyncMutationAccepted &&
                 predecessors.contains(entry.mutation.mutationId)))
           entry.mutation.mutationId,
@@ -558,33 +548,6 @@ class SyncRepository {
       '已清理无用日志 event=journal_pruned count=${obsolete.length} retained=${entries.length - obsolete.length}',
     );
   }
-
-  /// 每个实体最近一次操作未生效时返回该操作；被后续操作取代的失败不再展示。
-  Future<List<SyncJournalEntry>> failedMutations(SyncScope scope) async {
-    final latest = <(String, String), SyncJournalEntry>{
-      for (final entry in await journal(scope))
-        (entry.mutation.entityType, entry.mutation.naturalKey): entry,
-    };
-    return latest.values
-        .where((entry) => entry.isFailed)
-        .toList(growable: false);
-  }
-
-  /// 用户确认知晓后删除已安全确认的失败记录；未确认的记录仍属于连续队列。
-  Future<void> dismissFailures(SyncScope scope) => _db.transaction(() async {
-    final client = await requireClient(scope);
-    final failed = [
-      for (final entry in await journal(scope))
-        if (entry.isFailed &&
-            entry.mutation.mutationId <= client.acknowledgedMutationId)
-          entry.mutation.mutationId,
-    ];
-    if (failed.isEmpty) return;
-    await (_db.delete(
-      _db.syncMutations,
-    )..where((row) => _scope(row, scope) & row.mutationId.isIn(failed))).go();
-    _log('已确认知晓同步失败 event=failures_dismissed count=${failed.length}');
-  });
 
   /// 删除账号的同步身份、队列和权威基线；下次启动重新 Bootstrap 并走首次选择。
   /// [userId] 为 null 时清理全部账号，用于恢复备份后的数据库。
@@ -609,7 +572,7 @@ class SyncRepository {
     );
   });
 
-  /// 保留已处理日志供失败反馈及后继操作取基础版本；不再参与乐观重放。
+  /// 保留已处理日志供后继操作取基础版本；不再参与乐观重放。
   Future<SyncJournalEntry?> journalEntry(
     SyncScope scope,
     int mutationId,

@@ -151,7 +151,7 @@ void main() {
       expect((await s.collectionOf(a, hidden))!.deprecatedAt, isNotNull);
       expect(await s.learning(a, 'audio-hidden'), isTrue);
       expect(await s.learning(a, 'audio-open'), isTrue);
-      expect(a.service.state.failures, hasLength(2));
+      expect(s.logs.count('mutation_failed', from: mark), 2);
 
       // 之后的轮询不会因云端没有这些订阅而删除本机资料。
       final poll = s.logs.mark;
@@ -214,7 +214,6 @@ void main() {
       ], from: pulled);
       expect(await s.collectionOf(b, target), isNull);
       expect(await s.learning(b, 'audio-b'), isFalse);
-      expect(b.service.state.failures, isEmpty);
       await s.expectBanner(b, '订阅已同步');
     });
 
@@ -254,7 +253,6 @@ void main() {
       expect(await s.server((v) => v.activeSubscriptions()), isEmpty);
       expect(await s.collectionOf(a, target), isNull);
       expect(await s.act(a.service.pendingCount), 0);
-      expect(a.service.state.failures, isEmpty);
     });
 
     scenario('过期视图取消订阅：服务端返回冲突且不写变更，本机恢复订阅并提示', (s) async {
@@ -275,11 +273,11 @@ void main() {
         final localB = (await b.byRemoteId(target))!.id;
         await b.service.unsubscribe(localB);
       });
-      await s.until('failures_changed', from: conflict);
+      await s.until('mutation_failed', from: conflict);
       s.logs.expectInOrder([
         ('push_sent', {'action': 'unsubscribe'}),
         ('push_result', {'status': 'conflict', 'currentState': 'subscribed'}),
-        ('failures_changed', {'count': '1', 'reasons': 'conflict'}),
+        ('mutation_failed', {'cause': 'conflict'}),
       ], from: conflict);
 
       final changes = await s.changes();
@@ -290,7 +288,7 @@ void main() {
       expect(row!.isActive, isTrue);
       expect(row.serverVersion, current.seq);
       expect((await s.collectionOf(b, target))!.syncOwnerUserId, s.userId);
-      await s.expectBanner(b, '「共享合集（资料待补全）」已在其它设备修改，本机的操作未生效');
+      expect(s.on(b, find.text('知道了')), findsNothing);
     });
 
     scenario('新设备再次订阅已取消的合集：复活同一行，不冲突', (s) async {
@@ -328,7 +326,7 @@ void main() {
       await s.act(() => a.service.requestSync(reason: 'poll'));
       await s.until('subscriptions_projected', from: pulled);
       expect((await s.collectionOf(a, target))!.syncOwnerUserId, s.userId);
-      expect(s.logs.count('failures_changed', from: mark), 0);
+      expect(s.logs.count('mutation_failed', from: mark), 0);
     });
 
     scenario('离线订阅只保存在本机，恢复网络后提交', (s) async {
@@ -479,8 +477,6 @@ void main() {
           .toList();
       expect(statuses.where((status) => status == 'applied'), hasLength(2));
       expect(statuses.where((status) => status == 'noop'), hasLength(1));
-      expect(a.service.state.failures, isEmpty);
-      expect(b.service.state.failures, isEmpty);
     });
 
     scenario('批量订阅与取消：另一台设备一次投影，删除后一次刷新', (s) async {

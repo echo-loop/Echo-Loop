@@ -5536,32 +5536,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String userSyncFailureUnavailable(String name) {
-    return '“$name” is no longer available. It stays on this device but won\'t sync to your other devices.';
-  }
-
-  @override
-  String userSyncFailureConflict(String name) {
-    return '“$name” was changed on another device, so the change on this device wasn\'t applied.';
-  }
-
-  @override
-  String userSyncFailureNotApplied(String name) {
-    return 'Changes to “$name” couldn\'t be synced. Please try again.';
-  }
-
-  @override
-  String userSyncFailuresMultiple(int count, String name) {
-    return 'Changes to $count collections couldn\'t be synced, including “$name”.';
-  }
-
-  @override
-  String get userSyncFailureUnknownCollection => 'a removed collection';
-
-  @override
-  String get userSyncDismissFailures => 'Got it';
-
-  @override
   String get userSyncChecking => 'Checking cloud subscriptions…';
 
   @override

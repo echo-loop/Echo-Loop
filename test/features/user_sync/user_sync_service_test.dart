@@ -332,18 +332,9 @@ void main() {
     expect(local!.syncOwnerUserId, isNull);
     expect(local.deprecatedAt, isNotNull);
     expect(await database.audioItemDao.getById('studied'), isNotNull);
-    expect(service.state.failures, [
-      const UserSyncFailure(
-        collectionId: collectionId,
-        collectionName: '旧订阅',
-        reason: UserSyncFailureReason.unavailable,
-      ),
-    ]);
     // 之后的轮询不会因云端没有该订阅而删除本机资料。
     await service.requestSync();
     expect(await database.collectionDao.getById('legacy'), isNotNull);
-    await service.dismissFailures();
-    expect(service.state.failures, isEmpty);
     // 仅本机合集由用户移除时只删本机资料，不生成云端取消。
     final sent = server.sent.length;
     await service.unsubscribe('legacy');
@@ -371,7 +362,6 @@ void main() {
       (await repository.requireClient(await scope())).firstSyncCompleted,
       isTrue,
     );
-    expect(service.state.failures, isEmpty);
   });
 
   test('无变化的轮询不刷新本地列表和内容，云端变化时才刷新', () async {

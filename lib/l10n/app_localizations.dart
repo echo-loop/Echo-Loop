@@ -9829,42 +9829,6 @@ abstract class AppLocalizations {
   /// **'{count} changes pending'**
   String userSyncPending(int count);
 
-  /// No description provided for @userSyncFailureUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'“{name}” is no longer available. It stays on this device but won\'t sync to your other devices.'**
-  String userSyncFailureUnavailable(String name);
-
-  /// No description provided for @userSyncFailureConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'“{name}” was changed on another device, so the change on this device wasn\'t applied.'**
-  String userSyncFailureConflict(String name);
-
-  /// No description provided for @userSyncFailureNotApplied.
-  ///
-  /// In en, this message translates to:
-  /// **'Changes to “{name}” couldn\'t be synced. Please try again.'**
-  String userSyncFailureNotApplied(String name);
-
-  /// No description provided for @userSyncFailuresMultiple.
-  ///
-  /// In en, this message translates to:
-  /// **'Changes to {count} collections couldn\'t be synced, including “{name}”.'**
-  String userSyncFailuresMultiple(int count, String name);
-
-  /// No description provided for @userSyncFailureUnknownCollection.
-  ///
-  /// In en, this message translates to:
-  /// **'a removed collection'**
-  String get userSyncFailureUnknownCollection;
-
-  /// No description provided for @userSyncDismissFailures.
-  ///
-  /// In en, this message translates to:
-  /// **'Got it'**
-  String get userSyncDismissFailures;
-
   /// No description provided for @userSyncChecking.
   ///
   /// In en, this message translates to:

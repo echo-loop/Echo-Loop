@@ -81,55 +81,35 @@ void main() {
       ).called(1);
     });
   }
-  testWidgets('失败提示指明合集和原因，确认知晓后清除', (tester) async {
+  testWidgets('同步失败不在横幅展示合集级提示，只保留通用状态与重试', (tester) async {
     final service = _Service();
-    when(() => service.dismissFailures()).thenAnswer((_) async {});
-    Future<void> pumpBanner(List<UserSyncFailure> failures) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            userSyncServiceProvider.overrideWithValue(service),
-            userSyncStateProvider.overrideWithValue(
-              AsyncData(
-                UserSyncState(
-                  userId: 'user-a',
-                  phase: SyncPhase.idle,
-                  failures: failures,
-                ),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userSyncServiceProvider.overrideWithValue(service),
+          userSyncStateProvider.overrideWithValue(
+            const AsyncData(
+              UserSyncState(
+                userId: 'user-a',
+                phase: SyncPhase.idle,
+                pendingCount: 1,
               ),
             ),
-          ],
-          child: MaterialApp(
-            locale: const Locale('zh'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: const Scaffold(body: UserSyncBanner()),
           ),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const Scaffold(body: UserSyncBanner()),
         ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    const unavailable = UserSyncFailure(
-      collectionId: '11111111-1111-4111-8111-111111111111',
-      collectionName: '经典短篇',
-      reason: UserSyncFailureReason.unavailable,
-    );
-    await pumpBanner(const [unavailable]);
-    expect(find.text('「经典短篇」已下架，已保留在本机，不会同步到其它设备'), findsOneWidget);
-    expect(find.text('重试'), findsNothing);
-    await tester.tap(find.text('知道了'));
-    verify(() => service.dismissFailures()).called(1);
-
-    await pumpBanner(const [
-      UserSyncFailure(
-        collectionId: '22222222-2222-4222-8222-222222222222',
-        collectionName: null,
-        reason: UserSyncFailureReason.conflict,
       ),
-      unavailable,
-    ]);
-    expect(find.text('2 个合集的修改未能同步，包括「已移除的合集」'), findsOneWidget);
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('知道了'), findsNothing);
+    expect(find.textContaining('未能同步'), findsNothing);
+    expect(find.text('重试'), findsOneWidget);
   });
 
   testWidgets('首次选择等待登录路由退出，返回主壳后自动提示', (tester) async {

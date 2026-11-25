@@ -210,6 +210,14 @@
 - **测试环境踩坑**：flutter_test 默认把所有 HTTP 请求替换为 400；Token Gate 对没有到期时间的令牌 fail closed，见 [troubleshooting 7.65](./troubleshooting.md)。
 - 验证：当时的运行结果为联调 11 项全部通过（连续多轮）；全量 `flutter test --no-pub` +6825 ~22、退出码 0；用户同步与社区合集 188 项、macOS 原生 `integration_test/user_sync_test.dart` 14 项通过；`flutter analyze lib test` 0 error，改动文件无诊断。此后联调改为只经公开接口核对服务端状态，尚未重跑。
 
+### 第四批失败提示调整记录（完成时间：2026-11-25）
+
+- **移除同步失败横幅**：失败不再向用户展示。原因：三类失败均为终态，横幅上唯一操作「知道了」会删除未生效的修改，用户却以为只是确认已读；多个合集失败时文案不区分原因也无处理指引；多数原因属于服务端状态或系统内部情况，展示给用户会造成误解。
+- **失败只记诊断日志**：`SyncManager._onIntentFailed` 作为本机意图未生效的唯一入口，记录 `event=mutation_failed mutationId= entityType= cause=`，不含合集 UUID；本机资料处理保持不变。
+- **队列不再保留失败记录**：安全确认后的失败随日志修剪删除，移除 `failedMutations`、`dismissFailures`、`UserSyncFailure`、`UserSyncFailureReason`、`UserSyncState.failures` 及相关 l10n 文案。
+- 上文「失败提示」的横幅设计（第四批评审修复记录）已由本记录取代。
+- 验证：`flutter analyze lib/features/user_sync lib/l10n test/features/user_sync` 无问题；`flutter test test/features/user_sync test/features/community_collections` +188 ~11，通过（~11 为需要真实后端的联调用例，本地跳过）。
+
 ## 5. 验证与交付要求
 
 优先采用真实 Drift 内存数据库、可控时间和 Mock 网络边界，覆盖：

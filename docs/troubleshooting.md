@@ -897,9 +897,9 @@
 
 ### 7.67 社区合集首次同步后显示「已下架」，刷新详情页又恢复：云端拒绝订阅被当作下架
 
-- 现象：首次同步（合并两端）后，部分社区合集被标记「已下架」，同步失败横幅提示「N 个合集的修改未能同步」。进入合集详情页刷新后标记消失，但合集只保留在本机，没有同步到其它设备。
+- 现象：首次同步（合并两端）后，部分社区合集被标记「已下架」，同步失败横幅提示「N 个合集的修改未能同步」（横幅已于 2026-11-25 移除，之后失败只记诊断日志 `event=mutation_failed`）。进入合集详情页刷新后标记消失，但合集只保留在本机，没有同步到其它设备。
 - 根因：云端拒绝订阅（`COLLECTION_NOT_FOUND`）时，客户端 `detachSubscription(unavailable: true)` 写入 `deprecatedAt`，界面显示「已下架」。随后详情页内容补全读到 200，`_restore` 清除了标记，界面看起来正常，但合集仍是仅本机，没有同步。
 - 解法：修正客户端错误状态映射：云端拒绝订阅时不再标记合集已下架；详情刷新后同时核对同步归属。
-- 规则：同步失败状态要区分「不存在」「不可订阅」「已下架」，界面文案不能混用；刷新成功清除下架标记时，同时确认同步归属是否仍然有效。
+- 规则：同步失败状态要区分「不存在」「不可订阅」「已下架」，诊断日志中的原因不能混用；刷新成功清除下架标记时，同时确认同步归属是否仍然有效。
 - 相关代码：`lib/features/community_collections/data/community_collection_repository.dart`（`detachSubscription`）、`lib/features/community_collections/data/community_sync_service.dart`（`_restore`）、`lib/features/user_sync/domain/collection_subscription_sync_handler.dart`。
 - 记录时间：2026-11-24。
