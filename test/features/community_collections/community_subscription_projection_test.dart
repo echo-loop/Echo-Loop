@@ -157,4 +157,15 @@ void main() {
     expect(await repository.hasPendingContent('user-a'), isFalse);
     expect(await repository.hasPendingContent('user-b'), isTrue);
   });
+
+  test('已下架的待补全订阅不触发每轮内容补全，交由常规基线重试', () async {
+    await repository.createSubscription(userId: 'user-a', remoteId: 'r1');
+    expect(await repository.hasPendingContent('user-a'), isTrue);
+
+    await (database.update(database.collections)
+          ..where((row) => row.remoteId.equals('r1')))
+        .write(CollectionsCompanion(deprecatedAt: Value(DateTime.utc(2026))));
+
+    expect(await repository.hasPendingContent('user-a'), isFalse);
+  });
 }

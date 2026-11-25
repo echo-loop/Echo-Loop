@@ -193,7 +193,11 @@ class CommunitySyncService {
   /// 判断单合集是否需要同步；force 忽略基线。
   /// 缺少远端 ID 的失效合集只修复一次。
   bool _shouldSyncCollection(db.Collection local, {required bool force}) {
-    if (force || local.communityContentPending) return true;
+    if (force) return true;
+    // 下架的待补全订阅不绕过节流，否则每轮同步都会请求一次已下架的合集。
+    if (local.communityContentPending && local.deprecatedAt == null) {
+      return true;
+    }
     if (local.remoteId == null) return local.deprecatedAt == null;
     return _now().difference(_lastSyncAt(local)) >= throttleWindow;
   }
@@ -339,16 +343,14 @@ class CommunitySyncService {
     );
   }
 
+  /// 标记下架但不清除待补全标记：从未展示过的订阅仍无资料，保持隐藏；
+  /// 已展示过的合集本身不是待补全，标记不受影响。
   Future<void> _markDeprecated(String localId) async {
     final now = _now();
     await (_db.update(
       _db.collections,
     )..where((t) => t.id.equals(localId))).write(
-      db.CollectionsCompanion(
-        deprecatedAt: Value(now),
-        updatedAt: Value(now),
-        communityContentPending: const Value(false),
-      ),
+      db.CollectionsCompanion(deprecatedAt: Value(now), updatedAt: Value(now)),
     );
   }
 

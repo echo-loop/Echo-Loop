@@ -96,6 +96,76 @@ void main() {
     expect(api.detailCalls.length, 1);
   });
 
+  test('从未补全过的订阅下架后保持待补全并隐藏，不在每轮同步中重试', () async {
+    final now = DateTime(2026, 1, 1, 12);
+    await _insertCollection(database, 'local-1', 'remote-1', '占位');
+    await _markPending(database, 'local-1');
+    final api = _NotFoundCommunityApi();
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => now,
+    );
+
+    await service.syncAll();
+    await service.syncAll();
+
+    final row = (await database.collectionDao.getById('local-1'))!;
+    expect(row.deprecatedAt, isNotNull);
+    expect(row.communityContentPending, isTrue);
+    expect(await database.collectionDao.getAllVisible(), isEmpty);
+    expect(api.detailCalls, ['remote-1']);
+  });
+
+  test('已展示过的合集下架后仍然可见，供用户看到下架状态', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', '已展示');
+
+    await CommunitySyncService(
+      database: database,
+      api: _NotFoundCommunityApi(),
+    ).syncAll(force: true);
+
+    final visible = await database.collectionDao.getAllVisible();
+    expect(visible.single.id, 'local-1');
+    expect(visible.single.deprecatedAt, isNotNull);
+  });
+
+  test('从未补全过的下架订阅在基线到期后重试，恢复后补全并可见', () async {
+    var clock = DateTime(2026, 1, 1, 12);
+    await _insertCollection(database, 'local-1', 'remote-1', '占位');
+    await _markPending(database, 'local-1');
+    final api = _ToggleCommunityApi(
+      [_catalogEntry('remote-1', '新资料')],
+      {
+        'remote-1': [_file('new-file', '文件')],
+      },
+    )..missing = true;
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => clock,
+    );
+
+    await service.syncAll();
+    expect(await database.collectionDao.getAllVisible(), isEmpty);
+
+    api.missing = false;
+    clock = clock.add(CommunitySyncService.throttleWindow);
+    await service.syncAll();
+
+    final row = (await database.collectionDao.getById('local-1'))!;
+    expect(row.deprecatedAt, isNull);
+    expect(row.communityContentPending, isFalse);
+    expect(row.name, '新资料');
+    expect((await database.collectionDao.getAllVisible()).single.id, 'local-1');
+  });
+
   test('移除订阅后的迟到内容响应不能重新创建音频或关联', () async {
     await _insertCollection(database, 'local-1', 'remote-1', 'One');
     final api = _FakeCommunityApi(
@@ -556,6 +626,30 @@ class _NotFoundCommunityApi extends _FakeCommunityApi {
   }
 }
 
+/// [missing] 为 true 时详情返回 404，否则正常返回，用于模拟合集下架后重新上架。
+class _ToggleCommunityApi extends _FakeCommunityApi {
+  _ToggleCommunityApi(super.catalogEntries, super.filesByCollection);
+
+  var missing = false;
+
+  @override
+  Future<CommunityCollectionDetailPage> getCollectionDetail(
+    String collectionId, {
+    String? cursor,
+    CancelToken? cancelToken,
+  }) {
+    if (missing) {
+      detailCalls.add(collectionId);
+      throw CommunityCollectionNotFound(collectionId);
+    }
+    return super.getCollectionDetail(
+      collectionId,
+      cursor: cursor,
+      cancelToken: cancelToken,
+    );
+  }
+}
+
 PublicCollectionCatalogEntry _catalogEntry(
   String id,
   String name, {
@@ -614,6 +708,15 @@ Future<void> _insertCollection(
       source: const Value('community'),
       remoteId: Value(remoteId),
     ),
+  );
+}
+
+/// 模拟新订阅尚未取得完整资料的状态。
+Future<void> _markPending(db.AppDatabase database, String localId) {
+  return (database.update(
+    database.collections,
+  )..where((row) => row.id.equals(localId))).write(
+    const db.CollectionsCompanion(communityContentPending: Value(true)),
   );
 }
 
