@@ -380,41 +380,48 @@ class CommunityCollectionRepository {
     await cleanupRemovedFiles();
   }
 
+  /// 与音频素材按 audio_item_id 关联的学习及个人数据表。
+  static const _audioScopedTables = [
+    'learning_progresses',
+    'stage_completions',
+    'playback_states',
+    'bookmarks',
+    'saved_words',
+    'saved_sense_groups',
+    'audio_item_tags',
+  ];
+
+  /// 在一个事务内移除合集。素材按批量语句处理：先解除本合集的全部关联，再一次性清理
+  /// 不再被任何合集引用的素材及其学习数据，避免逐条查询和删除造成大量数据库往返。
   Future<void> removeDatabase(String localCollectionId) async {
     final orphanedAudioRows = <db.AudioItem>[];
     await _db.transaction(() async {
-      final audioIds = await _db.collectionDao.getAudioIds(localCollectionId);
-      for (final audioId in audioIds) {
-        final audioRow = await _db.audioItemDao.getById(audioId);
-        await (_db.delete(_db.collectionAudioItems)..where(
-              (row) =>
-                  row.collectionId.equals(localCollectionId) &
-                  row.audioItemId.equals(audioId),
-            ))
-            .go();
-
-        final remainingMembership = await (_db.select(
-          _db.collectionAudioItems,
-        )..where((row) => row.audioItemId.equals(audioId))).get();
-        // 仅在最后一个合集关联移除后清理音频行和对应学习数据。
-        if (remainingMembership.isNotEmpty) continue;
-
-        for (final table in [
-          'learning_progresses',
-          'stage_completions',
-          'playback_states',
-          'bookmarks',
-          'saved_words',
-          'saved_sense_groups',
-          'audio_item_tags',
-        ]) {
-          await _db.customStatement(
-            'DELETE FROM $table WHERE audio_item_id = ?',
-            [audioId],
+      final audioIds = (await _db.collectionDao.getAudioIds(localCollectionId))
+          .toSet();
+      await _db.collectionDao.removeAudios(localCollectionId, audioIds);
+      if (audioIds.isNotEmpty) {
+        final stillLinked = {
+          for (final row in await (_db.select(
+            _db.collectionAudioItems,
+          )..where((row) => row.audioItemId.isIn(audioIds))).get())
+            row.audioItemId,
+        };
+        final orphanIds = audioIds.difference(stillLinked);
+        if (orphanIds.isNotEmpty) {
+          orphanedAudioRows.addAll(
+            await (_db.select(
+              _db.audioItems,
+            )..where((row) => row.id.isIn(orphanIds))).get(),
           );
+          final placeholders = List.filled(orphanIds.length, '?').join(', ');
+          for (final table in _audioScopedTables) {
+            await _db.customStatement(
+              'DELETE FROM $table WHERE audio_item_id IN ($placeholders)',
+              orphanIds.toList(),
+            );
+          }
+          await _db.audioItemDao.hardDeleteMany(orphanIds);
         }
-        await _db.audioItemDao.hardDelete(audioId);
-        if (audioRow != null) orphanedAudioRows.add(audioRow);
       }
       await _db.collectionDao.hardDelete(localCollectionId);
     });

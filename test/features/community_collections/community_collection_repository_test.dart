@@ -230,4 +230,92 @@ void main() {
     expect(await database.collectionDao.getById(localId), isNull);
     expect(await database.audioItemDao.getById(audioId), isNull);
   });
+
+  test('移除合集时批量清理只属于它的音频及学习记录，共享音频保留', () async {
+    final now = DateTime(2026, 9, 24);
+    await _insertCommunityCollection(database, 'batch', 'remote-batch', now);
+    await _insertCommunityCollection(database, 'other', 'remote-other', now);
+    for (final id in ['only-1', 'only-2', 'shared']) {
+      await _insertAudio(database, id, now);
+      await database.collectionDao.addAudio('batch', id);
+    }
+    await database.collectionDao.addAudio('other', 'shared');
+    await _insertLearningProgress(database, 'only-1', now);
+    await _insertLearningProgress(database, 'shared', now);
+    final repository = CommunityCollectionRepository(
+      database: database,
+      api: _FakeCommunityApi(),
+      docsDir: () async => Directory.systemTemp,
+    );
+
+    await repository.remove('batch');
+
+    expect(await database.collectionDao.getById('batch'), isNull);
+    expect(await database.audioItemDao.getById('only-1'), isNull);
+    expect(await database.audioItemDao.getById('only-2'), isNull);
+    expect(await database.learningProgressDao.getByAudioId('only-1'), isNull);
+    expect(await database.audioItemDao.getById('shared'), isNotNull);
+    expect(await database.learningProgressDao.getByAudioId('shared'), isNotNull);
+    expect(await database.collectionDao.getAudioIds('other'), ['shared']);
+  });
+
+  test('移除包含大量音频的合集时全部清理，不受单条语句参数数量限制', () async {
+    final now = DateTime(2026, 9, 24);
+    await _insertCommunityCollection(database, 'large', 'remote-large', now);
+    final audioIds = [for (var i = 0; i < 400; i++) 'large-audio-$i'];
+    for (final id in audioIds) {
+      await _insertAudio(database, id, now);
+      await database.collectionDao.addAudio('large', id);
+    }
+    final repository = CommunityCollectionRepository(
+      database: database,
+      api: _FakeCommunityApi(),
+      docsDir: () async => Directory.systemTemp,
+    );
+
+    await repository.remove('large');
+
+    expect(await database.collectionDao.getById('large'), isNull);
+    expect(await database.audioItemDao.getById('large-audio-399'), isNull);
+    expect(await database.select(database.collectionAudioItems).get(), isEmpty);
+  });
+}
+
+Future<void> _insertCommunityCollection(
+  db.AppDatabase database,
+  String id,
+  String remoteId,
+  DateTime now,
+) {
+  return database.collectionDao.upsert(
+    db.CollectionsCompanion.insert(
+      id: id,
+      name: id,
+      createdDate: now,
+      updatedAt: now,
+      source: const Value('community'),
+      remoteId: Value(remoteId),
+    ),
+  );
+}
+
+Future<void> _insertAudio(db.AppDatabase database, String id, DateTime now) {
+  return database.audioItemDao.upsert(
+    db.AudioItemsCompanion.insert(id: id, name: id, addedDate: now, updatedAt: now),
+  );
+}
+
+Future<void> _insertLearningProgress(
+  db.AppDatabase database,
+  String audioId,
+  DateTime now,
+) {
+  return database
+      .into(database.learningProgresses)
+      .insert(
+        db.LearningProgressesCompanion(
+          audioItemId: Value(audioId),
+          updatedAt: Value(now),
+        ),
+      );
 }
