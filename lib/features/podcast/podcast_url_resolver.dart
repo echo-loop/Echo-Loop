@@ -29,7 +29,7 @@ class PodcastUrlResolver {
       throw const PodcastResolveException('无效 URL');
     }
 
-    final podcastId = _extractApplePodcastId(uri);
+    final podcastId = extractApplePodcastId(uri);
     if (podcastId != null) return _lookupFeedUrl(podcastId);
 
     if ((uri.scheme == 'http' || uri.scheme == 'https') &&
@@ -40,7 +40,7 @@ class PodcastUrlResolver {
   }
 
   /// 从 Apple Podcasts URL 提取 podcast ID（id123456789）。
-  String? _extractApplePodcastId(Uri uri) {
+  static String? extractApplePodcastId(Uri uri) {
     final host = uri.host;
     if (!host.contains('podcasts.apple.com') &&
         !host.contains('itunes.apple.com')) {

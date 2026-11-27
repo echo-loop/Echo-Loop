@@ -83,7 +83,8 @@ class PodcastRepository {
     required PodcastSubscriptionSeed seed,
   }) async {
     final knownFeedUrl = seed.feedUrl?.trim();
-    final feedUrl = knownFeedUrl != null && knownFeedUrl.isNotEmpty
+    final usedKnownFeedUrl = knownFeedUrl != null && knownFeedUrl.isNotEmpty;
+    final feedUrl = usedKnownFeedUrl
         ? knownFeedUrl
         : await _urlResolver.resolve(inputUrl);
 
@@ -112,6 +113,13 @@ class PodcastRepository {
     await _ref
         .read(collectionListProvider.notifier)
         .createPodcastCollection(collection);
+
+    AppLogger.log(
+      'PodcastSubscription',
+      '播客订阅已写入本地 collectionId=${collection.id} '
+          'applePodcastUrlSaved=${_isApplePodcastUrl(inputUrl)} '
+          'usedKnownFeedUrl=$usedKnownFeedUrl',
+    );
 
     // 失败已由 _doRefresh 记录到 podcastLastRefreshError 并写日志，这里只防止未处理的异步异常。
     unawaited(refresh(collection.id, force: true).catchError((Object _) {}));
@@ -238,6 +246,10 @@ class PodcastRepository {
       final inputUrl = collection.podcastInputUrl;
       if (inputUrl == null || !_isApplePodcastUrl(inputUrl)) rethrow;
 
+      AppLogger.log(
+        'PodcastRefresh',
+        'RSS 加载失败，开始通过 Apple Podcasts 回查 collectionId=${collection.id}',
+      );
       final resolvedFeedUrl = await _urlResolver.resolve(inputUrl);
       if (resolvedFeedUrl == feedUrl) rethrow;
 

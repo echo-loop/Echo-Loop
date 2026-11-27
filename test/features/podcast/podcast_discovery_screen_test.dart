@@ -1,3 +1,8 @@
+import 'package:echo_loop/features/podcast/screens/podcast_preview_screen.dart';
+import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/services/app_logger.dart';
+import 'package:go_router/go_router.dart';
+
 import 'dart:async';
 
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
@@ -325,10 +330,7 @@ void main() {
     paginationOutcome.complete(FeaturedPodcastUpdated(paginatedSnapshot));
     await Future.wait([loadMore, refreshFirstPage]);
 
-    final snapshot = container
-        .read(featuredPodcastsProvider)
-        .value
-        ?.snapshot;
+    final snapshot = container.read(featuredPodcastsProvider).value?.snapshot;
     expect(service.refreshOrder, ['page:old-cursor', 'first']);
     expect(snapshot?.podcasts.map((podcast) => podcast.id), ['new-first']);
     expect(snapshot?.nextCursor, 'new-cursor');
@@ -465,6 +467,104 @@ void main() {
     expect(find.text('BBC Global News'), findsOneWidget);
     expect(fakeSearch.lastTerm, 'bbc');
   });
+
+  for (final source in ['精选', '搜索', '粘贴', 'RSS']) {
+    for (final fromPreview in [false, true]) {
+      testWidgets('$source 从${fromPreview ? '预览' : '列表'}订阅保留来源', (
+        tester,
+      ) async {
+        const appleUrl = 'https://podcasts.apple.com/us/podcast/id123?i=456';
+        const feedUrl = 'https://example.com/feed.xml';
+        const title = 'Example Cast';
+        final inputUrl = source == 'RSS' ? feedUrl : appleUrl;
+        final fakeRepo = _FakePodcastRepository();
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const PodcastDiscoveryScreen(),
+              routes: [
+                GoRoute(
+                  path: 'preview',
+                  builder: (_, state) => PodcastPreviewScreen(
+                    arg: state.extra as PodcastPreviewArg,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        AppLogger.instance.clear();
+        const preview = PodcastPreviewData(
+          meta: PodcastFeedMeta(title: title, feedUrl: feedUrl),
+          episodes: [],
+        );
+        await tester.pumpWidget(
+          createTestApp(
+            MaterialApp.router(
+              routerConfig: router,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+            ),
+            overrides: [
+              featuredPodcastServiceProvider.overrideWithValue(
+                _serviceWithPodcasts([
+                  if (source == '精选')
+                    _featuredPodcast(title: title, applePodcastUrl: appleUrl),
+                ]),
+              ),
+              podcastSearchServiceProvider.overrideWithValue(
+                _FakeSearchService([
+                  const PodcastSearchResult(
+                    id: '123',
+                    title: title,
+                    feedUrl: feedUrl,
+                    applePodcastUrl: appleUrl,
+                  ),
+                ]),
+              ),
+              podcastPreviewProvider(appleUrl)
+                  .overrideWith((ref) async => preview),
+              podcastPreviewProvider(feedUrl)
+                  .overrideWith((ref) async => preview),
+              isAuthenticatedProvider.overrideWithValue(true),
+              podcastRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (source != '精选') {
+          await tester.enterText(
+            find.byType(TextField),
+            source == '搜索' ? 'Example' : inputUrl,
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+        }
+        if (fromPreview) {
+          await tester.tap(find.text(title).first);
+          await tester.pumpAndSettle();
+          expect(
+            AppLogger.instance.entries
+                .where((entry) => entry.tag == 'PodcastPreview')
+                .map((entry) => entry.message),
+            contains(
+              '打开播客预览 hasApplePodcastUrl=${source != 'RSS'} hasFeedUrl=true',
+            ),
+          );
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Add to My Collections'),
+          );
+        } else {
+          await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+        }
+        await tester.pumpAndSettle();
+        expect(fakeRepo.subscribed, [inputUrl]);
+        expect(fakeRepo.knownFeedUrls, [feedUrl]);
+      });
+    }
+  }
 
   testWidgets('输入链接解析为可订阅 item', (tester) async {
     const url = 'https://example.com/feed.xml';

@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 
 import '../../services/app_logger.dart';
 import 'podcast_models.dart';
+import 'podcast_url_resolver.dart';
 
 /// 播客搜索失败（面向 UI 归一的领域异常）
 class PodcastSearchException implements Exception {
@@ -118,10 +119,31 @@ class PodcastSearchService {
           feedUrl: feedUrl,
           author: (item['artistName'] as String?)?.trim(),
           artworkUrl: (artwork == null || artwork.isEmpty) ? null : artwork,
-          applePodcastUrl: (item['collectionViewUrl'] as String?)?.trim(),
+          applePodcastUrl: _applePodcastUrl(item),
         ),
       );
     }
     return list;
+  }
+
+  static String? _applePodcastUrl(Map<Object?, Object?> item) {
+    for (final value in [item['collectionViewUrl'], item['trackViewUrl']]) {
+      if (value is String) {
+        final url = value.trim();
+        final uri = Uri.tryParse(url);
+        if (uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') &&
+            PodcastUrlResolver.extractApplePodcastId(uri) != null) {
+          return url;
+        }
+      }
+    }
+    for (final value in [item['collectionId'], item['trackId']]) {
+      final id = value?.toString();
+      if (id != null && RegExp(r'^[1-9][0-9]*$').hasMatch(id)) {
+        return 'https://podcasts.apple.com/podcast/id$id';
+      }
+    }
+    return null;
   }
 }

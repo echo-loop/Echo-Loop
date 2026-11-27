@@ -29,6 +29,7 @@ import '../podcast_models.dart';
 import '../podcast_preview_provider.dart';
 import '../podcast_repository.dart';
 import '../podcast_search_provider.dart';
+import '../podcast_url_resolver.dart';
 import '../widgets/podcast_subscribe_tile.dart';
 
 class PodcastDiscoveryScreen extends ConsumerStatefulWidget {
@@ -175,7 +176,10 @@ class _PodcastDiscoveryScreenState
                             size: 20,
                             color: colorScheme.onSurfaceVariant,
                           ),
-                          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 0),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 0,
+                          ),
                         ),
                         onTapOutside: _dismissKeyboardOnTapOutside,
                         onChanged: _onSearchChanged,
@@ -198,7 +202,7 @@ class _PodcastDiscoveryScreenState
               const SizedBox(height: AppSpacing.s),
               Expanded(
                 child: link != null
-                    ? _buildLinkMode(l10n, link.toString())
+                    ? _buildLinkMode(l10n, link)
                     : _query.isEmpty
                     ? _buildFeatured(l10n)
                     : _buildSearch(l10n, _query),
@@ -211,7 +215,10 @@ class _PodcastDiscoveryScreenState
   }
 
   /// 链接模式：解析链接对应的播客并展示为可点 item（非直接订阅）。
-  Widget _buildLinkMode(AppLocalizations l10n, String url) {
+  Widget _buildLinkMode(AppLocalizations l10n, Uri link) {
+    final url = link.toString();
+    final applePodcastUrl =
+        PodcastUrlResolver.extractApplePodcastId(link) != null ? url : null;
     final async = ref.watch(podcastPreviewProvider(url));
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -237,6 +244,7 @@ class _PodcastDiscoveryScreenState
                   description: meta.description,
                   author: meta.author,
                   feedUrl: meta.feedUrl,
+                  applePodcastUrl: applePodcastUrl,
                 ),
               ),
               onSubscribe: () => _subscribe(
@@ -452,6 +460,11 @@ class _PodcastDiscoveryScreenState
 
   /// 打开单集预览页（子路由，descriptor 经 extra 传入，§7.17）。
   void _openPreview(PodcastPreviewArg arg) {
+    AppLogger.log(
+      'PodcastPreview',
+      '打开播客预览 hasApplePodcastUrl=${arg.applePodcastUrl?.trim().isNotEmpty ?? false} '
+          'hasFeedUrl=${arg.feedUrl?.trim().isNotEmpty ?? false}',
+    );
     AppRoutes.pushNested<void>(
       context,
       AppRoutes.podcastPreviewSegment,
@@ -485,9 +498,8 @@ class _PodcastDiscoveryScreenState
           .read(podcastRepositoryProvider)
           .createAndFetch(inputUrl, seed: seed);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
     } on PodcastAlreadySubscribedException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

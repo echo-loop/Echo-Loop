@@ -83,6 +83,26 @@ void main() {
       expect(results.first.id, 'https://feeds.example.com/rss.xml');
     });
 
+    test('Apple 链接缺失时使用搜索结果中的链接或播客 ID', () {
+      final results = PodcastSearchService.parseSearchResults({
+        'results': [
+          {
+            ...resultItem(collectionViewUrl: ' '),
+            'trackViewUrl': 'https://podcasts.apple.com/podcast/id99',
+          },
+          {...resultItem(collectionViewUrl: null), 'collectionId': 456},
+          resultItem(collectionViewUrl: null),
+          resultItem(collectionViewUrl: null, trackId: null),
+        ],
+      });
+      expect(results.map((result) => result.applePodcastUrl), [
+        'https://podcasts.apple.com/podcast/id99',
+        'https://podcasts.apple.com/podcast/id456',
+        'https://podcasts.apple.com/podcast/id123',
+        null,
+      ]);
+    });
+
     test('title 缺失时用 feedUrl 兜底', () {
       final results = PodcastSearchService.parseSearchResults({
         'results': [resultItem(collectionName: null)],

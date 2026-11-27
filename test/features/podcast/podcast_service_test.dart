@@ -1,6 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:echo_loop/database/app_database.dart'
+    hide AudioItem, Collection;
+import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/services/app_logger.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/features/podcast/podcast_repository.dart';
@@ -635,7 +641,18 @@ void main() {
           feedParser: PodcastFeedParser(),
         ),
       );
-      final container = makeContainer([]);
+      SharedPreferences.setMockInitialValues({});
+      final db = AppDatabase(
+        NativeDatabase.memory(setup: configureAppDatabaseConnection),
+      );
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: dedupeOverrides([
+          appDatabaseProvider.overrideWithValue(db),
+          audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
+        ]),
+      );
+      AppLogger.instance.clear();
       addTearDown(container.dispose);
 
       final repo = container.read(repoProvider);
@@ -645,6 +662,16 @@ void main() {
       );
       await repo.refresh(collection.id);
 
+      final saved = await db.collectionDao.getById(collection.id);
+      expect(saved?.podcastInputUrl, appleUrl);
+      expect(saved?.podcastFeedUrl, feedUrl);
+      expect(
+        AppLogger.instance.entries
+            .where((entry) => entry.tag == 'PodcastSubscription')
+            .single
+            .message,
+        '播客订阅已写入本地 collectionId=${collection.id} applePodcastUrlSaved=true usedKnownFeedUrl=true',
+      );
       expect(dio.requestedPaths, [feedUrl]);
       expect(collection.podcastInputUrl, appleUrl);
       expect(collection.podcastFeedUrl, feedUrl);
@@ -692,9 +719,9 @@ void main() {
       final collection = await repo.createAndFetch(appleUrl, seed: seed());
       await repo.refresh(collection.id);
 
-      final collectionList =
-          container.read(collectionListProvider.notifier)
-              as _SeededCollectionList;
+      final collectionList = container.read(
+        collectionListProvider.notifier,
+      ) as _SeededCollectionList;
       expect(audioLibrary.addAudioCallCount, 0);
       expect(audioLibrary.addAudiosCallCount, 1);
       expect(collectionList.addAudioCallCount, 0);
@@ -832,9 +859,7 @@ void main() {
         ),
       );
       addTearDown(container.dispose);
-      final repoProvider = Provider(
-        (ref) => PodcastRepository(ref, dio: dio),
-      );
+      final repoProvider = Provider((ref) => PodcastRepository(ref, dio: dio));
 
       await container.read(repoProvider).refresh('podcast-1');
 
@@ -927,6 +952,12 @@ void main() {
 
       expect(dio.requestedPaths, [feedUrl, newFeedUrl]);
       expect(
+        AppLogger.instance.entries
+            .where((entry) => entry.tag == 'PodcastRefresh')
+            .map((entry) => entry.message),
+        contains('RSS 加载失败，开始通过 Apple Podcasts 回查 collectionId=podcast-1'),
+      );
+      expect(
         container.read(collectionListProvider).rawCollections.single,
         isA<Collection>()
             .having((c) => c.podcastInputUrl, 'podcastInputUrl', appleUrl)
@@ -999,9 +1030,9 @@ void main() {
 
       await container.read(repoProvider).refresh(collection.id, force: true);
 
-      final collectionList =
-          container.read(collectionListProvider.notifier)
-              as _SeededCollectionList;
+      final collectionList = container.read(
+        collectionListProvider.notifier,
+      ) as _SeededCollectionList;
       final items = container.read(audioLibraryProvider).audioItems;
       expect(audioLibrary.addAudioCallCount, 0);
       expect(audioLibrary.addAudiosCallCount, 1);
