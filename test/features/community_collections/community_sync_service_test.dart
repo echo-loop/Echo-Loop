@@ -3,6 +3,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart' as db;
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
+import 'package:echo_loop/features/community_collections/data/community_content_failure_store.dart';
 import 'package:echo_loop/features/community_collections/data/community_sync_service.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ class _FakeCommunityApi extends CommunityCollectionApi {
   final String? failId;
   Future<void> Function()? beforeDetail;
   var collectionsCalls = 0;
+  var failAll = false;
   final detailCalls = <String>[];
 
   @override
@@ -37,7 +39,7 @@ class _FakeCommunityApi extends CommunityCollectionApi {
     CancelToken? cancelToken,
   }) async {
     detailCalls.add(collectionId);
-    if (collectionId == failId) {
+    if (failAll || collectionId == failId) {
       throw StateError('collection failed: $collectionId');
     }
     await beforeDetail?.call();
@@ -190,6 +192,66 @@ void main() {
     expect(await database.select(database.collectionAudioItems).get(), isEmpty);
   });
 
+  test('单合集同步失败后记入失败记录，恢复成功后移出', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', '占位');
+    await _markPending(database, 'local-1');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', '新资料')],
+      {
+        'remote-1': [_file('new-file', '文件')],
+      },
+    )..failAll = true;
+    final failures = CommunityContentFailureStore();
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      contentFailures: failures,
+    );
+
+    final failed = await service.syncCollection('local-1');
+    expect(failed, isA<CommunitySyncCompleted>());
+    expect((failed as CommunitySyncCompleted).failedCollections, 1);
+    expect(failures.ids, {'local-1'});
+
+    api.failAll = false;
+    await service.syncCollection('local-1');
+    expect(failures.ids, isEmpty);
+    expect(
+      (await database.collectionDao.getById('local-1'))!
+          .communityContentPending,
+      isFalse,
+    );
+  });
+
+  test('全量同步时移出已不在订阅中的合集失败记录', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final failures = CommunityContentFailureStore();
+    final service = CommunitySyncService(
+      database: database,
+      api: _FakeCommunityApi(
+        [_catalogEntry('remote-1', 'One')],
+        const {},
+        failId: 'remote-1',
+      ),
+      preferences: preferences,
+      contentFailures: failures,
+    );
+
+    await service.syncAll(force: true);
+    expect(failures.ids, {'local-1'});
+
+    await (database.update(database.collections)
+          ..where((row) => row.id.equals('local-1')))
+        .write(db.CollectionsCompanion(deletedAt: Value(DateTime(2026, 1, 2))));
+    await service.syncAll(force: true);
+    expect(failures.ids, isEmpty);
+  });
+
   test('一个合集请求失败不会阻止其它已订阅合集更新', () async {
     await _insertCollection(database, 'local-1', 'remote-1', 'One');
     await _insertCollection(database, 'local-2', 'remote-2', 'Two');
@@ -206,11 +268,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     var now = DateTime(2026, 1, 1, 12);
+    final failures = CommunityContentFailureStore();
     final service = CommunitySyncService(
       database: database,
       api: api,
       preferences: preferences,
       now: () => now,
+      contentFailures: failures,
     );
 
     final outcome = await service.syncAll(force: true);
@@ -219,6 +283,7 @@ void main() {
     expect(outcome, isA<CommunitySyncCompleted>());
     final completed = outcome as CommunitySyncCompleted;
     expect(completed.failedCollections, 1);
+    expect(failures.ids, {'local-1'});
     expect(updated?.name, 'Updated two');
     expect(api.collectionsCalls, 0);
     expect(api.detailCalls, unorderedEquals(['remote-1', 'remote-2']));

@@ -139,6 +139,25 @@ class PodcastPreviewArg {
   }
 }
 
+/// 订阅前已从搜索/精选/预览得到的展示信息。
+///
+/// 合集创建时即用它展示，无需等待 Feed 拉取；Feed 元信息与单集在后台补全后覆盖。
+class PodcastSubscriptionSeed {
+  final String title;
+  final String? imageUrl;
+  final String? description;
+
+  /// 已知 RSS 地址；为空时创建前需先解析订阅输入 URL。
+  final String? feedUrl;
+
+  const PodcastSubscriptionSeed({
+    required this.title,
+    this.imageUrl,
+    this.description,
+    this.feedUrl,
+  });
+}
+
 /// 单个 podcast episode
 class PodcastEpisode {
   final String guid;

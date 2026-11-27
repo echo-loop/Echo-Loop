@@ -1,4 +1,4 @@
-// 合集列表加载测试：待补全的社区订阅在资料补全前不进入资源库状态，补全完成后才出现。
+// 合集列表加载测试：待补全的社区订阅订阅后立即进入资源库，补全只替换资料与待补全标记。
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
@@ -38,7 +38,7 @@ void main() {
       .map((collection) => collection.id)
       .toList();
 
-  test('待补全的社区订阅不进入资源库状态，补全完成后出现并带上真实名称', () async {
+  test('待补全的社区订阅立即进入资源库，补全完成后替换为真实名称', () async {
     final now = DateTime(2026, 1, 1);
     await db.collectionDao.upsert(
       CollectionsCompanion(
@@ -51,7 +51,7 @@ void main() {
     await db.collectionDao.upsert(
       CollectionsCompanion(
         id: const Value('remote-1'),
-        name: const Value('共享合集（资料待补全）'),
+        name: const Value('共享合集'),
         createdDate: Value(now),
         updatedAt: Value(now),
         source: const Value('community'),
@@ -62,9 +62,9 @@ void main() {
     final notifier = container.read(collectionListProvider.notifier);
 
     await notifier.loadCollections();
-    expect(loadedIds(), ['local']);
+    expect(loadedIds(), unorderedEquals(['local', 'remote-1']));
 
-    // 内容补全在同一事务中写入名称并清除待补全标记，之后重新加载即可见。
+    // 后台补全在同一事务中写入真实名称并清除待补全标记，列表行保持不变。
     await (db.update(
       db.collections,
     )..where((t) => t.id.equals('remote-1'))).write(

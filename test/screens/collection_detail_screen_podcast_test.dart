@@ -489,4 +489,78 @@ void main() {
     expect(find.text('Last refreshed: 2026-06-15 11:22'), findsNothing);
     expect(find.text('Failed · 2026-06-15 11:22'), findsOneWidget);
   });
+
+  testWidgets('podcast 合集无单集且刷新失败时说明资料加载失败而不是暂无文件', (tester) async {
+    final collection = Collection(
+      id: 'podcast-1',
+      name: 'Learning Podcast',
+      createdDate: DateTime(2026, 6, 12),
+      source: CollectionSource.podcast,
+      podcastFeedUrl: 'https://example.com/feed.xml',
+      podcastMetaJson: jsonEncode(
+        const PodcastFeedMeta(
+          title: 'Learning Podcast',
+          feedUrl: 'https://example.com/feed.xml',
+        ).toJson(),
+      ),
+      podcastLastRefreshedAt: DateTime(2026, 6, 15, 11, 22),
+      podcastLastRefreshError: 'Exception: rss failed',
+    );
+
+    await tester.pumpWidget(
+      createTestScreen(
+        const CollectionDetailScreen(collectionId: 'podcast-1'),
+        overrides: dedupeOverrides([
+          audioLibraryProvider.overrideWith(
+            () => TestAudioLibrary(AudioLibraryState(audioItems: const [])),
+          ),
+          collectionListProvider.overrideWith(
+            () => _PodcastTestCollectionList(
+              CollectionState(rawCollections: [collection]),
+            ),
+          ),
+          podcastRepositoryProvider.overrideWithValue(_MockPodcastRepository()),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Failed to load content. Pull down to retry.'),
+      findsOneWidget,
+    );
+    expect(find.text('This collection has no audio yet'), findsNothing);
+  });
+
+  testWidgets('podcast 合集 Feed 元信息尚未加载时显示加载中', (tester) async {
+    final collection = Collection(
+      id: 'podcast-1',
+      name: 'Learning Podcast',
+      createdDate: DateTime(2026, 6, 12),
+      source: CollectionSource.podcast,
+      podcastFeedUrl: 'https://example.com/feed.xml',
+    );
+
+    await tester.pumpWidget(
+      createTestScreen(
+        const CollectionDetailScreen(collectionId: 'podcast-1'),
+        overrides: dedupeOverrides([
+          audioLibraryProvider.overrideWith(
+            () => TestAudioLibrary(AudioLibraryState(audioItems: const [])),
+          ),
+          collectionListProvider.overrideWith(
+            () => _PodcastTestCollectionList(
+              CollectionState(rawCollections: [collection]),
+            ),
+          ),
+          podcastRepositoryProvider.overrideWithValue(_MockPodcastRepository()),
+        ]),
+      ),
+    );
+    // 加载中的转圈不会停止动画，不能使用 pumpAndSettle。
+    await tester.pump();
+
+    expect(find.text('Loading content…'), findsOneWidget);
+    expect(find.text('This collection has no audio yet'), findsNothing);
+  });
 }

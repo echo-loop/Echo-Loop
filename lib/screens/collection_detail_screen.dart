@@ -7,11 +7,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import '../widgets/common/collection_content_empty_state.dart';
 import '../widgets/common/search_app_bar.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../models/audio_item.dart';
 import '../models/collection.dart';
+import '../models/collection_content_status.dart';
 import '../providers/collection_provider.dart';
 import '../providers/audio_library_provider.dart';
 import '../providers/new_user_guide_provider.dart';
@@ -32,6 +33,7 @@ import '../features/podcast/podcast_info_sheet.dart';
 import '../features/podcast/widgets/podcast_feed_summary_header.dart';
 import '../features/community_collections/data/community_sync_service.dart';
 import '../features/community_collections/data/trigger_community_sync.dart';
+import '../features/community_collections/providers/community_content_failure_provider.dart';
 import '../features/community_collections/widgets/community_collection_header.dart';
 import '../services/app_logger.dart';
 import '../utils/audio_search.dart';
@@ -120,6 +122,12 @@ class _CollectionDetailScreenState
         body: const Center(child: Text('Collection not found')),
       );
     }
+
+    // 资料加载状态只决定空态文案，与音频列表本身的数据来源无关。
+    final contentStatus = collectionContentStatus(
+      collection,
+      failedCommunityIds: ref.watch(communityContentFailuresProvider),
+    );
 
     // 获取合集中的音频项（从 junction 表缓存中读取）
     final audioIds = collectionState.getAudioIds(widget.collectionId);
@@ -243,6 +251,7 @@ class _CollectionDetailScreenState
                   searchEmptyState: _hasSearchKeyword
                       ? _buildSearchEmptyState(l10n)
                       : null,
+                  contentStatus: contentStatus,
                 )
               : _buildCollectionAudioBody(
                   context: context,
@@ -252,6 +261,7 @@ class _CollectionDetailScreenState
                   canMultiSelect: canMultiSelect,
                   menuGuideStep: stepAudioMenu,
                   l10n: l10n,
+                  contentStatus: contentStatus,
                   // 搜索时隐藏合集介绍，把空间让给结果列表。
                   header: _isSearching || !collection.isCommunity
                       ? null
@@ -277,6 +287,7 @@ class _CollectionDetailScreenState
     required bool canMultiSelect,
     required GuideStep menuGuideStep,
     required AppLocalizations l10n,
+    required CollectionContentStatus contentStatus,
     Widget? header,
   }) {
     final audioList = _buildAudioList(
@@ -287,6 +298,7 @@ class _CollectionDetailScreenState
       canMultiSelect,
       menuGuideStep,
       l10n,
+      contentStatus: contentStatus,
       header: header,
       // 列表挂载了外部 scrollController，不再是 primary，Flutter 不会再默认
       // 使用 AlwaysScrollable 物理属性；这里显式保持原有行为（短列表也可下拉、回弹）。
@@ -308,6 +320,7 @@ class _CollectionDetailScreenState
     bool canMultiSelect,
     GuideStep menuGuideStep,
     AppLocalizations l10n, {
+    required CollectionContentStatus contentStatus,
     Widget? header,
     ScrollPhysics? scrollPhysics,
   }) {
@@ -329,21 +342,32 @@ class _CollectionDetailScreenState
       emptyState: _hasSearchKeyword
           ? _buildSearchEmptyState(l10n)
           : collection.isCommunity
-          ? Center(
-              child: Text(
-                // 区分「已下架」vs「暂无音频」：前者是后端主动下线，后者
-                // 是合集刚建还没上内容，两种文案语义不同不能复用。
-                collection.isDeprecated
-                    ? l10n.communityCollectionDeprecated
-                    : l10n.communityCollectionEmpty,
-                textAlign: TextAlign.center,
-              ),
-            )
+          ? _buildCommunityEmptyState(l10n, collection, contentStatus)
           : _CollectionEmptyState(
               l10n: l10n,
               onAdd: () =>
                   showImportAudioSheet(context, collectionId: collection.id),
             ),
+    );
+  }
+
+  /// 社区合集无音频时的空状态。已下架优先说明下架原因（它不再补全资料）；
+  /// 否则按资料加载状态区分「加载中 / 加载失败 / 暂无文件」。
+  Widget _buildCommunityEmptyState(
+    AppLocalizations l10n,
+    Collection collection,
+    CollectionContentStatus contentStatus,
+  ) {
+    if (collection.isDeprecated) {
+      // 已下架的合集不再补全资料，按已完成处理，只说明下架原因。
+      return CollectionContentEmptyState(
+        status: CollectionContentStatus.ready,
+        emptyText: l10n.communityCollectionDeprecated,
+      );
+    }
+    return CollectionContentEmptyState(
+      status: contentStatus,
+      emptyText: l10n.communityCollectionEmpty,
     );
   }
 
@@ -680,8 +704,12 @@ class _PodcastCollectionBody extends StatelessWidget {
   final Widget? searchEmptyState;
 
   final GlobalKey<RefreshIndicatorState>? refreshKey;
+  /// Feed 元信息与单集的加载状态，决定无单集时的空态文案。
+  final CollectionContentStatus contentStatus;
+
   const _PodcastCollectionBody({
     this.refreshKey,
+    required this.contentStatus,
     required this.collection,
     required this.audioItems,
     required this.guideFirstAudioMenu,
@@ -721,13 +749,11 @@ class _PodcastCollectionBody extends StatelessWidget {
               children: [
                 SizedBox(
                   height: MediaQuery.of(context).size.height * 0.5,
-                  child: Center(
-                    child: Text(
-                      collection.isCloudDrive
-                          ? l10n.cloudEmpty
-                          : l10n.communityCollectionEmpty,
-                      textAlign: TextAlign.center,
-                    ),
+                  child: CollectionContentEmptyState(
+                    status: contentStatus,
+                    emptyText: collection.isCloudDrive
+                        ? l10n.cloudEmpty
+                        : l10n.communityCollectionEmpty,
                   ),
                 ),
               ],

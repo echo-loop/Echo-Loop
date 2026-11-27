@@ -55,4 +55,4 @@ final class CommunitySyncServiceProvider
 }
 
 String _$communitySyncServiceHash() =>
-    r'19947d28db33af15ecbd32b89146b073ad679d1d';
+    r'bff659623e06cac86568bc6bc4a163a3e6b9abbc';

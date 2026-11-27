@@ -88,8 +88,12 @@ void main() {
   });
 
   group('CollectionDao.getAllVisible', () {
-    /// 预置一个社区订阅行；[pending] 表示资料尚未补全。
-    Future<void> seedCommunity(String id, {required bool pending}) async {
+    /// 预置一个社区订阅行；[pending] 表示资料尚未补全，[deprecated] 表示已下架。
+    Future<void> seedCommunity(
+      String id, {
+      required bool pending,
+      bool deprecated = false,
+    }) async {
       final now = DateTime(2026, 1, 1);
       await db.collectionDao.upsert(
         CollectionsCompanion(
@@ -100,35 +104,31 @@ void main() {
           source: const Value('community'),
           remoteId: Value('remote-$id'),
           communityContentPending: Value(pending),
+          deprecatedAt: deprecated ? Value(now) : const Value.absent(),
         ),
       );
     }
 
-    test('待补全的社区订阅行不对用户展示', () async {
+    test('资料待补全的社区订阅立即可见', () async {
       await seedCollection('local');
       await seedCommunity('pending', pending: true);
-      await seedCommunity('ready', pending: false);
 
       final visible = await db.collectionDao.getAllVisible();
 
-      expect(visible.map((c) => c.id), unorderedEquals(['local', 'ready']));
+      expect(visible.map((c) => c.id), unorderedEquals(['local', 'pending']));
     });
 
-    test('仍保留待补全行本身，供补全与同步投影使用', () async {
-      await seedCommunity('pending', pending: true);
+    test('从未补全就已下架的订阅保持隐藏，但行本身仍保留', () async {
+      await seedCommunity('pending-gone', pending: true, deprecated: true);
 
+      expect(await db.collectionDao.getAllVisible(), isEmpty);
       expect(await db.collectionDao.getAllActive(), hasLength(1));
     });
 
-    test('补全完成后同一行变为可见', () async {
-      await seedCommunity('c1', pending: true);
-      expect(await db.collectionDao.getAllVisible(), isEmpty);
+    test('已补全后下架的订阅仍然可见，供用户看到下架状态', () async {
+      await seedCommunity('gone', pending: false, deprecated: true);
 
-      await (db.update(db.collections)..where((t) => t.id.equals('c1'))).write(
-        const CollectionsCompanion(communityContentPending: Value(false)),
-      );
-
-      expect((await db.collectionDao.getAllVisible()).single.id, 'c1');
+      expect((await db.collectionDao.getAllVisible()).single.id, 'gone');
     });
   });
 }

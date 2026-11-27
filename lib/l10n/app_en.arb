@@ -422,6 +422,10 @@
   "discoverEntryTitleA": "Discover Resources",
   "discoverEntrySubtitleA": "Podcasts, TOEFL, IELTS, CET-4/6, Interpreting...",
   "communityCollectionEmpty": "This collection has no audio yet",
+  "collectionContentLoading": "Loading content…",
+  "collectionContentLoadFailed": "Failed to load content. Pull down to retry.",
+  "collectionContentLoadFailedBadge": "Load failed",
+  "podcastRefreshFailedBadge": "Refresh failed",
   "communityCollectionAuthor": "By {nickname}",
   "@communityCollectionAuthor": {
     "placeholders": {

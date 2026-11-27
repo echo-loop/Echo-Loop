@@ -876,6 +876,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get communityCollectionEmpty => '该合集暂无文件';
 
   @override
+  String get collectionContentLoading => '正在加载资料…';
+
+  @override
+  String get collectionContentLoadFailed => '资料加载失败，下拉重试';
+
+  @override
+  String get collectionContentLoadFailedBadge => '加载失败';
+
+  @override
+  String get podcastRefreshFailedBadge => '刷新失败';
+
+  @override
   String communityCollectionAuthor(String nickname) {
     return '作者：$nickname';
   }

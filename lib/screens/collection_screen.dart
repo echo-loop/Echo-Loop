@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../features/collection_cover/collection_cover_image.dart';
 import '../features/collection_cover/local_collection_dialog.dart';
 import '../features/community_collections/models/community_asset_url.dart';
+import '../features/community_collections/providers/community_content_failure_provider.dart';
 import '../features/community_collections/providers/community_enrollment_provider.dart';
 import '../features/community_collections/widgets/community_badge.dart';
 import '../widgets/import_audio_sheet.dart';
@@ -20,6 +21,7 @@ import '../features/auth/sign_in_required_dialog.dart';
 import '../features/podcast/podcast_info_sheet.dart';
 import '../features/user_region/user_region_providers.dart';
 import '../models/collection.dart';
+import '../models/collection_content_status.dart';
 import '../providers/collection_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../router/app_router.dart';
@@ -464,6 +466,10 @@ class _CollectionListTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final collectionState = ref.watch(collectionListProvider);
     final isChinaUser = ref.watch(isChinaUserProvider);
+    final contentStatus = collectionContentStatus(
+      collection,
+      failedCommunityIds: ref.watch(communityContentFailuresProvider),
+    );
     final theme = Theme.of(context);
     final pinnedHighlightColor = theme.colorScheme.primary.withValues(
       alpha: 0.06,
@@ -526,9 +532,13 @@ class _CollectionListTile extends ConsumerWidget {
                                   source: collection.source,
                                   isDeprecated: collection.isDeprecated,
                                 ),
-                                if (collection.isPodcast &&
-                                    podcastHasRefreshError(collection))
-                                  _PodcastRefreshFailedChip(l10n: l10n),
+                                if (contentStatus ==
+                                    CollectionContentStatus.failed)
+                                  _RefreshFailedChip(
+                                    label: collection.isPodcast
+                                        ? l10n.podcastRefreshFailedBadge
+                                        : l10n.collectionContentLoadFailedBadge,
+                                  ),
                               ],
                             ),
                           ],
@@ -709,10 +719,11 @@ class _CollectionListTile extends ConsumerWidget {
   }
 }
 
-class _PodcastRefreshFailedChip extends StatelessWidget {
-  final AppLocalizations l10n;
+/// 合集资料加载失败的短标记（播客刷新失败、社区资料加载失败共用）。
+class _RefreshFailedChip extends StatelessWidget {
+  final String label;
 
-  const _PodcastRefreshFailedChip({required this.l10n});
+  const _RefreshFailedChip({required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -734,7 +745,7 @@ class _PodcastRefreshFailedChip extends StatelessWidget {
               Icon(Icons.warning_amber_rounded, size: 13, color: color),
               const SizedBox(width: 4),
               Text(
-                podcastRefreshFailedLabel(l10n),
+                label,
                 style: theme.textTheme.labelSmall?.copyWith(color: color),
               ),
             ],

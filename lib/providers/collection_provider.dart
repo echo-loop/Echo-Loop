@@ -198,6 +198,7 @@ class CollectionList extends _$CollectionList {
               authorNickname: row.authorNickname,
               publishedAt: row.publishedAt,
               deprecatedAt: row.deprecatedAt,
+              communityContentPending: row.communityContentPending,
               localCoverPath: row.localCoverPath,
               podcastInputUrl: row.podcastInputUrl,
               cloudFolder: switch ((

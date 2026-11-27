@@ -24,14 +24,17 @@ class CollectionDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
-  /// 获取资源库应展示的合集：未删除，且不含仍在补全资料的社区订阅。
+  /// 获取资源库应展示的合集：未删除，且不是「从未补全资料就已下架」的社区订阅。
   ///
-  /// 待补全行与合集资料在同一事务中写入，补全完成前不向用户展示只有占位名称的数据。
+  /// 订阅即刻生效并立即展示，资料补全在后台进行；只有下架且从未补全的订阅保持隐藏，
+  /// 避免把只有占位名称、又无法补全的合集展示给用户。
   Future<List<Collection>> getAllVisible() {
     return (select(collections)
           ..where(
             (t) =>
-                t.deletedAt.isNull() & t.communityContentPending.equals(false),
+                t.deletedAt.isNull() &
+                (t.communityContentPending.equals(false) |
+                    t.deprecatedAt.isNull()),
           )
           ..orderBy([
             (t) => OrderingTerm.desc(t.isPinned),

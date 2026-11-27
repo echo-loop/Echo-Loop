@@ -14,6 +14,7 @@ import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
+import 'package:echo_loop/features/community_collections/providers/community_content_failure_provider.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
@@ -22,6 +23,16 @@ import '../helpers/test_app.dart';
 Finder svgIcon(String assetName) => find.byWidgetPredicate(
   (widget) => widget is SvgActionIcon && widget.assetName == assetName,
 );
+
+/// 固定资料加载失败的社区合集，避免测试依赖真实同步。
+class _FixedCommunityContentFailures extends CommunityContentFailures {
+  _FixedCommunityContentFailures(this._ids);
+
+  final Set<String> _ids;
+
+  @override
+  Set<String> build() => _ids;
+}
 
 void main() {
   group('LibraryScreen（合集视图）', () {
@@ -680,6 +691,54 @@ void main() {
 
         expect(find.text('Last refreshed: 2026-06-15 11:52'), findsNothing);
         expect(find.text('Failed · 2026-06-15 11:52'), findsOneWidget);
+      });
+
+      testWidgets('社区订阅资料加载失败时列表显示加载失败标记，资料加载中不显示', (tester) async {
+        final pending =
+            createTestCollection(
+              id: 'community-pending',
+              name: 'Pending Community',
+            ).copyWith(
+              source: CollectionSource.community,
+              remoteId: 'remote-pending',
+              communityContentPending: true,
+            );
+        final failed =
+            createTestCollection(
+              id: 'community-failed',
+              name: 'Failed Community',
+            ).copyWith(
+              source: CollectionSource.community,
+              remoteId: 'remote-failed',
+              communityContentPending: true,
+            );
+
+        await tester.pumpWidget(
+          createTestScreen(
+            const LibraryScreen(),
+            overrides: dedupeOverrides([
+              appSettingsProvider.overrideWith(() => TestAppSettings()),
+              audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
+              collectionListProvider.overrideWith(
+                () => TestCollectionList(
+                  CollectionState(rawCollections: [pending, failed]),
+                ),
+              ),
+              communityContentFailuresProvider.overrideWith(
+                () => _FixedCommunityContentFailures({'community-failed'}),
+              ),
+              listeningPracticeProvider.overrideWith(
+                () => TestListeningPractice(),
+              ),
+              audioEngineProvider.overrideWith(() => TestAudioEngine()),
+            ]),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Load failed'), findsOneWidget);
+        expect(find.text('Pending Community'), findsOneWidget);
+        expect(find.text('Failed Community'), findsOneWidget);
       });
     });
   });

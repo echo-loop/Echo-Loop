@@ -45,7 +45,7 @@ final class CommunityEnrollmentProvider
 }
 
 String _$communityEnrollmentHash() =>
-    r'7456ea9a55bcbb63d9df01d73f2699f81070f758';
+    r'12d6b315f18158185662379e0f506ee37e2c3902';
 
 /// 社区合集加入和移除的业务入口。
 

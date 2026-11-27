@@ -43,17 +43,17 @@ class _FakePodcastRepository extends Fake implements PodcastRepository {
   @override
   Future<Collection> createAndFetch(
     String inputUrl, {
-    String? knownFeedUrl,
+    required PodcastSubscriptionSeed seed,
   }) async {
     subscribed.add(inputUrl);
-    knownFeedUrls.add(knownFeedUrl);
+    knownFeedUrls.add(seed.feedUrl);
     return Collection(
       id: 'subscribed',
       name: 'Subscribed',
       createdDate: DateTime(2026, 1, 1),
       source: CollectionSource.podcast,
       podcastInputUrl: inputUrl,
-      podcastFeedUrl: knownFeedUrl ?? inputUrl,
+      podcastFeedUrl: seed.feedUrl ?? inputUrl,
     );
   }
 }

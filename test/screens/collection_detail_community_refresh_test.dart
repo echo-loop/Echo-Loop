@@ -1,4 +1,6 @@
+import 'package:echo_loop/features/community_collections/data/community_content_failure_store.dart';
 import 'package:echo_loop/features/community_collections/data/community_sync_service.dart';
+import 'package:echo_loop/features/community_collections/providers/community_content_failure_provider.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/collection.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
@@ -42,15 +44,27 @@ void main() {
     failedFiles: failedFiles,
   );
 
+  /// 订阅后资料尚未补全的同一合集。
+  final pendingCollection = collection.copyWith(communityContentPending: true);
+
+  /// [settle] 为 false 时只做单帧构建：资料加载中的转圈会持续动画，pumpAndSettle 无法结束。
   Future<_MockCommunitySyncService> pumpScreen(
     WidgetTester tester, {
-    required List<AudioItem> audioItems,
     required CommunitySyncOutcome outcome,
+    List<AudioItem> audioItems = const [],
+    Collection? target,
+    Set<String> failedIds = const {},
+    bool settle = true,
   }) async {
     final syncService = _MockCommunitySyncService();
     when(
       () => syncService.syncCollection('community-local-1'),
     ).thenAnswer((_) async => outcome);
+    final failures = CommunityContentFailureStore();
+    addTearDown(failures.dispose);
+    for (final id in failedIds) {
+      failures.recordAttempt(id, failed: true);
+    }
 
     await tester.pumpWidget(
       createTestScreen(
@@ -62,7 +76,7 @@ void main() {
           collectionListProvider.overrideWith(
             () => TestCollectionList(
               CollectionState(
-                rawCollections: [collection],
+                rawCollections: [target ?? collection],
                 audioIdsMap: {
                   'community-local-1': audioItems
                       .map((item) => item.id)
@@ -72,12 +86,67 @@ void main() {
             ),
           ),
           communitySyncServiceProvider.overrideWithValue(syncService),
+          communityContentFailureStoreProvider.overrideWithValue(failures),
         ]),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     return syncService;
   }
+
+  testWidgets('待补全的社区订阅资料未到时显示加载中，而不是暂无文件', (tester) async {
+    await pumpScreen(
+      tester,
+      outcome: completed(),
+      target: pendingCollection,
+      settle: false,
+    );
+
+    expect(find.text('Loading content…'), findsOneWidget);
+    expect(find.text('This collection has no audio yet'), findsNothing);
+  });
+
+  testWidgets('待补全的社区订阅加载失败时显示失败提示，且可下拉重试', (tester) async {
+    final syncService = await pumpScreen(
+      tester,
+      outcome: completed(),
+      target: pendingCollection,
+      failedIds: {'community-local-1'},
+      settle: false,
+    );
+
+    expect(
+      find.text('Failed to load content. Pull down to retry.'),
+      findsOneWidget,
+    );
+    expect(find.text('Loading content…'), findsNothing);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    verify(() => syncService.syncCollection('community-local-1')).called(1);
+  });
+
+  testWidgets('已下架的社区合集仍说明下架原因而不是加载中', (tester) async {
+    await pumpScreen(
+      tester,
+      outcome: completed(),
+      target: collection.copyWith(deprecatedAt: DateTime(2026, 6, 13)),
+    );
+
+    expect(
+      find.text(
+        'This collection has been removed. You can still use the local copy.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Loading content…'), findsNothing);
+  });
 
   testWidgets('短社区合集列表下拉强制同步当前合集', (tester) async {
     final syncService = await pumpScreen(

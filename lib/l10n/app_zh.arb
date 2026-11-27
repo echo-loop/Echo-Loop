@@ -373,6 +373,10 @@
   "discoverEntryTitleA": "发现资源",
   "discoverEntrySubtitleA": "播客、托福、雅思、四六级、口译...",
   "communityCollectionEmpty": "该合集暂无文件",
+  "collectionContentLoading": "正在加载资料…",
+  "collectionContentLoadFailed": "资料加载失败，下拉重试",
+  "collectionContentLoadFailedBadge": "加载失败",
+  "podcastRefreshFailedBadge": "刷新失败",
   "communityCollectionAuthor": "作者：{nickname}",
   "@communityCollectionAuthor": {
     "placeholders": {

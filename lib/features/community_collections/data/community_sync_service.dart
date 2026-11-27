@@ -12,7 +12,9 @@ import '../../../providers/learning_settings_provider.dart'
 import '../../../services/app_logger.dart';
 import '../../../services/refresh_coordinator.dart';
 import '../models/community_collection_models.dart';
+import '../providers/community_content_failure_provider.dart';
 import 'community_collection_api.dart';
+import 'community_content_failure_store.dart';
 import 'community_file_lifecycle.dart';
 
 part 'community_sync_service.g.dart';
@@ -82,6 +84,9 @@ class CommunitySyncService {
   late final RefreshCoordinator<String, CommunitySyncOutcome> _refresh;
   Future<void> _syncQueue = Future<void>.value();
 
+  /// 资料加载失败记录的唯一写入方；读取方是资源库与详情页。
+  final CommunityContentFailureStore _contentFailures;
+
   static const throttleWindow = Duration(hours: 2);
   static const _legacyLastSyncAtKey = 'community_collection_last_sync_at_v2';
   static const _collectionLastSyncAtKeyPrefix =
@@ -93,10 +98,12 @@ class CommunitySyncService {
     CommunityFileLifecycleService? fileLifecycle,
     this._preferences,
     DateTime Function()? now,
+    CommunityContentFailureStore? contentFailures,
   }) : _db = database,
        _fileLifecycle =
            fileLifecycle ?? CommunityFileLifecycleService(database: database),
-       _now = now ?? DateTime.now {
+       _now = now ?? DateTime.now,
+       _contentFailures = contentFailures ?? CommunityContentFailureStore() {
     _refresh = RefreshCoordinator<String, CommunitySyncOutcome>(now: _now);
   }
 
@@ -209,6 +216,7 @@ class CommunitySyncService {
                 (t) => t.source.equals('community') & t.deletedAt.isNull(),
               ))
               .get();
+      _contentFailures.retainOnly({for (final local in locals) local.id});
       return await _syncCollections(locals, force: force);
     } catch (error, stackTrace) {
       AppLogger.log('CommunitySync', 'sync failed: $error');
@@ -268,6 +276,7 @@ class CommunitySyncService {
             await _markDeprecated(local.id);
             deprecated++;
           }
+          _contentFailures.recordAttempt(local.id, failed: false);
           continue;
         }
 
@@ -279,6 +288,7 @@ class CommunitySyncService {
             deprecated++;
           }
           await _recordCollectionSyncAt(local.id);
+          _contentFailures.recordAttempt(local.id, failed: false);
           continue;
         }
         if (local.deprecatedAt != null) {
@@ -295,8 +305,10 @@ class CommunitySyncService {
         unavailable += result.unavailable;
         failedFiles += result.failedFiles;
         await _recordCollectionSyncAt(local.id);
+        _contentFailures.recordAttempt(local.id, failed: false);
       } catch (error, stackTrace) {
         failedCollections++;
+        _contentFailures.recordAttempt(local.id, failed: true);
         AppLogger.log(
           'CommunitySync',
           'collection sync failed localId=${local.id} remoteId=${local.remoteId}: $error',
@@ -552,5 +564,6 @@ CommunitySyncService communitySyncService(Ref ref) {
     api: ref.watch(communityCollectionApiProvider),
     fileLifecycle: ref.watch(communityFileLifecycleServiceProvider),
     preferences: ref.read(sharedPreferencesProvider),
+    contentFailures: ref.watch(communityContentFailureStoreProvider),
   );
 }

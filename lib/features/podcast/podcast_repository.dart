@@ -70,20 +70,21 @@ class PodcastRepository {
 
   // ── 创建 Podcast 合集 ─────────────────────────────────────────────────
 
-  /// 通过用户输入的 URL 创建 podcast 合集并完成首次 Feed 拉取。
+  /// 创建 podcast 合集：订阅立即生效，Feed 元信息与单集在后台补全。
   ///
-  /// [knownFeedUrl] 用于 Apple 搜索/精选结果已直接拿到 RSS 的场景：
-  /// 原始 [inputUrl] 仍保存为来源链接（通常是 Apple Podcasts），RSS 拉取
-  /// 直接使用 [knownFeedUrl]，避免重复 iTunes lookup。
+  /// 合集以 [seed] 的标题与封面入库，调用方返回即可显示「已订阅」。首次拉取成功后名称改用
+  /// Feed 标题。后台拉取失败只记录到 `podcastLastRefreshError` 并保留合集，之后可经刷新重试，
+  /// 不回滚订阅。
   ///
-  /// 成功后合集和音频条目（占位，未下载）已入库。
+  /// 仅当 [PodcastSubscriptionSeed.feedUrl] 为空时需先解析 [inputUrl]（网络请求），判重与创建
+  /// 在解析完成后进行。[inputUrl] 始终保存为来源链接（通常是 Apple Podcasts）。
   Future<Collection> createAndFetch(
     String inputUrl, {
-    String? knownFeedUrl,
+    required PodcastSubscriptionSeed seed,
   }) async {
-    final trimmedKnownFeed = knownFeedUrl?.trim();
-    final feedUrl = trimmedKnownFeed != null && trimmedKnownFeed.isNotEmpty
-        ? trimmedKnownFeed
+    final knownFeedUrl = seed.feedUrl?.trim();
+    final feedUrl = knownFeedUrl != null && knownFeedUrl.isNotEmpty
+        ? knownFeedUrl
         : await _urlResolver.resolve(inputUrl);
 
     // 判重：同一 Feed 已订阅则拒绝创建，提示已有合集名
@@ -96,30 +97,24 @@ class PodcastRepository {
       throw PodcastAlreadySubscribedException(existing.name);
     }
 
-    final feedContent = await _fetchFeedContent(feedUrl);
-    final result = _feedParser.parse(feedContent, feedUrl: feedUrl);
-
-    final now = DateTime.now();
+    // 尚无 podcastMetaJson 表示 Feed 元信息未加载，首次刷新成功后才会写入。
     final collection = Collection(
       id: const Uuid().v4(),
-      name: result.meta.title,
-      createdDate: now,
+      name: seed.title,
+      createdDate: DateTime.now(),
       source: CollectionSource.podcast,
-      coverUrl: result.meta.imageUrl,
-      description: result.meta.description,
+      coverUrl: seed.imageUrl,
+      description: seed.description,
       podcastInputUrl: inputUrl,
       podcastFeedUrl: feedUrl,
-      podcastMetaJson: jsonEncode(result.meta.toJson()),
-      podcastLastRefreshedAt: now,
     );
 
-    // 先把合集写入状态（_upsertCollection 内部处理）
     await _ref
         .read(collectionListProvider.notifier)
         .createPodcastCollection(collection);
 
-    // 把 episodes 入库（去重）
-    await _importEpisodes(result.episodes, collectionId: collection.id);
+    // 失败已由 _doRefresh 记录到 podcastLastRefreshError 并写日志，这里只防止未处理的异步异常。
+    unawaited(refresh(collection.id, force: true).catchError((Object _) {}));
     return collection;
   }
 
@@ -187,6 +182,11 @@ class PodcastRepository {
       final updated = collection.copyWith(
         podcastLastRefreshedAt: refreshedAt,
         clearPodcastLastRefreshError: true,
+        // 订阅时的名称来自列表（搜索/精选）；首次拉到 Feed（元信息尚无）后改用 Feed 标题，
+        // 与旧版「以 Feed 标题为准」保持一致，之后刷新不再改名。
+        name: collection.hasPodcastFeedMeta
+            ? collection.name
+            : result.meta.title,
         podcastMetaJson: jsonEncode(result.meta.toJson()),
         // 描述随刷新写回：订阅时的 description 可能是旧版清洗逻辑生成（段落被
         // 压成空格），刷新后用最新 parser 结果覆盖，保持与 podcastMetaJson 同源。

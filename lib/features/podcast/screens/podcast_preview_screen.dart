@@ -236,7 +236,12 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
           .read(podcastRepositoryProvider)
           .createAndFetch(
             appleUrl.isNotEmpty ? appleUrl : _inputUrl,
-            knownFeedUrl: _arg.feedUrl,
+            seed: PodcastSubscriptionSeed(
+              title: _arg.title,
+              imageUrl: _arg.imageUrl,
+              description: _arg.description,
+              feedUrl: _arg.feedUrl,
+            ),
           );
       if (!mounted) return;
       // 订阅成功后停留在本页：collectionListProvider 更新会使 CTA/单集自动

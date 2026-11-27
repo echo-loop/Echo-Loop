@@ -17,7 +17,7 @@
 - `CollectionSubscriptionSyncHandler` 校验 `collectionId` 与 Natural Key 为同一个小写 UUID，并将最终活跃订阅 UUID 集合传给 `writeSubscriptions`；订阅未生效时调用 `detachSubscription` 解除账号归属，保留为仅本机合集（被拒绝为已下架/不存在时同时标记下架）。删除本机资料只能由云端真实取消触发。
 - `writeSubscriptions` 必须使用创建 `SyncRepository` 的同一 `AppDatabase` 连接，只完成当前账号的业务表写入。网络、目录创建、文件删除和元数据补全必须在事务外执行。
 - 生产回调接入 `CommunityCollectionRepository.projectSubscriptions`，只修改当前账号订阅并按差异写入，返回是否变化；旧记录在首次选择事务中认领。关系取消、学习资料清理与 Mutation 入队同事务，磁盘清理在事务后复查引用再执行。`sync_owner_user_id` 为空的社区合集是仅本机合集（首次同步前的旧订阅或未能同步的订阅），投影不处理，用户移除时不生成云端取消。
-- v73 的 `communityContentPending` 显式记录资料待补全状态，跨重启保留并绕过常规内容刷新节流；成功补全后清除。资料待补全的订阅不在资源库展示（`getAllVisible`）；若补全时确认下架，标记保持不变，行继续隐藏，并按常规基线重试，重新上架后补全并展示，不在每轮同步中请求已下架的合集。占位名称在生产组装层按 App 语言提供，创建时间保持真实加入时间。
+- v73 的 `communityContentPending` 显式记录资料待补全状态，跨重启保留并绕过常规内容刷新节流；成功补全后清除。订阅即刻在资源库展示（占位名称，补全后替换），不等待资料补全；资料加载失败时卡片显示「加载失败」标记，详情页说明失败并提示下拉重试。失败记录只保存在内存中：由同步服务在每次尝试后写入 `CommunityContentFailureStore`（成功或下架移出，失败加入，全量同步时修剪已取消订阅的合集）；资源库与详情页通过 `communityContentFailuresProvider` 只读订阅，二者都不依赖同步服务本身。重启后由下一次同步重新判定。仅「从未补全且已下架」的订阅隐藏（`getAllVisible`）；这类行的标记保持不变，并按常规基线重试，重新上架后补全并展示，不在每轮同步中请求已下架的合集。占位名称在生产组装层按 App 语言提供，创建时间保持真实加入时间。
 - 内容刷新及下载绑定原本地订阅 ID，网络返回后及最终写入前复查原记录/账号归属或关联，不能因相同远端 UUID 被重新订阅而复用旧任务。
 
 ## 水位与失败

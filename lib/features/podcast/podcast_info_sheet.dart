@@ -91,19 +91,9 @@ String? podcastRefreshStatusText(
 
   final refreshedAt = collection.podcastLastRefreshedAt;
   if (refreshedAt == null) return null;
-  if (!podcastHasRefreshError(collection)) return null;
+  if (!collection.hasPodcastRefreshError) return null;
   final time = _formatDateTime(refreshedAt);
   return isZh ? '失败 · $time' : 'Failed · $time';
-}
-
-/// Podcast 合集是否存在最近一次刷新错误。
-bool podcastHasRefreshError(Collection collection) {
-  return collection.podcastLastRefreshError?.trim().isNotEmpty == true;
-}
-
-/// Podcast 合集列表上的刷新失败短标记。
-String podcastRefreshFailedLabel(AppLocalizations l10n) {
-  return l10n.localeName.startsWith('zh') ? '刷新失败' : 'Refresh failed';
 }
 
 /// 展示通用 Podcast 信息弹窗。

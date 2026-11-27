@@ -1712,6 +1712,30 @@ abstract class AppLocalizations {
   /// **'This collection has no audio yet'**
   String get communityCollectionEmpty;
 
+  /// No description provided for @collectionContentLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading content…'**
+  String get collectionContentLoading;
+
+  /// No description provided for @collectionContentLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load content. Pull down to retry.'**
+  String get collectionContentLoadFailed;
+
+  /// No description provided for @collectionContentLoadFailedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Load failed'**
+  String get collectionContentLoadFailedBadge;
+
+  /// No description provided for @podcastRefreshFailedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh failed'**
+  String get podcastRefreshFailedBadge;
+
   /// No description provided for @communityCollectionAuthor.
   ///
   /// In en, this message translates to:

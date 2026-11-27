@@ -242,7 +242,12 @@ class _PodcastDiscoveryScreenState
               onSubscribe: () => _subscribe(
                 inputUrl: url,
                 id: meta.feedUrl,
-                knownFeedUrl: meta.feedUrl,
+                seed: PodcastSubscriptionSeed(
+                  title: meta.title,
+                  imageUrl: meta.imageUrl,
+                  description: meta.description,
+                  feedUrl: meta.feedUrl,
+                ),
               ),
             ),
           ],
@@ -378,7 +383,12 @@ class _PodcastDiscoveryScreenState
                     onSubscribe: () => _subscribe(
                       inputUrl: podcast.subscriptionInputUrl,
                       id: podcast.id,
-                      knownFeedUrl: podcast.rssUrl,
+                      seed: PodcastSubscriptionSeed(
+                        title: podcast.title,
+                        imageUrl: podcast.imageUrl,
+                        description: podcast.description,
+                        feedUrl: podcast.rssUrl,
+                      ),
                     ),
                   );
                 },
@@ -426,7 +436,11 @@ class _PodcastDiscoveryScreenState
                 _subscribe(
                   inputUrl: appleUrl.isNotEmpty ? appleUrl : r.feedUrl,
                   id: r.id,
-                  knownFeedUrl: r.feedUrl,
+                  seed: PodcastSubscriptionSeed(
+                    title: r.title,
+                    imageUrl: r.artworkUrl,
+                    feedUrl: r.feedUrl,
+                  ),
                 );
               },
             );
@@ -447,12 +461,12 @@ class _PodcastDiscoveryScreenState
 
   /// 订阅列表项：登录校验 → createAndFetch，成功后**停留在本页**。
   ///
-  /// collectionListProvider 更新会使 tile 自动翻成「去学习」，故不导航。
-  /// 用 [id] 驱动对应 tile 的 loading，防竞态。
+  /// createAndFetch 返回即已订阅（Feed 在后台补全），collectionListProvider 更新会使 tile
+  /// 自动翻成「已添加」，故不导航。用 [id] 驱动对应 tile 的 loading，防竞态。
   Future<void> _subscribe({
     required String inputUrl,
     required String id,
-    String? knownFeedUrl,
+    required PodcastSubscriptionSeed seed,
   }) async {
     final l10n = AppLocalizations.of(context)!;
     if (_subscribingIds.contains(id)) return;
@@ -469,7 +483,7 @@ class _PodcastDiscoveryScreenState
     try {
       await ref
           .read(podcastRepositoryProvider)
-          .createAndFetch(inputUrl, knownFeedUrl: knownFeedUrl);
+          .createAndFetch(inputUrl, seed: seed);
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,

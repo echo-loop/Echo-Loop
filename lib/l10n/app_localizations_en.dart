@@ -909,6 +909,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCollectionEmpty => 'This collection has no audio yet';
 
   @override
+  String get collectionContentLoading => 'Loading content…';
+
+  @override
+  String get collectionContentLoadFailed =>
+      'Failed to load content. Pull down to retry.';
+
+  @override
+  String get collectionContentLoadFailedBadge => 'Load failed';
+
+  @override
+  String get podcastRefreshFailedBadge => 'Refresh failed';
+
+  @override
   String communityCollectionAuthor(String nickname) {
     return 'By $nickname';
   }
