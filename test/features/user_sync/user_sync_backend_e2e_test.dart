@@ -5,6 +5,7 @@ import 'package:echo_loop/features/community_collections/data/community_collecti
 import 'package:echo_loop/features/user_sync/domain/sync_json.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:flutter/material.dart';
+import 'package:echo_loop/models/collection.dart';
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
@@ -85,6 +86,39 @@ void main() {
         }
       });
     }
+
+    scenario('播客订阅与退订经公开接口在两台设备间收敛', (s) async {
+      final a = await s.device('A');
+      final b = await s.device('B');
+      await s.show();
+      await s.firstSync(a);
+      await s.firstSync(b);
+      final inputUrl = 'https://example.com/${const Uuid().v4()}/feed.xml';
+      await s.act(
+        () => a.service.subscribePodcast(
+          Collection(
+            id: 'podcast-a',
+            name: '播客',
+            createdDate: DateTime.utc(2026),
+            source: CollectionSource.podcast,
+            podcastInputUrl: inputUrl,
+            podcastFeedUrl: inputUrl,
+          ),
+        ),
+      );
+      await s.act(() => a.service.requestSync());
+      await s.act(() => b.service.requestSync());
+      expect(
+        (await s.act(() => b.podcasts.subscriptions(s.userId)))
+            .single
+            .podcastInputUrl,
+        inputUrl,
+      );
+      await s.act(() => a.service.unsubscribePodcast('podcast-a'));
+      await s.act(() => a.service.requestSync());
+      await s.act(() => b.service.requestSync());
+      expect(await s.act(() => b.podcasts.subscriptions(s.userId)), isEmpty);
+    });
 
     scenario('首次合并：可订阅的上传，不存在的被拒并保留为仅本机', (s) async {
       final open = published[0];
@@ -568,7 +602,12 @@ Future<void> resetBackendAccount(BackendSyncConfig config) async {
             naturalKey: record.naturalKey,
             action: 'unsubscribe',
             baseVersion: syncInteger(record.data['serverVersion']),
-            data: {'collectionId': record.naturalKey},
+            data: {
+              (record.entityType == 'podcast_subscription'
+                      ? 'podcastKey'
+                      : 'collectionId'):
+                  record.naturalKey,
+            },
           ),
         ],
       );

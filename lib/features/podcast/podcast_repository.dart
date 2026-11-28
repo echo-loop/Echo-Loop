@@ -11,16 +11,20 @@ import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../database/app_database.dart' show AppDatabase;
+import '../../database/providers.dart';
 import '../../models/audio_item.dart';
 import '../../models/collection.dart';
 import '../../providers/audio_library_provider.dart';
 import '../../providers/collection_provider.dart';
 import '../../services/app_logger.dart';
 import '../../services/refresh_coordinator.dart';
+import '../user_sync/providers/user_sync_providers.dart';
 import 'anti_bot_detector.dart';
 import 'podcast_feed_parser.dart';
 import 'podcast_models.dart';
 import 'podcast_url_resolver.dart';
+import 'podcast_sync_key.dart';
 
 part 'podcast_repository.g.dart';
 
@@ -46,7 +50,12 @@ class PodcastFeedBlockedException implements Exception {
 /// 的异步 continuation 中继续读取 provider，不能因无人监听而被 autoDispose。
 @Riverpod(keepAlive: true)
 PodcastRepository podcastRepository(Ref ref) {
-  return PodcastRepository(ref);
+  return PodcastRepository(
+    ref,
+    database: () => ref.read(appDatabaseProvider),
+    persist: (collection) =>
+        ref.read(userSyncServiceProvider).subscribePodcast(collection),
+  );
 }
 
 class PodcastRepository {
@@ -54,6 +63,8 @@ class PodcastRepository {
   final Dio _dio;
   final PodcastUrlResolver _urlResolver;
   final PodcastFeedParser _feedParser;
+  final Future<void> Function(Collection)? _persist;
+  final AppDatabase Function()? _database;
 
   final RefreshCoordinator<String, void> _refresh;
 
@@ -63,6 +74,8 @@ class PodcastRepository {
     PodcastUrlResolver? urlResolver,
     PodcastFeedParser? feedParser,
     RefreshCoordinator<String, void>? refreshCoordinator,
+    this._persist,
+    this._database,
   }) : _dio = dio ?? Dio(),
        _urlResolver = urlResolver ?? PodcastUrlResolver(dio: dio),
        _feedParser = feedParser ?? PodcastFeedParser(),
@@ -88,11 +101,22 @@ class PodcastRepository {
         ? knownFeedUrl
         : await _urlResolver.resolve(inputUrl);
 
-    // 判重：同一 Feed 已订阅则拒绝创建，提示已有合集名
+    final key = PodcastSyncKey.derive(inputUrl: inputUrl, feedUrl: feedUrl);
+    // 可同步的订阅按来源键判重。
     final existing = _ref
         .read(collectionListProvider)
         .rawCollections
-        .where((c) => c.isPodcast && c.podcastFeedUrl == feedUrl)
+        .where(
+          (c) =>
+              c.isPodcast &&
+              (key == null
+                  ? c.podcastFeedUrl == feedUrl
+                  : PodcastSyncKey.derive(
+                          inputUrl: c.podcastInputUrl,
+                          feedUrl: c.podcastFeedUrl,
+                        )?.value ==
+                        key.value),
+        )
         .firstOrNull;
     if (existing != null) {
       throw PodcastAlreadySubscribedException(existing.name);
@@ -110,9 +134,13 @@ class PodcastRepository {
       podcastFeedUrl: feedUrl,
     );
 
-    await _ref
-        .read(collectionListProvider.notifier)
-        .createPodcastCollection(collection);
+    if (_persist != null) {
+      await _persist(collection);
+    } else {
+      await _ref
+          .read(collectionListProvider.notifier)
+          .createPodcastCollection(collection);
+    }
 
     AppLogger.log(
       'PodcastSubscription',
@@ -173,15 +201,22 @@ class PodcastRepository {
   }
 
   Future<void> _doRefresh(Collection collection) async {
-    final feedUrl = collection.podcastFeedUrl;
-    if (feedUrl == null) return;
+    final inputUrl = collection.podcastInputUrl;
+    if ((collection.podcastFeedUrl?.isEmpty ?? true) &&
+        (inputUrl?.isEmpty ?? true)) {
+      return;
+    }
 
     final refreshedAt = DateTime.now();
     try {
+      final storedFeedUrl = collection.podcastFeedUrl;
+      final feedUrl = storedFeedUrl == null || storedFeedUrl.isEmpty
+          ? await _urlResolver.resolve(inputUrl!)
+          : storedFeedUrl;
       AppLogger.log(
         'PodcastRefresh',
         'load feed start collectionId=${collection.id} '
-            'name=${collection.name} feedUrl=$feedUrl',
+            'event=podcast_feed_started',
       );
       final feed = await _loadFeedWithAppleFallback(collection, feedUrl);
       final result = feed.result;
@@ -203,18 +238,17 @@ class PodcastRepository {
         coverUrl: result.meta.imageUrl ?? collection.coverUrl,
         podcastFeedUrl: feed.url,
       );
-      await _ref
-          .read(collectionListProvider.notifier)
-          .updatePodcastCollection(updated);
-
-      final addedCount = await _importEpisodes(
-        result.episodes,
-        collectionId: collection.id,
-      );
+      final addedCount = await _writeIfSubscribed(collection.id, () async {
+        await _ref
+            .read(collectionListProvider.notifier)
+            .updatePodcastCollection(updated);
+        return _importEpisodes(result.episodes, collectionId: collection.id);
+      });
+      if (addedCount == null) return;
       AppLogger.log(
         'PodcastRefresh',
         'load feed success collectionId=${collection.id} '
-            'name=${collection.name} resolvedFeedUrl=${feed.url} '
+            'event=podcast_feed_loaded '
             'episodes=${result.episodes.length} added=$addedCount',
       );
     } catch (e) {
@@ -222,16 +256,37 @@ class PodcastRepository {
         podcastLastRefreshedAt: refreshedAt,
         podcastLastRefreshError: e.toString(),
       );
-      await _ref
-          .read(collectionListProvider.notifier)
-          .updatePodcastCollection(failed, touchUpdatedAt: false);
+      await _writeIfSubscribed(collection.id, () async {
+        await _ref
+            .read(collectionListProvider.notifier)
+            .updatePodcastCollection(failed, touchUpdatedAt: false);
+      });
       AppLogger.log(
         'PodcastRefresh',
         'load feed failed collectionId=${collection.id} '
-            'name=${collection.name} feedUrl=$feedUrl error=$e',
+            'event=podcast_feed_failed errorType=${e.runtimeType}',
       );
       rethrow;
     }
+  }
+
+  /// 刷新期间可能收到远端退订。写入前重新核对原合集，在同一事务中完成资料写入。
+  Future<T?> _writeIfSubscribed<T>(
+    String id,
+    Future<T> Function() write,
+  ) async {
+    if (!_ref.mounted) return null;
+    final database = _database?.call();
+    if (database == null) return write();
+    return database.transaction(() async {
+      final current = await database.collectionDao.getById(id);
+      if (!_ref.mounted ||
+          current?.source != 'podcast' ||
+          current?.deletedAt != null) {
+        return null;
+      }
+      return write();
+    });
   }
 
   // ── 内部辅助 ─────────────────────────────────────────────────────────
@@ -266,7 +321,7 @@ class PodcastRepository {
   }
 
   Future<String> _fetchFeedContent(String feedUrl) async {
-    AppLogger.log('PodcastRefresh', 'rss request → GET $feedUrl');
+    AppLogger.log('PodcastRefresh', '请求播客资料 event=podcast_rss_request');
     final response = await _dio.get<String>(
       feedUrl,
       options: Options(responseType: ResponseType.plain),
@@ -274,7 +329,7 @@ class PodcastRepository {
     final content = response.data;
     AppLogger.log(
       'PodcastRefresh',
-      'rss response ← GET ${response.realUri} '
+      '收到播客资料 event=podcast_rss_response '
           '${response.statusCode ?? "(null)"} '
           'bytes=${content?.length ?? 0}',
     );
@@ -294,8 +349,7 @@ class PodcastRepository {
     final uri = Uri.tryParse(inputUrl.trim());
     final host = uri?.host.toLowerCase();
     return host != null &&
-        (host.contains('podcasts.apple.com') ||
-            host.contains('itunes.apple.com'));
+        (host == 'podcasts.apple.com' || host == 'itunes.apple.com');
   }
 
   /// 将 episodes 入库；只在同一合集内按 guid 去重。

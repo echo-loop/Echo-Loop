@@ -4332,7 +4332,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get podcastUnsubscribeConfirmMessage => '该合集内所有单集及已下载的音频文件将被删除。';
+  String get podcastUnsubscribeConfirmMessage =>
+      '将删除播客合集、独占单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。';
 
   @override
   String get podcastFeedInfo => 'Feed 信息';
@@ -5236,7 +5237,8 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get usageCurrentMonth => '本月';
-  String get userSyncTitle => '同步社区订阅';
+
+  String get userSyncTitle => '同步合集与播客订阅';
 
   @override
   String get userSyncDataTitle => '同步数据';
@@ -5259,7 +5261,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncLocal => '以本机为准';
 
   @override
-  String get userSyncRemovalWarning => '替换或退出会移除相应社区合集及未共享的音频和学习记录。学习记录尚未上云。';
+  String get userSyncRemovalWarning =>
+      '替换订阅或退出会移除相应的社区合集、播客及其未共享的音频和学习记录。收藏词汇和意群会保留。学习记录尚未上云。';
 
   @override
   String get userSyncStart => '开始同步';

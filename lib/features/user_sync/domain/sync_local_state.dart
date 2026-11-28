@@ -84,7 +84,7 @@ class SyncAuthoritativeRecord {
     required this.deleted,
     required Map<String, Object?> data,
   }) : entityType = syncString(entityType, maxLength: 64),
-       naturalKey = syncString(naturalKey, maxLength: 256),
+       naturalKey = syncNaturalKey(naturalKey, entityType),
        serverVersion = syncInteger(serverVersion),
        data = freezeSyncObject(data);
 

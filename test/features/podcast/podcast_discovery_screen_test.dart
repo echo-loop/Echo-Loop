@@ -66,10 +66,9 @@ class _FakePodcastRepository extends Fake implements PodcastRepository {
 class _FakeFeaturedPodcastService extends Fake
     implements FeaturedPodcastService {
   _FakeFeaturedPodcastService({
-    FeaturedPodcastSnapshot? snapshot,
+    this._snapshot,
     List<FeaturedPodcastRefreshOutcome>? firstPageOutcomes,
-  }) : _snapshot = snapshot,
-       _firstPageOutcomes = firstPageOutcomes ?? [];
+  }) : _firstPageOutcomes = firstPageOutcomes ?? [];
 
   FeaturedPodcastSnapshot? _snapshot;
   final List<FeaturedPodcastRefreshOutcome> _firstPageOutcomes;
@@ -360,6 +359,8 @@ void main() {
     expect(fakeRepo.knownFeedUrls, ['https://example.com/feed.xml']);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Added to My Collections'), findsWidgets);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('已订阅的精选 Podcast 显示静态对勾而不是去学习', (tester) async {
@@ -562,6 +563,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(fakeRepo.subscribed, [inputUrl]);
         expect(fakeRepo.knownFeedUrls, [feedUrl]);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
       });
     }
   }

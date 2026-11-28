@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,7 +9,7 @@ import '../../../database/providers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../services/app_logger.dart';
-import '../../../utils/app_data_dir.dart';
+import '../../user_sync/data/subscription_collection_removal.dart';
 import '../models/community_collection_models.dart';
 import 'community_collection_api.dart';
 
@@ -50,16 +49,18 @@ class _CommunityCollectionSnapshot {
 class CommunityCollectionRepository {
   final db.AppDatabase _db;
   final CommunityCollectionApi _api;
-  final Future<Directory> Function() _docsDir;
+  final SubscriptionCollectionRemoval _removal;
   final String Function() _placeholderName;
 
   CommunityCollectionRepository({
     required db.AppDatabase database,
     required this._api,
     Future<Directory> Function()? docsDir,
+    SubscriptionCollectionRemoval? removal,
     String Function()? placeholderName,
   }) : _db = database,
-       _docsDir = docsDir ?? getAppDataDirectory,
+       _removal =
+           removal ?? SubscriptionCollectionRemoval(database, docsDir: docsDir),
        _placeholderName = placeholderName ?? (() => 'Shared collection');
 
   /// 拉取 v2 合集及其全部文件后，以事务方式创建本地占位数据。
@@ -140,8 +141,6 @@ class CommunityCollectionRepository {
     AppLogger.log(_logTag, 'enrolled $remoteId as $localCollectionId');
     return localCollectionId;
   }
-
-  final List<db.AudioItem> _pendingCleanup = [];
 
   /// 只做数据库写入，供本地操作及远端投影加入同步事务。
   Future<String> createSubscription({
@@ -347,74 +346,13 @@ class CommunityCollectionRepository {
     await cleanupRemovedFiles();
   }
 
-  /// 数据库回滚或资源被其它条目复用时，不执行遗留清理。
-  Future<void> cleanupRemovedFiles() async {
-    final rows = List<db.AudioItem>.of(_pendingCleanup);
-    _pendingCleanup.clear();
-    for (final row in rows) {
-      if (await _db.audioItemDao.getById(row.id) != null) continue;
-      final paths = [row.audioPath, row.transcriptPath].whereType<String>();
-      final dir = await _docsDir();
-      for (final path in paths) {
-        final referenced =
-            await (_db.select(_db.audioItems)..where(
-                  (item) =>
-                      item.audioPath.equals(path) |
-                      item.transcriptPath.equals(path),
-                ))
-                .get();
-        if (referenced.isNotEmpty) continue;
-        try {
-          final file = File(p.join(dir.path, path));
-          if (await file.exists()) await file.delete();
-        } on FileSystemException catch (error) {
-          AppLogger.log(_logTag, '清理订阅媒体失败 errorType=${error.runtimeType}');
-        }
-      }
-    }
-  }
+  Future<void> cleanupRemovedFiles() => _removal.cleanupRemovedFiles();
 
-  /// 彻底移除社区合集及其未共享的本地媒体和学习数据。
-  Future<void> remove(String localCollectionId) async {
-    await removeDatabase(localCollectionId);
-    await cleanupRemovedFiles();
-  }
+  Future<void> remove(String localCollectionId) =>
+      _removal.remove(localCollectionId);
 
-  /// 在一个事务内移除合集。素材按批量语句处理：先解除本合集的全部关联，再一次性清理
-  /// 不再被任何合集引用的素材及其学习数据，避免逐条查询和删除造成大量数据库往返。
-  Future<void> removeDatabase(String localCollectionId) async {
-    final orphanedAudioRows = <db.AudioItem>[];
-    await _db.transaction(() async {
-      final audioIds = (await _db.collectionDao.getAudioIds(localCollectionId))
-          .toSet();
-      await _db.collectionDao.removeAudios(localCollectionId, audioIds);
-      if (audioIds.isNotEmpty) {
-        final stillLinked = {
-          for (final row in await (_db.select(
-            _db.collectionAudioItems,
-          )..where((row) => row.audioItemId.isIn(audioIds))).get())
-            row.audioItemId,
-        };
-        final orphanIds = audioIds.difference(stillLinked);
-        AppLogger.log(
-          _logTag,
-          '已确定社区合集音频删除范围 event=collection_audio_removal_planned '
-          'linkedAudios=${audioIds.length} sharedAudios=${stillLinked.length} '
-          'targetAudios=${orphanIds.length}',
-        );
-        if (orphanIds.isNotEmpty) {
-          orphanedAudioRows.addAll(
-            await (_db.select(
-              _db.audioItems,
-            )..where((row) => row.id.isIn(orphanIds))).get(),
-          );
-          await _db.audioItemDao.hardDeleteManyWithLearningCleanup(orphanIds);
-        }
-      }
-      await _db.collectionDao.hardDelete(localCollectionId);
-    });
-    _pendingCleanup.addAll(orphanedAudioRows);
-  }
+  Future<void> removeDatabase(String localCollectionId) =>
+      _removal.removeDatabase(localCollectionId);
 
   Future<_CommunityCollectionSnapshot> _fetchCollection(String remoteId) async {
     final files = <CommunityCollectionFile>[];
@@ -443,6 +381,7 @@ CommunityCollectionRepository communityCollectionRepository(Ref ref) {
   return CommunityCollectionRepository(
     database: ref.watch(appDatabaseProvider),
     api: ref.watch(communityCollectionApiProvider),
+    removal: ref.watch(subscriptionCollectionRemovalProvider),
     placeholderName: () => lookupAppLocalizations(
       resolveUiLocale(ref.read(appSettingsProvider).locale),
     ).userSyncCollectionPending,

@@ -13,7 +13,7 @@ class SyncMutation {
     required Map<String, Object?> data,
   }) : mutationId = syncInteger(mutationId, minimum: 1),
        entityType = syncString(entityType, maxLength: 64),
-       naturalKey = syncString(naturalKey, maxLength: 256),
+       naturalKey = syncNaturalKey(naturalKey, entityType),
        action = syncString(action, maxLength: 32),
        baseVersion = baseVersion == null
            ? null
@@ -45,7 +45,7 @@ class SyncRemoteRecord {
     final json = syncObject(value);
     entityType = syncString(json['entityType'], maxLength: 64);
     entityId = syncString(json['entityId']);
-    naturalKey = syncString(json['naturalKey'], maxLength: 256);
+    naturalKey = syncNaturalKey(json['naturalKey'], entityType);
     operation = switch (json['operation']) {
       'upsert' => SyncOperation.upsert,
       'delete' => SyncOperation.delete,

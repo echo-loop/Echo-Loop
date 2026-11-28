@@ -7,6 +7,7 @@
 - 为当前登录账号获取 `SyncScope`，将已绑定该账号鉴权的 `SyncRemoteDataSource` 注入 `SyncManager`。身份变化时立即停止旧管理器，等待旧操作退出后再启用新同步会话；生产 API 在 Token Gate 之后、实际发送之前校验绑定账号，不依赖 SDK 事件投递时序。
 - 首次选择前调用 `start(scope, synchronizeLocal: false)`：完整读取 Bootstrap 和增量，仅提交账号隔离的权威基线，不写业务投影、不 Push、不标记首次同步完成。
 - 由 `UserSyncService` 在同一事务中持久化首次选择及初始化差量后，才以 `synchronizeLocal: true` 启动。这个参数是接入层的授权边界，核心不能自行决定上传旧订阅。
+- `InitialSyncPlan.entityTypes` 记录首次选择时已纳入的实体。旧计划缺少清单时按当时已支持的社区订阅读取。会话启动发现新实体后，调用对应本机数据规划器，以合并方式补录，并在同一事务持久化队列与实体清单；新 Handler 必须同时注册首次规划器，不能静默跳过已有数据。
 - `requestSync()` 合并并发触发；`stop()` 取消请求与重试定时器，并使在途响应失效。事务在提交前检查会话代次，过期业务投影也会回滚。
 - `dispose()` 等待循环退出并关闭状态流。管理器不持有 API 客户端的所有权，API 客户端由创建方释放。
 
@@ -15,6 +16,7 @@
 - `SyncEntityHandler` 解释实体协议、重放乐观操作、补齐具体 Push 结果中的权威版本，并提交业务投影。核心不访问社区合集表。
 - 本机操作确定未生效（conflict、rejected，或响应丢失后 `intentNotPresent`）时，核心在保存该结果的同一事务中、业务投影之前调用 `onLocalIntentFailed`，由 Handler 决定本机资料如何保留。
 - `CollectionSubscriptionSyncHandler` 校验 `collectionId` 与 Natural Key 为同一个小写 UUID，并将最终活跃订阅 UUID 集合传给 `writeSubscriptions`；订阅未生效时调用 `detachSubscription` 解除账号归属，保留为仅本机合集（被拒绝为已下架/不存在时同时标记下架）。删除本机资料只能由云端真实取消触发。
+- `PodcastSubscriptionSyncHandler` 使用 `podcast_subscription` 与 `podcastKey`。新订阅的自然键为完整 HTTP(S) 来源链接，最多 2048 UTF-8 字节。Apple 链接用于查找 Feed，其它链接直接用作 Feed 地址。本机操作与待传记录同事务，远端投影只写占位记录，资料在事务外补全。失败时解除账号归属并保留本机资料。
 - `writeSubscriptions` 必须使用创建 `SyncRepository` 的同一 `AppDatabase` 连接，只完成当前账号的业务表写入。网络、目录创建、文件删除和元数据补全必须在事务外执行。
 - 生产回调接入 `CommunityCollectionRepository.projectSubscriptions`，只修改当前账号订阅并按差异写入，返回是否变化；旧记录在首次选择事务中认领。关系取消、学习资料清理与 Mutation 入队同事务，磁盘清理在事务后复查引用再执行。`sync_owner_user_id` 为空的社区合集是仅本机合集（首次同步前的旧订阅或未能同步的订阅），投影不处理，用户移除时不生成云端取消。
 - v73 的 `communityContentPending` 显式记录资料待补全状态，跨重启保留并绕过常规内容刷新节流；成功补全后清除。订阅即刻在资源库展示（占位名称，补全后替换），不等待资料补全；资料加载失败时卡片显示「加载失败」标记，详情页说明失败并提示下拉重试。失败记录只保存在内存中：由同步服务在每次尝试后写入 `CommunityContentFailureStore`（成功或下架移出，失败加入，全量同步时修剪已取消订阅的合集）；资源库与详情页通过 `communityContentFailuresProvider` 只读订阅，二者都不依赖同步服务本身。重启后由下一次同步重新判定。仅「从未补全且已下架」的订阅隐藏（`getAllVisible`）；这类行的标记保持不变，并按常规基线重试，重新上架后补全并展示，不在每轮同步中请求已下架的合集。占位名称在生产组装层按 App 语言提供，创建时间保持真实加入时间。
@@ -42,11 +44,12 @@
 ## 首次选择与退出
 
 - 云端有任何历史（包含仅剩墓碑）时显示以云端为准、合并两端、以本机为准；无历史时确认一次同步范围说明后按合并开始。检查失败时不认作空云端。
-- `InitialSyncPlan` 只持久化策略，存在即表示已选择；与初始化操作同一事务保存。选择事务采集最新本地快照；需要废弃选择前的未发送队列时生成新 Client ID，选择后的操作不重建。
+- 首次选择按实体类型比较本机与云端订阅，界面显示社区合集与播客的合计数量。
+- `InitialSyncPlan` 持久化策略和已纳入的实体，存在即表示已选择；与初始化操作同一事务保存。选择事务采集最新本地快照；需要废弃选择前的未发送队列时生成新 Client ID，选择后的操作不重建。
 - 本机已知下架且云端没有的旧订阅不上传，保留为仅本机。所有待传操作安全确认后即标记首次完成，未生效的操作作为失败提示，不阻塞完成。
-- 主动退出可选择同步后退出、放弃修改并退出、取消；无待传操作时直接退出，不依赖网络；有待传操作时，同步失败或确认后的身份变化不会执行认证退出。明确退出后清理该账号社区投影与未共享资料，不生成云端取消；普通本地合集、播客和其它账号队列保留。
+- 主动退出可选择同步后退出、放弃修改并退出、取消；无待传操作时直接退出，不依赖网络；有待传操作时，同步失败或确认后的身份变化不会执行认证退出。明确退出后清理该账号同步的社区合集、播客与未共享资料，不生成云端取消；普通本地合集、仅本机播客和其它账号队列保留。
 - 非主动失效只暂停并保留业务投影和待传操作；进入另一个账号前清理其它账号的业务投影，再启动新账号同步。
-- 恢复备份前 `suspendForDatabaseReplacement` 停止同步并等待在途事务；新数据库打开后、Provider 重建前执行 `resetUserSyncForRestoredDatabase`，清空全部账号同步状态并释放合集归属，之后重新首次选择。真实后端双客户端验收属于第四批剩余工作。
+- 恢复备份前 `suspendForDatabaseReplacement` 停止同步并等待在途事务；新数据库打开后、Provider 重建前执行 `resetUserSyncForRestoredDatabase`，清空全部账号同步状态并释放合集归属，之后重新首次选择。播客键与客户端测试矩阵见 [播客订阅多端同步计划](./user-sync-podcast-plan.md)。
 
 ## 诊断日志
 
@@ -60,7 +63,7 @@
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
 | `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、界面刷新与异常处理 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh` / `content_refresh reason=` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 
 排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看紧随其后的 `pull_page`（投影在 Pull 事务内执行，事务提交后才输出 `pull_page`，所以投影日志在前）以及更早的 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。

@@ -10,6 +10,8 @@ import '../database/providers.dart';
 import '../features/community_collections/data/community_collection_api.dart';
 import '../features/community_collections/data/community_collection_repository.dart';
 import '../features/user_sync/application/user_sync_service.dart';
+import '../features/user_sync/data/podcast_subscription_repository.dart';
+import '../features/user_sync/data/subscription_collection_removal.dart';
 import '../features/user_sync/data/sync_repository.dart';
 import '../features/user_sync/providers/user_sync_providers.dart';
 import '../services/backup/backup_manifest.dart';
@@ -94,6 +96,10 @@ Future<BackupManifest> performImport(
     // 备份中的同步身份可能仍在其它设备使用，在新同步会话启动前重置。
     await resetUserSyncForRestoredDatabase(
       repository: SyncRepository(database: candidateDatabase),
+      podcasts: PodcastSubscriptionRepository(
+        candidateDatabase,
+        SubscriptionCollectionRemoval(candidateDatabase),
+      ),
       collections: CommunityCollectionRepository(
         database: candidateDatabase,
         api: ref.read(communityCollectionApiProvider),

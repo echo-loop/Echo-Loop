@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_loop/services/app_logger.dart';
+import 'package:echo_loop/models/collection.dart' as model;
+import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
+import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -54,6 +57,22 @@ void main() {
     ),
   );
 
+  Future<void> addLegacyPodcast({
+    String id = 'legacy-podcast',
+    String inputUrl = 'https://example.com/legacy-feed',
+  }) => database.collectionDao.upsert(
+    CollectionsCompanion.insert(
+      id: id,
+      name: '旧播客',
+      source: const Value('podcast'),
+      syncOwnerUserId: const Value(null),
+      podcastInputUrl: Value(inputUrl),
+      podcastFeedUrl: Value(inputUrl),
+      createdDate: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    ),
+  );
+
   /// 给合集加入一条独占音频，用于确认未共享的学习资料是否被删除。
   Future<void> addAudio(String collection, String audioId) async {
     await database.audioItemDao.upsert(
@@ -75,6 +94,10 @@ void main() {
     refreshLocal: () async => localRefreshes++,
     refreshContent: () async => contentRefreshes++,
     enabled: enabled,
+    podcasts: PodcastSubscriptionRepository(
+      database,
+      SubscriptionCollectionRemoval(database, docsDir: () async => directory),
+    ),
   );
 
   setUp(() async {
@@ -99,6 +122,158 @@ void main() {
     await service.dispose();
     await database.close();
     directory.deleteSync(recursive: true);
+  });
+
+  test('首次合并同时显示合集与播客，远端退订移除播客占位', () async {
+    await addLegacy();
+    server.applyRemote(
+      'https://podcasts.apple.com/podcast/id123',
+      subscribe: true,
+      entityType: 'podcast_subscription',
+    );
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+    expect(service.state.localCount, 1);
+    expect(service.state.cloudCount, 1);
+
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    final rows = await database.collectionDao.getAllActive();
+    expect(
+      rows.map((row) => row.source),
+      unorderedEquals(['community', 'podcast']),
+    );
+    final podcast = rows.singleWhere((row) => row.source == 'podcast');
+    expect(podcast.podcastInputUrl, 'https://podcasts.apple.com/podcast/id123');
+
+    server.applyRemote(
+      'https://podcasts.apple.com/podcast/id123',
+      subscribe: false,
+      entityType: 'podcast_subscription',
+    );
+    await service.requestSync();
+    expect(await database.collectionDao.getById(podcast.id), isNull);
+    expect(server.isSubscribed(collectionId), isTrue);
+  });
+
+  test('离线播客订阅与待发操作一起落库，重复键不新增待发操作', () async {
+    server.offline = true;
+    await start();
+    final podcast = model.Collection(
+      id: 'podcast',
+      name: '播客',
+      createdDate: DateTime.utc(2026),
+      source: model.CollectionSource.podcast,
+      podcastInputUrl: 'https://example.com/feed/',
+      podcastFeedUrl: 'https://example.com/feed/',
+    );
+    await service.subscribePodcast(podcast);
+    await expectLater(
+      service.subscribePodcast(podcast.copyWith()),
+      throwsStateError,
+    );
+    final queue = await repository.pendingMutations(await scope());
+    expect(queue.single.mutation.entityType, 'podcast_subscription');
+    expect(queue.single.mutation.naturalKey, 'https://example.com/feed/');
+    expect(
+      (await database.collectionDao.getById(podcast.id))?.syncOwnerUserId,
+      currentUser,
+    );
+  });
+
+  test('升级后自动补传已有播客，不要求重新选择同步策略', () async {
+    const podcastUrl = 'https://example.com/legacy-feed';
+    await addLegacyPodcast(inputUrl: podcastUrl);
+    final client = await repository.getOrCreateClient(currentUser!);
+    await (database.update(
+      database.syncClientStates,
+    )..where((row) => row.userId.equals(currentUser!))).write(
+      const SyncClientStatesCompanion(
+        bootstrapCompleted: Value(true),
+        firstSyncCompleted: Value(true),
+        initialSyncPlanJson: Value('{"strategy":"cloud"}'),
+      ),
+    );
+
+    await start();
+
+    expect(service.state.awaitingChoice, isFalse);
+    expect(server.isSubscribed(podcastUrl), isTrue);
+    expect(server.sent.single.entityType, 'podcast_subscription');
+    expect(server.sent.single.naturalKey, podcastUrl);
+    expect(
+      (await database.collectionDao.getById('legacy-podcast'))?.syncOwnerUserId,
+      currentUser,
+    );
+    expect(
+      InitialSyncPlan.decode(
+        (await repository.requireClient(client.scope)).initialSyncPlanJson!,
+      ).entityTypes,
+      contains('podcast_subscription'),
+    );
+
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(server.sent, hasLength(1));
+  });
+
+  test('同一 Apple 节目的不同链接分别还原与退订', () async {
+    const first = 'https://podcasts.apple.com/us/podcast/show/id123?i=456';
+    const second = 'https://podcasts.apple.com/gb/podcast/show/id123';
+    server.applyRemote(
+      first,
+      subscribe: true,
+      entityType: 'podcast_subscription',
+    );
+    server.applyRemote(
+      second,
+      subscribe: true,
+      entityType: 'podcast_subscription',
+    );
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    final rows = await database.collectionDao.getAllActive();
+    expect(
+      rows.map((row) => row.podcastInputUrl),
+      unorderedEquals([first, second]),
+    );
+    expect(rows.map((row) => row.podcastFeedUrl), everyElement(isNull));
+    await service.unsubscribePodcast(
+      rows.singleWhere((row) => row.podcastInputUrl == first).id,
+    );
+    await service.requestSync();
+    expect(server.isSubscribed(first), isFalse);
+    expect(server.isSubscribed(second), isTrue);
+  });
+
+  test('退出清理云端播客占位，保留无法同步的本机订阅', () async {
+    server.applyRemote(
+      'https://podcasts.apple.com/podcast/id123',
+      subscribe: true,
+      entityType: 'podcast_subscription',
+    );
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.subscribePodcast(
+      model.Collection(
+        id: 'local-only',
+        name: '本机播客',
+        createdDate: DateTime.utc(2026),
+        source: model.CollectionSource.podcast,
+        podcastInputUrl: 'https://private@example.com/feed',
+        podcastFeedUrl: 'https://private@example.com/feed',
+      ),
+    );
+    await service.signOut(
+      discardPending: false,
+      signOut: () async => currentUser = null,
+    );
+    final listed = await database.collectionDao.getAllActive();
+    expect(listed.map((row) => row.id), ['local-only']);
+    expect(
+      server.isSubscribed('https://podcasts.apple.com/podcast/id123'),
+      isTrue,
+    );
   });
 
   test('离线订阅立即落库并入队，不等待远端元数据', () async {
@@ -178,6 +353,10 @@ void main() {
       expect(
         InitialSyncPlan.decode(client.initialSyncPlanJson!).strategy,
         strategy,
+      );
+      expect(
+        InitialSyncPlan.decode(client.initialSyncPlanJson!).entityTypes,
+        contains('podcast_subscription'),
       );
       expect(server.subscribed, strategy != InitialSyncStrategy.cloud);
       expect(

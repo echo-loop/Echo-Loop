@@ -4568,7 +4568,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get podcastUnsubscribeConfirmMessage =>
-      'All episodes and downloaded audio files in this collection will be deleted.';
+      'This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.';
 
   @override
   String get podcastFeedInfo => 'Feed Info';
@@ -5510,7 +5510,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageCurrentMonth => 'Current Month';
-  String get userSyncTitle => 'Sync shared collections';
+
+  String get userSyncTitle => 'Sync collections and podcasts';
 
   @override
   String get userSyncDataTitle => 'Sync data';
@@ -5535,7 +5536,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncRemovalWarning =>
-      'Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.';
+      'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Saved words and chunks are kept. Learning records are not backed up to the cloud.';
 
   @override
   String get userSyncStart => 'Start syncing';

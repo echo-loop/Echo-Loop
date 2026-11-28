@@ -6,6 +6,8 @@ import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
+import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
+import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
@@ -42,6 +44,7 @@ class SyncDevice {
   late final SyncRepository repository;
   late final CommunityCollectionRepository collections;
   late UserSyncService service;
+  late final PodcastSubscriptionRepository podcasts;
   late ProviderContainer container;
   late final Directory _directory;
   final Dio _apiDio = Dio();
@@ -58,10 +61,15 @@ class SyncDevice {
       createClientId: createClientId,
     );
     _directory = Directory.systemTemp.createTempSync('user-sync-$name-');
+    final removal = SubscriptionCollectionRemoval(
+      database,
+      docsDir: () async => _directory,
+    );
+    podcasts = PodcastSubscriptionRepository(database, removal);
     collections = CommunityCollectionRepository(
       database: database,
       api: CommunityCollectionApi.withDio(_apiDio),
-      docsDir: () async => _directory,
+      removal: removal,
       placeholderName: () => '共享合集（资料待补全）',
     );
     _createService(enabled: enabled);
@@ -71,6 +79,7 @@ class SyncDevice {
     service = UserSyncService(
       repository: repository,
       collections: collections,
+      podcasts: podcasts,
       createRemote: remoteFor,
       currentUserId: () => userId,
       refreshLocal: _reloadVisible,

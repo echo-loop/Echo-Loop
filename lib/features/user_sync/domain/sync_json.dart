@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// 与服务端 JavaScript 安全整数范围保持一致。
 const maxSyncInteger = 9007199254740991;
 
@@ -32,6 +34,19 @@ String syncString(Object? value, {int? maxLength}) {
     throw const FormatException('同步字符串字段无效');
   }
   return value;
+}
+
+const maxPodcastKeyBytes = 2048;
+
+String syncNaturalKey(Object? value, String entityType) {
+  if (entityType != 'podcast_subscription') {
+    return syncString(value, maxLength: 256);
+  }
+  final key = syncString(value);
+  if (utf8.encode(key).length > maxPodcastKeyBytes) {
+    throw const FormatException('播客订阅键超出同步协议范围');
+  }
+  return key;
 }
 
 String? syncNullableString(Map<String, Object?> json, String key) {

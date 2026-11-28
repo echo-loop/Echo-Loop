@@ -2115,7 +2115,7 @@
   "@podcastUnsubscribeConfirmTitle": {
     "placeholders": { "name": { "type": "String" } }
   },
-  "podcastUnsubscribeConfirmMessage": "All episodes and downloaded audio files in this collection will be deleted.",
+  "podcastUnsubscribeConfirmMessage": "This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.",
   "podcastFeedInfo": "Feed Info",
   "podcastDetails": "Details",
   "podcastEpisodeMeta": "Episode Info",
@@ -2515,8 +2515,8 @@
   "usageFeatureListenRepeat": "Cloud recognition",
   "usageCurrentDay": "Today",
   "usageCurrentWeek": "Current Week",
-  "usageCurrentMonth": "Current Month",
-  "userSyncTitle": "Sync shared collections",
+  "usageCurrentMonth": "Current Month",,
+  "userSyncTitle": "Sync collections and podcasts"
   "userSyncDataTitle": "Sync data",
   "userSyncScope": "Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.",
   "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",
@@ -2533,7 +2533,7 @@
   "userSyncCloud": "Use cloud subscriptions",
   "userSyncMerge": "Merge both",
   "userSyncLocal": "Use this device",
-  "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and their unshared audio and learning records. Learning records are not backed up to the cloud.",
+  "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Saved words and chunks are kept. Learning records are not backed up to the cloud.",
   "userSyncStart": "Start syncing",
   "userSyncLater": "Later",
   "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",

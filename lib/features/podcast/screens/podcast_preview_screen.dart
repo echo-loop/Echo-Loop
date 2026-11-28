@@ -20,11 +20,13 @@ import '../../../services/app_logger.dart';
 import '../../../widgets/common/transcript_cc_badge.dart';
 import '../../../theme/app_theme.dart';
 import '../../../theme/list_item_text_styles.dart';
+import '../../../widgets/app_toast.dart';
 import '../../auth/sign_in_required_dialog.dart';
 import '../podcast_info_sheet.dart';
 import '../podcast_models.dart';
 import '../podcast_preview_provider.dart';
 import '../podcast_repository.dart';
+import '../podcast_sync_key.dart';
 import '../widgets/podcast_feed_summary_header.dart';
 import '../widgets/podcast_subscribe_tile.dart';
 
@@ -56,10 +58,7 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _arg.title,
-          style: collectionTitleStyle(Theme.of(context)),
-        ),
+        title: Text(_arg.title, style: collectionTitleStyle(Theme.of(context))),
       ),
       body: Column(
         children: [
@@ -207,12 +206,20 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
       if ((_arg.feedUrl ?? '').trim().isNotEmpty) _arg.feedUrl!.trim(),
       if (preview.value != null) preview.value!.meta.feedUrl.trim(),
     };
-    if (candidates.isEmpty) return null;
+    final key = PodcastSyncKey.derive(
+      inputUrl: _arg.sourceUrlForSubscription,
+      feedUrl: candidates.firstOrNull,
+    );
     final state = ref.watch(collectionListProvider);
     for (final c in state.collections) {
-      if (c.isPodcast &&
-          c.podcastFeedUrl != null &&
-          candidates.contains(c.podcastFeedUrl!.trim())) {
+      if (!c.isPodcast) continue;
+      final localKey = PodcastSyncKey.derive(
+        inputUrl: c.podcastInputUrl,
+        feedUrl: c.podcastFeedUrl,
+      );
+      if (key != null
+          ? localKey?.value == key.value
+          : candidates.contains(c.podcastFeedUrl?.trim())) {
         return c;
       }
     }
@@ -231,11 +238,10 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
 
     setState(() => _subscribing = true);
     try {
-      final appleUrl = _arg.applePodcastUrl?.trim() ?? '';
       await ref
           .read(podcastRepositoryProvider)
           .createAndFetch(
-            appleUrl.isNotEmpty ? appleUrl : _inputUrl,
+            _arg.sourceUrlForSubscription,
             seed: PodcastSubscriptionSeed(
               title: _arg.title,
               imageUrl: _arg.imageUrl,
@@ -244,22 +250,21 @@ class _PodcastPreviewScreenState extends ConsumerState<PodcastPreviewScreen> {
             ),
           );
       if (!mounted) return;
-      // 订阅成功后停留在本页：collectionListProvider 更新会使 CTA/单集自动
-      // 翻成「去学习」，仅提示成功、不导航。
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
-    } on PodcastAlreadySubscribedException catch (e) {
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: l10n.enrollSucceeded,
+      );
+    } on PodcastAlreadySubscribedException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.podcastAlreadySubscribed(e.collectionName)),
-        ),
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: l10n.podcastAlreadySubscribed(error.collectionName),
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.podcastPreviewSubscribeFailed)),
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: l10n.podcastPreviewSubscribeFailed,
       );
     } finally {
       if (mounted) setState(() => _subscribing = false);

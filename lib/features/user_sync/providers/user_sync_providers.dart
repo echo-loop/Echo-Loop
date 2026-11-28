@@ -19,6 +19,9 @@ import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
+import '../data/podcast_subscription_repository.dart';
+import '../data/subscription_collection_removal.dart';
+import '../../podcast/podcast_repository.dart';
 
 final userSyncServiceProvider = Provider<UserSyncService>((ref) {
   final database = ref.watch(appDatabaseProvider);
@@ -39,6 +42,38 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     enabled: ref.read(enabledFlag),
     repository: SyncRepository(database: database),
     collections: ref.watch(communityCollectionRepositoryProvider),
+    podcasts: PodcastSubscriptionRepository(
+      database,
+      ref.watch(subscriptionCollectionRemovalProvider),
+    ),
+    refreshPodcasts: () async {
+      if (!ref.mounted) return;
+      final pending = ref
+          .read(collectionListProvider)
+          .rawCollections
+          .where(
+            (row) =>
+                row.isPodcast &&
+                !row.hasPodcastFeedMeta &&
+                !row.hasPodcastRefreshError,
+          )
+          .iterator;
+      Future<void> refreshNext() async {
+        while (ref.mounted && pending.moveNext()) {
+          final id = pending.current.id;
+          try {
+            await ref.read(podcastRepositoryProvider).refresh(id);
+          } catch (error) {
+            AppLogger.log(
+              'UserSync',
+              '播客补全失败 event=podcast_refresh_failed errorType=${error.runtimeType}',
+            );
+          }
+        }
+      }
+
+      await Future.wait([refreshNext(), refreshNext()]);
+    },
     currentUserId: currentUserId,
     createRemote: (userId) {
       final coordinator = ref.read(supabaseTokenCoordinatorProvider);

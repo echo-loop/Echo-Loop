@@ -42,14 +42,13 @@ class PodcastUrlResolver {
   /// 从 Apple Podcasts URL 提取 podcast ID（id123456789）。
   static String? extractApplePodcastId(Uri uri) {
     final host = uri.host;
-    if (!host.contains('podcasts.apple.com') &&
-        !host.contains('itunes.apple.com')) {
+    if (host != 'podcasts.apple.com' && host != 'itunes.apple.com') {
       return null;
     }
     for (final seg in uri.pathSegments.reversed) {
       if (seg.startsWith('id') && seg.length > 2) {
         final id = seg.substring(2);
-        if (int.tryParse(id) != null) return id;
+        if (RegExp(r'^[0-9]+$').hasMatch(id)) return id;
       }
     }
     return null;

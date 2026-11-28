@@ -45,7 +45,12 @@ class PodcastRefreshController {
     final collections = _ref
         .read(collectionListProvider)
         .rawCollections
-        .where((collection) => collection.isPodcast)
+        .where(
+          (collection) =>
+              collection.isPodcast &&
+              ((collection.podcastFeedUrl?.isNotEmpty ?? false) ||
+                  (collection.podcastInputUrl?.isNotEmpty ?? false)),
+        )
         .toList(growable: false);
     if (collections.isEmpty) {
       AppLogger.log('PodcastRefresh', 'refreshIfStale skipped: no podcasts');
@@ -62,14 +67,13 @@ class PodcastRefreshController {
     for (final collection in collections) {
       try {
         await repository.refresh(collection.id, force: false);
-      } catch (error, stackTrace) {
+      } catch (error) {
         failures += 1;
         AppLogger.log(
           'PodcastRefresh',
           'refresh failed collectionId=${collection.id} '
-              'name=${collection.name} error=$error',
+              'event=podcast_refresh_failed errorType=${error.runtimeType}',
         );
-        AppLogger.log('PodcastRefresh', stackTrace.toString());
       }
     }
 

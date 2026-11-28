@@ -20,6 +20,7 @@ import '../features/remote_config/remote_config_providers.dart';
 import '../features/auth/sign_in_required_dialog.dart';
 import '../features/podcast/podcast_info_sheet.dart';
 import '../features/user_region/user_region_providers.dart';
+import '../features/user_sync/providers/user_sync_providers.dart';
 import '../models/collection.dart';
 import '../models/collection_content_status.dart';
 import '../providers/collection_provider.dart';
@@ -532,6 +533,13 @@ class _CollectionListTile extends ConsumerWidget {
                                   source: collection.source,
                                   isDeprecated: collection.isDeprecated,
                                 ),
+                                if (collection.isPodcast &&
+                                    contentStatus ==
+                                        CollectionContentStatus.loading)
+                                  Text(
+                                    l10n.collectionContentLoading,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
                                 if (contentStatus ==
                                     CollectionContentStatus.failed)
                                   _RefreshFailedChip(
@@ -1014,7 +1022,7 @@ List<PopupMenuEntry<String>> _buildPodcastMenuItems(
 }
 
 /// 退订 podcast 合集（彻底清理单集记录、已下载文件与关联数据后删除合集）。
-void _showPodcastUnsubscribeDialog(
+Future<void> _showPodcastUnsubscribeDialog(
   BuildContext context,
   WidgetRef ref,
   Collection collection,
@@ -1031,9 +1039,14 @@ void _showPodcastUnsubscribeDialog(
     confirmLabel: l10n.podcastUnsubscribe,
     cancelLabel: l10n.cancel,
   );
-  if (confirmed == true) {
-    ref
-        .read(collectionListProvider.notifier)
-        .unsubscribePodcastCollection(collection.id);
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await ref.read(userSyncServiceProvider).unsubscribePodcast(collection.id);
+  } catch (_) {
+    if (!context.mounted) return;
+    showAppToast(
+      overlayState: Overlay.of(context, rootOverlay: true),
+      message: l10n.userSyncFailed,
+    );
   }
 }
