@@ -380,17 +380,6 @@ class CommunityCollectionRepository {
     await cleanupRemovedFiles();
   }
 
-  /// 与音频素材按 audio_item_id 关联的学习及个人数据表。
-  static const _audioScopedTables = [
-    'learning_progresses',
-    'stage_completions',
-    'playback_states',
-    'bookmarks',
-    'saved_words',
-    'saved_sense_groups',
-    'audio_item_tags',
-  ];
-
   /// 在一个事务内移除合集。素材按批量语句处理：先解除本合集的全部关联，再一次性清理
   /// 不再被任何合集引用的素材及其学习数据，避免逐条查询和删除造成大量数据库往返。
   Future<void> removeDatabase(String localCollectionId) async {
@@ -407,20 +396,19 @@ class CommunityCollectionRepository {
             row.audioItemId,
         };
         final orphanIds = audioIds.difference(stillLinked);
+        AppLogger.log(
+          _logTag,
+          '已确定社区合集音频删除范围 event=collection_audio_removal_planned '
+          'linkedAudios=${audioIds.length} sharedAudios=${stillLinked.length} '
+          'targetAudios=${orphanIds.length}',
+        );
         if (orphanIds.isNotEmpty) {
           orphanedAudioRows.addAll(
             await (_db.select(
               _db.audioItems,
             )..where((row) => row.id.isIn(orphanIds))).get(),
           );
-          final placeholders = List.filled(orphanIds.length, '?').join(', ');
-          for (final table in _audioScopedTables) {
-            await _db.customStatement(
-              'DELETE FROM $table WHERE audio_item_id IN ($placeholders)',
-              orphanIds.toList(),
-            );
-          }
-          await _db.audioItemDao.hardDeleteMany(orphanIds);
+          await _db.audioItemDao.hardDeleteManyWithLearningCleanup(orphanIds);
         }
       }
       await _db.collectionDao.hardDelete(localCollectionId);

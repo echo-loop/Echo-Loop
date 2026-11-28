@@ -641,39 +641,49 @@ class UserSyncService {
     final generation = _generation;
     final stopwatch = Stopwatch()..start();
     final client = await _repository.getOrCreateClient(userId);
-    final removed = await _repository.inSession(
-      () => _isCurrent(generation, userId),
-      () async {
-        final local = await _collections.getById(localId);
-        if (local == null) {
-          // 上一次取消已经移除本地合集（例如界面未及时刷新时重复点击），无需再处理。
-          _log('取消的合集已不存在，忽略重复取消 event=unsubscribe_already_removed');
-          return false;
-        }
-        if (local.source != 'community' ||
-            local.remoteId == null ||
-            local.syncOwnerUserId != null && local.syncOwnerUserId != userId) {
-          throw StateError('社区订阅不存在或属于其它账号');
-        }
-        if (local.syncOwnerUserId == null) {
-          // 仅本机合集（首次同步前的旧订阅或未能同步的订阅）不在云端，直接删除本机资料。
-          await _collections.removeDatabase(localId);
-          _log('移除仅本机合集，不生成云端取消 event=local_only_removed');
+    final bool removed;
+    try {
+      removed = await _repository.inSession(
+        () => _isCurrent(generation, userId),
+        () async {
+          final local = await _collections.getById(localId);
+          if (local == null) {
+            // 上一次取消已经移除本地合集（例如界面未及时刷新时重复点击），无需再处理。
+            _log('取消的合集已不存在，忽略重复取消 event=unsubscribe_already_removed');
+            return false;
+          }
+          if (local.source != 'community' ||
+              local.remoteId == null ||
+              local.syncOwnerUserId != null &&
+                  local.syncOwnerUserId != userId) {
+            throw StateError('社区订阅不存在或属于其它账号');
+          }
+          if (local.syncOwnerUserId == null) {
+            // 仅本机合集（首次同步前的旧订阅或未能同步的订阅）不在云端，直接删除本机资料。
+            await _collections.removeDatabase(localId);
+            _log('移除仅本机合集，不生成云端取消 event=local_only_removed');
+            return true;
+          }
+          final baseline = (await _repository.authoritativeRecords(
+            client.scope,
+          )).where((record) => record.naturalKey == local.remoteId).firstOrNull;
+          await _enqueue(
+            client.scope,
+            local.remoteId!,
+            false,
+            baseline?.serverVersion,
+            () => _collections.removeDatabase(localId),
+          );
           return true;
-        }
-        final baseline = (await _repository.authoritativeRecords(client.scope))
-            .where((record) => record.naturalKey == local.remoteId)
-            .firstOrNull;
-        await _enqueue(
-          client.scope,
-          local.remoteId!,
-          false,
-          baseline?.serverVersion,
-          () => _collections.removeDatabase(localId),
-        );
-        return true;
-      },
-    );
+        },
+      );
+    } catch (error) {
+      _log(
+        '取消订阅事务未提交 event=unsubscribe_rolled_back '
+        'errorType=${error.runtimeType} elapsedMs=${stopwatch.elapsedMilliseconds}',
+      );
+      rethrow;
+    }
     if (!removed) return;
     _log(
       '取消订阅本地提交 event=unsubscribe_committed elapsedMs=${stopwatch.elapsedMilliseconds}',

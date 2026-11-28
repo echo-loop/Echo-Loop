@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../database/providers.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
+import '../../../providers/learning_session/favorite_review_due_count_provider.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
@@ -30,6 +31,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       ref.read(audioLibraryProvider.notifier).loadLibrary(),
       ref.read(collectionListProvider.notifier).loadCollections(),
     ]);
+    if (ref.mounted) ref.invalidate(favoriteSentenceDueCountProvider);
   }
 
   final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);

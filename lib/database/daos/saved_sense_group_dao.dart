@@ -233,8 +233,8 @@ class SavedSenseGroupDao extends DatabaseAccessor<AppDatabase>
   ///
   /// 必须在删除 `audio_items` 前执行；否则 FK SET NULL 后将无法再按
   /// audioItemId 定位这些冗余上下文字段。
-  Future<void> clearContextForAudios(Set<String> audioItemIds) {
-    if (audioItemIds.isEmpty) return Future.value();
+  Future<int> clearContextForAudios(Set<String> audioItemIds) {
+    if (audioItemIds.isEmpty) return Future.value(0);
     return (update(
       savedSenseGroups,
     )..where((t) => t.audioItemId.isIn(audioItemIds))).write(

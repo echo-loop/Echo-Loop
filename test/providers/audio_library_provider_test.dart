@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:echo_loop/services/app_logger.dart';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:echo_loop/database/app_database.dart' show SavedWordsCompanion;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:echo_loop/database/providers.dart';
@@ -250,6 +254,39 @@ void main() {
     AudioItem item(String id, String audioPath) {
       return createTestAudioItem(id: id, name: id, audioPath: audioPath);
     }
+
+    test('删除本机音频时保留收藏单词并清理来源', () async {
+      final database = container.read(appDatabaseProvider);
+      final notifier = container.read(audioLibraryProvider.notifier);
+      await notifier.addAudioItems([item('episode', 'episode.m4a')]);
+      final now = DateTime.utc(2026);
+      await database
+          .into(database.savedWords)
+          .insert(
+            SavedWordsCompanion.insert(
+              word: 'episode',
+              audioItemId: const Value('episode'),
+              sentenceText: const Value('来源'),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await notifier.removeAudioItems({'episode'});
+      final word = await database.select(database.savedWords).getSingle();
+      expect(word.word, 'episode');
+      expect(word.audioItemId, isNull);
+      expect(word.sentenceText, isNull);
+      expect(
+        AppLogger.instance.entries
+            .lastWhere(
+              (entry) =>
+                  entry.tag == 'AudioLib' &&
+                  entry.message.contains('event=audio_removal_committed'),
+            )
+            .message,
+        contains('targetAudios=1'),
+      );
+    });
 
     test('保留仍被其他 AudioItem 引用的底层音频文件', () async {
       final file = File('${tempDir.path}/audios/imported/shared.m4a');

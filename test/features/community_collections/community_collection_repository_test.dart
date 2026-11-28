@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:echo_loop/services/app_logger.dart';
+
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -8,7 +10,8 @@ import 'package:echo_loop/features/community_collections/data/community_collecti
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:echo_loop/database/app_database.dart' show configureAppDatabaseConnection;
+import 'package:echo_loop/database/app_database.dart'
+    show configureAppDatabaseConnection;
 
 class _FakeCommunityApi extends CommunityCollectionApi {
   _FakeCommunityApi() : super.withDio(Dio());
@@ -76,7 +79,9 @@ void main() {
   late db.AppDatabase database;
 
   setUp(() {
-    database = db.AppDatabase(NativeDatabase.memory(setup: configureAppDatabaseConnection));
+    database = db.AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
   });
 
   tearDown(() async {
@@ -93,9 +98,8 @@ void main() {
 
       final localId = await repository.enroll('remote-1');
       final collection = await database.collectionDao.getById(localId);
-      final audioId = (await database.collectionDao.getAudioIds(
-        localId,
-      )).single;
+      final audioId = (await database.collectionDao.getAudioIds(localId))
+          .single;
       final audio = await database.audioItemDao.getById(audioId);
       final junction = await (database.select(
         database.collectionAudioItems,
@@ -248,15 +252,105 @@ void main() {
       docsDir: () async => Directory.systemTemp,
     );
 
+    for (final id in ['only-1', 'shared']) {
+      await database
+          .into(database.savedWords)
+          .insert(
+            db.SavedWordsCompanion.insert(
+              word: id,
+              audioItemId: Value(id),
+              sentenceText: const Value('来源'),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await database
+          .into(database.savedSenseGroups)
+          .insert(
+            db.SavedSenseGroupsCompanion.insert(
+              phraseText: id,
+              displayText: id,
+              audioItemId: Value(id),
+              sentenceText: const Value('来源'),
+              groupStartMs: const Value(1),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await database.bookmarkDao.addBookmark(
+        db.BookmarksCompanion.insert(
+          audioItemId: id,
+          memorySubjectId: Value(id),
+          sentenceText: '来源',
+          startTime: 0,
+          endTime: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await database
+          .into(database.memorySchedules)
+          .insert(
+            db.MemorySchedulesCompanion.insert(
+              id: id,
+              namespace: 'saved_sentence',
+              subjectId: id,
+              profileId: 'test',
+              profileVersion: 1,
+              modelId: 'test',
+              modelStateVersion: 1,
+              phase: 'newItem',
+              status: 'active',
+              dueAt: now,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+    }
+
     await repository.remove('batch');
+    final cleanup = AppLogger.instance.entries.lastWhere(
+      (entry) => entry.message.contains('event=audio_learning_cleanup_applied'),
+    );
+    expect(
+      cleanup.message,
+      contains('targetAudios=2 words=1 senseGroups=1 archivedSchedules=1'),
+    );
 
     expect(await database.collectionDao.getById('batch'), isNull);
     expect(await database.audioItemDao.getById('only-1'), isNull);
     expect(await database.audioItemDao.getById('only-2'), isNull);
     expect(await database.learningProgressDao.getByAudioId('only-1'), isNull);
     expect(await database.audioItemDao.getById('shared'), isNotNull);
-    expect(await database.learningProgressDao.getByAudioId('shared'), isNotNull);
+    expect(
+      await database.learningProgressDao.getByAudioId('shared'),
+      isNotNull,
+    );
     expect(await database.collectionDao.getAudioIds('other'), ['shared']);
+    final words = {
+      for (final row in await database.select(database.savedWords).get())
+        row.word: row,
+    };
+    final groups = {
+      for (final row in await database.select(database.savedSenseGroups).get())
+        row.phraseText: row,
+    };
+    expect(words['only-1']!.audioItemId, isNull);
+    expect(words['only-1']!.sentenceText, isNull);
+    expect(groups['only-1']!.audioItemId, isNull);
+    expect(groups['only-1']!.groupStartMs, isNull);
+    expect(words['shared']!.sentenceText, '来源');
+    expect(groups['shared']!.audioItemId, 'shared');
+    expect(await database.bookmarkDao.getByAudioId('only-1'), isEmpty);
+    expect(await database.bookmarkDao.getByAudioId('shared'), hasLength(1));
+    final schedules = {
+      for (final row in await database.select(database.memorySchedules).get())
+        row.id: row,
+    };
+    expect(schedules['only-1']!.status, 'archived');
+    expect(schedules['only-1']!.archivedAt, isNotNull);
+    expect(schedules['only-1']!.revision, 1);
+    expect(schedules['shared']!.status, 'active');
   });
 
   test('移除包含大量音频的合集时全部清理，不受单条语句参数数量限制', () async {
@@ -301,7 +395,12 @@ Future<void> _insertCommunityCollection(
 
 Future<void> _insertAudio(db.AppDatabase database, String id, DateTime now) {
   return database.audioItemDao.upsert(
-    db.AudioItemsCompanion.insert(id: id, name: id, addedDate: now, updatedAt: now),
+    db.AudioItemsCompanion.insert(
+      id: id,
+      name: id,
+      addedDate: now,
+      updatedAt: now,
+    ),
   );
 }
 

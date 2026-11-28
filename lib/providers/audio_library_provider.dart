@@ -1,13 +1,16 @@
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:universal_io/io.dart';
+
 import '../analytics/analytics_providers.dart';
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
 import '../utils/app_data_dir.dart';
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../database/app_database.dart' as db;
 import '../database/providers.dart';
 import '../models/audio_item.dart';
@@ -17,7 +20,7 @@ import '../utils/media_duration.dart';
 import '../utils/transcript_stats.dart';
 import 'collection_provider.dart';
 import 'learning_progress_provider.dart';
-import 'favorite_sentence_lifecycle_provider.dart';
+import 'learning_session/favorite_review_due_count_provider.dart';
 import 'tag_provider.dart';
 
 part 'audio_library_provider.g.dart';
@@ -267,21 +270,15 @@ class AudioLibrary extends _$AudioLibrary {
       removedIds: ids,
     );
 
-    // 清除收藏单词/意群的非 FK 上下文。必须在 hardDeleteMany 之前调用，因为
-    // hardDeleteMany 的 FK SET NULL 会清空 audioItemId，之后无法定位这些行。
-    final savedWordDao = ref.read(savedWordDaoProvider);
-    await savedWordDao.clearContextForAudios(ids);
-    final savedSenseGroupDao = ref.read(savedSenseGroupDaoProvider);
-    await savedSenseGroupDao.clearContextForAudios(ids);
-
-    // FK 级联会直接删除书签，必须先统一归档其 FSRS 快照。
-    final sentenceLifecycle = ref.read(favoriteSentenceLifecycleProvider);
-    for (final id in ids) {
-      await sentenceLifecycle.removeAllForAudio(id);
-    }
-
-    final dao = ref.read(audioItemDaoProvider);
-    await dao.hardDeleteMany(ids);
+    final stopwatch = Stopwatch()..start();
+    await ref.read(audioItemDaoProvider).hardDeleteManyWithLearningCleanup(ids);
+    AppLogger.log(
+      'AudioLib',
+      '音频删除已提交 event=audio_removal_committed '
+          'targetAudios=${ids.length} elapsedMs=${stopwatch.elapsedMilliseconds}',
+    );
+    if (!ref.mounted) return;
+    ref.invalidate(favoriteSentenceDueCountProvider);
 
     state = state.copyWith(
       audioItems: state.audioItems

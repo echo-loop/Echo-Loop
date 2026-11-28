@@ -143,13 +143,12 @@ class FavoriteSentenceLifecycle {
   Future<void> removeAllForAudio(String audioItemId) async {
     await _transaction(() async {
       final dao = _ref.read(bookmarkDaoProvider);
-      final bookmarks = await dao.getByAudioId(audioItemId);
-      for (final bookmark in bookmarks) {
-        final subjectId = bookmark.memorySubjectId;
-        if (subjectId != null && subjectId.isNotEmpty) {
-          await _archiveActive(subjectId);
-        }
-      }
+      await _ref
+          .read(appDatabaseProvider)
+          .favoriteReviewDao
+          .archiveSentenceSchedulesForAudios({
+            audioItemId,
+          }, archivedAt: DateTime.now().toUtc());
       await dao.removeAllForAudio(audioItemId);
     });
     _invalidateDueCount();

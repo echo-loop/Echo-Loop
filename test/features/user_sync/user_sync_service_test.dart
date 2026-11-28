@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:echo_loop/services/app_logger.dart';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
@@ -273,10 +275,82 @@ void main() {
   test('取消订阅与入队失败一起回滚，资料不会被清理', () async {
     await start();
     final id = await service.subscribe(collectionId);
+    final now = DateTime.utc(2026);
+    await database.audioItemDao.upsert(
+      AudioItemsCompanion.insert(
+        id: 'rollback-audio',
+        name: '音频',
+        addedDate: now,
+        updatedAt: now,
+      ),
+    );
+    await database.collectionDao.addAudio(id, 'rollback-audio');
+    await database
+        .into(database.savedWords)
+        .insert(
+          SavedWordsCompanion.insert(
+            word: 'rollback',
+            audioItemId: const Value('rollback-audio'),
+            sentenceText: const Value('来源'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await database.bookmarkDao.addBookmark(
+      BookmarksCompanion.insert(
+        audioItemId: 'rollback-audio',
+        memorySubjectId: const Value('rollback'),
+        sentenceText: '来源',
+        startTime: 0,
+        endTime: 1,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await database
+        .into(database.memorySchedules)
+        .insert(
+          MemorySchedulesCompanion.insert(
+            id: 'rollback',
+            namespace: 'saved_sentence',
+            subjectId: 'rollback',
+            profileId: 'test',
+            profileVersion: 1,
+            modelId: 'test',
+            modelStateVersion: 1,
+            phase: 'newItem',
+            status: 'active',
+            dueAt: now,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    final logStart = AppLogger.instance.entries.length;
     await database.customStatement(
       "CREATE TRIGGER reject_unsubscribe BEFORE INSERT ON sync_mutations WHEN NEW.action = 'unsubscribe' BEGIN SELECT RAISE(ABORT, '模拟队列失败'); END",
     );
     await expectLater(service.unsubscribe(id), throwsA(isA<Exception>()));
+    final messages = AppLogger.instance.entries
+        .skip(logStart)
+        .map((e) => e.message);
+    expect(
+      messages.any((m) => m.contains('event=unsubscribe_rolled_back')),
+      isTrue,
+    );
+    expect(
+      messages.any((m) => m.contains('event=unsubscribe_committed')),
+      isFalse,
+    );
+    expect(await database.collectionDao.getAudioIds(id), ['rollback-audio']);
+    expect(await database.audioItemDao.getById('rollback-audio'), isNotNull);
+    expect(
+      (await database.select(database.savedWords).getSingle()).sentenceText,
+      '来源',
+    );
+    expect(
+      (await database.select(database.memorySchedules).getSingle()).status,
+      'active',
+    );
     expect(await database.collectionDao.getById(id), isNotNull);
     expect((await repository.pendingMutations(await scope())).length, 1);
   });

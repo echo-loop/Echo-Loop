@@ -51,6 +51,36 @@ class FavoriteReviewDao extends DatabaseAccessor<AppDatabase>
   /// 创建收藏复习查询 DAO。
   FavoriteReviewDao(super.db);
 
+  /// 批量归档有效书签的活动快照，保留原有复习历史。
+  Future<int> archiveSentenceSchedulesForAudios(
+    Set<String> ids, {
+    required DateTime archivedAt,
+  }) {
+    if (ids.isEmpty) return Future.value(0);
+    final subjects = selectOnly(bookmarks)
+      ..addColumns([bookmarks.memorySubjectId])
+      ..where(
+        bookmarks.audioItemId.isIn(ids) &
+            bookmarks.deletedAt.isNull() &
+            bookmarks.memorySubjectId.isNotNull() &
+            bookmarks.memorySubjectId.equals('').not(),
+      );
+    return (update(memorySchedules)..where(
+          (row) =>
+              row.namespace.equals(kSavedSentenceNamespace) &
+              row.status.equals('active') &
+              row.subjectId.isInQuery(subjects),
+        ))
+        .write(
+          MemorySchedulesCompanion.custom(
+            status: const Constant('archived'),
+            archivedAt: Variable(archivedAt),
+            updatedAt: Variable(archivedAt),
+            revision: memorySchedules.revision + const Constant(1),
+          ),
+        );
+  }
+
   /// 一条 SQL 查询已到期、有效且来源音频未删除的收藏句。
   Future<List<DueFavoriteSentenceRow>> getDueSentences(
     DateTime dueBeforeOrAt,
