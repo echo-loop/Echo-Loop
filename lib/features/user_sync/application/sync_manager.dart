@@ -32,6 +32,7 @@ class SyncManager {
     required this._repository,
     required this._remote,
     required List<SyncEntityHandler> handlers,
+    this.prepareEntities,
     double Function()? jitter,
     DateTime Function()? now,
     void Function(String)? log,
@@ -46,6 +47,9 @@ class SyncManager {
     }
   }
 
+  /// 在最后一页投影前准备新增实体，同一事务内重新读取入队结果。
+  final Future<Set<String>> Function(SyncScope scope, bool complete)?
+  prepareEntities;
   final SyncRepository _repository;
   final SyncRemoteDataSource _remote;
   final DateTime Function() _now;
@@ -271,8 +275,16 @@ class SyncManager {
   Future<void> _project(
     SyncScope scope,
     List<SyncAuthoritativeRecord> baseline,
-    List<SyncJournalEntry> pending,
-  ) async {
+    List<SyncJournalEntry> pending, {
+    required bool complete,
+  }) async {
+    final prepare = prepareEntities;
+    final deferred = prepare == null
+        ? const <String>{}
+        : await prepare(scope, complete);
+    if (prepare != null && complete) {
+      pending = await _repository.pendingMutations(scope);
+    }
     final records = <(String, String), SyncAuthoritativeRecord>{
       for (final record in baseline)
         (record.entityType, record.naturalKey): record,
@@ -291,6 +303,7 @@ class SyncManager {
           .replay(records[key], mutation);
     }
     for (final handler in _handlers.values) {
+      if (deferred.contains(handler.entityType)) continue;
       await handler.project(
         scope,
         records.values
@@ -479,7 +492,8 @@ class SyncManager {
         onIntentFailed: (entry) => _onIntentFailed(scope, entry),
         isCurrent: isCurrent,
         project: _synchronizeLocal
-            ? (records, pending) => _project(scope, records, pending)
+            ? (records, pending) =>
+                  _project(scope, records, pending, complete: !page.hasMore)
             : null,
       );
       _log(
@@ -566,7 +580,8 @@ class SyncManager {
       onIntentFailed: (entry) => _onIntentFailed(scope, entry),
       isCurrent: isCurrent,
       project: _synchronizeLocal
-          ? (records, pending) => _project(scope, records, pending)
+          ? (records, pending) =>
+                _project(scope, records, pending, complete: true)
           : null,
     );
     _log(

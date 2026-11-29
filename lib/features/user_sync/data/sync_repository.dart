@@ -10,6 +10,8 @@ import '../domain/sync_local_state.dart';
 import '../domain/sync_protocol.dart';
 
 /// 同步元数据的唯一写入口，业务变更通过同一 Drift 连接参与事务。
+enum RestoredSyncStatus { synced, unsynced, unknown }
+
 class SyncRepository {
   SyncRepository({
     required AppDatabase database,
@@ -608,6 +610,35 @@ class SyncRepository {
     return rows.map(_entry).toList(growable: false);
   }
 
+  // 恢复来源与首次计划在同一列中保存，首次事务提交时直接替换。
+  static const _restorePrefix = 'restore:';
+
+  Future<void> saveRestoredSyncStatus(
+    SyncScope scope,
+    RestoredSyncStatus status,
+  ) => saveInitialPlan(scope, '$_restorePrefix${status.name}');
+
+  Future<RestoredSyncStatus?> restoredSyncStatus(String userId) async {
+    final row = await (_db.select(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(userId))).getSingleOrNull();
+    final value = row?.initialSyncPlanJson;
+    if (value == null || !value.startsWith(_restorePrefix)) return null;
+    return RestoredSyncStatus.values.byName(
+      value.substring(_restorePrefix.length),
+    );
+  }
+
+  Future<SyncClientState?> findClient(String userId) async {
+    final row = await (_db.select(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(userId))).getSingleOrNull();
+    return row == null ? null : _client(row);
+  }
+
+  Future<bool> hasSyncClients() async =>
+      (await (_db.select(_db.syncClientStates)..limit(1)).get()).isNotEmpty;
+
   Future<void> saveInitialPlan(SyncScope scope, String planJson) async {
     await requireClient(scope);
     await (_db.update(
@@ -656,7 +687,9 @@ class SyncRepository {
         lastIssuedMutationId: const Value(0),
         committedMutationId: const Value(0),
         acknowledgedMutationId: const Value(0),
-        initialSyncPlanJson: const Value(null),
+        initialSyncPlanJson: (await requireClient(scope)).firstSyncCompleted
+            ? const Value.absent()
+            : const Value(null),
         updatedAt: Value(_now()),
       ),
     );
@@ -690,7 +723,10 @@ class SyncRepository {
     pullCursor: row.pullCursor,
     bootstrapCompleted: row.bootstrapCompleted,
     firstSyncCompleted: row.firstSyncCompleted,
-    initialSyncPlanJson: row.initialSyncPlanJson,
+    initialSyncPlanJson:
+        row.initialSyncPlanJson?.startsWith(_restorePrefix) == true
+        ? null
+        : row.initialSyncPlanJson,
     lastSuccessfulSyncAt: row.lastSuccessfulSyncAt,
   );
 

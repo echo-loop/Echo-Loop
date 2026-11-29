@@ -88,13 +88,13 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
       ),
     );
     await simulator.waitFor(find.widgetWithText(ListTile, '同步数据'));
-    await simulator.tap(
-      find.widgetWithText(ListTile, '同步数据'),
-      action: 'open_initial_sync_choice',
-    );
-    expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
-    expect(find.text('本机 1 个 · 云端 0 个'), findsOneWidget);
     if (hasCloudHistory) {
+      await simulator.tap(
+        find.widgetWithText(ListTile, '同步数据'),
+        action: 'open_initial_sync_choice',
+      );
+      expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
+      expect(find.text('本机 1 个 · 云端 0 个'), findsOneWidget);
       expect(find.text('以云端为准'), findsOneWidget);
       expect(find.text('合并两端'), findsOneWidget);
       expect(find.text('以本机为准'), findsOneWidget);
@@ -103,20 +103,22 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
         action: 'select_cloud_subscriptions',
       );
       expect(find.textContaining('学习记录尚未上云'), findsOneWidget);
-    }
-    final syncCompleted = service.states.firstWhere(
-      (state) =>
-          state.phase == SyncPhase.idle &&
-          !state.awaitingChoice &&
-          !state.isInitializing,
-    );
-    await tester.runAsync(() async {
-      await simulator.tap(
-        find.text('开始同步'),
-        action: 'confirm_initial_sync_choice',
+      final syncCompleted = service.states.firstWhere(
+        (state) =>
+            state.phase == SyncPhase.idle &&
+            !state.awaitingChoice &&
+            !state.isInitializing,
       );
-      await syncCompleted.timeout(const Duration(seconds: 10));
-    });
+      await tester.runAsync(() async {
+        await simulator.tap(
+          find.text('开始同步'),
+          action: 'confirm_initial_sync_choice',
+        );
+        await syncCompleted.timeout(const Duration(seconds: 10));
+      });
+    } else {
+      expect(find.byType(AlertDialog), findsNothing);
+    }
     // 后台轮询可持续安排帧；等待明确业务目标，不要求原生窗口全局静止。
     await tester.pump(const Duration(milliseconds: 100));
     final client = await tester.runAsync(
@@ -134,7 +136,7 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
     final completed = messages.indexWhere(
       (message) => message.contains('event=first_sync_completed'),
     );
-    expect(choice, greaterThanOrEqualTo(0));
+    if (hasCloudHistory) expect(choice, greaterThanOrEqualTo(0));
     expect(completed, greaterThan(choice));
     expect(messages.any((message) => message.contains('同步业务失败')), isFalse);
   });

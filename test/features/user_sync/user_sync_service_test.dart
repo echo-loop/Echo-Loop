@@ -180,6 +180,36 @@ void main() {
     );
   });
 
+  test('全新云端自动上传本机订阅', () async {
+    await addLegacy();
+    await start();
+    expect(service.state.awaitingChoice, isFalse);
+    expect(server.subscribed, isTrue);
+    expect(
+      (await repository.requireClient(await scope())).firstSyncCompleted,
+      isTrue,
+    );
+  });
+
+  test('已同步备份重新拉取云端，旧订阅不会自动恢复', () async {
+    await addLegacy();
+    await start();
+    final pushes = server.sent.length;
+    server.applyRemote(collectionId, subscribe: false);
+    await service.suspendForDatabaseReplacement();
+    await resetUserSyncForRestoredDatabase(
+      repository: repository,
+      collections: collections,
+      userId: currentUser,
+    );
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(service.state.awaitingChoice, isFalse);
+    expect(server.sent, hasLength(pushes));
+    expect(server.subscribed, isFalse);
+  });
+
   test('升级后自动补传已有播客，不要求重新选择同步策略', () async {
     const podcastUrl = 'https://example.com/legacy-feed';
     await addLegacyPodcast(inputUrl: podcastUrl);
@@ -214,6 +244,54 @@ void main() {
     await service.dispose();
     service = createService();
     await start();
+    expect(server.sent, hasLength(1));
+  });
+
+  test('旧设备先关闭同步，开启后完整拉取并补传播客', () async {
+    const url = 'https://example.com/legacy-feed';
+    await addLegacyPodcast(inputUrl: url);
+    await repository.getOrCreateClient(currentUser!);
+    await (database.update(
+      database.syncClientStates,
+    )..where((row) => row.userId.equals(currentUser!))).write(
+      const SyncClientStatesCompanion(
+        bootstrapCompleted: Value(true),
+        firstSyncCompleted: Value(true),
+      ),
+    );
+    await service.dispose();
+    service = createService(enabled: false);
+    await start();
+    expect(server.calls, isEmpty);
+    await service.setEnabled(true);
+    expect(server.sent.single.naturalKey, url);
+    expect(service.state.awaitingChoice, isFalse);
+  });
+
+  test('备份中的待传操作触发首次选择，旧队列不自动重放', () async {
+    await addLegacy();
+    await start();
+    final original = await scope();
+    await repository.enqueue(
+      scope: original,
+      entityType: 'collection_subscription',
+      naturalKey: collectionId,
+      action: 'unsubscribe',
+      baseVersion: null,
+      data: {'collectionId': collectionId},
+      writeLocal: (_) async {},
+    );
+    await service.suspendForDatabaseReplacement();
+    await resetUserSyncForRestoredDatabase(
+      repository: repository,
+      collections: collections,
+      userId: currentUser,
+    );
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+    expect((await scope()).clientId, isNot(original.clientId));
     expect(server.sent, hasLength(1));
   });
 
@@ -369,6 +447,7 @@ void main() {
   }
 
   test('选择前本地操作重建 Client ID，选择后的取消不会被初始化覆盖', () async {
+    server.version = 1;
     await start();
     final before = await scope();
     final id = await service.subscribe(collectionId);
@@ -385,6 +464,7 @@ void main() {
   });
 
   test('选择后断网重启恢复计划，不再次弹出选择', () async {
+    server.version = 1;
     await addLegacy();
     await start();
     server.offline = true;
@@ -452,6 +532,7 @@ void main() {
   });
 
   test('取消订阅与入队失败一起回滚，资料不会被清理', () async {
+    server.version = 1;
     await start();
     final id = await service.subscribe(collectionId);
     final now = DateTime.utc(2026);
@@ -584,6 +665,7 @@ void main() {
   });
 
   test('首次合并时旧订阅被拒绝：保留学习资料为仅本机，首次同步仍完成', () async {
+    server.version = 1;
     await addLegacy();
     await addAudio('legacy', 'studied');
     server.unsubscribable.add(collectionId);
@@ -610,6 +692,7 @@ void main() {
   });
 
   test('首次选择不上传本机已知下架的旧订阅，保留为仅本机', () async {
+    server.version = 1;
     await addLegacy(deprecatedAt: DateTime.utc(2026));
     await addLegacy(id: 'active', remoteId: otherCollectionId);
     await start();
@@ -631,6 +714,7 @@ void main() {
   });
 
   test('无变化的轮询不刷新本地列表和内容，云端变化时才刷新', () async {
+    server.version = 1;
     await start();
     await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.requestSync();
@@ -641,9 +725,7 @@ void main() {
     expect(localRefreshes, local);
     expect(contentRefreshes, content);
     // 其它设备订阅后，本机投影变化才刷新一次。
-    server.subscribed = true;
-    server.version = 1;
-    server.changes.add({'seq': 1, ...remoteRecord(1)});
+    server.applyRemote(collectionId, subscribe: true);
     await service.requestSync();
     expect(localRefreshes, local + 1);
     expect(contentRefreshes, content + 1);
@@ -651,6 +733,7 @@ void main() {
   });
 
   test('同步身份与服务端不一致时重置该账号，保留资料并重新首次选择', () async {
+    server.version = 1;
     await start();
     await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final id = await service.subscribe(collectionId);
@@ -674,6 +757,7 @@ void main() {
   });
 
   test('恢复备份后重置全部同步身份，资料保留并重新首次选择', () async {
+    server.version = 1;
     await start();
     await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final id = await service.subscribe(collectionId);
@@ -700,6 +784,7 @@ void main() {
   });
 
   test('远程开关关闭时不请求同步、不提示选择，本地操作照常入队', () async {
+    server.version = 1;
     service = createService(enabled: false);
     await start();
     expect(server.calls, isEmpty);
@@ -715,6 +800,7 @@ void main() {
   });
 
   test('退出只移除该账号订阅，普通合集、共享音频及其它账号队列保留', () async {
+    server.version = 1;
     await start();
     final community = await service.subscribe(collectionId);
     await database.collectionDao.upsert(

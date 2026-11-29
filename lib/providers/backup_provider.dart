@@ -65,6 +65,8 @@ Future<BackupManifest> performImport(
   void Function(BackupProgress)? onProgress,
 }) async {
   final service = ref.read(backupServiceProvider);
+  final sync = ref.read(userSyncServiceProvider);
+  final userId = await sync.checkRestoreAccount();
   PreparedBackupImport? prepared;
   AppliedBackupImport? applied;
   AppDatabase? candidateDatabase;
@@ -79,7 +81,7 @@ Future<BackupManifest> performImport(
     );
 
     // 同步循环会在旧连接上写事务，关闭数据库前必须停止并等待其退出。
-    await ref.read(userSyncServiceProvider).suspendForDatabaseReplacement();
+    await sync.suspendForDatabaseReplacement(expectedUserId: userId);
     syncSuspended = true;
     await closeCurrentDatabase(
       studyTimeService: ref.read(studyTimeServiceProvider),
@@ -95,6 +97,7 @@ Future<BackupManifest> performImport(
     AppLogger.log('Backup', 'candidate_database_opened');
     // 备份中的同步身份可能仍在其它设备使用，在新同步会话启动前重置。
     await resetUserSyncForRestoredDatabase(
+      userId: userId,
       repository: SyncRepository(database: candidateDatabase),
       podcasts: PodcastSubscriptionRepository(
         candidateDatabase,
@@ -106,13 +109,16 @@ Future<BackupManifest> performImport(
       ),
     );
     AppLogger.log('Backup', 'event=restored_sync_identity_reset');
+    sync.verifyRestoreAccount(userId);
     switchAppDatabase(candidateDatabase, (p) => ref.invalidate(p));
     await _reloadDatabaseProviders(ref);
     // 可重新下载的资源不进入备份。恢复后重建母语相关状态。
     ref.invalidate(appSettingsProvider);
     ref.read(appSettingsProvider);
     AppLogger.log('Backup', 'database_providers_reloaded');
+    sync.verifyRestoreAccount(userId);
     await applied.commit();
+    unawaited(ref.read(userSyncServiceProvider).requestSync(reason: 'restore'));
     AppLogger.log('Backup', 'restore_committed');
 
     return prepared.manifest;
@@ -125,6 +131,11 @@ Future<BackupManifest> performImport(
       final fallbackDb = AppDatabase(openConnectionWithName('echo_loop.db'));
       switchAppDatabase(fallbackDb, (p) => ref.invalidate(p));
       await _reloadDatabaseProviders(ref);
+      unawaited(
+        ref
+            .read(userSyncServiceProvider)
+            .requestSync(reason: 'restore_rollback'),
+      );
       AppLogger.log('Backup', 'fallback_database_reopened');
     } else if (syncSuspended) {
       // 数据库未切换时 Provider 不会重建，主动重建以恢复同步。
@@ -142,8 +153,6 @@ Future<void> _reloadDatabaseProviders(WidgetRef ref) async {
   await ref.read(collectionListProvider.notifier).loadCollections();
   await ref.read(tagListProvider.notifier).loadTags();
   await ref.read(learningProgressProvider.notifier).loadAll();
-  // 同步服务随数据库重建，没有登录事件触发，按当前账号重新建立同步会话。
-  unawaited(ref.read(userSyncServiceProvider).requestSync(reason: 'restore'));
 }
 
 /// 获取当前平台标识

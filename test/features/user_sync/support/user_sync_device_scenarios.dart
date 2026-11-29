@@ -14,7 +14,7 @@ import 'sync_scenario.dart';
 class _Scenario extends SyncScenario {
   _Scenario(super.tester);
 
-  final server = MemoryServer();
+  final server = MemoryServer()..version = 1;
 
   /// [accounts] 为其它账号使用的服务端；未列出的账号使用 [server]。
   Future<SyncDevice> device(
@@ -163,8 +163,8 @@ void userSyncDeviceScenarios() {
       s.logs.expectInOrder([
         ('push_sent', {'mutationId': '1', 'baseVersion': 'null'}),
         ('cycle_failed', {'phase': 'offline'}),
-        ('result_recovered', {'mutationId': '1', 'serverVersion': '1'}),
-        ('push_sent', {'mutationId': '2', 'baseVersion': '1'}),
+        ('result_recovered', {'mutationId': '1', 'serverVersion': '2'}),
+        ('push_sent', {'mutationId': '2', 'baseVersion': '2'}),
         ('push_result', {'mutationId': '2', 'status': 'applied'}),
       ], from: mark);
       expect(
@@ -225,7 +225,7 @@ void userSyncDeviceScenarios() {
       });
       await s.until('mutation_failed', from: conflict);
       s.logs.expectInOrder([
-        ('push_sent', {'action': 'unsubscribe', 'baseVersion': '1'}),
+        ('push_sent', {'action': 'unsubscribe', 'baseVersion': '2'}),
         ('push_result', {'status': 'conflict', 'currentState': 'subscribed'}),
         ('mutation_failed', {'cause': 'conflict'}),
         ('subscriptions_projected', {'added': '1'}),
@@ -396,7 +396,7 @@ void userSyncDeviceScenarios() {
     });
 
     _scenario('切换账号清理旧账号投影，新账号重新首次选择', (s) async {
-      final other = MemoryServer();
+      final other = MemoryServer()..version = 1;
       final a = await s.device('A', accounts: {'user-b': other});
       await s.show();
       await s.firstSync(a);
