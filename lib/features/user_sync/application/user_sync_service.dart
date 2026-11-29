@@ -680,11 +680,6 @@ class UserSyncService {
         if (!_isCurrent(generation, userId)) return;
         _log('本地数据已变化，刷新列表 event=local_refresh cycle=$cycle');
         await _refreshLocal();
-        if (_foreground &&
-            _isCurrent(generation, userId) &&
-            _refreshPodcasts != null) {
-          unawaited(_refreshPodcasts());
-        }
       }
       await _updateState(generation, userId);
       // 同步失败（离线、限流等）时内容请求同样会失败，等下次成功循环再补全。
@@ -693,6 +688,7 @@ class UserSyncService {
           (_manager != null && _manager!.status.phase != SyncPhase.idle)) {
         return;
       }
+      if (_refreshPodcasts != null) unawaited(_refreshPodcasts());
       // 详情补全失败由现有内容同步结果暴露，不阻止关系同步 Cursor。
       final pendingContent =
           !changed && await _collections.hasPendingContent(userId);

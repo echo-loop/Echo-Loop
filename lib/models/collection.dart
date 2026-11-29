@@ -160,6 +160,15 @@ class Collection {
   /// 首次拉取成功后才写入元信息。
   bool get hasPodcastFeedMeta => podcastMetaJson != null;
 
+  static const syncedPodcastPlaceholderName = 'Podcast';
+
+  /// 云端订阅占位只供补全任务读取，资料齐备后再展示卡片。
+  bool get isAwaitingLibraryContent =>
+      (isCommunity && communityContentPending) ||
+      (isPodcast &&
+          !hasPodcastFeedMeta &&
+          name == syncedPodcastPlaceholderName);
+
   /// 用于 SP → Drift 迁移时读取旧格式的 JSON
   factory Collection.fromJson(Map<String, dynamic> json) => Collection(
     id: json['id'],

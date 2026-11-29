@@ -239,10 +239,14 @@ class PodcastRepository {
         podcastFeedUrl: feed.url,
       );
       final addedCount = await _writeIfSubscribed(collection.id, () async {
+        final added = await _importEpisodes(
+          result.episodes,
+          collectionId: collection.id,
+        );
         await _ref
             .read(collectionListProvider.notifier)
             .updatePodcastCollection(updated);
-        return _importEpisodes(result.episodes, collectionId: collection.id);
+        return added;
       });
       if (addedCount == null) return;
       AppLogger.log(

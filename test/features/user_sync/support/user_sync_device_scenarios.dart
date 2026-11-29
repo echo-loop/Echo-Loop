@@ -180,7 +180,7 @@ void userSyncDeviceScenarios() {
       expect(await s.act(a.service.pendingCount), 0);
     });
 
-    _scenario('离线订阅立即可见并提示离线，恢复网络后同步完成', (s) async {
+    _scenario('离线订阅保存待传，恢复网络后同步完成', (s) async {
       final a = await s.device('A');
       await s.show();
       await s.firstSync(a);
@@ -188,7 +188,7 @@ void userSyncDeviceScenarios() {
       final mark = s.logs.mark;
       await s.act(() => a.service.subscribe(collection(1)));
       await s.until('cycle_failed', where: {'phase': 'offline'}, from: mark);
-      await s.waitUi(s.on(a, find.text('共享合集（资料待补全）')));
+      expect(await s.collectionOf(a, collection(1)), isNotNull);
       await s.expectPhase(a, SyncPhase.offline);
       expect(s.server.sent, isEmpty);
       // 离线时不尝试补全资料，等同步成功后再补。

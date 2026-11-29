@@ -32,7 +32,7 @@ class LibrarySearchResults extends ConsumerWidget {
 
     // collections 已按用户排序并置顶，过滤保持该顺序。
     final matchedCollections = filterCollectionsByKeyword(
-      collectionState.collections,
+      collectionState.libraryCollections,
       query,
     );
     final matchedAudios = filterAudioItemsByKeyword(audioItems, query);

@@ -96,7 +96,7 @@ class PodcastSubscriptionRepository {
       await _db.collectionDao.upsert(
         db.CollectionsCompanion.insert(
           id: const Uuid().v4(),
-          name: 'Podcast',
+          name: Collection.syncedPodcastPlaceholderName,
           createdDate: now,
           updatedAt: now,
           source: const Value('podcast'),

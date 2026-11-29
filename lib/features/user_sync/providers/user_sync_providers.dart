@@ -55,7 +55,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
             (row) =>
                 row.isPodcast &&
                 !row.hasPodcastFeedMeta &&
-                !row.hasPodcastRefreshError,
+                (!row.hasPodcastRefreshError || row.isAwaitingLibraryContent),
           )
           .iterator;
       Future<void> refreshNext() async {

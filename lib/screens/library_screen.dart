@@ -168,7 +168,8 @@ class _CollectionListBody extends ConsumerWidget {
     if (state.isLoadingWithoutContent) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (state.isEmpty) return const CollectionEmptyState();
-    return CollectionListView(collections: state.collections);
+    final collections = state.libraryCollections;
+    if (collections.isEmpty) return const CollectionEmptyState();
+    return CollectionListView(collections: collections);
   }
 }

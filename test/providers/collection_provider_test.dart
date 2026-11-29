@@ -149,6 +149,37 @@ void main() {
       );
     }
 
+    test('同步占位留给补全任务读取，资源库只展示已就绪合集', () {
+      final podcast = Collection(
+        id: 'podcast',
+        name: Collection.syncedPodcastPlaceholderName,
+        createdDate: now,
+        source: CollectionSource.podcast,
+      );
+      final community = Collection(
+        id: 'community',
+        name: '共享合集',
+        createdDate: now,
+        source: CollectionSource.community,
+        communityContentPending: true,
+      );
+      final pending = CollectionState(rawCollections: [podcast, community]);
+      expect(pending.rawCollections, hasLength(2));
+      expect(pending.collections, hasLength(2));
+      expect(pending.libraryCollections, isEmpty);
+
+      final ready = CollectionState(
+        rawCollections: [
+          podcast.copyWith(name: '播客标题', podcastMetaJson: '{}'),
+          community.copyWith(communityContentPending: false),
+        ],
+      );
+      expect(
+        ready.libraryCollections.map((collection) => collection.id),
+        unorderedEquals(['podcast', 'community']),
+      );
+    });
+
     group('默认值', () {
       test('所有默认值符合预期', () {
         const state = CollectionState();

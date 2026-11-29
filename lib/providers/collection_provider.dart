@@ -48,9 +48,13 @@ class CollectionState {
 
   bool get isEmpty => rawCollections.isEmpty;
 
+  /// 资源库等首次资料补全后再展示订阅卡片。发现页仍能读取订阅关系。
+  List<Collection> get libraryCollections =>
+      collections.where((c) => !c.isAwaitingLibraryContent).toList();
+
   /// 加载中且没有可展示的合集（首次加载或空库刷新）。已有合集时的后台刷新保留列表，
   /// 不应替换为加载占位，否则同步刷新时资源库会闪成空白。
-  bool get isLoadingWithoutContent => isLoading && rawCollections.isEmpty;
+  bool get isLoadingWithoutContent => isLoading && isEmpty;
 
   /// 获取合集的音频 ID 列表
   List<String> getAudioIds(String collectionId) {
