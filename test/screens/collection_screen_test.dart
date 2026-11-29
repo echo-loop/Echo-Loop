@@ -15,6 +15,7 @@ import 'package:echo_loop/providers/listening_practice/listening_practice_provid
 import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/features/community_collections/providers/community_content_failure_provider.dart';
+import 'package:echo_loop/services/app_logger.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
@@ -73,7 +74,9 @@ void main() {
       });
 
       testWidgets('列表视图模式下合集列表正确显示', (tester) async {
-        final updatedAt = DateTime.now().subtract(const Duration(minutes: 5));
+        final now = DateTime.now();
+        final updatedAt = now.subtract(const Duration(minutes: 1));
+        final latestResourceDate = now.subtract(const Duration(minutes: 5));
         final c1 = createTestCollection(
           id: '1',
           name: 'English Lessons',
@@ -92,7 +95,26 @@ void main() {
             const LibraryScreen(),
             overrides: dedupeOverrides([
               appSettingsProvider.overrideWith(() => TestAppSettings()),
-              audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
+              audioLibraryProvider.overrideWith(
+                () => TestAudioLibrary(
+                  AudioLibraryState(
+                    audioItems: [
+                      createTestAudioItem(
+                        id: 'a1',
+                        addedDate: latestResourceDate,
+                      ),
+                      createTestAudioItem(
+                        id: 'a2',
+                        addedDate: now.subtract(const Duration(minutes: 10)),
+                      ),
+                      createTestAudioItem(
+                        id: 'a3',
+                        addedDate: latestResourceDate,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               collectionListProvider.overrideWith(
                 () => TestCollectionList(
                   CollectionState(
@@ -120,7 +142,154 @@ void main() {
         expect(find.textContaining('2 items'), findsOneWidget);
         expect(find.textContaining('1 items'), findsOneWidget);
         expect(find.textContaining('Updated 5 minutes ago'), findsNWidgets(2));
+        expect(find.textContaining('Updated a minute ago'), findsNothing);
         expect(find.textContaining('Added'), findsNothing);
+      });
+
+      testWidgets('三种合集按最新资源时间显示并记录去重诊断日志', (tester) async {
+        AppLogger.instance.clear();
+        final now = DateTime.now();
+        final updatedAt = now.subtract(const Duration(minutes: 1));
+        final localDate = now.subtract(const Duration(hours: 6));
+        final communityDate = now.subtract(const Duration(hours: 3));
+        final podcastDate = now.subtract(const Duration(hours: 2));
+        final local = createTestCollection(
+          id: 'local',
+          name: 'Local',
+          updatedAt: updatedAt,
+        );
+        final community = createTestCollection(
+          id: 'community',
+          name: 'Community',
+          updatedAt: updatedAt,
+        ).copyWith(source: CollectionSource.community);
+        final podcast = createTestCollection(
+          id: 'podcast',
+          name: 'Podcast Lessons',
+          updatedAt: updatedAt,
+        ).copyWith(source: CollectionSource.podcast);
+        final audioLibrary = TestAudioLibrary(
+          AudioLibraryState(
+            audioItems: [
+              createTestAudioItem(id: 'local-item', addedDate: localDate),
+              createTestAudioItem(
+                id: 'community-item',
+                addedDate: now,
+              ).copyWith(originalDate: communityDate),
+              createTestAudioItem(
+                id: 'podcast-item',
+                addedDate: now,
+              ).copyWith(originalDate: podcastDate),
+            ],
+          ),
+        );
+        final collectionList = TestCollectionList(
+          CollectionState(
+            rawCollections: [local, community, podcast],
+            audioIdsMap: {
+              'local': ['local-item'],
+              'community': ['community-item'],
+              'podcast': ['podcast-item'],
+            },
+          ),
+        );
+
+        await tester.pumpWidget(
+          createTestScreen(
+            const LibraryScreen(),
+            overrides: dedupeOverrides([
+              appSettingsProvider.overrideWith(() => TestAppSettings()),
+              audioLibraryProvider.overrideWith(() => audioLibrary),
+              collectionListProvider.overrideWith(() => collectionList),
+              listeningPracticeProvider.overrideWith(
+                () => TestListeningPractice(),
+              ),
+              audioEngineProvider.overrideWith(() => TestAudioEngine()),
+            ]),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Updated 6 hours ago'), findsOneWidget);
+        expect(find.textContaining('Updated 3 hours ago'), findsOneWidget);
+        expect(find.textContaining('Updated 2 hours ago'), findsOneWidget);
+        expect(find.textContaining('Updated a minute ago'), findsNothing);
+
+        List<LogEntry> resourceTimeLogs() => AppLogger.instance.entries
+            .where((entry) => entry.tag == '合集资源时间')
+            .toList();
+
+        final initialLogs = resourceTimeLogs();
+        expect(initialLogs, hasLength(3));
+        final podcastLog = initialLogs.singleWhere(
+          (entry) => entry.message.contains('collectionId=podcast'),
+        );
+        expect(podcastLog.message, contains('dateBasis=发布日期'));
+        expect(
+          podcastLog.message,
+          contains('latestResourceAt=${podcastDate.toIso8601String()}'),
+        );
+        expect(
+          podcastLog.message,
+          contains('collectionUpdatedAt=${updatedAt.toIso8601String()}'),
+        );
+        expect(
+          podcastLog.message,
+          contains('displayText="Updated 2 hours ago"'),
+        );
+
+        await audioLibrary.addAudioItem(
+          createTestAudioItem(id: 'not-a-member', addedDate: now),
+        );
+        await tester.pumpAndSettle();
+        expect(resourceTimeLogs(), hasLength(3));
+
+        final newestPodcastDate = now.subtract(const Duration(hours: 1));
+        await audioLibrary.addAudioItem(
+          createTestAudioItem(
+            id: 'new-podcast-item',
+            addedDate: now,
+          ).copyWith(originalDate: newestPodcastDate),
+        );
+        await collectionList.addAudioToCollection(
+          'podcast',
+          'new-podcast-item',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Updated about an hour ago'),
+          findsOneWidget,
+        );
+        expect(resourceTimeLogs(), hasLength(4));
+        expect(
+          resourceTimeLogs().last.message,
+          contains('latestResourceAt=${newestPodcastDate.toIso8601String()}'),
+        );
+      });
+
+      testWidgets('空合集只显示素材数量，不显示更新时间', (tester) async {
+        final empty = createTestCollection(id: 'empty', name: 'Empty');
+
+        await tester.pumpWidget(
+          createTestScreen(
+            const LibraryScreen(),
+            overrides: dedupeOverrides([
+              collectionListProvider.overrideWith(
+                () => TestCollectionList(
+                  CollectionState(
+                    rawCollections: [empty],
+                    audioIdsMap: const {'empty': []},
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('0 items'), findsOneWidget);
+        expect(find.textContaining('Updated'), findsNothing);
       });
 
       testWidgets('中国地区本地合集列表使用已保存的中国封面 URL', (tester) async {

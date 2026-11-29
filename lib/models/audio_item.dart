@@ -157,8 +157,8 @@ class AudioItem {
   /// 同步时按此反查本地行（复用 id）。
   final String? remoteAudioId;
 
-  /// 原始发布/播出日期（社区合集音频专用，如 VOA 某期节目日期）；
-  /// 用户自建音频为 null。供社区合集详情页「最早/最新发布」排序用。
+  /// 原始发布/播出日期（社区合集或播客单集）；用户导入音频通常为 null。
+  /// 来源未提供日期时由调用方按需回退到 [addedDate]。
   final DateTime? originalDate;
 
   /// 社区合集文件从服务端消失的时间；文件恢复后清空。

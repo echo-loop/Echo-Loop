@@ -22,10 +22,13 @@ import '../features/podcast/podcast_info_sheet.dart';
 import '../features/user_region/user_region_providers.dart';
 import '../features/user_sync/providers/user_sync_providers.dart';
 import '../models/collection.dart';
+import '../models/collection_resource_time.dart';
 import '../models/collection_content_status.dart';
+import '../providers/audio_library_provider.dart';
 import '../providers/collection_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../router/app_router.dart';
+import '../services/app_logger.dart';
 import '../services/app_network_image_cache.dart';
 import '../theme/app_theme.dart';
 import '../theme/list_item_text_styles.dart';
@@ -138,7 +141,7 @@ class CollectionEmptyState extends StatelessWidget {
 }
 
 /// 合集列表视图
-class CollectionListView extends StatelessWidget {
+class CollectionListView extends ConsumerStatefulWidget {
   final List<Collection> collections;
   final GuideStep? firstItemStep;
   final GuideStep? firstMenuStep;
@@ -163,21 +166,127 @@ class CollectionListView extends StatelessWidget {
   });
 
   @override
+  ConsumerState<CollectionListView> createState() => _CollectionListViewState();
+}
+
+class _CollectionListViewState extends ConsumerState<CollectionListView> {
+  static const _resourceTimeLogTag = '合集资源时间';
+
+  final Map<String, String> _lastLoggedDiagnostics = {};
+  late final ProviderSubscription<CollectionState> _collectionSubscription;
+  late final ProviderSubscription<AudioLibraryState> _audioSubscription;
+  bool _diagnosticLogScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _collectionSubscription = ref.listenManual(
+      collectionListProvider,
+      (_, _) => _scheduleDiagnosticLog(),
+    );
+    _audioSubscription = ref.listenManual(
+      audioLibraryProvider,
+      (_, _) => _scheduleDiagnosticLog(),
+    );
+    _scheduleDiagnosticLog();
+  }
+
+  @override
+  void didUpdateWidget(covariant CollectionListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleDiagnosticLog();
+  }
+
+  @override
+  void dispose() {
+    _collectionSubscription.close();
+    _audioSubscription.close();
+    super.dispose();
+  }
+
+  void _scheduleDiagnosticLog() {
+    if (_diagnosticLogScheduled) return;
+    _diagnosticLogScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _diagnosticLogScheduled = false;
+      if (mounted) _logResourceTimes();
+    });
+  }
+
+  void _logResourceTimes() {
+    final collectionState = ref.read(collectionListProvider);
+    final audioItemsById = {
+      for (final item in ref.read(audioLibraryProvider).audioItems)
+        item.id: item,
+    };
+    final l10n = AppLocalizations.of(context)!;
+    final visibleCollectionIds = <String>{};
+
+    for (final collection in widget.collections) {
+      visibleCollectionIds.add(collection.id);
+      final resourceIds = collectionState.getAudioIds(collection.id);
+      final resourceTime = latestCollectionResourceTime(
+        resourceIds: resourceIds,
+        audioItemsById: audioItemsById,
+      );
+      final displayText = resourceTime == null
+          ? '隐藏更新时间'
+          : l10n.updatedOn(formatTimeAgo(context, resourceTime.date));
+      final dateBasis = switch (resourceTime?.usesOriginalDate) {
+        true => '发布日期',
+        false when resourceTime != null => '添加时间',
+        _ => '无可用资源时间',
+      };
+      final message =
+          '卡片时间已计算 collectionId=${collection.id} '
+          'source=${collection.source.storageValue} '
+          'resourceCount=${resourceTime?.resourceCount ?? resourceIds.length} '
+          'matchedCount=${resourceTime?.matchedResourceCount ?? 0} '
+          'missingCount=${resourceIds.length - (resourceTime?.matchedResourceCount ?? 0)} '
+          'originalDateCount=${resourceTime?.originalDateCount ?? 0} '
+          'addedDateFallbackCount=${resourceTime?.addedDateFallbackCount ?? 0} '
+          'dateBasis=$dateBasis '
+          'latestResourceAt=${resourceTime?.date.toIso8601String() ?? "(null)"} '
+          'collectionUpdatedAt=${collection.updatedAt.toIso8601String()} '
+          'displayText="$displayText"';
+      if (_lastLoggedDiagnostics[collection.id] == message) continue;
+      _lastLoggedDiagnostics[collection.id] = message;
+      AppLogger.log(_resourceTimeLogTag, message);
+    }
+
+    _lastLoggedDiagnostics.removeWhere(
+      (collectionId, _) => !visibleCollectionIds.contains(collectionId),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final collectionState = ref.watch(collectionListProvider);
+    final audioItemsById = {
+      for (final item in ref.watch(audioLibraryProvider).audioItems)
+        item.id: item,
+    };
     return ListView.builder(
       // 横向 padding 为 0：卡片自己有 horizontal 12 的 margin，避免 8+12=20
       // 的双重内缩导致和顶部 DiscoverEntryBanner（horizontal 12）错位
       padding: const EdgeInsets.symmetric(vertical: 8),
-      shrinkWrap: shrinkWrap,
-      physics: physics,
-      itemCount: collections.length,
+      shrinkWrap: widget.shrinkWrap,
+      physics: widget.physics,
+      itemCount: widget.collections.length,
       itemBuilder: (context, index) {
         final isFirst = index == 0;
+        final collection = widget.collections[index];
         return _CollectionListTile(
-          collection: collections[index],
-          itemStep: isFirst ? firstItemStep : null,
-          menuStep: isFirst ? firstMenuStep : null,
-          searchQuery: searchQuery,
+          key: ValueKey(collection.id),
+          collection: collection,
+          audioCount: collectionState.getAudioCount(collection.id),
+          resourceTime: latestCollectionResourceTime(
+            resourceIds: collectionState.getAudioIds(collection.id),
+            audioItemsById: audioItemsById,
+          ),
+          itemStep: isFirst ? widget.firstItemStep : null,
+          menuStep: isFirst ? widget.firstMenuStep : null,
+          searchQuery: widget.searchQuery,
         );
       },
     );
@@ -448,12 +557,17 @@ Widget _buildCollectionPinIcon({required bool isPinned}) {
 /// 列表项
 class _CollectionListTile extends ConsumerWidget {
   final Collection collection;
+  final int audioCount;
+  final CollectionResourceTime? resourceTime;
   final GuideStep? itemStep;
   final GuideStep? menuStep;
   final String searchQuery;
 
   const _CollectionListTile({
+    super.key,
     required this.collection,
+    required this.audioCount,
+    required this.resourceTime,
     this.itemStep,
     this.menuStep,
     this.searchQuery = '',
@@ -465,7 +579,6 @@ class _CollectionListTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final collectionState = ref.watch(collectionListProvider);
     final isChinaUser = ref.watch(isChinaUserProvider);
     final contentStatus = collectionContentStatus(
       collection,
@@ -480,6 +593,10 @@ class _CollectionListTile extends ConsumerWidget {
       searchQuery: searchQuery,
       theme: theme,
     );
+    final resourceDate = resourceTime?.date;
+    final metadataLine = resourceDate == null
+        ? l10n.audioCount(audioCount)
+        : '${l10n.audioCount(audioCount)} · ${l10n.updatedOn(formatTimeAgo(context, resourceDate))}';
     final card = Card(
       // margin 与 Discover 卡片保持一致
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
@@ -517,7 +634,7 @@ class _CollectionListTile extends ConsumerWidget {
                             ],
                             const SizedBox(height: 4),
                             Text(
-                              '${l10n.audioCount(collectionState.getAudioCount(collection.id))} · ${l10n.updatedOn(formatTimeAgo(context, collection.updatedAt))}',
+                              metadataLine,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
