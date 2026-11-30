@@ -36,6 +36,7 @@ void main() {
   var clientSequence = 0;
   var localRefreshes = 0;
   var contentRefreshes = 0;
+  final contentTargets = <String>[];
   Future<void> start() => service.onSessionChanged(currentUser);
   Future<SyncScope> scope() async =>
       (await repository.getOrCreateClient(currentUser!)).scope;
@@ -92,7 +93,10 @@ void main() {
     createRemote: (_) => server,
     currentUserId: () => currentUser,
     refreshLocal: () async => localRefreshes++,
-    refreshContent: () async => contentRefreshes++,
+    refreshContent: (localCollectionId) async {
+      contentRefreshes++;
+      contentTargets.add(localCollectionId);
+    },
     enabled: enabled,
     podcasts: PodcastSubscriptionRepository(
       database,
@@ -730,6 +734,40 @@ void main() {
     expect(localRefreshes, local + 1);
     expect(contentRefreshes, content + 1);
     expect(await collections.subscriptions(currentUser!), hasLength(1));
+  });
+
+  test('前台加入订阅只补全该合集，不触发全量内容刷新', () async {
+    server.version = 1;
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.requestSync();
+    contentTargets.clear();
+    final id = await service.subscribe(collectionId);
+    expect(contentTargets, isNotEmpty);
+    expect(contentTargets, everyElement(id));
+  });
+
+  test('加入订阅后的同步循环只补全待补全合集，不发起全量内容刷新', () async {
+    server.version = 1;
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.requestSync();
+    contentTargets.clear();
+    final id = await service.subscribe(collectionId);
+    await service.requestSync();
+    expect(contentTargets, isNotEmpty);
+    expect(contentTargets, everyElement(id));
+  });
+
+  test('后台加入订阅暂不补全，回到前台后再由待补全重试处理', () async {
+    server.version = 1;
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.requestSync();
+    contentTargets.clear();
+    await service.setForeground(false);
+    await service.subscribe(collectionId);
+    expect(contentTargets, isEmpty);
   });
 
   test('同步身份与服务端不一致时重置该账号，保留资料并重新首次选择', () async {

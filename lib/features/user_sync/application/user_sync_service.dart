@@ -148,7 +148,8 @@ class UserSyncService {
   final SyncRemoteDataSource Function(String) _createRemote;
   final String? Function() _currentUserId;
   final Future<void> Function() _refreshLocal;
-  final Future<void> Function() _refreshContent;
+  /// 单合集内容补全入口，只补全仍处于待补全状态的合集；用户同步不触发全量同步。
+  final Future<void> Function(String localCollectionId) _refreshContent;
   final StreamController<UserSyncState> _states = StreamController.broadcast();
   UserSyncState _state = const UserSyncState();
   UserSyncState get state => _state;
@@ -690,14 +691,13 @@ class UserSyncService {
       }
       if (_refreshPodcasts != null) unawaited(_refreshPodcasts());
       // 详情补全失败由现有内容同步结果暴露，不阻止关系同步 Cursor。
-      final pendingContent =
-          !changed && await _collections.hasPendingContent(userId);
-      if (changed || pendingContent) {
-        _log(
-          '触发内容补全 event=content_refresh reason=${changed ? 'changed' : 'pending_content'}',
-        );
-        unawaited(_refreshContent());
-      }
+      // 本地数据变化（含其它设备订阅的投影）只补全待补全的合集，不触发全量同步。
+      final pendingIds = await _collections.pendingContentIds(userId);
+      if (pendingIds.isEmpty) return;
+      _log(
+        '触发内容补全 event=content_refresh reason=${changed ? 'changed' : 'pending_content'} targets=${pendingIds.length}',
+      );
+      unawaited(_refreshPendingContent(pendingIds));
     } catch (error, stackTrace) {
       _report(error, stackTrace, generation, userId);
     }
@@ -775,8 +775,26 @@ class UserSyncService {
     await _refreshLocal();
     unawaited(_updateState(generation, userId));
     unawaited(requestSync(reason: 'local_change'));
-    if (_foreground) unawaited(_refreshContent());
+    _requestSubscriptionContent(id);
     return id;
+  }
+
+  /// 逐个补全待补全的合集，每个都走单合集同步，不会触发全量扫描。
+  Future<void> _refreshPendingContent(List<String> localCollectionIds) async {
+    for (final localCollectionId in localCollectionIds) {
+      await _refreshContent(localCollectionId);
+    }
+  }
+
+  /// 加入订阅后只补全这一个合集。全量同步可能已在途且快照早于本次加入，
+  /// 复用它会漏掉新合集，因此不走 syncAll；后台时交给回前台后的待补全重试。
+  void _requestSubscriptionContent(String localCollectionId) {
+    if (!_foreground) {
+      _log('订阅已保存，回到前台后补全资料 event=subscribe_content_deferred');
+      return;
+    }
+    _log('订阅后补全该合集资料 event=subscribe_content_requested');
+    unawaited(_refreshContent(localCollectionId));
   }
 
   /// 取消订阅：本地事务写入即完成，云端推送在后台进行。重复取消同一合集是幂等的。

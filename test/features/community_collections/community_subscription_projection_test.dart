@@ -152,20 +152,20 @@ void main() {
 
   test('只有本账号未补全的订阅才触发内容补全重试', () async {
     await addCommunity('owned', remoteId: 'r1', owner: 'user-a');
-    expect(await repository.hasPendingContent('user-a'), isFalse);
+    expect(await repository.pendingContentIds('user-a'), isEmpty);
     await repository.createSubscription(userId: 'user-b', remoteId: 'r2');
-    expect(await repository.hasPendingContent('user-a'), isFalse);
-    expect(await repository.hasPendingContent('user-b'), isTrue);
+    expect(await repository.pendingContentIds('user-a'), isEmpty);
+    expect(await repository.pendingContentIds('user-b'), isNotEmpty);
   });
 
   test('已下架的待补全订阅不触发每轮内容补全，交由常规基线重试', () async {
     await repository.createSubscription(userId: 'user-a', remoteId: 'r1');
-    expect(await repository.hasPendingContent('user-a'), isTrue);
+    expect(await repository.pendingContentIds('user-a'), isNotEmpty);
 
     await (database.update(database.collections)
           ..where((row) => row.remoteId.equals('r1')))
         .write(CollectionsCompanion(deprecatedAt: Value(DateTime.utc(2026))));
 
-    expect(await repository.hasPendingContent('user-a'), isFalse);
+    expect(await repository.pendingContentIds('user-a'), isEmpty);
   });
 }

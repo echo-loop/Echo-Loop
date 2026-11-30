@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -6,6 +8,7 @@ import 'package:echo_loop/features/community_collections/data/community_collecti
 import 'package:echo_loop/features/community_collections/data/community_content_failure_store.dart';
 import 'package:echo_loop/features/community_collections/data/community_sync_service.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
+import 'package:echo_loop/services/app_logger.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:echo_loop/database/app_database.dart'
@@ -222,6 +225,120 @@ void main() {
     expect(
       (await database.collectionDao.getById('local-1'))!
           .communityContentPending,
+      isFalse,
+    );
+  });
+
+  test('同 key 的全量同步在途时，新请求共享该任务并记录 merged=true', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final gate = Completer<void>();
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', 'One')],
+      {'remote-1': [_file('file-1', 'File one')]},
+    )..beforeDetail = () => gate.future;
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => DateTime(2026, 1, 1, 12),
+    );
+
+    final first = service.syncAll(force: true);
+    final second = service.syncAll(force: true);
+    gate.complete();
+    await Future.wait([first, second]);
+
+    expect(api.detailCalls, ['remote-1']);
+    expect(
+      AppLogger.instance.entries.any(
+        (entry) => entry.message.contains('merged=true'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('单合集同步不与在途全量同步合并：全量快照之后加入的合集随后被补全', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', 'One'), _catalogEntry('remote-2', 'Two')],
+      {
+        'remote-1': [_file('file-1', 'File one')],
+        'remote-2': [_file('file-2', 'File two')],
+      },
+    );
+    var subscribedDuringFullSync = false;
+    api.beforeDetail = () async {
+      // 全量快照在第一个详情请求前已取好，此后加入的 remote-2 只能由单合集同步补全。
+      if (subscribedDuringFullSync) return;
+      subscribedDuringFullSync = true;
+      await _insertCollection(database, 'local-2', 'remote-2', '占位');
+      await _markPending(database, 'local-2');
+    };
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => DateTime(2026, 1, 1, 12),
+    );
+
+    final full = service.syncAll(force: true);
+    final single = service.syncCollection('local-2');
+    await Future.wait([full, single]);
+
+    expect(api.detailCalls, containsAll(['remote-1', 'remote-2']));
+    final row = (await database.collectionDao.getById('local-2'))!;
+    expect(row.communityContentPending, isFalse);
+    expect(row.name, 'Two');
+  });
+
+  test('仅补全模式下，合集已不再待补全时跳过拉取', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', 'One')],
+      {'remote-1': [_file('file-1', 'File one')]},
+    );
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => DateTime(2026, 1, 1, 12),
+    );
+
+    final outcome = await service.syncCollection('local-1', onlyIfPending: true);
+
+    expect(outcome, isA<CommunitySyncSkipped>());
+    expect(api.detailCalls, isEmpty);
+  });
+
+  test('全量同步已补全待补全合集后，排队的仅补全请求不再重复拉取', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', '占位');
+    await _markPending(database, 'local-1');
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', '新资料')],
+      {'remote-1': [_file('file-1', '文件')]},
+    );
+    final service = CommunitySyncService(
+      database: database,
+      api: api,
+      preferences: preferences,
+      now: () => DateTime(2026, 1, 1, 12),
+    );
+
+    final full = service.syncAll(force: true);
+    final queued = service.syncCollection('local-1', onlyIfPending: true);
+    await Future.wait([full, queued]);
+
+    expect(api.detailCalls, ['remote-1']);
+    expect(
+      (await database.collectionDao.getById('local-1'))!.communityContentPending,
       isFalse,
     );
   });

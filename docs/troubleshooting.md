@@ -903,3 +903,10 @@
 - 规则：同步失败状态要区分「不存在」「不可订阅」「已下架」，诊断日志中的原因不能混用；刷新成功清除下架标记时，同时确认同步归属是否仍然有效。
 - 相关代码：`lib/features/community_collections/data/community_collection_repository.dart`（`detachSubscription`）、`lib/features/community_collections/data/community_sync_service.dart`（`_restore`）、`lib/features/user_sync/domain/collection_subscription_sync_handler.dart`。
 - 记录时间：2026-11-24。
+
+### 7.67 加入社区合集后资源库迟迟不显示：全量同步在途时，新订阅的补全被合并漏掉
+
+- 现象：回前台后立即加入合集，卡片要等几十秒才出现；日志中加入后约 30 秒才看到该合集的详情请求。
+- 根因：订阅补全原先走 `syncAll()`。回前台的全量同步与它 key 相同（`community-subscriptions-background`），`RefreshCoordinator.run` 对同 key 直接返回在途任务，而该任务的待补全快照在开跑时已取好，不含新订阅。待补全标记要等下一轮用户同步的 `pending_content` 检查才会重试。
+- 修复：订阅后改为 `syncCollection(本地 ID)`，使用独立 key，不会被合并；同步循环里的待补全分支与 Pull 投影带来的 changed 分支，也改为逐个补全待补全合集，不再调用全量；补全请求带 onlyIfPending，串行执行时仍待补全才拉取，避免与全量同步重复拉取；后台加入只记 `subscribe_content_deferred`，回前台后由待补全重试处理。资源库仍在资料补全后才显示卡片。
+- 判读：`CommunitySync` 日志中 `event=sync_requested ... merged=true` 表示该请求没有执行，只共享了在途任务；`event=sync_snapshot snapshot= pending=` 可确认快照是否包含待补全合集；`sync_started waitedMs=` 是排在串行队列中等待的时间。

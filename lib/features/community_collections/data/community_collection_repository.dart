@@ -311,20 +311,18 @@ class CommunityCollectionRepository {
     return {for (final row in rows) row.read(_db.collections.syncOwnerUserId)!};
   }
 
-  /// 该账号是否有可重试补全的订阅；下架的待补全订阅由常规基线重试，不在此触发。
-  Future<bool> hasPendingContent(String userId) async {
-    final row =
-        await (_db.select(_db.collections)
-              ..where(
-                (row) =>
-                    row.source.equals('community') &
-                    row.syncOwnerUserId.equals(userId) &
-                    row.communityContentPending.equals(true) &
-                    row.deprecatedAt.isNull(),
-              )
-              ..limit(1))
-            .getSingleOrNull();
-    return row != null;
+  /// 该账号可重试补全的订阅本地 ID；下架的待补全订阅由常规基线重试，不在此触发。
+  Future<List<String>> pendingContentIds(String userId) async {
+    final rows =
+        await (_db.select(_db.collections)..where(
+              (row) =>
+                  row.source.equals('community') &
+                  row.syncOwnerUserId.equals(userId) &
+                  row.communityContentPending.equals(true) &
+                  row.deprecatedAt.isNull(),
+            ))
+            .get();
+    return [for (final row in rows) row.id];
   }
 
   Future<void> clearOwnedSubscriptions(

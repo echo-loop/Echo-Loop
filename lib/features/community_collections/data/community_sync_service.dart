@@ -110,45 +110,80 @@ class CommunitySyncService {
   /// 同一时刻只允许一个全量同步；后台逐个检查合集的 2 小时基线。
   /// [force] 会绕过基线并刷新全部合集。
   Future<CommunitySyncOutcome> syncAll({bool force = false}) {
-    return _refresh
-        .run(
-          key: force
-              ? 'community-subscriptions-forced'
-              : 'community-subscriptions-background',
-          // 全量入口每次都需扫描订阅列表；是否请求远端由单合集基线决定。
-          force: true,
-          lastRefreshedAt: null,
-          throttleWindow: Duration.zero,
-          refresh: () => _serializeSync(() => _runSyncAll(force: force)),
-        )
-        .then((result) {
-          return switch (result) {
-            RefreshThrottled<CommunitySyncOutcome>() =>
-              const CommunitySyncThrottled(),
-            RefreshCompleted<CommunitySyncOutcome>(:final result) => result,
-          };
-        });
+    // 全量入口每次都需扫描订阅列表；是否请求远端由单合集基线决定。
+    return _requestSync(
+      key: force
+          ? 'community-subscriptions-forced'
+          : 'community-subscriptions-background',
+      logScope: 'all force=$force',
+      action: () => _runSyncAll(force: force),
+    );
   }
 
   /// 强制同步单个本地合集，并只重置该合集自己的自动同步基线。
-  Future<CommunitySyncOutcome> syncCollection(String localCollectionId) {
-    return _refresh
-        .run(
-          key: 'community-collection:$localCollectionId',
-          force: true,
-          lastRefreshedAt: null,
-          throttleWindow: Duration.zero,
-          refresh: () =>
-              _serializeSync(() => _runSyncCollection(localCollectionId)),
-        )
-        .then((result) {
-          return switch (result) {
-            RefreshThrottled<CommunitySyncOutcome>() =>
-              const CommunitySyncThrottled(),
-            RefreshCompleted<CommunitySyncOutcome>(:final result) => result,
-          };
-        });
+  /// 单合集同步。[onlyIfPending] 为 true 时，只有执行时仍处于待补全才拉取：
+  /// 请求排队期间可能已被全量同步补全，此时跳过，避免重复拉取。
+  Future<CommunitySyncOutcome> syncCollection(
+    String localCollectionId, {
+    bool onlyIfPending = false,
+  }) {
+    return _requestSync(
+      key: 'community-collection:$localCollectionId',
+      logScope:
+          'collection target=${_shortId(localCollectionId)} onlyIfPending=$onlyIfPending',
+      action: () =>
+          _runSyncCollection(localCollectionId, onlyIfPending: onlyIfPending),
+    );
   }
+
+  /// 统一的同步请求入口。同 key 的在途任务会被共享而不再执行，
+  /// 日志中的 merged=true 即表示本次请求没有真正执行。
+  Future<CommunitySyncOutcome> _requestSync({
+    required String key,
+    required String logScope,
+    required Future<CommunitySyncOutcome> Function() action,
+  }) {
+    var executed = false;
+    final future = _refresh.run(
+      key: key,
+      force: true,
+      lastRefreshedAt: null,
+      throttleWindow: Duration.zero,
+      refresh: () {
+        executed = true;
+        final queuedAt = _now();
+        return _serializeSync(() async {
+          AppLogger.log(
+            'CommunitySync',
+            'event=sync_started scope=$logScope '
+                'waitedMs=${_now().difference(queuedAt).inMilliseconds}',
+          );
+          final startedAt = _now();
+          final outcome = await action();
+          AppLogger.log(
+            'CommunitySync',
+            'event=sync_done scope=$logScope outcome=${outcome.runtimeType} '
+                'durationMs=${_now().difference(startedAt).inMilliseconds}',
+          );
+          return outcome;
+        });
+      },
+    );
+    AppLogger.log(
+      'CommunitySync',
+      'event=sync_requested scope=$logScope merged=${!executed}',
+    );
+    return future.then((result) {
+      return switch (result) {
+        RefreshThrottled<CommunitySyncOutcome>() =>
+          const CommunitySyncThrottled(),
+        RefreshCompleted<CommunitySyncOutcome>(:final result) => result,
+      };
+    });
+  }
+
+  /// 日志只输出本地合集 ID 的前 8 位，不输出完整标识。
+  static String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
 
   /// 全量同步与单合集同步共用串行队列，避免并发写入同一批本地数据。
   Future<T> _serializeSync<T>(Future<T> Function() action) async {
@@ -217,6 +252,11 @@ class CommunitySyncService {
               ))
               .get();
       _contentFailures.retainOnly({for (final local in locals) local.id});
+      AppLogger.log(
+        'CommunitySync',
+        'event=sync_snapshot snapshot=${locals.length} '
+            'pending=${locals.where((local) => local.communityContentPending).length}',
+      );
       return await _syncCollections(locals, force: force);
     } catch (error, stackTrace) {
       AppLogger.log('CommunitySync', 'sync failed: $error');
@@ -227,8 +267,9 @@ class CommunitySyncService {
 
   /// 按本地合集 ID 加载仍有效的社区合集并执行单合集同步。
   Future<CommunitySyncOutcome> _runSyncCollection(
-    String localCollectionId,
-  ) async {
+    String localCollectionId, {
+    required bool onlyIfPending,
+  }) async {
     try {
       final local =
           await (_db.select(_db.collections)..where(
@@ -239,6 +280,14 @@ class CommunitySyncService {
               ))
               .getSingleOrNull();
       if (local == null) return const CommunitySyncSkipped();
+      if (onlyIfPending && !local.communityContentPending) {
+        // 排队期间已被全量同步补全，不再重复拉取。
+        AppLogger.log(
+          'CommunitySync',
+          'event=sync_skipped target=${_shortId(localCollectionId)} reason=not_pending',
+        );
+        return const CommunitySyncSkipped();
+      }
       return await _syncCollections([local], force: true);
     } catch (error, stackTrace) {
       AppLogger.log(
@@ -281,7 +330,9 @@ class CommunitySyncService {
         }
 
         // 只同步本地已加入的合集；详情第一页的 404 才代表合集已下架。
+        final fetchStartedAt = _now();
         final snapshot = await _fetchCollection(remoteId);
+        final fetchMs = _now().difference(fetchStartedAt).inMilliseconds;
         if (snapshot == null) {
           if (local.deprecatedAt == null) {
             await _markDeprecated(local.id);
@@ -295,10 +346,18 @@ class CommunitySyncService {
           await _restore(local.id);
           undeprecated++;
         }
+        final applyStartedAt = _now();
         final result = await _applyCollection(
           local,
           snapshot.collection,
           snapshot.files,
+        );
+        AppLogger.log(
+          'CommunitySync',
+          'event=collection_synced target=${_shortId(local.id)} '
+              'files=${snapshot.files.length} added=${result.added} '
+              'removed=${result.removed} fetchMs=$fetchMs '
+              'applyMs=${_now().difference(applyStartedAt).inMilliseconds}',
         );
         added += result.added;
         removed += result.removed;

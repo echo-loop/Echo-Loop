@@ -45,7 +45,7 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
       createRemote: (_) => server,
       currentUserId: () => 'user-a',
       refreshLocal: () async {},
-      refreshContent: () async {},
+      refreshContent: (_) async {},
     );
     final container = ProviderContainer(
       overrides: [userSyncServiceProvider.overrideWithValue(service)],

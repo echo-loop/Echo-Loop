@@ -232,6 +232,9 @@ class CollectionList extends _$CollectionList {
       }
 
       final localCount = collections.where((c) => !c.isCommunity).length;
+      final awaitingContentCount = collections
+          .where((c) => c.isAwaitingLibraryContent)
+          .length;
       final communityCount = collections.where((c) => c.isCommunity).length;
       final deprecatedCount = collections.where((c) => c.isDeprecated).length;
       final linkedAudioCount = audioIdsMap.values.fold<int>(
@@ -242,6 +245,7 @@ class CollectionList extends _$CollectionList {
         'StartupLoad',
         'collections mapped: visible=${collections.length}, local=$localCount, '
             'community=$communityCount, deprecated=$deprecatedCount, '
+            'awaitingContent=$awaitingContentCount, '
             'linkedAudios=$linkedAudioCount',
       );
 

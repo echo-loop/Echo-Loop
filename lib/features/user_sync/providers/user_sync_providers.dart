@@ -86,10 +86,12 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       );
     },
     refreshLocal: refreshLocal,
-    refreshContent: () async {
+    refreshContent: (localCollectionId) async {
       if (!ref.mounted) return;
-      final outcome = await ref.read(communitySyncServiceProvider).syncAll();
-      // 未请求远端（节流或无订阅）时数据未变，不重新加载列表，避免界面闪烁。
+      final outcome = await ref
+          .read(communitySyncServiceProvider)
+          .syncCollection(localCollectionId, onlyIfPending: true);
+      // 未请求远端（节流、已补全或无订阅）时数据未变，不重新加载列表，避免界面闪烁。
       if (outcome is CommunitySyncCompleted) await refreshLocal();
     },
   );

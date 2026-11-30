@@ -84,7 +84,7 @@ class SyncDevice {
       currentUserId: () => userId,
       refreshLocal: _reloadVisible,
       // 内容补全依赖社区目录接口，这里只计数，资料补全由社区内容测试覆盖。
-      refreshContent: () async => contentRefreshes++,
+      refreshContent: (_) async => contentRefreshes++,
       enabled: enabled,
     );
     container = ProviderContainer(
