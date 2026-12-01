@@ -683,8 +683,10 @@ class RetellPlayer extends _$RetellPlayer {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;
-      final pausedSentenceIndex = sentences.lastIndexWhere(
-        (sentence) => sentence.startTime <= snapshotPosition,
+      // 与高亮使用同一套归属：句间空隙归下一句，续播才不会回退到上一句。
+      final pausedSentenceIndex = _findSentenceIndex(
+        sentences,
+        snapshotPosition,
       );
       _resumePosition = resumeFromSentenceStart
           ? sentences[pausedSentenceIndex].startTime
@@ -1173,9 +1175,7 @@ class RetellPlayer extends _$RetellPlayer {
       _resumeStartLocalSentenceIndex = 0;
       _resumePosition = null;
     } else if (canResumePosition) {
-      startLocalIdx = sentences
-          .lastIndexWhere((sentence) => sentence.startTime <= resumePosition)
-          .clamp(0, sentences.length - 1);
+      startLocalIdx = _findSentenceIndex(sentences, resumePosition);
       _resumeStartLocalSentenceIndex = 0;
       _resumePosition = null;
     } else {

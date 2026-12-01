@@ -835,6 +835,47 @@ void main() {
       expect(engine.lastPlayStart, paragraphs[0][3].startTime);
     });
 
+    test('开启从句首继续：暂停在句间空隙时，resume 从高亮的下一句句首开播', () async {
+      final engine = _FastParagraphPlaybackDriver();
+      final container = _buildContainer(
+        engine: engine,
+        resumeFromSentenceStart: true,
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(blindListenPlayerProvider.notifier);
+
+      // 第一句 1–2 秒，第二句 8–10 秒；6 秒处位于句间空隙，高亮应为第二句。
+      final paragraphs = [
+        [
+          Sentence(
+            index: 0,
+            text: 'first',
+            startTime: const Duration(seconds: 1),
+            endTime: const Duration(seconds: 2),
+          ),
+          Sentence(
+            index: 1,
+            text: 'second',
+            startTime: const Duration(seconds: 8),
+            endTime: const Duration(seconds: 10),
+          ),
+        ],
+      ];
+      await notifier.initializeParagraphs(
+        paragraphs,
+        const BlindListenSettings(),
+        playbackDriver: engine,
+      );
+      await notifier.seekToSentence(0);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      engine.position = const Duration(seconds: 6);
+      await notifier.pause();
+      await notifier.resume();
+
+      expect(container.read(blindListenPlayerProvider).playingSentenceIndex, 1);
+      expect(engine.lastPlayStart, const Duration(seconds: 8));
+    });
+
     test('pause → goToNextParagraph 下一段从段首开播（不污染）', () async {
       final engine = _FastParagraphPlaybackDriver();
       final container = _buildContainer(engine: engine);

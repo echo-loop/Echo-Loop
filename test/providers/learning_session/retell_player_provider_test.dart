@@ -354,6 +354,7 @@ ProviderContainer _createRetellStatsContainer(
   _RecordingRetellStudyTimeService studyTimeService, {
   TestRetellRecordingController? recordingController,
   StudyActivityGate? activityGate,
+  AppSettingsState? appSettings,
 }) {
   return ProviderContainer(
     overrides: dedupeOverrides([
@@ -363,6 +364,8 @@ ProviderContainer _createRetellStatsContainer(
       ...learningSettingsOverrides(),
       ...studyTimeOverrides(),
       studyTimeServiceProvider.overrideWithValue(studyTimeService),
+      if (appSettings != null)
+        appSettingsProvider.overrideWith(() => TestAppSettings(appSettings)),
       if (recordingController != null)
         retellRecordingControllerProvider.overrideWith(
           () => recordingController,
@@ -2364,6 +2367,98 @@ void main() {
 
       expect(playbackDriver.ranges.first.start, const Duration(seconds: 1));
       expect(playbackDriver.ranges.first.end, const Duration(seconds: 10));
+    });
+  });
+
+  group('RetellPlayer 暂停落在句间空隙', () {
+    // 第一句 1–2 秒，第二句 8–10 秒；句间空隙 2–8 秒，中点 5 秒。
+    List<List<Sentence>> spacedParagraphs() => [
+      [
+        Sentence(
+          index: 0,
+          text: 'first',
+          startTime: const Duration(seconds: 1),
+          endTime: const Duration(seconds: 2),
+        ),
+        Sentence(
+          index: 1,
+          text: 'second',
+          startTime: const Duration(seconds: 8),
+          endTime: const Duration(seconds: 10),
+        ),
+      ],
+    ];
+
+    test('关闭播放间隔：暂停在句间空隙时，继续播放从高亮的下一句句首开始', () async {
+      final container = _createRetellStatsContainer(
+        _RecordingRetellStudyTimeService(),
+        appSettings: const AppSettingsState(
+          resumeFromSentenceStartEnabled: true,
+        ),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(retellPlayerProvider.notifier);
+      final driver = _RecordingParagraphPlaybackDriver();
+      await notifier.initialize(spacedParagraphs(), playbackDriver: driver);
+      await notifier.startPlaying();
+
+      driver.position = const Duration(seconds: 6);
+      await notifier.pause();
+      await notifier.resume();
+
+      expect(container.read(retellPlayerProvider).playingSentenceIndex, 1);
+      expect(driver.ranges.last.start, const Duration(seconds: 8));
+    });
+
+    test('开启播放间隔：暂停在下一句的前导区间时，继续播放从高亮的下一句句首开始', () async {
+      final paragraphs = spacedParagraphs();
+      final container = _createRetellStatsContainer(
+        _RecordingRetellStudyTimeService(),
+        appSettings: const AppSettingsState(
+          resumeFromSentenceStartEnabled: true,
+        ),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(retellPlayerProvider.notifier);
+      final driver = _RecordingParagraphPlaybackDriver();
+      await notifier.initialize(
+        paragraphs,
+        playbackDriver: driver,
+        playbackRanges: SentencePlaybackRanges.build(
+          sentences: paragraphs.expand((p) => p).toList(),
+        ),
+      );
+      await notifier.startPlaying();
+      // 第二句的播放范围从 5 秒开始，6 秒处仍属于第二句的前导区间。
+      expect(driver.ranges.last.start, const Duration(seconds: 1));
+
+      driver.position = const Duration(seconds: 6);
+      await notifier.pause();
+      await notifier.resume();
+
+      expect(container.read(retellPlayerProvider).playingSentenceIndex, 1);
+      expect(driver.ranges.last.start, const Duration(seconds: 8));
+    });
+
+    test('关闭从句首继续：空隙中的续播位置与高亮句一致', () async {
+      final container = _createRetellStatsContainer(
+        _RecordingRetellStudyTimeService(),
+        appSettings: const AppSettingsState(
+          resumeFromSentenceStartEnabled: false,
+        ),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(retellPlayerProvider.notifier);
+      final driver = _RecordingParagraphPlaybackDriver();
+      await notifier.initialize(spacedParagraphs(), playbackDriver: driver);
+      await notifier.startPlaying();
+
+      driver.position = const Duration(seconds: 6);
+      await notifier.pause();
+      await notifier.resume();
+
+      expect(container.read(retellPlayerProvider).playingSentenceIndex, 1);
+      expect(driver.ranges.last.start, const Duration(seconds: 6));
     });
   });
 }
