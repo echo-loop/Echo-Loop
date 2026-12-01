@@ -920,3 +920,27 @@
 - 判读：`collection_unchanged` 表示只请求了第一页；`sync_summary scanned= unchanged=` 给出本次扫描统计；`full_fetch_cleared` 表示移除失败，下次扫描会完整拉取。
 - 相关代码：`lib/features/community_collections/data/community_sync_service.dart`（`_fetchCollection`、`_canSkipUnchanged`、`_recordFullFetch`）。
 - 记录时间：2026-12-01。
+
+### 7.69 点击列表句子时列表瞬间跳动：播放恢复的即时定位打断了选句的平滑滚动
+
+- 现象：随心听 / 精听列表中点击一个句子，列表瞬间跳到目标位置（可见时先被顶到顶边再回弹），没有平滑滚动。
+- 根因：点击句子会依次触发「选句（平滑滚动开始）→ 对齐时暂停（`isPlaying=false`）→ 后端恢复播放（`isPlaying=true`）」。恢复播放时旧逻辑走即时定位，`ItemScrollController.jumpTo(alignment: 0)` 在下一帧把目标顶到顶边，校正帧才拉回锚点；该即时定位还会在约 30–50ms 内打断选句的 280ms 动画。
+- 修复：
+  - 恢复播放时，若当前播放句已是最近一次定位的目标（选句动画进行中或已到位），不重复定位，沿用原动画；
+  - 否则用平滑动画回到当前句，不再即时定位（用户暂停时滚走后开始播放也一样）；
+  - 页面级即时定位（进入页面、从详情页返回、段落切换）保留即时定位；目标句在视口内时直接跳到 0.4 锚点，不经过顶边定位。
+- 判读：`ParagraphListFocus` 日志中，`playback-start keep-focus-animation` 表示恢复播放时沿用了选句动画；`playback-start animate-to-current` 表示恢复时重新平滑回到当前句；`visible-anchor` 表示页面级即时定位的可见句直接对齐。
+- 已知限制：页面级即时定位对视口外的远距离句子仍是两步定位（中间帧仍在），未改。
+- 相关代码：`lib/widgets/common/paragraph_sentence_list_card.dart`（`didUpdateWidget` 的播放开始分支、`_focusWithPlaybackAnimation`、`_isFocusTargetPlaying`、`_snapVisibleSentenceToAnchor`）。
+- 回归测试：`test/widgets/common/paragraph_sentence_list_card_test.dart` 中「开始播放后平滑回到当前句」「点击可见句后恢复播放：选句的平滑滚动不被暂停恢复打断」。
+- 记录时间：2026-12-01。
+
+### 7.70 复述 / 盲听暂停在句间空隙后继续播放，回退到上一句：高亮与续播的句子归属不一致
+
+- 现象：暂停时高亮的是下一句（句间空隙或下一句的前导区间），继续播放却从上一句句首开始，回放一整句。开启「从句首继续」时最明显。
+- 根因：播放高亮用 `_findSentenceIndex`，空隙归下一句；暂停与续播用 `lastIndexWhere(startTime <= 位置)`，空隙归上一句。两套归属不一致，且只有暂停落在空隙时才会暴露。
+- 修复：暂停和续播的句子下标统一改用 `_findSentenceIndex`，与高亮一致（`retell_player_provider.dart`、`blind_listen_player_provider.dart`）。
+- 影响：关闭「播放句间间隔」时，暂停在空隙并开启「从句首继续」的行为也随之改变（之前回退上一句，现在从高亮的下一句开始），这是同一缺陷的修复。
+- 判读：`PlayGap` 的 `paragraph-clip` 日志中 `resumed=true` 时的 `rangeMs` 应等于高亮句的句首；若等于上一句句首，说明仍是旧逻辑。
+- 回归测试：`retell_player_provider_test.dart` 中「RetellPlayer 暂停落在句间空隙」三条；`blind_listen_player_test.dart` 中「开启从句首继续：暂停在句间空隙时」。
+- 记录时间：2026-12-01。
