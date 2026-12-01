@@ -683,13 +683,41 @@ void main() {
         );
       });
 
-      testWidgets('开始播放时立即定位到当前句，不经过滚动动画', (tester) async {
+      // 列表项到 0.4 锚点的距离（像素）。平滑定位时距离只会单调变小；瞬时跳动会让它先变大。
+      double anchorDistance(WidgetTester tester, int sentenceIndex) {
+        final list = viewportRect(tester);
+        return (tileRect(tester, sentenceIndex).top -
+                (list.top + list.height * 0.4))
+            .abs();
+      }
+
+      // 平滑定位的每帧位移远小于总距离（easeOutCubic 首帧约占 17%）；瞬时跳动会一帧走完全程。
+      void expectSmoothApproach(List<double> distances, double totalDistance) {
+        expect(totalDistance, greaterThan(20), reason: '测试前提：列表起始位置应明显偏离锚点');
+        for (var i = 1; i < distances.length; i += 1) {
+          final step = distances[i - 1] - distances[i];
+          expect(
+            step,
+            lessThanOrEqualTo(totalDistance * 0.4 + 1),
+            reason: '第 $i 帧一次性移动了 ' + step.toStringAsFixed(1) + 'px，列表发生了跳动',
+          );
+          expect(
+            distances[i],
+            lessThanOrEqualTo(distances[i - 1] + 1),
+            reason: '第 $i 帧距锚点变远，列表发生了回弹',
+          );
+        }
+      }
+
+      testWidgets('开始播放后平滑回到当前句，不经过顶边中间帧', (tester) async {
         await pumpPausedAtSentence12(tester);
         await tester.drag(find.byType(ScrollablePositionedList), dragOffset);
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         await tester.pumpAndSettle();
 
+        final totalDistance = anchorDistance(tester, 12);
+        final distances = <double>[totalDistance];
         await tester.pumpWidget(
           buildHost(
             playingIndex: 12,
@@ -699,15 +727,76 @@ void main() {
             isPlaying: true,
           ),
         );
-        // 只推进两帧：即时定位应在布局后的校正帧内完成，动画则需要数百毫秒。
-        await tester.pump();
-        await tester.pump();
+        for (var frame = 0; frame < 20; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+          distances.add(anchorDistance(tester, 12));
+        }
+        expectSmoothApproach(distances, totalDistance);
 
+        await tester.pumpAndSettle();
         final list = viewportRect(tester);
         expect(
           tileRect(tester, 12).top,
           closeTo(list.top + list.height * 0.4, 3),
-          reason: '开始播放应立即定位，不能等滚动动画',
+          reason: '动画结束后应停在 0.4 锚点',
+        );
+      });
+
+      testWidgets('点击可见句后恢复播放：选句的平滑滚动不被暂停恢复打断', (tester) async {
+        await tester.pumpWidget(
+          buildHost(
+            playingIndex: 12,
+            directInitialPositioning: true,
+            focusRequestRevision: 1,
+            focusReason: SentenceFocusReason.immediate,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final totalDistance = anchorDistance(tester, 13);
+
+        // 复现一次点击：选句（播放中）→ 对齐时暂停 → 后端恢复播放。
+        await tester.pumpWidget(
+          buildHost(
+            playingIndex: 13,
+            directInitialPositioning: true,
+            focusRequestRevision: 2,
+            focusReason: SentenceFocusReason.navigation,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pumpWidget(
+          buildHost(
+            playingIndex: 13,
+            directInitialPositioning: true,
+            focusRequestRevision: 2,
+            focusReason: SentenceFocusReason.navigation,
+            isPlaying: false,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+
+        final distances = <double>[anchorDistance(tester, 13)];
+        await tester.pumpWidget(
+          buildHost(
+            playingIndex: 13,
+            directInitialPositioning: true,
+            focusRequestRevision: 2,
+            focusReason: SentenceFocusReason.navigation,
+          ),
+        );
+        for (var frame = 0; frame < 20; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 16));
+          distances.add(anchorDistance(tester, 13));
+        }
+        expectSmoothApproach(distances, totalDistance);
+
+        await tester.pumpAndSettle();
+        final list = viewportRect(tester);
+        expect(
+          tileRect(tester, 13).top,
+          closeTo(list.top + list.height * 0.4, 3),
+          reason: '动画结束后应停在 0.4 锚点',
         );
       });
     });

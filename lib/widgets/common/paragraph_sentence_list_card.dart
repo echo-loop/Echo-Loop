@@ -141,6 +141,11 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
   BuildContext? _playingItemContext;
   Timer? _resumeFocusTimer;
   bool _userSuspendedFocus = false;
+
+  /// 最近一次发起定位的目标 item 索引。播放恢复时用它判断目标句是否已在定位中；
+  /// 用户手动滚动或定位被取消时清空。
+  int? _focusTargetItemIndex;
+
   int _focusRequestGeneration = 0;
   bool _hasInactiveFocusSnapshot = false;
   int? _inactivePlayingSentenceIndex;
@@ -245,12 +250,33 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
     setState(() => _initialFocusDone = true);
   }
 
+  /// 目标句已在视口内时直接对齐到 0.4 锚点，不经过 [ItemScrollController.jumpTo]
+  /// 的顶边定位。后者会在下一帧把目标顶到列表顶部，再由校正帧拉回，表现为点击句子时列表闪动。
+  void _snapVisibleSentenceToAnchor(
+    ScrollPosition scroll,
+    ItemPosition position,
+  ) {
+    _logFocus(
+      'visible-anchor leading=${position.itemLeadingEdge.toStringAsFixed(3)}',
+    );
+    scroll.jumpTo(_anchorPixels(scroll, position));
+    setState(() => _initialFocusDone = true);
+  }
+
+  /// 计算把 [position] 对齐到视口 0.4 锚点所需的滚动偏移，限制在真实滚动范围内。
+  double _anchorPixels(ScrollPosition scroll, ItemPosition position) =>
+      (scroll.pixels +
+              (position.itemLeadingEdge - 0.4) * scroll.viewportDimension)
+          .clamp(scroll.minScrollExtent, scroll.maxScrollExtent)
+          .toDouble();
+
   /// 无动画定位到指定当前句；仅首次定位和页面恢复需要暂时隐藏列表。
   void _focusImmediately({bool hideWhilePositioning = true}) {
     if (!widget.autoFocusEnabled || !widget.focusActive) return;
     final localSentenceIndex = _playingSentenceLocalIndex();
     if (localSentenceIndex == null) return;
     final targetIndex = localSentenceIndex * 2;
+    _focusTargetItemIndex = targetIndex;
     _logFocus('immediate target=$targetIndex hide=$hideWhilePositioning');
     final generation = ++_focusRequestGeneration;
     if (hideWhilePositioning) _hideWhilePositioning();
@@ -260,6 +286,14 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
           !widget.focusActive ||
           generation != _focusRequestGeneration ||
           !_itemScrollController.isAttached) {
+        return;
+      }
+      final visiblePosition = _targetPosition(targetIndex);
+      final scroll = _scrollPosition;
+      if (visiblePosition != null &&
+          scroll != null &&
+          scroll.hasContentDimensions) {
+        _snapVisibleSentenceToAnchor(scroll, visiblePosition);
         return;
       }
       _itemScrollController.jumpTo(index: targetIndex, alignment: 0);
@@ -279,10 +313,17 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
     }
     final localIndex = _playingSentenceLocalIndex();
     if (localIndex == null) return;
+    _focusTargetItemIndex = localIndex * 2;
     final generation = ++_focusRequestGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_animateToSentence(localIndex * 2, generation));
     });
+  }
+
+  /// 当前播放句是否已是最近一次发起定位的目标（平滑动画进行中或已到位）。
+  bool _isFocusTargetPlaying() {
+    final localIndex = _playingSentenceLocalIndex();
+    return localIndex != null && _focusTargetItemIndex == localIndex * 2;
   }
 
   /// 新请求、手势和页面离开都会使旧滚动失效，防止过期动画继续追赶旧句。
@@ -299,11 +340,7 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
       if (scroll == null || !scroll.hasContentDimensions) return;
       final position = _targetPosition(targetIndex);
       if (position != null) {
-        final target =
-            (scroll.pixels +
-                    (position.itemLeadingEdge - 0.4) * scroll.viewportDimension)
-                .clamp(scroll.minScrollExtent, scroll.maxScrollExtent)
-                .toDouble();
+        final target = _anchorPixels(scroll, position);
         if ((target - scroll.pixels).abs() < 0.5) return;
         await scroll.animateTo(
           target,
@@ -469,9 +506,15 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
         _focusPlayingSentence();
       }
     } else if (playbackStarted && !_userSuspendedFocus) {
-      // 暂停期间列表可能已被用户滚走，开始播放时立即回到当前句；手动滚动中则不抢位置，
-      // 由松手后的计时器恢复。
-      _focusImmediately(hideWhilePositioning: false);
+      // 开始播放时平滑回到当前句：暂停期间用户可能已滚走，但不能瞬间跳回。
+      // 选句会先暂停再恢复播放（对齐引擎），此时目标句的平滑定位已在进行，不能重新启动动画，
+      // 否则会打断当前滚动。手动滚动中则不抢位置，由松手后的计时器恢复。
+      if (_isFocusTargetPlaying()) {
+        _logFocus('playback-start keep-focus-animation');
+      } else {
+        _logFocus('playback-start animate-to-current');
+        _focusWithPlaybackAnimation();
+      }
     }
   }
 
@@ -496,6 +539,7 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
   /// 暂停聚焦时同时取消当前像素动画，防止拖动进度条期间列表仍在移动。
   void _cancelFocusAnimation() {
     _focusRequestGeneration += 1;
+    _focusTargetItemIndex = null;
     final scroll = _scrollPosition;
     if (scroll != null &&
         scroll.hasPixels &&
@@ -601,6 +645,7 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
     _resumeFocusTimer?.cancel();
     _userSuspendedFocus = true;
     _focusRequestGeneration += 1;
+    _focusTargetItemIndex = null;
     return false;
   }
 
