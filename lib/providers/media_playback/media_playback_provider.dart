@@ -29,6 +29,8 @@ import '../listening_practice/sentence_tracker.dart';
 import '../media_engine/media_engine_provider.dart';
 import '../media_engine/media_sense_group_range_playback.dart';
 import '../settings_provider.dart';
+import '../../models/sentence_playback_ranges.dart';
+import '../sentence_playback_ranges_resolver.dart';
 
 final mediaPlaybackProvider =
     NotifierProvider<MediaPlayback, MediaPlaybackState>(MediaPlayback.new);
@@ -342,6 +344,16 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
   bool get _usesSentenceDrivenPlayback =>
       state.playlistMode == PlaylistMode.bookmarks ||
       state.settings.loopSentence;
+
+  /// 按当前设置与素材类型解析句子播放范围；播放间隔关闭时保持原始 cue 边界。
+  SentencePlaybackRanges _playbackRanges() {
+    final item = state.audioItem;
+    return playbackRangesFor(
+      settings: ref.read(appSettingsProvider),
+      mediaType: item?.mediaType ?? MediaType.audio,
+      sentences: state.sentences,
+    );
+  }
 
   int? get _currentPos => state.currentPlayablePosition;
 
@@ -734,12 +746,19 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
       final sentence = pos != null && pos >= 0 && pos < playable.length
           ? playable[pos]
           : null;
+      final ranges = _playbackRanges();
       _sentenceResumePosition =
-          sentence != null &&
-              position >= sentence.startTime &&
-              position < sentence.endTime
+          sentence != null && ranges.contains(sentence, position)
           ? (resumeFromSentenceStart ? sentence.startTime : position)
           : null;
+      AppLogger.log(
+        'PlayGap',
+        'event=pause-position source=freePlayer gap=${ranges.isEnabled ? 'on' : 'off'} '
+            'positionMs=${position.inMilliseconds} '
+            'sentenceIndex=${sentence?.index ?? 'none'} '
+            'saved=${_sentenceResumePosition != null} '
+            'resumeMs=${_sentenceResumePosition?.inMilliseconds ?? 'none'}',
+      );
     } else if (resumeFromSentenceStart) {
       // 整篇播放没有“当前句”概念，按暂停位置所在的字幕句吸附到句首；
       // 落在句间空隙时保持精确续播。
@@ -1605,17 +1624,23 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
       }
       final sentence = playable[pos];
       _setCurrentFromSentence(sentence);
+      final ranges = _playbackRanges();
+      final range = ranges.rangeOf(sentence);
       AppLogger.log(
         'MediaPlayback',
         'sentence range dispatch begin item=${state.audioItem?.id} '
             'sentence=${sentence.index} '
-            'range=${sentence.startTime.inMilliseconds}-'
-            '${sentence.endTime.inMilliseconds}ms generation=$gen '
+            'range=${range.start.inMilliseconds}-'
+            '${range.end.inMilliseconds}ms '
+            'originalMs=${sentence.startTime.inMilliseconds}-'
+            '${sentence.endTime.inMilliseconds} '
+            'gap=${ranges.isEnabled ? 'on' : 'off'} '
+            'resumeMs=${startFromPosition?.inMilliseconds ?? 'none'} generation=$gen '
             'session=$_playbackSessionId',
       );
       final result = await _engine.playRange(
-        startFromPosition ?? sentence.startTime,
-        sentence.endTime,
+        startFromPosition ?? range.start,
+        range.end,
         speed: state.settings.playbackSpeed,
         onRangeReady: () => AppLogger.log(
           'MediaPlayback',

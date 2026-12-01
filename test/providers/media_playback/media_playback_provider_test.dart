@@ -180,6 +180,10 @@ void main() {
         audioEngineProvider.overrideWith(
           () => _TranscriptAudioEngine(transcriptSentences),
         ),
+        // 既有用例描述的是播放间隔关闭时的按句区间，显式关闭以保持原有断言。
+        appSettingsProvider.overrideWith(
+          () => TestAppSettings(const AppSettingsState(playGapEnabled: false)),
+        ),
       ]),
     );
   });
@@ -1426,6 +1430,34 @@ void main() {
       container.read(mediaPlaybackProvider).videoAspectRatio,
       closeTo(9 / 16, 0.0001),
     );
+  });
+
+  test('播放间隔开启后，单句循环的播放起点扩展到前一句与本句的中点', () async {
+    final controller = await loadController();
+    await container
+        .read(appSettingsProvider.notifier)
+        .setPlayGapEnabled(true);
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 1);
+    backend.emitPosition(const Duration(seconds: 65));
+    await Future<void>.delayed(Duration.zero);
+
+    await controller.updateSettings(
+      container
+          .read(mediaPlaybackProvider)
+          .settings
+          .copyWith(
+            loopSentence: true,
+            sentenceLoopCount: 2,
+            sentenceInterval: Duration.zero,
+          ),
+    );
+
+    // 第 2 句 [60s, ...] 的左界为第 1 句结束 50s 与其开始 60s 的中点 55s。
+    await waitUntil(() => backend.playCalls == 2);
+    expect(backend.seekCalls.last, const Duration(seconds: 55));
+
+    await controller.pause();
   });
 
   test('Provider 销毁会释放 media chain', () async {

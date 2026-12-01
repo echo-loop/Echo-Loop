@@ -24,6 +24,9 @@ import '../favorite_sentence_lifecycle_provider.dart';
 import 'playback_reducer.dart';
 import 'playback_state_storage.dart';
 import 'sentence_tracker.dart';
+import '../../models/sentence_playback_ranges.dart';
+import '../settings_provider.dart';
+import '../sentence_playback_ranges_resolver.dart';
 
 export '../../models/listening_practice_state.dart'
     show PlaylistMode, ListeningPracticeState;
@@ -804,6 +807,16 @@ class ListeningPractice extends _$ListeningPractice {
     }
   }
 
+  /// 按当前设置与素材类型解析句子播放范围；播放间隔关闭时保持原始 cue 边界。
+  SentencePlaybackRanges _playbackRanges() {
+    final item = state.currentAudioItem;
+    return playbackRangesFor(
+      settings: ref.read(appSettingsProvider),
+      mediaType: item?.mediaType ?? MediaType.audio,
+      sentences: state.sentences,
+    );
+  }
+
   /// 句级 clip 播放循环。
   ///
   /// 单句循环和收藏跳播都需要准确停在句尾，用 clip 由 just_audio 产生 completed 事件
@@ -821,7 +834,7 @@ class ListeningPractice extends _$ListeningPractice {
 
       final sentence = playable[pos];
       _setCurrentFromSentence(sentence);
-      await _engine.playClipOnce(sentence, sid);
+      await _engine.playClipOnce(_playbackRanges().expand(sentence), sid);
       if (gen != _playbackGen || !_engine.isActiveSession(sid)) return;
 
       _recordCompletedSentenceStatistics(sentence);

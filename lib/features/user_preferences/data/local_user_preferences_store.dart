@@ -39,6 +39,17 @@ class LocalUserPreferencesStore {
         'podcastTranscriptReminderShown',
   };
 
+  /// 播放间隔设置：快照字段名 -> SharedPreferences 键。
+  ///
+  /// 快照只写出用户显式设置过的值，默认值不写入：基线里没有该字段时，若快照带默认值，
+  /// 合并会把「基线缺失」误判为本机修改，较晚升级的设备会用默认值覆盖另一台设备的选择。
+  /// 应用云端时缺失或非法则删除本机键（回到默认值），与账号切换清回默认的语义一致。
+  static const _playGapBoolKeys = <String, String>{
+    'playGapEnabled': 'play_gap_enabled',
+    'playGapVideoEnabled': 'play_gap_video_enabled',
+    'playGapAudioEnabled': 'play_gap_audio_enabled',
+  };
+
   static const _practiceKeys = <String, String>{
     'intensiveListen': 'intensive_listen_prefs_v2',
     'blindListen': 'blind_listen_prefs_v1',
@@ -99,6 +110,11 @@ class LocalUserPreferencesStore {
       'aiTranscriptionAutoMergeEnabled':
           _preferences.getBool('ai_transcription_auto_merge_enabled') ?? false,
     };
+
+    for (final entry in _playGapBoolKeys.entries) {
+      final stored = _preferences.getBool(entry.value);
+      if (stored != null) playback[entry.key] = stored;
+    }
 
     final practice = <String, Object?>{
       for (final entry in _practiceKeys.entries)
@@ -213,6 +229,15 @@ class LocalUserPreferencesStore {
       playback['aiTranscriptionAutoMergeEnabled'],
       false,
     );
+
+    for (final entry in _playGapBoolKeys.entries) {
+      final value = playback[entry.key];
+      if (value is bool) {
+        await _preferences.setBool(entry.value, value);
+      } else {
+        await _preferences.remove(entry.value);
+      }
+    }
 
     final practice = _group(groups, 'practice');
     for (final entry in _practiceKeys.entries) {

@@ -3786,6 +3786,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get skipSilenceDescription => '跳过句子之间较长的静音部分';
 
   @override
+  String get playGapTitle => '播放句间间隔';
+
+  @override
+  String get playGapDescription => '播放句子之间的画面和声音，避免句子切换时画面跳动';
+
+  @override
+  String get playGapVideoTitle => '视频素材';
+
+  @override
+  String get playGapAudioTitle => '音频素材';
+
+  @override
+  String get skipSilenceTakenOverByPlayGap => '已由播放句间间隔接管视频与音频素材，不再跳过静音';
+
+  @override
   String get wordHighlightTitle => '逐词高亮';
 
   @override

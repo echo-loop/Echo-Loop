@@ -14,6 +14,7 @@ import 'package:echo_loop/models/intensive_listen_settings.dart'
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/models/retell_settings.dart';
 import 'package:echo_loop/models/sentence.dart';
+import 'package:echo_loop/models/sentence_playback_ranges.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
 import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
@@ -2308,6 +2309,61 @@ void main() {
       final state = container.read(retellPlayerProvider);
       expect(state.currentParagraphIndex, 1);
       expect(state.playingSentenceIndex, 0);
+    });
+  });
+
+  group('RetellPlayer 播放间隔', () {
+    // 段落内两句之间留有 6 秒间隔；首句从 1 秒开始、末句到 10 秒结束。
+    List<List<Sentence>> gappedParagraphs() => [
+      [
+        Sentence(
+          index: 0,
+          text: 'first',
+          startTime: const Duration(seconds: 1),
+          endTime: const Duration(seconds: 2),
+        ),
+        Sentence(
+          index: 1,
+          text: 'second',
+          startTime: const Duration(seconds: 8),
+          endTime: const Duration(seconds: 10),
+        ),
+      ],
+    ];
+
+    test('未开启播放间隔时，段落 clip 从首句起点播到末句终点', () async {
+      final studyTimeService = _RecordingRetellStudyTimeService();
+      final container = _createRetellStatsContainer(studyTimeService);
+      addTearDown(container.dispose);
+      final notifier = container.read(retellPlayerProvider.notifier);
+      final playbackDriver = _RecordingParagraphPlaybackDriver();
+
+      await notifier.initialize(gappedParagraphs(), playbackDriver: playbackDriver);
+      await notifier.startPlaying();
+
+      expect(playbackDriver.ranges.first.start, const Duration(seconds: 1));
+      expect(playbackDriver.ranges.first.end, const Duration(seconds: 10));
+    });
+
+    test('开启播放间隔后，段落 clip 端点与关闭时一致，句间间隔由连续播放完整播出', () async {
+      final studyTimeService = _RecordingRetellStudyTimeService();
+      final container = _createRetellStatsContainer(studyTimeService);
+      addTearDown(container.dispose);
+      final notifier = container.read(retellPlayerProvider.notifier);
+      final playbackDriver = _RecordingParagraphPlaybackDriver();
+      final paragraphs = gappedParagraphs();
+
+      await notifier.initialize(
+        paragraphs,
+        playbackDriver: playbackDriver,
+        playbackRanges: SentencePlaybackRanges.build(
+          sentences: paragraphs.expand((p) => p).toList(),
+        ),
+      );
+      await notifier.startPlaying();
+
+      expect(playbackDriver.ranges.first.start, const Duration(seconds: 1));
+      expect(playbackDriver.ranges.first.end, const Duration(seconds: 10));
     });
   });
 }

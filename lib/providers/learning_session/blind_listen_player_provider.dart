@@ -37,6 +37,7 @@ import '../settings_provider.dart';
 import 'countdown_controller.dart';
 import 'learning_session_provider.dart';
 import 'paragraph_playback_driver.dart';
+import '../../models/sentence_playback_ranges.dart';
 
 part 'blind_listen_player_provider.g.dart';
 
@@ -168,6 +169,9 @@ const Duration _resumeMinParagraphDuration = Duration(seconds: 10);
 /// 盲听专用播放器 Provider
 @Riverpod(keepAlive: true)
 class BlindListenPlayer extends _$BlindListenPlayer {
+  SentencePlaybackRanges _playbackRanges =
+      const SentencePlaybackRanges.disabled();
+
   /// 段落列表
   List<List<Sentence>> _paragraphs = [];
 
@@ -262,6 +266,8 @@ class BlindListenPlayer extends _$BlindListenPlayer {
     int startSentenceLocalIndex = 0,
     String? settingsSlot,
     required ParagraphPlaybackDriver playbackDriver,
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     if (_playbackDriver != null) {
       await _cancelAll();
@@ -271,6 +277,13 @@ class BlindListenPlayer extends _$BlindListenPlayer {
     _settingsSlot = settingsSlot;
     _cleanup();
     _paragraphs = paragraphs;
+    _playbackRanges = playbackRanges;
+    if (playbackRanges.isEnabled) {
+      AppLogger.log(
+        'PlayGap',
+        'event=silence-skip-suppressed source=blindListen reason=play-gap',
+      );
+    }
 
     final safeIndex = paragraphs.isEmpty
         ? 0
@@ -905,8 +918,17 @@ class BlindListenPlayer extends _$BlindListenPlayer {
 
     final start = canResumePosition
         ? resumePosition
-        : sentences[startLocalIdx].startTime;
-    final end = sentences.last.endTime;
+        : _playbackRanges.rangeOf(sentences[startLocalIdx]).start;
+    final end = _playbackRanges.rangeOf(sentences.last).end;
+    AppLogger.log(
+      'PlayGap',
+      'event=paragraph-clip source=blindListen gap=${_playbackRanges.isEnabled ? 'on' : 'off'} '
+          'rangeMs=${start.inMilliseconds}-${end.inMilliseconds} '
+          'originalMs=${sentences[startLocalIdx].startTime.inMilliseconds}-'
+          '${sentences.last.endTime.inMilliseconds} '
+          'resumed=$canResumePosition '
+          'sentenceIndex=${sentences[startLocalIdx].index}',
+    );
 
     // seek 命令返回后、播放前订阅句子位置流。命令回执不代表时间轴已更新；
     // MediaEngine 会等起点位置事件确认后才开启逐词高亮。
@@ -1052,6 +1074,8 @@ class BlindListenPlayer extends _$BlindListenPlayer {
   /// 段落 clip 范围 = [first.start, last.end]，因此 detector 的末尾分支
   /// 在盲听场景永远不会命中——这里只会在中间 gap 触发。
   void _maybeSkipSilence(List<Sentence> sentences, Duration position, int idx) {
+    // 播放间隔已接管该素材：间隔会完整播放，不再跳过。
+    if (_playbackRanges.isEnabled) return;
     final settings = ref.read(appSettingsProvider);
     if (!settings.skipSilenceEnabled) return;
 
@@ -1066,6 +1090,11 @@ class BlindListenPlayer extends _$BlindListenPlayer {
     if (_lastSkippedSilenceKey == result.dedupKey) return;
 
     _lastSkippedSilenceKey = result.dedupKey;
+    AppLogger.log(
+      'PlayGap',
+      'event=silence-skip fromMs=${position.inMilliseconds} '
+          'toMs=${result.skipTo.inMilliseconds} gapMs=${result.gapDuration.inMilliseconds}',
+    );
     unawaited(_playback.seek(result.skipTo));
 
     // 仅在静音段较长（> 5s）时才弹 snackbar，避免短跳过频繁打扰

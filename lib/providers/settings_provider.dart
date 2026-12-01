@@ -6,6 +6,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/user_preferences/domain/user_preferences_sync_events.dart';
+import '../models/audio_item.dart';
+import '../services/app_logger.dart';
 
 part 'settings_provider.g.dart';
 
@@ -24,6 +26,9 @@ const _aiTranscriptionAutoMergeEnabledKey =
 const _wordHighlightEnabledKey = 'word_highlight_enabled';
 const _resumeFromSentenceStartEnabledKey = 'resume_from_sentence_start_enabled';
 const _soundEffectsEnabledKey = 'sound_effects_enabled';
+const _playGapEnabledKey = 'play_gap_enabled';
+const _playGapVideoEnabledKey = 'play_gap_video_enabled';
+const _playGapAudioEnabledKey = 'play_gap_audio_enabled';
 
 /// 静音阈值合法范围（秒）
 const silenceThresholdMinSeconds = 1;
@@ -150,6 +155,19 @@ class AppSettingsState {
   /// 关闭时各播放入口从暂停的精确位置继续；开启时从暂停所在句的句首重新播放。
   final bool resumeFromSentenceStartEnabled;
 
+  /// 播放间隔总开关（默认开启）。
+  ///
+  /// 开启后，按句播放的入口（精听、跟读、难句补练、随心听单句循环、盲听与复述）
+  /// 会把每句的播放范围扩展到与相邻句的中点，句间画面不再跳动。与自动跳过静音互斥：
+  /// 对同一素材生效时，跳过静音不再切掉间隔。
+  final bool playGapEnabled;
+
+  /// 视频素材是否播放句间间隔（默认开启）。仅当 [playGapEnabled] 为 true 时生效。
+  final bool playGapForVideo;
+
+  /// 音频素材是否播放句间间隔（默认关闭）。仅当 [playGapEnabled] 为 true 时生效。
+  final bool playGapForAudio;
+
   /// 全局界面音效开关（默认关闭），控制达成目标等提示音。
   ///
   /// 仅保存在本机：云端偏好文档尚未定义该字段。
@@ -168,6 +186,9 @@ class AppSettingsState {
     this.wordHighlightEnabled = true,
     this.resumeFromSentenceStartEnabled = false,
     this.soundEffectsEnabled = false,
+    this.playGapEnabled = true,
+    this.playGapForVideo = true,
+    this.playGapForAudio = false,
   });
 
   AppSettingsState copyWith({
@@ -185,6 +206,9 @@ class AppSettingsState {
     bool? wordHighlightEnabled,
     bool? resumeFromSentenceStartEnabled,
     bool? soundEffectsEnabled,
+    bool? playGapEnabled,
+    bool? playGapForVideo,
+    bool? playGapForAudio,
   }) {
     return AppSettingsState(
       themeMode: themeMode ?? this.themeMode,
@@ -205,7 +229,25 @@ class AppSettingsState {
       resumeFromSentenceStartEnabled:
           resumeFromSentenceStartEnabled ?? this.resumeFromSentenceStartEnabled,
       soundEffectsEnabled: soundEffectsEnabled ?? this.soundEffectsEnabled,
+      playGapEnabled: playGapEnabled ?? this.playGapEnabled,
+      playGapForVideo: playGapForVideo ?? this.playGapForVideo,
+      playGapForAudio: playGapForAudio ?? this.playGapForAudio,
     );
+  }
+
+  /// 该素材类型下「自动跳过静音」是否真正生效。
+  ///
+  /// 播放间隔对该素材生效时，间隔会完整播放，跳过静音让位，两者互斥。
+  bool skipSilenceEffectiveFor(MediaType mediaType) =>
+      skipSilenceEnabled && !playsGapFor(mediaType);
+
+  /// 该素材类型在当前设置下是否播放句间间隔。总开关关闭时两类素材都不播放。
+  bool playsGapFor(MediaType mediaType) {
+    if (!playGapEnabled) return false;
+    return switch (mediaType) {
+      MediaType.video => playGapForVideo,
+      MediaType.audio => playGapForAudio,
+    };
   }
 }
 
@@ -307,6 +349,9 @@ class AppSettings extends _$AppSettings {
     final resumeFromSentenceStartEnabled =
         prefs.getBool(_resumeFromSentenceStartEnabledKey) ?? false;
     final soundEffectsEnabled = prefs.getBool(_soundEffectsEnabledKey) ?? false;
+    final playGapEnabled = prefs.getBool(_playGapEnabledKey) ?? true;
+    final playGapForVideo = prefs.getBool(_playGapVideoEnabledKey) ?? true;
+    final playGapForAudio = prefs.getBool(_playGapAudioEnabledKey) ?? false;
 
     // 异步间隙后 notifier 可能已销毁或被新一轮加载取代，过期则丢弃。
     if (!ref.mounted || generation != _settingsLoadGeneration) return;
@@ -323,6 +368,9 @@ class AppSettings extends _$AppSettings {
       wordHighlightEnabled: wordHighlightEnabled,
       resumeFromSentenceStartEnabled: resumeFromSentenceStartEnabled,
       soundEffectsEnabled: soundEffectsEnabled,
+      playGapEnabled: playGapEnabled,
+      playGapForVideo: playGapForVideo,
+      playGapForAudio: playGapForAudio,
     );
   }
 
@@ -346,7 +394,20 @@ class AppSettings extends _$AppSettings {
 
   /// 云端写回 SharedPreferences 后重新加载设置。较早启动的异步加载会因
   /// generation 变化而被丢弃，避免覆盖云端快照。
-  Future<void> reloadFromPrefs() => _loadSettings();
+  Future<void> reloadFromPrefs() async {
+    final before = state;
+    await _loadSettings();
+    final after = state;
+    if (before.playGapEnabled != after.playGapEnabled ||
+        before.playGapForVideo != after.playGapForVideo ||
+        before.playGapForAudio != after.playGapForAudio) {
+      AppLogger.log(
+        'PlayGap',
+        'event=settings-reloaded source=sync playGapEnabled=${after.playGapEnabled} '
+            'video=${after.playGapForVideo} audio=${after.playGapForAudio}',
+      );
+    }
+  }
 
   /// 加载母语设置，首次启动时自动匹配系统语言并持久化。
   Future<String> _loadNativeLanguage(
@@ -489,6 +550,48 @@ class AppSettings extends _$AppSettings {
 
     await _writePreference(
       (prefs) => prefs.setBool(_resumeFromSentenceStartEnabledKey, enabled),
+    );
+    userPreferencesSyncEvents.notifyLocalChange();
+  }
+
+  /// 设置播放间隔总开关（默认开启）。
+  Future<void> setPlayGapEnabled(bool enabled) async {
+    state = state.copyWith(playGapEnabled: enabled);
+    AppLogger.log(
+      'PlayGap',
+      'event=setting-changed field=playGapEnabled value=$enabled',
+    );
+
+    await _writePreference(
+      (prefs) => prefs.setBool(_playGapEnabledKey, enabled),
+    );
+    userPreferencesSyncEvents.notifyLocalChange();
+  }
+
+  /// 设置视频素材是否播放句间间隔（默认开启）。
+  Future<void> setPlayGapForVideo(bool enabled) async {
+    state = state.copyWith(playGapForVideo: enabled);
+    AppLogger.log(
+      'PlayGap',
+      'event=setting-changed field=playGapForVideo value=$enabled',
+    );
+
+    await _writePreference(
+      (prefs) => prefs.setBool(_playGapVideoEnabledKey, enabled),
+    );
+    userPreferencesSyncEvents.notifyLocalChange();
+  }
+
+  /// 设置音频素材是否播放句间间隔（默认关闭）。
+  Future<void> setPlayGapForAudio(bool enabled) async {
+    state = state.copyWith(playGapForAudio: enabled);
+    AppLogger.log(
+      'PlayGap',
+      'event=setting-changed field=playGapForAudio value=$enabled',
+    );
+
+    await _writePreference(
+      (prefs) => prefs.setBool(_playGapAudioEnabledKey, enabled),
     );
     userPreferencesSyncEvents.notifyLocalChange();
   }

@@ -1,4 +1,5 @@
 import '../../models/sentence.dart';
+import '../../models/sentence_playback_ranges.dart';
 import '../../models/sentence_playback_result.dart';
 import '../audio_engine/foreground_audio_engine_provider.dart';
 import '../media_engine/media_engine_provider.dart';
@@ -129,9 +130,14 @@ class ForegroundSentencePlaybackDriver implements SentencePlaybackDriver {
 
 /// 精听与其他媒体学习任务共用的句子播放驱动，统一通过 MediaEngine 播放音频和视频。
 class MediaSentencePlaybackDriver implements IntensiveListenPlaybackDriver {
-  MediaSentencePlaybackDriver(this._mediaEngine);
+  /// [ranges] 决定每句实际播放的区间；默认关闭，保持原始 cue 边界。
+  MediaSentencePlaybackDriver(
+    this._mediaEngine, {
+    this.ranges = const SentencePlaybackRanges.disabled(),
+  });
 
   final MediaEngine _mediaEngine;
+  final SentencePlaybackRanges ranges;
   double _playbackSpeed = 1.0;
 
   @override
@@ -187,18 +193,23 @@ class MediaSentencePlaybackDriver implements IntensiveListenPlaybackDriver {
     required int playbackSessionId,
     Duration? startAt,
   }) async {
+    final range = ranges.rangeOf(sentence);
     AppLogger.log(
       'MediaSentencePlayback',
       'event=sentence-start playbackSessionId=$playbackSessionId '
           'sentenceIndex=${sentence.index} '
-          'rangeMs=${sentence.startTime.inMilliseconds}-'
-          '${sentence.endTime.inMilliseconds} speed=$speed',
+          'rangeMs=${range.start.inMilliseconds}-'
+          '${range.end.inMilliseconds} '
+          'originalMs=${sentence.startTime.inMilliseconds}-'
+          '${sentence.endTime.inMilliseconds} '
+          'gap=${ranges.isEnabled ? 'on' : 'off'} '
+          'startAtMs=${startAt?.inMilliseconds ?? 'none'} speed=$speed',
     );
     final timer = Stopwatch()..start();
     try {
       final result = await _mediaEngine.playRange(
-        startAt ?? sentence.startTime,
-        sentence.endTime,
+        startAt ?? range.start,
+        range.end,
         speed: speed,
         sessionId: playbackSessionId,
       );
@@ -206,7 +217,6 @@ class MediaSentencePlaybackDriver implements IntensiveListenPlaybackDriver {
         'MediaSentencePlayback',
         'event=sentence-result playbackSessionId=$playbackSessionId '
             'sentenceIndex=${sentence.index} '
-            'positionMs=${_mediaEngine.currentPosition.inMilliseconds} '
             'elapsedMs=${timer.elapsedMilliseconds} result=$result',
       );
       return result;
@@ -242,7 +252,7 @@ class MediaSentencePlaybackDriver implements IntensiveListenPlaybackDriver {
       AppLogger.log(
         'MediaSentencePlayback',
         'event=range-once-result playbackSessionId=$playbackSessionId result=$result '
-            'positionMs=${_mediaEngine.currentPosition.inMilliseconds}',
+            'speed=$speed',
       );
       return result;
     } catch (error) {

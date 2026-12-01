@@ -42,6 +42,7 @@ import '../speech/speech_recording_controller.dart';
 import 'intensive_listen_playback_driver.dart';
 import 'learning_session_provider.dart';
 import 'sentence_playback_engine.dart' show listenAndRepeatPauseCalculator;
+import '../../models/sentence_playback_ranges.dart';
 
 part 'review_difficult_practice_provider.g.dart';
 
@@ -216,6 +217,9 @@ class ReviewDifficultPracticeState {
 /// 难句补练 Provider
 @riverpod
 class ReviewDifficultPractice extends _$ReviewDifficultPractice {
+  SentencePlaybackRanges _playbackRanges =
+      const SentencePlaybackRanges.disabled();
+
   /// 难句列表
   List<Sentence> _sentences = [];
 
@@ -298,8 +302,11 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     SentencePlaybackDriver? playbackDriver,
     SenseGroupRangePlayback? senseGroupRangePlayback,
     bool hasVideo = false,
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     _studySessionGeneration += 1;
+    _playbackRanges = playbackRanges;
     await _disposeStudySessionTimer();
     _settingsSlot = settingsSlot;
     await _playback.invalidateSession();
@@ -492,9 +499,15 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     _repeatResumePosition = null;
     final sentence = currentSentence;
     final position = _playback.currentPosition;
+    AppLogger.log(
+      'PlayGap',
+      'event=pause-position source=reviewDifficult gap=${_playbackRanges.isEnabled ? 'on' : 'off'} '
+          'positionMs=${position.inMilliseconds} '
+          'sentenceIndex=${sentence?.index ?? 'none'} '
+          'inRange=${sentence != null && _playbackRanges.contains(sentence, position)}',
+    );
     if (sentence != null &&
-        position >= sentence.startTime &&
-        position < sentence.endTime) {
+        _playbackRanges.contains(sentence, position)) {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;

@@ -7058,6 +7058,36 @@ abstract class AppLocalizations {
   /// **'Skip long silences between sentences'**
   String get skipSilenceDescription;
 
+  /// No description provided for @playGapTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Gaps Between Sentences'**
+  String get playGapTitle;
+
+  /// No description provided for @playGapDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Play the picture and sound between sentences so the video does not jump'**
+  String get playGapDescription;
+
+  /// No description provided for @playGapVideoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video materials'**
+  String get playGapVideoTitle;
+
+  /// No description provided for @playGapAudioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio materials'**
+  String get playGapAudioTitle;
+
+  /// No description provided for @skipSilenceTakenOverByPlayGap.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced by gap playback for video and audio, so silence is not skipped'**
+  String get skipSilenceTakenOverByPlayGap;
+
   /// No description provided for @wordHighlightTitle.
   ///
   /// In en, this message translates to:

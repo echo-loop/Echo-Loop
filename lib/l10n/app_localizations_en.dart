@@ -3993,6 +3993,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get skipSilenceDescription => 'Skip long silences between sentences';
 
   @override
+  String get playGapTitle => 'Play Gaps Between Sentences';
+
+  @override
+  String get playGapDescription =>
+      'Play the picture and sound between sentences so the video does not jump';
+
+  @override
+  String get playGapVideoTitle => 'Video materials';
+
+  @override
+  String get playGapAudioTitle => 'Audio materials';
+
+  @override
+  String get skipSilenceTakenOverByPlayGap =>
+      'Replaced by gap playback for video and audio, so silence is not skipped';
+
+  @override
   String get wordHighlightTitle => 'Highlight Words During Playback';
 
   @override

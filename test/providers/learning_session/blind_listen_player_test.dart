@@ -12,6 +12,7 @@ import 'package:echo_loop/models/blind_listen_settings.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/models/sentence.dart';
+import 'package:echo_loop/models/sentence_playback_ranges.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
@@ -112,6 +113,26 @@ class _PositionDrivenBlindTestDriver extends _TestParagraphPlaybackDriver {
 }
 
 /// 为盲听状态机测试提供 MediaEngine 无关的段落驱动替身。
+/// 记录段落 clip 起止的测试驱动：播放后立即取消 session，避免后续段间推进。
+class _RangeRecordingParagraphDriver extends _TestParagraphPlaybackDriver {
+  Duration? lastStart;
+  Duration? lastEnd;
+
+  @override
+  Future<SentencePlaybackResult> playRange(
+    Duration start,
+    Duration end,
+    int sessionId, {
+    required double speed,
+    required void Function() onRangeReady,
+  }) async {
+    lastStart = start;
+    lastEnd = end;
+    invalidateSession();
+    return SentencePlaybackResult.cancelled;
+  }
+}
+
 abstract class _TestParagraphPlaybackDriver implements ParagraphPlaybackDriver {
   int _sessionId = 0;
   Duration position = Duration.zero;
@@ -1350,6 +1371,107 @@ void main() {
       posEngine.invalidateSession();
       posEngine.release();
       await playing;
+    });
+  });
+
+  group('BlindListenPlayer 播放间隔', () {
+    // 第 1 句 [1s, 2s]，第 2 句 [8s, 10s]：句间静音 6 秒，超过默认 2 秒阈值。
+    List<List<Sentence>> gappedParagraphs() => [
+      [
+        Sentence(
+          index: 0,
+          text: 'first',
+          startTime: const Duration(seconds: 1),
+          endTime: const Duration(seconds: 2),
+        ),
+        Sentence(
+          index: 1,
+          text: 'second',
+          startTime: const Duration(seconds: 8),
+          endTime: const Duration(seconds: 10),
+        ),
+      ],
+    ];
+
+    Future<List<Duration>> collectSilenceSkips({
+      required SentencePlaybackRanges? playbackRanges,
+    }) async {
+      final engine = _PositionDrivenBlindTestDriver();
+      final container = _buildContainer(engine: engine);
+      addTearDown(container.dispose);
+      final notifier = container.read(blindListenPlayerProvider.notifier);
+      final skips = <Duration>[];
+      final subscription = notifier.silenceSkipEventStream.listen(skips.add);
+      addTearDown(subscription.cancel);
+
+      await notifier.initializeParagraphs(
+        gappedParagraphs(),
+        const BlindListenSettings(repeatCount: 1),
+        playbackDriver: engine,
+        playbackRanges: playbackRanges ?? const SentencePlaybackRanges.disabled(),
+      );
+      unawaited(notifier.startPlaying());
+      await Future<void>.delayed(Duration.zero);
+      // 位于第 1 句结束 1 秒之后、第 2 句开始 1 秒之前，触发静音跳过判定。
+      await engine.emitPosition(const Duration(milliseconds: 3500));
+      // 先放行播放并让完成回调在 provider 释放前执行完。
+      engine.release();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      return skips;
+    }
+
+    test('未开启播放间隔（默认）时，超过阈值的句间静音仍被跳过', () async {
+      final skips = await collectSilenceSkips(playbackRanges: null);
+
+      expect(skips, [const Duration(seconds: 6)]);
+    });
+
+    test('开启播放间隔后，句间静音不再被跳过', () async {
+      final skips = await collectSilenceSkips(
+        playbackRanges: SentencePlaybackRanges.build(
+          sentences: gappedParagraphs().expand((p) => p).toList(),
+        ),
+      );
+
+      expect(skips, isEmpty);
+    });
+
+    test('未开启播放间隔时，段落 clip 从首句起点播到末句终点', () async {
+      final engine = _RangeRecordingParagraphDriver();
+      final container = _buildContainer(engine: engine);
+      addTearDown(container.dispose);
+      final notifier = container.read(blindListenPlayerProvider.notifier);
+
+      await notifier.initializeParagraphs(
+        gappedParagraphs(),
+        const BlindListenSettings(repeatCount: 1),
+        playbackDriver: engine,
+      );
+      await notifier.startPlaying();
+
+      expect(engine.lastStart, const Duration(seconds: 1));
+      expect(engine.lastEnd, const Duration(seconds: 10));
+    });
+
+    test('开启播放间隔后，段落 clip 端点与关闭时一致，句间间隔由连续播放完整播出', () async {
+      final engine = _RangeRecordingParagraphDriver();
+      final container = _buildContainer(engine: engine);
+      addTearDown(container.dispose);
+      final notifier = container.read(blindListenPlayerProvider.notifier);
+      final sentences = gappedParagraphs().expand((p) => p).toList();
+
+      await notifier.initializeParagraphs(
+        gappedParagraphs(),
+        const BlindListenSettings(repeatCount: 1),
+        playbackDriver: engine,
+        playbackRanges: SentencePlaybackRanges.build(
+          sentences: sentences,
+        ),
+      );
+      await notifier.startPlaying();
+
+      expect(engine.lastStart, const Duration(seconds: 1));
+      expect(engine.lastEnd, const Duration(seconds: 10));
     });
   });
 }

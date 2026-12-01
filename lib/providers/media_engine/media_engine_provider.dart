@@ -40,6 +40,11 @@ class MediaEngine extends _$MediaEngine {
   bool _hasActiveRangeRequest = false;
   Duration? _activeRangeStart;
 
+  /// 最近一次被取消的区间请求及其取消时刻的位置。返回日志用它，避免读到取消之后
+  /// （例如下一句 seek 之后）的实时位置。
+  int? _invalidatedRangeRequestId;
+  Duration? _invalidatedRangePosition;
+
   /// backend 上是否设置了区间原生终点；任何非区间播放前都必须撤销。
   bool _rangeEndArmed = false;
 
@@ -871,10 +876,16 @@ class MediaEngine extends _$MediaEngine {
         }
       });
     }
+    // 被取消的请求以取消时刻的位置为准；此时 backend 可能已被下一句 seek 改写。
+    final cancelPosition = result != SentencePlaybackResult.completed &&
+            _invalidatedRangeRequestId == requestId
+        ? _invalidatedRangePosition
+        : null;
+    final returnPosition = cancelPosition ?? backend.position;
     AppLogger.log(
       'MediaEngine Range',
-      'return: id=$requestId position=${backend.position.inMilliseconds}ms '
-          'result=$result',
+      'return: id=$requestId position=${returnPosition.inMilliseconds}ms '
+          'result=$result positionSource=${cancelPosition != null ? 'cancel' : 'live'}',
     );
     _completeRangeRequest(requestId);
     return result;
@@ -983,6 +994,8 @@ class MediaEngine extends _$MediaEngine {
   void _invalidateRangeRequest(String reason) {
     if (!_hasActiveRangeRequest) return;
     final previous = _rangeRequestId;
+    _invalidatedRangeRequestId = previous;
+    _invalidatedRangePosition = currentPosition;
     _rangeRequestId += 1;
     _hasActiveRangeRequest = false;
     _activeRangeStart = null;

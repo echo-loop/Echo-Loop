@@ -47,6 +47,8 @@ import 'intensive_listen_playback_driver.dart';
 import 'retell_player_provider.dart';
 import 'review_difficult_practice_provider.dart';
 import 'sentence_playback_engine.dart';
+import '../settings_provider.dart';
+import '../sentence_playback_ranges_resolver.dart';
 
 part 'learning_session_provider.g.dart';
 
@@ -445,6 +447,15 @@ class LearningSession extends _$LearningSession {
           .initializeParagraphs(
             sessionParagraphs,
             settings,
+            playbackRanges: resolveSentencePlaybackRanges(
+              settings: ref.read(appSettingsProvider),
+              mediaType: mediaItem.mediaType,
+              itemId: mediaItem.id,
+              sentences: sessionParagraphs
+                  .expand((paragraph) => paragraph)
+                  .toList(),
+              source: 'blindListen',
+            ),
             startParagraphIndex: startParagraphIndex,
             startSentenceLocalIndex: startSentenceLocalIndex,
             settingsSlot: stageSlotKey(StageSettingsSlots.blindListen, stage),
@@ -712,13 +723,24 @@ class LearningSession extends _$LearningSession {
       clearSavedSettings: true,
     );
 
+    final playbackRanges = resolveSentencePlaybackRanges(
+      settings: ref.read(appSettingsProvider),
+      mediaType: mediaItem.mediaType,
+      itemId: mediaItem.id,
+      sentences: sentences,
+      source: 'intensiveListen',
+    );
     final intensivePlayer = ref.read(intensiveListenPlayerProvider.notifier);
     await intensivePlayer.initialize(
       sessionSentences,
       startIndex: startIndex,
       settings: settings,
       settingsSlot: settingsSlot,
-      playbackDriver: MediaSentencePlaybackDriver(mediaEngine),
+      playbackDriver: MediaSentencePlaybackDriver(
+        mediaEngine,
+        ranges: playbackRanges,
+      ),
+      playbackRanges: playbackRanges,
       senseGroupRangePlayback: MediaSenseGroupRangePlayback(
         engine: mediaEngine,
         playbackSpeed: () =>
@@ -987,6 +1009,15 @@ class LearningSession extends _$LearningSession {
           .initialize(
             sessionParagraphs,
             startSentenceIndex: _retellStartSentenceIndex(progress, isFreePlay),
+            playbackRanges: resolveSentencePlaybackRanges(
+              settings: ref.read(appSettingsProvider),
+              mediaType: mediaItem.mediaType,
+              itemId: mediaItem.id,
+              sentences: sessionParagraphs
+                  .expand((paragraph) => paragraph)
+                  .toList(),
+              source: 'retell',
+            ),
             settings: resolvedSettings.settings,
             settingsSlot: resolvedSettings.slot,
             playbackDriver: MediaParagraphPlaybackDriver(mediaEngine),
@@ -1212,16 +1243,27 @@ class LearningSession extends _$LearningSession {
         isFreePlay: isFreePlay,
         playbackChain: LearningPlaybackChain.mediaEngine,
       );
+      final playbackRanges = resolveSentencePlaybackRanges(
+        settings: ref.read(appSettingsProvider),
+        mediaType: mediaItem.mediaType,
+        itemId: mediaItem.id,
+        sentences: allSentences,
+        source: 'reviewDifficult',
+      );
       final player = ref.read(reviewDifficultPracticeProvider.notifier);
       await player.initialize(
         difficultSentences,
+        playbackRanges: playbackRanges,
         startIndex: startIndex,
         settings: settings,
         settingsSlot: stageSlotKey(
           StageSettingsSlots.reviewDifficultPractice,
           stage,
         ),
-        playbackDriver: MediaSentencePlaybackDriver(activeMediaEngine),
+        playbackDriver: MediaSentencePlaybackDriver(
+          activeMediaEngine,
+          ranges: playbackRanges,
+        ),
         senseGroupRangePlayback: MediaSenseGroupRangePlayback(
           engine: activeMediaEngine,
           playbackSpeed: () =>

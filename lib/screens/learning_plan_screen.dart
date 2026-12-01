@@ -1071,7 +1071,11 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         return estimateBlindListenSessionDuration(
           sentences: ref.read(listeningPracticeProvider).sentences,
           fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-          skipSilenceEnabled: ref.read(appSettingsProvider).skipSilenceEnabled,
+          skipSilenceEnabled: ref
+              .read(appSettingsProvider)
+              .skipSilenceEffectiveFor(
+                _mediaTypeOfAudioItem(ref, widget.audioItemId),
+              ),
         );
       case SubStageType.reviewDifficultPractice:
         // 难句补练按实际盲听和跟读遍数估时；无限循环不显示有限估时。
@@ -1124,7 +1128,11 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
       fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-      skipSilenceEnabled: ref.read(appSettingsProvider).skipSilenceEnabled,
+      skipSilenceEnabled: ref
+          .read(appSettingsProvider)
+          .skipSilenceEffectiveFor(
+            audioItem.mediaType,
+          ),
     );
     final estimatedText = estimatedDuration != null
         ? formatEstimatedDuration(l10n, estimatedDuration)
@@ -1420,7 +1428,11 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
       fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-      skipSilenceEnabled: ref.read(appSettingsProvider).skipSilenceEnabled,
+      skipSilenceEnabled: ref
+          .read(appSettingsProvider)
+          .skipSilenceEffectiveFor(
+            _mediaTypeOfAudioItem(ref, widget.audioItemId),
+          ),
     );
 
     // 全文盲听属于首次学习步骤，按 firstLearn 阶段算默认速度
@@ -2890,7 +2902,11 @@ class _FirstStudySection extends ConsumerWidget {
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
       fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-      skipSilenceEnabled: ref.read(appSettingsProvider).skipSilenceEnabled,
+      skipSilenceEnabled: ref
+          .read(appSettingsProvider)
+          .skipSilenceEffectiveFor(
+            _mediaTypeOfAudioItem(ref, audioItemId),
+          ),
     );
 
     // 全文盲听属于首次学习步骤,按 firstLearn 算默认速度;与按计划共用同一槽位偏好。
@@ -3778,7 +3794,11 @@ class _ReviewRoundSection extends ConsumerWidget {
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
       fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-      skipSilenceEnabled: ref.read(appSettingsProvider).skipSilenceEnabled,
+      skipSilenceEnabled: ref
+          .read(appSettingsProvider)
+          .skipSilenceEffectiveFor(
+            _mediaTypeOfAudioItem(ref, audioItemId),
+          ),
     );
 
     final smartSpeed = progress == null
@@ -4591,4 +4611,10 @@ List<SubStageType> _orderedSubStagesForDisplay({
       })
       .toList(growable: false);
   return [...planned, ...extras];
+}
+
+/// 估算时长需要知道素材类型：播放间隔接管的素材不再按字幕有效时长估算跳过静音。
+MediaType _mediaTypeOfAudioItem(WidgetRef ref, String audioItemId) {
+  final notifier = ref.read(audioLibraryProvider.notifier);
+  return notifier.getItemById(audioItemId)?.mediaType ?? MediaType.audio;
 }

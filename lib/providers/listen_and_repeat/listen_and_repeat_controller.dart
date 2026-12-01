@@ -52,12 +52,17 @@ import '../intensive_listen_prefs_provider.dart';
 import '../../models/stage_settings_overrides.dart';
 import 'listen_and_repeat_session_state.dart';
 import 'listen_and_repeat_settings_provider.dart';
+import '../../models/sentence_playback_ranges.dart';
+import '../sentence_playback_ranges_resolver.dart';
 
 part 'listen_and_repeat_controller.g.dart';
 
 /// 跟读会话控制器
 @riverpod
 class ListenAndRepeatController extends _$ListenAndRepeatController {
+  SentencePlaybackRanges _playbackRanges =
+      const SentencePlaybackRanges.disabled();
+
   /// 跟读流程引擎
   late final RepeatFlowEngine _engine;
 
@@ -265,7 +270,17 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     _sessionPrepared = false;
     _isFreePlay = isFreePlay;
     _hasVideo = hasVideo;
-    _playback = MediaSentencePlaybackDriver(mediaEngine);
+    _playbackRanges = resolveSentencePlaybackRanges(
+      settings: ref.read(appSettingsProvider),
+      mediaType: hasVideo ? MediaType.video : MediaType.audio,
+      itemId: audioItemId,
+      sentences: allSentences,
+      source: 'listenAndRepeat',
+    );
+    _playback = MediaSentencePlaybackDriver(
+      mediaEngine,
+      ranges: _playbackRanges,
+    );
     _senseGroupRangePlayback = MediaSenseGroupRangePlayback(
       engine: mediaEngine,
       playbackSpeed: () =>
@@ -467,10 +482,16 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     _pausedPromptPosition = null;
     final sentence = currentSentence;
     final position = _playback.currentPosition;
+    AppLogger.log(
+      'PlayGap',
+      'event=pause-position source=listenAndRepeat gap=${_playbackRanges.isEnabled ? 'on' : 'off'} '
+          'positionMs=${position.inMilliseconds} '
+          'sentenceIndex=${sentence?.index ?? 'none'} '
+          'inRange=${sentence != null && _playbackRanges.contains(sentence, position)}',
+    );
     if (state.phase is PlayingPrompt &&
         sentence != null &&
-        position >= sentence.startTime &&
-        position < sentence.endTime) {
+        _playbackRanges.contains(sentence, position)) {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;

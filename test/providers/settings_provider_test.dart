@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -631,6 +632,122 @@ void main() {
         container.read(appSettingsProvider).aiTranscriptionAutoMergeEnabled,
         isFalse,
       );
+    });
+  });
+
+  group('播放间隔设置', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('默认：总开关开启、视频素材开启、音频素材关闭', () {
+      const state = AppSettingsState();
+
+      expect(state.playGapEnabled, isTrue);
+      expect(state.playGapForVideo, isTrue);
+      expect(state.playGapForAudio, isFalse);
+      expect(state.playsGapFor(MediaType.video), isTrue);
+      expect(state.playsGapFor(MediaType.audio), isFalse);
+    });
+
+    test('总开关关闭时两类素材都不播放间隔', () {
+      const state = AppSettingsState(
+        playGapEnabled: false,
+        playGapForVideo: true,
+        playGapForAudio: true,
+      );
+
+      expect(state.playsGapFor(MediaType.video), isFalse);
+      expect(state.playsGapFor(MediaType.audio), isFalse);
+    });
+
+    test('不影响既有的自动跳过静音设置', () {
+      const state = AppSettingsState();
+
+      expect(state.skipSilenceEnabled, isTrue);
+      expect(state.silenceThresholdSeconds, silenceThresholdDefaultSeconds);
+    });
+
+    test('setPlayGapEnabled 更新状态并持久化', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(appSettingsProvider.notifier)
+          .setPlayGapEnabled(false);
+
+      expect(container.read(appSettingsProvider).playGapEnabled, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('play_gap_enabled'), isFalse);
+    });
+
+    test('视频与音频素材开关分别持久化', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(appSettingsProvider.notifier);
+
+      await notifier.setPlayGapForVideo(false);
+      await notifier.setPlayGapForAudio(true);
+
+      final state = container.read(appSettingsProvider);
+      expect(state.playGapForVideo, isFalse);
+      expect(state.playGapForAudio, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('play_gap_video_enabled'), isFalse);
+      expect(prefs.getBool('play_gap_audio_enabled'), isTrue);
+    });
+
+    test('切换播放间隔设置不改变自动跳过静音', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(appSettingsProvider.notifier)
+          .setPlayGapEnabled(false);
+
+      final state = container.read(appSettingsProvider);
+      expect(state.skipSilenceEnabled, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('skip_silence_enabled'), isFalse);
+    });
+
+    test('加载已保存的播放间隔设置', () async {
+      SharedPreferences.setMockInitialValues({
+        'play_gap_enabled': false,
+        'play_gap_video_enabled': false,
+        'play_gap_audio_enabled': true,
+        'theme_mode': 'dark',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final loaded = Completer<void>();
+      final subscription = container.listen(appSettingsProvider, (_, next) {
+        if (next.themeMode == ThemeMode.dark && !loaded.isCompleted) {
+          loaded.complete();
+        }
+      });
+      addTearDown(subscription.close);
+
+      await loaded.future.timeout(const Duration(seconds: 5));
+
+      final state = container.read(appSettingsProvider);
+      expect(state.playGapEnabled, isFalse);
+      expect(state.playGapForVideo, isFalse);
+      expect(state.playGapForAudio, isTrue);
+    });
+
+    test('云端回写的播放间隔值经 reloadFromPrefs 生效', () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await container.read(appSettingsProvider.notifier).reloadFromPrefs();
+      expect(container.read(appSettingsProvider).playGapForAudio, isFalse);
+
+      // 模拟同步服务写回 SharedPreferences 后触发刷新。
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('play_gap_audio_enabled', true);
+      await container.read(appSettingsProvider.notifier).reloadFromPrefs();
+
+      expect(container.read(appSettingsProvider).playGapForAudio, isTrue);
     });
   });
 

@@ -34,6 +34,7 @@ import '../settings_provider.dart';
 import 'countdown_controller.dart';
 import 'learning_session_provider.dart';
 import 'intensive_listen_playback_driver.dart';
+import '../../models/sentence_playback_ranges.dart';
 
 part 'intensive_listen_player_provider.g.dart';
 
@@ -170,6 +171,9 @@ class IntensiveListenState {
 
 @Riverpod(keepAlive: true)
 class IntensiveListenPlayer extends _$IntensiveListenPlayer {
+  SentencePlaybackRanges _playbackRanges =
+      const SentencePlaybackRanges.disabled();
+
   List<Sentence> _sentences = [];
   late BlindPracticeFlowEngine _blindEngine;
   final CountdownController _annotationCountdown = CountdownController();
@@ -230,12 +234,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     IntensiveListenPlaybackDriver? playbackDriver,
     SenseGroupRangePlayback? senseGroupRangePlayback,
     bool hasVideo = false,
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     await _disposeStudySessionTimer();
     _playbackDriver =
         playbackDriver ??
         MediaSentencePlaybackDriver(ref.read(mediaEngineProvider.notifier));
     _senseGroupRangePlayback = senseGroupRangePlayback;
+    _playbackRanges = playbackRanges;
     _settingsSlot = settingsSlot;
     _blindEngine.dispose();
     _blindEngine = _createBlindEngine();
@@ -344,8 +351,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
           state.annotationState?.phase is! WaitingAnnotationInterval &&
           _isAnnotationLoopActive &&
           sentence != null &&
-          position >= sentence.startTime &&
-          position < sentence.endTime) {
+          _playbackRanges.contains(sentence, position)) {
         final resumeFromSentenceStart = ref
             .read(appSettingsProvider)
             .resumeFromSentenceStartEnabled;
@@ -362,9 +368,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     _blindResumePosition = null;
     final sentence = currentSentence;
     final position = _playbackDriver.currentPosition;
+    AppLogger.log(
+      'PlayGap',
+      'event=pause-position source=intensiveListen gap=${_playbackRanges.isEnabled ? 'on' : 'off'} '
+          'positionMs=${position.inMilliseconds} '
+          'sentenceIndex=${sentence?.index ?? 'none'} '
+          'inRange=${sentence != null && _playbackRanges.contains(sentence, position)}',
+    );
     if (sentence != null &&
-        position >= sentence.startTime &&
-        position < sentence.endTime) {
+        _playbackRanges.contains(sentence, position)) {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;

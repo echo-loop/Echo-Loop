@@ -407,4 +407,113 @@ void main() {
     expect(prefs.getInt('subtitle_font_size_percent'), 120);
     expect(prefs.getInt('subtitle_font_weight_percent'), 130);
   });
+
+  group('播放间隔设置同步', () {
+    const gapFields = ['playGapEnabled', 'playGapVideoEnabled', 'playGapAudioEnabled'];
+
+    test('本机未显式设置时快照不包含播放间隔字段，避免把默认值当作本机修改', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+
+      final playback = store.capture().preferences['playback'] as Map;
+
+      for (final field in gapFields) {
+        expect(playback.containsKey(field), isFalse, reason: field);
+      }
+    });
+
+    test('本机设置过的播放间隔字段会进入快照', () async {
+      SharedPreferences.setMockInitialValues({
+        'play_gap_enabled': false,
+        'play_gap_video_enabled': true,
+        'play_gap_audio_enabled': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+
+      final playback = store.capture().preferences['playback'] as Map;
+
+      expect(playback['playGapEnabled'], isFalse);
+      expect(playback['playGapVideoEnabled'], isTrue);
+      expect(playback['playGapAudioEnabled'], isTrue);
+    });
+
+    test('云端的播放间隔布尔值写入本机', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+
+      await store.apply(
+        UserPreferencesDocument({
+          'playback': {
+            'playGapEnabled': false,
+            'playGapVideoEnabled': false,
+            'playGapAudioEnabled': true,
+          },
+        }),
+      );
+
+      expect(prefs.getBool('play_gap_enabled'), isFalse);
+      expect(prefs.getBool('play_gap_video_enabled'), isFalse);
+      expect(prefs.getBool('play_gap_audio_enabled'), isTrue);
+    });
+
+    test('云端缺失或非法的播放间隔字段会删除本机键，回到默认值', () async {
+      SharedPreferences.setMockInitialValues({
+        'play_gap_audio_enabled': true,
+        'play_gap_video_enabled': false,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+
+      await store.apply(
+        UserPreferencesDocument({
+          'playback': {'playGapVideoEnabled': 'yes'},
+        }),
+      );
+
+      expect(prefs.containsKey('play_gap_audio_enabled'), isFalse);
+      expect(prefs.containsKey('play_gap_video_enabled'), isFalse);
+      expect(prefs.containsKey('play_gap_enabled'), isFalse);
+    });
+
+    test('旧版本文档（无播放间隔字段）不改动 skipSilenceEnabled 的同步行为', () async {
+      SharedPreferences.setMockInitialValues({'skip_silence_enabled': false});
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+
+      await store.apply(
+        UserPreferencesDocument({
+          'playback': {'skipSilenceEnabled': false},
+        }),
+      );
+
+      expect(prefs.getBool('skip_silence_enabled'), isFalse);
+      final playback = store.capture().preferences['playback'] as Map;
+      expect(playback['skipSilenceEnabled'], isFalse);
+    });
+
+    test('设备 A 设置后，未设置过的设备 B 合并云端快照得到同一取值', () async {
+      // 设备 A：本机设置视频素材关闭播放间隔，快照写出该字段。
+      SharedPreferences.setMockInitialValues({'play_gap_video_enabled': false});
+      final prefsA = await SharedPreferences.getInstance();
+      final documentA = LocalUserPreferencesStore(prefsA).capture();
+
+      // 设备 B：未设置过（基线与本地都没有该字段）。
+      SharedPreferences.setMockInitialValues({});
+      final prefsB = await SharedPreferences.getInstance();
+      final storeB = LocalUserPreferencesStore(prefsB);
+      final baseB = storeB.capture();
+      final merged = UserPreferencesDocument.mergeLocalChanges(
+        base: baseB,
+        local: baseB,
+        remote: documentA,
+      );
+      await storeB.apply(merged);
+
+      expect(prefsB.getBool('play_gap_video_enabled'), isFalse);
+      expect(prefsB.containsKey('play_gap_enabled'), isFalse);
+    });
+  });
 }
