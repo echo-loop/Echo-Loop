@@ -149,34 +149,46 @@ void main() {
       );
     }
 
-    test('同步占位留给补全任务读取，资源库只展示已就绪合集', () {
+    test('名称仍是占位的社区订阅等资料补全后再展示，已有名称的订阅立即展示', () {
       final podcast = Collection(
         id: 'podcast',
         name: Collection.syncedPodcastPlaceholderName,
         createdDate: now,
         source: CollectionSource.podcast,
       );
-      final community = Collection(
-        id: 'community',
+      final placeholder = Collection(
+        id: 'placeholder',
+        name: Collection.syncedCommunityPlaceholderName,
+        createdDate: now,
+        source: CollectionSource.community,
+        communityContentPending: true,
+      );
+      final named = Collection(
+        id: 'named',
         name: '共享合集',
         createdDate: now,
         source: CollectionSource.community,
         communityContentPending: true,
       );
-      final pending = CollectionState(rawCollections: [podcast, community]);
-      expect(pending.rawCollections, hasLength(2));
-      expect(pending.collections, hasLength(2));
-      expect(pending.libraryCollections, isEmpty);
+      final pending = CollectionState(
+        rawCollections: [podcast, placeholder, named],
+      );
+      expect(pending.rawCollections, hasLength(3));
+      expect(pending.collections, hasLength(3));
+      expect(pending.libraryCollections.map((collection) => collection.id), [
+        'named',
+      ]);
 
       final ready = CollectionState(
         rawCollections: [
           podcast.copyWith(name: '播客标题', podcastMetaJson: '{}'),
-          community.copyWith(communityContentPending: false),
+          placeholder.copyWith(communityContentPending: false),
+          named.copyWith(communityContentPending: false),
         ],
       );
       expect(
         ready.libraryCollections.map((collection) => collection.id),
-        unorderedEquals(['podcast', 'community']),
+        unorderedEquals(['podcast', 'placeholder', 'named']),
       );
     });
 

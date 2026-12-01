@@ -70,7 +70,6 @@ class SyncDevice {
       database: database,
       api: CommunityCollectionApi.withDio(_apiDio),
       removal: removal,
-      placeholderName: () => '共享合集（资料待补全）',
     );
     _createService(enabled: enabled);
   }

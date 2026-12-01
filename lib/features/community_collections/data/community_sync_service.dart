@@ -68,9 +68,13 @@ class _CommunityCollectionSnapshot {
   final PublicCollectionCatalogEntry collection;
   final List<CommunityCollectionFile> files;
 
+  /// 第一页的 updatedAt 与本地一致：只拉了第一页，[files] 为空，调用方不得应用。
+  final bool unchanged;
+
   const _CommunityCollectionSnapshot({
     required this.collection,
     required this.files,
+    this.unchanged = false,
   });
 }
 
@@ -88,6 +92,10 @@ class CommunitySyncService {
   final CommunityContentFailureStore _contentFailures;
 
   static const throttleWindow = Duration(hours: 2);
+  /// 内容版本未变化时仍需定期完整拉取的兜底周期：服务端改动若未推进 updatedAt，最多延迟这么久。
+  static const fullFetchInterval = Duration(days: 7);
+  static const _lastFullFetchKeyPrefix =
+      'community_collection_last_full_fetch_at_v1:';
   static const _legacyLastSyncAtKey = 'community_collection_last_sync_at_v2';
   static const _collectionLastSyncAtKeyPrefix =
       'community_collection_last_sync_at_v2:';
@@ -314,6 +322,7 @@ class CommunitySyncService {
     var unavailable = 0;
     var failedCollections = 0;
     var failedFiles = 0;
+    var unchanged = 0;
 
     for (final local in locals) {
       if (!_shouldSyncCollection(local, force: force)) continue;
@@ -330,14 +339,29 @@ class CommunitySyncService {
         }
 
         // 只同步本地已加入的合集；详情第一页的 404 才代表合集已下架。
+        final canSkipUnchanged = _canSkipUnchanged(local, force: force);
         final fetchStartedAt = _now();
-        final snapshot = await _fetchCollection(remoteId);
+        final snapshot = await _fetchCollection(
+          remoteId,
+          unchangedRevision: canSkipUnchanged ? local.updatedAt : null,
+        );
         final fetchMs = _now().difference(fetchStartedAt).inMilliseconds;
         if (snapshot == null) {
           if (local.deprecatedAt == null) {
             await _markDeprecated(local.id);
             deprecated++;
           }
+          await _recordCollectionSyncAt(local.id);
+          _contentFailures.recordAttempt(local.id, failed: false);
+          continue;
+        }
+        if (snapshot.unchanged) {
+          // 内容版本未变：只拉了第一页，不应用远端文件，仅推进检查基线。
+          unchanged++;
+          AppLogger.log(
+            'CommunitySync',
+            'event=collection_unchanged target=${_shortId(local.id)} fetchMs=$fetchMs',
+          );
           await _recordCollectionSyncAt(local.id);
           _contentFailures.recordAttempt(local.id, failed: false);
           continue;
@@ -363,6 +387,7 @@ class CommunitySyncService {
         removed += result.removed;
         unavailable += result.unavailable;
         failedFiles += result.failedFiles;
+        await _recordFullFetch(local.id, failedFiles: result.failedFiles);
         await _recordCollectionSyncAt(local.id);
         _contentFailures.recordAttempt(local.id, failed: false);
       } catch (error, stackTrace) {
@@ -376,7 +401,15 @@ class CommunitySyncService {
       }
     }
 
-    if (scanned == 0) return const CommunitySyncThrottled();
+    AppLogger.log(
+      'CommunitySync',
+      'event=sync_summary scanned=$scanned unchanged=$unchanged '
+          'added=$added removed=$removed failed=$failedCollections',
+    );
+    // 全部未变化与无需同步同样返回 Throttled，资源库不会因此重新加载。
+    if (scanned == 0 || scanned == unchanged) {
+      return const CommunitySyncThrottled();
+    }
 
     return CommunitySyncCompleted(
       collectionsScanned: scanned,
@@ -390,16 +423,28 @@ class CommunitySyncService {
     );
   }
 
-  /// 拉取单个已加入合集的全部详情页；第一页 404 返回 null 表示合集已下架。
+  /// 拉取单个已加入合集的详情页；第一页 404 返回 null 表示合集已下架。
+  ///
+  /// [unchangedRevision] 为本地记录的内容版本：第一页 updatedAt 与之一致时只返回第一页，
+  /// 标记为未变化，避免为没有变化的合集拉取全部分页。
   Future<_CommunityCollectionSnapshot?> _fetchCollection(
-    String collectionId,
-  ) async {
+    String collectionId, {
+    DateTime? unchangedRevision,
+  }) async {
     final result = <CommunityCollectionFile>[];
     late final CommunityCollectionDetailPage firstPage;
     try {
       firstPage = await _api.getCollectionDetail(collectionId);
     } on CommunityCollectionNotFound {
       return null;
+    }
+    if (unchangedRevision != null &&
+        _isSameRevision(unchangedRevision, firstPage.collection.updatedAt)) {
+      return _CommunityCollectionSnapshot(
+        collection: firstPage.collection,
+        files: const [],
+        unchanged: true,
+      );
     }
     result.addAll(firstPage.items);
     var cursor = firstPage.nextCursor;
@@ -412,6 +457,51 @@ class CommunitySyncService {
       collection: firstPage.collection,
       files: result,
     );
+  }
+
+  /// 本地以整秒保存更新时间，比较前统一到秒，避免远端毫秒被截断后误判为有变化。
+  static bool _isSameRevision(DateTime local, DateTime remote) =>
+      local.millisecondsSinceEpoch ~/ 1000 ==
+      remote.millisecondsSinceEpoch ~/ 1000;
+
+  String _lastFullFetchKey(String localCollectionId) =>
+      '$_lastFullFetchKeyPrefix$localCollectionId';
+
+  /// 未变化跳过的前提：非强制、非待补全、未下架、有偏好存储，且距上次完整拉取未超过兜底周期。
+  /// 缺少完整拉取记录（首次同步或升级后）时一律完整拉取。
+  bool _canSkipUnchanged(db.Collection local, {required bool force}) {
+    final prefs = _preferences;
+    if (force || prefs == null) return false;
+    if (local.communityContentPending || local.deprecatedAt != null) {
+      return false;
+    }
+    final lastFullMillis = prefs.getInt(_lastFullFetchKey(local.id));
+    if (lastFullMillis == null) return false;
+    final age = _now().difference(
+      DateTime.fromMillisecondsSinceEpoch(lastFullMillis),
+    );
+    return age >= Duration.zero && age < fullFetchInterval;
+  }
+
+  /// 完整拉取并应用后记录时间。移除文件失败时删除记录：该失败发生在事务之外，
+  /// 合集 updatedAt 已前进，若不删除，下次扫描会误判为未变化而不再重试移除。
+  Future<void> _recordFullFetch(
+    String localCollectionId, {
+    required int failedFiles,
+  }) async {
+    final prefs = _preferences;
+    if (prefs == null) return;
+    final key = _lastFullFetchKey(localCollectionId);
+    if (failedFiles > 0) {
+      await prefs.remove(key);
+      AppLogger.log(
+        'CommunitySync',
+        'event=full_fetch_cleared target=${_shortId(localCollectionId)} '
+            'failedFiles=$failedFiles',
+      );
+      return;
+    }
+    await prefs.setInt(key, _now().millisecondsSinceEpoch);
   }
 
   /// 标记下架但不清除待补全标记：从未展示过的订阅仍无资料，保持隐藏；

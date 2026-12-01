@@ -6,8 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../database/app_database.dart' as db;
 import '../../../database/providers.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../providers/settings_provider.dart';
+import '../../../models/collection.dart';
 import '../../../services/app_logger.dart';
 import '../../user_sync/data/subscription_collection_removal.dart';
 import '../models/community_collection_models.dart';
@@ -50,18 +49,14 @@ class CommunityCollectionRepository {
   final db.AppDatabase _db;
   final CommunityCollectionApi _api;
   final SubscriptionCollectionRemoval _removal;
-  final String Function() _placeholderName;
-
   CommunityCollectionRepository({
     required db.AppDatabase database,
     required this._api,
     Future<Directory> Function()? docsDir,
     SubscriptionCollectionRemoval? removal,
-    String Function()? placeholderName,
   }) : _db = database,
        _removal =
-           removal ?? SubscriptionCollectionRemoval(database, docsDir: docsDir),
-       _placeholderName = placeholderName ?? (() => 'Shared collection');
+           removal ?? SubscriptionCollectionRemoval(database, docsDir: docsDir);
 
   /// 拉取 v2 合集及其全部文件后，以事务方式创建本地占位数据。
   ///
@@ -164,7 +159,7 @@ class CommunityCollectionRepository {
     await _db.collectionDao.upsert(
       db.CollectionsCompanion.insert(
         id: id,
-        name: metadata?.name ?? _placeholderName(),
+        name: metadata?.name ?? Collection.syncedCommunityPlaceholderName,
         createdDate: now,
         updatedAt: metadata?.updatedAt ?? now,
         source: const Value('community'),
@@ -380,8 +375,5 @@ CommunityCollectionRepository communityCollectionRepository(Ref ref) {
     database: ref.watch(appDatabaseProvider),
     api: ref.watch(communityCollectionApiProvider),
     removal: ref.watch(subscriptionCollectionRemovalProvider),
-    placeholderName: () => lookupAppLocalizations(
-      resolveUiLocale(ref.read(appSettingsProvider).locale),
-    ).userSyncCollectionPending,
   );
 }

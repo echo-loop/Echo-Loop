@@ -910,3 +910,13 @@
 - 根因：订阅补全原先走 `syncAll()`。回前台的全量同步与它 key 相同（`community-subscriptions-background`），`RefreshCoordinator.run` 对同 key 直接返回在途任务，而该任务的待补全快照在开跑时已取好，不含新订阅。待补全标记要等下一轮用户同步的 `pending_content` 检查才会重试。
 - 修复：订阅后改为 `syncCollection(本地 ID)`，使用独立 key，不会被合并；同步循环里的待补全分支与 Pull 投影带来的 changed 分支，也改为逐个补全待补全合集，不再调用全量；补全请求带 onlyIfPending，串行执行时仍待补全才拉取，避免与全量同步重复拉取；后台加入只记 `subscribe_content_deferred`，回前台后由待补全重试处理。资源库仍在资料补全后才显示卡片。
 - 判读：`CommunitySync` 日志中 `event=sync_requested ... merged=true` 表示该请求没有执行，只共享了在途任务；`event=sync_snapshot snapshot= pending=` 可确认快照是否包含待补全合集；`sync_started waitedMs=` 是排在串行队列中等待的时间。
+
+### 7.68 冷启动全量同步重复拉取未变化的合集，请求数随订阅数增长
+
+- 现象：每次冷启动或回前台，超过 2 小时基线的合集都会请求全部详情分页。本机实测 6 个合集、约 40 次详情请求，结果全部 `added=0`，耗时约 17 秒。
+- 根因：全量同步只有 2 小时基线，没有利用合集的内容版本判断是否有变化。
+- 做法：详情第一页的 `updatedAt` 与本地一致（按秒比较）时只请求第一页，不应用远端文件。以下情况仍完整拉取：本地记录的完整拉取时间超过 7 天、待补全、已下架、强制同步、单合集补全。完整拉取成功后记录时间；文件移除失败时清除记录，下次扫描重新拉取。
+- 前提（客户端假设）：公开接口的合集 `updatedAt` 在内容变化时推进，具体语义以服务端文档为准。7 天兜底周期用于覆盖该假设不成立时的漏更新。
+- 判读：`collection_unchanged` 表示只请求了第一页；`sync_summary scanned= unchanged=` 给出本次扫描统计；`full_fetch_cleared` 表示移除失败，下次扫描会完整拉取。
+- 相关代码：`lib/features/community_collections/data/community_sync_service.dart`（`_fetchCollection`、`_canSkipUnchanged`、`_recordFullFetch`）。
+- 记录时间：2026-12-01。

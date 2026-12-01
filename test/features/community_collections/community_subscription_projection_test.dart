@@ -6,6 +6,8 @@ import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
+import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
+import 'package:echo_loop/models/collection.dart' as model;
 import 'package:flutter_test/flutter_test.dart';
 
 /// 同步投影只能修改本账号拥有的社区合集；仅本机合集、其它账号和普通合集不受影响。
@@ -47,7 +49,6 @@ void main() {
       database: database,
       api: CommunityCollectionApi.withDio(dio),
       docsDir: () async => directory,
-      placeholderName: () => '占位',
     );
   });
 
@@ -55,6 +56,36 @@ void main() {
     await database.close();
     dio.close();
     directory.deleteSync(recursive: true);
+  });
+
+  test('用户主动订阅使用发现页名称，无元数据时使用占位名', () async {
+    final entry = PublicCollectionCatalogEntry(
+      id: 'r7',
+      name: '老友记',
+      description: null,
+      coverUrl: null,
+      fileCount: 0,
+      publishedAt: DateTime.utc(2026),
+    );
+
+    final withMetadata = await repository.createSubscription(
+      userId: 'user-a',
+      remoteId: 'r7',
+      metadata: entry,
+    );
+    final withoutMetadata = await repository.createSubscription(
+      userId: 'user-a',
+      remoteId: 'r8',
+    );
+
+    expect(
+      (await database.collectionDao.getById(withMetadata))!.name,
+      '老友记',
+    );
+    expect(
+      (await database.collectionDao.getById(withoutMetadata))!.name,
+      model.Collection.syncedCommunityPlaceholderName,
+    );
   });
 
   test('投影无变化时不写库并返回 false，有增删时返回 true', () async {

@@ -862,11 +862,11 @@ void main() {
         expect(find.text('Failed · 2026-06-15 11:52'), findsOneWidget);
       });
 
-      testWidgets('资源库隐藏首次补全中或补全失败的社区订阅', (tester) async {
+      testWidgets('资源库隐藏名称仍是占位的社区订阅，有名称的订阅立即展示', (tester) async {
         final pending =
             createTestCollection(
               id: 'community-pending',
-              name: 'Pending Community',
+              name: Collection.syncedCommunityPlaceholderName,
             ).copyWith(
               source: CollectionSource.community,
               remoteId: 'remote-pending',
@@ -905,9 +905,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Load failed'), findsNothing);
-        expect(find.text('Pending Community'), findsNothing);
-        expect(find.text('Failed Community'), findsNothing);
+        expect(find.text('Load failed'), findsOneWidget);
+        expect(
+          find.text(Collection.syncedCommunityPlaceholderName),
+          findsNothing,
+        );
+        expect(find.text('Failed Community'), findsOneWidget);
       });
     });
   });

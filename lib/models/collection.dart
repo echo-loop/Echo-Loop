@@ -162,9 +162,15 @@ class Collection {
 
   static const syncedPodcastPlaceholderName = 'Podcast';
 
-  /// 云端订阅占位只供补全任务读取，资料齐备后再展示卡片。
+  /// 社区订阅没有发现页元数据时（例如其它设备 Pull 带来的订阅）使用的占位名。
+  static const syncedCommunityPlaceholderName = 'Shared collection';
+
+  /// 名称仍是占位的云端订阅只供补全任务读取，资料齐备后再展示卡片。
+  /// 用户在发现页主动加入的订阅已有名称与封面，立即展示；音频列表补全中由卡片的加载状态表达。
   bool get isAwaitingLibraryContent =>
-      (isCommunity && communityContentPending) ||
+      (isCommunity &&
+          communityContentPending &&
+          name == syncedCommunityPlaceholderName) ||
       (isPodcast &&
           !hasPodcastFeedMeta &&
           name == syncedPodcastPlaceholderName);
