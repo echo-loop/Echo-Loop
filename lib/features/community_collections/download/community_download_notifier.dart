@@ -140,7 +140,7 @@ class CommunityDownload extends _$CommunityDownload {
     await active.future;
   }
 
-  /// 拉取最新字幕并清理依赖旧句子索引的学习状态。
+  /// 拉取最新字幕并替换本地字幕；收藏与学习断点与编辑字幕保存一样按时间换算到新字幕，不清空。
   Future<SubtitleUpdateResult> updateTranscript({
     required String audioItemId,
   }) async {

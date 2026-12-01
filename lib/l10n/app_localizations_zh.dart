@@ -3448,13 +3448,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateCommunitySubtitle => '更新字幕';
 
   @override
-  String get updateCommunitySubtitleConfirm => '确定更新字幕？';
-
-  @override
-  String get updateCommunitySubtitleWarning =>
-      '更新字幕将替换本地字幕，并清空该媒体的所有收藏句子和学习进度。';
-
-  @override
   String get communitySubtitleUpdated => '字幕已更新';
 
   @override

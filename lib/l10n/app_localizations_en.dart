@@ -3635,13 +3635,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateCommunitySubtitle => 'Update Subtitles';
 
   @override
-  String get updateCommunitySubtitleConfirm => 'Update subtitles?';
-
-  @override
-  String get updateCommunitySubtitleWarning =>
-      'Updating subtitles means replacing the local subtitles and clearing all saved sentences and learning progress of this media.';
-
-  @override
   String get communitySubtitleUpdated => 'Subtitles updated';
 
   @override

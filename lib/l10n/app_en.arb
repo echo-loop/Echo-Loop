@@ -1773,8 +1773,6 @@
     }
   },
   "updateCommunitySubtitle": "Update Subtitles",
-  "updateCommunitySubtitleConfirm": "Update subtitles?",
-  "updateCommunitySubtitleWarning": "Updating subtitles means replacing the local subtitles and clearing all saved sentences and learning progress of this media.",
   "communitySubtitleUpdated": "Subtitles updated",
   "communitySubtitleUpdateFailed": "Subtitles update failed, please retry",
   "downloadLoading": "Loading",

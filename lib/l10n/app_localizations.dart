@@ -6404,18 +6404,6 @@ abstract class AppLocalizations {
   /// **'Update Subtitles'**
   String get updateCommunitySubtitle;
 
-  /// No description provided for @updateCommunitySubtitleConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Update subtitles?'**
-  String get updateCommunitySubtitleConfirm;
-
-  /// No description provided for @updateCommunitySubtitleWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Updating subtitles means replacing the local subtitles and clearing all saved sentences and learning progress of this media.'**
-  String get updateCommunitySubtitleWarning;
-
   /// No description provided for @communitySubtitleUpdated.
   ///
   /// In en, this message translates to:
