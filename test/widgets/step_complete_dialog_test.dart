@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
+import 'package:echo_loop/widgets/dialogs/completion_dialog_parts.dart';
 import 'package:echo_loop/widgets/dialogs/step_complete_dialog.dart';
 
 import '../helpers/test_app.dart';
@@ -186,6 +187,31 @@ void main() {
 
       expect(result, isNotNull);
       expect(result!.action, StepCompleteAction.back);
+    });
+
+    testWidgets('宽屏下卡片宽度有上限，不随窗口无限拉宽', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        createTestApp(
+          Builder(
+            builder: (context) => StepCompleteDialog(
+              onResult: (_) {},
+              title: 'Listening sentence by sentence Complete',
+              nextStepName: 'Listen & Repeat',
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        tester.getSize(find.byType(CompletionHeroHeader)).width,
+        kCompletionDialogConstraints.maxWidth,
+      );
     });
   });
 }

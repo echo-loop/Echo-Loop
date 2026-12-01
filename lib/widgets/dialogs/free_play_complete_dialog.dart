@@ -139,6 +139,7 @@ class FreePlayCompleteDialog extends StatelessWidget {
     final cs = theme.colorScheme;
 
     return Dialog(
+      constraints: kCompletionDialogConstraints,
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [

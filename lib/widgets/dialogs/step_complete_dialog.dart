@@ -126,6 +126,7 @@ class _StepCompleteDialogState extends State<StepCompleteDialog> {
     final cs = theme.colorScheme;
 
     return Dialog(
+      constraints: kCompletionDialogConstraints,
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [

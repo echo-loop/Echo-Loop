@@ -1,4 +1,5 @@
 import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/widgets/dialogs/completion_dialog_parts.dart';
 import 'package:echo_loop/widgets/dialogs/free_play_complete_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,5 +55,29 @@ void main() {
       const Size(160, 160),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('宽屏下卡片宽度有上限，不随窗口无限拉宽', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      createTestApp(
+        Builder(
+          builder: (context) => FreePlayCompleteDialog(
+            onResult: (_) {},
+            title: 'Practice complete',
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      tester.getSize(find.byType(CompletionHeroHeader)).width,
+      kCompletionDialogConstraints.maxWidth,
+    );
   });
 }

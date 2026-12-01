@@ -17,6 +17,15 @@ typedef CompletionStat = ({String value, String label});
 
 const _doneCheckAnimationAsset = 'assets/animation/done-check.lottie';
 
+/// 完成类对话框（步骤完成 / 自由练习完成）的宽度约束。
+///
+/// 宽屏下不随窗口无限拉宽：英雄区与按钮都会撑满卡片宽度，过宽时观感空洞、
+/// 按钮之间距离过远。560 与 Material 3 对话框的最大宽度一致。
+const BoxConstraints kCompletionDialogConstraints = BoxConstraints(
+  minWidth: 280,
+  maxWidth: 560,
+);
+
 /// 完成对话框顶部英雄区
 ///
 /// 柔和色带背景上居中放置完成动画（强化「完成」瞬间）、
