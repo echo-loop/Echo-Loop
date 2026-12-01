@@ -1873,6 +1873,8 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                           )
                         : null,
                     keywordMap: keywords,
+                    // 听句阶段跟随当前播放句；复述阶段 playingSentenceIndex 为 -1，不触发滚动。
+                    autoFocusEnabled: true,
                     playingSentenceIndex: state.phase == RetellPhase.listening
                         ? state.playingSentenceIndex
                         : -1,

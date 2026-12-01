@@ -55,6 +55,7 @@ import 'package:echo_loop/widgets/common/countdown_ring.dart';
 import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:echo_loop/widgets/common/recording_button.dart';
 import 'package:echo_loop/widgets/common/masked_sentence_tile.dart';
+import 'package:echo_loop/widgets/common/paragraph_sentence_list_card.dart';
 import 'package:echo_loop/widgets/study/study_activity_detector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -2119,4 +2120,48 @@ void main() {
       expect(trackingPlayer.waitingCalls, 0);
     });
   });
+
+  group('RetellPlayerScreen — 播放跟随', () {
+    testWidgets('播放句切到列表下方时，字幕列表滚动到当前句', (tester) async {
+      final paragraphs = [createTestSentences(count: 30)];
+      final initialState = RetellPlayerState(
+        currentParagraphIndex: 0,
+        totalParagraphs: paragraphs.length,
+        phase: RetellPhase.listening,
+        isPlaying: true,
+        playingSentenceIndex: 0,
+        displayMode: RetellDisplayMode.hideAll,
+        settings: const RetellSettings(keywordMethod: KeywordMethod.random),
+      );
+      final trackingPlayer = _TrackingRetellPlayer(
+        initialState,
+        paragraphs,
+        const {},
+      );
+
+      await tester.pumpWidget(
+        createTestWidget(
+          playerState: initialState,
+          paragraphs: paragraphs,
+          playerFactory: (_, __, ___) => trackingPlayer,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      trackingPlayer.emit(
+        trackingPlayer.state.copyWith(playingSentenceIndex: 15),
+      );
+      await tester.pumpAndSettle();
+
+      final sentenceFinder = find.byWidgetPredicate(
+        (w) => w is MaskedSentenceTile && w.sentence.index == 15,
+      );
+      expect(sentenceFinder, findsOneWidget, reason: '第 15 句应滚动到可见区域');
+      final list = tester.getRect(find.byType(ParagraphSentenceListCard));
+      final tile = tester.getRect(sentenceFinder);
+      expect(tile.top, greaterThanOrEqualTo(list.top));
+      expect(tile.bottom, lessThanOrEqualTo(list.bottom));
+    });
+  });
+
 }
