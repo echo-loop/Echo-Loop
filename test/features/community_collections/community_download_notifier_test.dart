@@ -42,8 +42,9 @@ class _MissingFileApi extends CommunityCollectionApi {
 }
 
 class _AvailableFileApi extends CommunityCollectionApi {
-  _AvailableFileApi({this.gate}) : super.withDio(Dio());
+  _AvailableFileApi({this.gate, this.title = 'Episode'}) : super.withDio(Dio());
   final Future<void>? gate;
+  final String title;
 
   @override
   Future<CommunityCollectionFileDetail> getFileDetail(
@@ -52,10 +53,10 @@ class _AvailableFileApi extends CommunityCollectionApi {
     CancelToken? cancelToken,
   }) async {
     await gate;
-    return const CommunityCollectionFileDetail(
+    return CommunityCollectionFileDetail(
       file: CommunityCollectionFile(
         id: 'file-1',
-        title: 'Episode',
+        title: title,
         description: null,
         mediaType: CommunityMediaType.audio,
         durationSec: 12,
@@ -453,7 +454,9 @@ void main() {
     final container = ProviderContainer(
       overrides: dedupeOverrides([
         appDatabaseProvider.overrideWithValue(database),
-        communityCollectionApiProvider.overrideWithValue(_AvailableFileApi()),
+        communityCollectionApiProvider.overrideWithValue(
+          _AvailableFileApi(title: 'Renamed Episode'),
+        ),
         audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
         collectionListProvider.overrideWith(() => TestCollectionList()),
         transcriptChangeSyncProvider.overrideWith(_FailingTranscriptSync.new),
@@ -472,6 +475,11 @@ void main() {
     );
 
     expect(await database.audioItemDao.getTranscriptSrt('audio-1'), oldSrt);
+    expect(
+      (await database.audioItemDao.getById('audio-1'))!.name,
+      'Episode',
+      reason: '元数据与字幕一起回滚',
+    );
     final bookmark = (await database.bookmarkDao.getByAudioId('audio-1'))
         .single;
     expect(bookmark.sentenceText, 'Helo world');

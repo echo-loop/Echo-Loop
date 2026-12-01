@@ -5,6 +5,8 @@
 /// 字幕替换后由 `TranscriptChangeSync` 按同样规则把收藏改写为当前对应的句子。
 library;
 
+import 'dart:math' show min;
+
 import '../models/sentence.dart';
 
 /// 收藏时记录的来源句时间区间。
@@ -155,6 +157,26 @@ int? remapSentenceIndex(
     if (newSentences[i].startTime >= midpoint) return i;
   }
   return null;
+}
+
+/// 字幕替换前后按句序号统计文字或时间不同的句子数，句数不同时多出或缺少的句子也计入。
+/// 只用于同步日志，判断这次替换是否真的改动了句子，不参与学习断点换算。
+int countChangedSentences(
+  List<Sentence> oldSentences,
+  List<Sentence> newSentences,
+) {
+  final sharedCount = min(oldSentences.length, newSentences.length);
+  var changed = (oldSentences.length - newSentences.length).abs();
+  for (var i = 0; i < sharedCount; i++) {
+    final oldSentence = oldSentences[i];
+    final newSentence = newSentences[i];
+    if (oldSentence.text != newSentence.text ||
+        oldSentence.startTime != newSentence.startTime ||
+        oldSentence.endTime != newSentence.endTime) {
+      changed++;
+    }
+  }
+  return changed;
 }
 
 /// 新旧字幕的句子是否一一对应且顺序不变（只调整了时间或文字）。

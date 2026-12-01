@@ -1024,9 +1024,21 @@ class LearningProgressNotifier extends _$LearningProgressNotifier {
     required List<Sentence> oldSentences,
     required List<Sentence> newSentences,
   }) async {
-    if (hasSameSentenceStructure(oldSentences, newSentences)) return;
+    if (hasSameSentenceStructure(oldSentences, newSentences)) {
+      AppLogger.log(
+        'LearningProgress',
+        'event=breakpoints-unchanged audioItemId=$audioItemId reason=same-structure',
+      );
+      return;
+    }
     final progress = await getLatestByAudioId(audioItemId);
-    if (progress == null) return;
+    if (progress == null) {
+      AppLogger.log(
+        'LearningProgress',
+        'event=breakpoints-unchanged audioItemId=$audioItemId reason=no-progress',
+      );
+      return;
+    }
 
     int? remap(int? index) => index == null
         ? null

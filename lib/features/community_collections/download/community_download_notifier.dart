@@ -165,21 +165,19 @@ class CommunityDownload extends _$CommunityDownload {
         current.syncOwnerUserId != collection.syncOwnerUserId) {
       return SubtitleUpdateResult.notFound;
     }
-    await _persistFileMetadata(
-      database,
-      audioItemId: audioItemId,
-      file: subtitle.file,
-    );
-    await ref.read(audioLibraryProvider.notifier).loadLibrary();
-    await ref.read(collectionListProvider.notifier).loadCollections();
     final srt = _toSrt(subtitle.subtitle);
     if (srt.isEmpty) throw CommunitySubtitleUnavailable(remoteId);
     final stats = await getTranscriptStatsFromSrt(srt);
     final newSentences = await SubtitleParser.parseSubtitleString(srt);
     final transcriptSync = ref.read(transcriptChangeSyncProvider);
-    // 换字幕与学习数据同步放在同一事务：同步失败时连同字幕一起回滚，旧字幕仍在，
+    // 元数据、换字幕与学习数据同步放在同一事务：任一步失败都整体回滚，旧字幕与旧元数据仍在，
     // 收藏与学习断点不会停在与新字幕不匹配的状态。
     await database.transaction(() async {
+      await _persistFileMetadata(
+        database,
+        audioItemId: audioItemId,
+        file: subtitle.file,
+      );
       // 替换前记下旧句子，供学习断点按时间换算到新字幕。
       final oldSentences = await SubtitleParser.parseSubtitleString(
         await database.audioItemDao.getTranscriptSrt(audioItemId) ?? '',
@@ -206,7 +204,14 @@ class CommunityDownload extends _$CommunityDownload {
         newSentences: newSentences,
       );
     });
+    // 事务提交后统一刷新一次音频库与合集列表。
     await ref.read(audioLibraryProvider.notifier).loadLibrary();
+    await ref.read(collectionListProvider.notifier).loadCollections();
+    AppLogger.log(
+      'CommunitySubtitle',
+      'event=updated audioItemId=$audioItemId remoteFileId=$remoteId '
+          'sentences=${newSentences.length}',
+    );
     await _reloadCurrentSessionIfNeeded(audioItemId);
     return SubtitleUpdateResult.updated;
   }

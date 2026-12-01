@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/providers.dart';
 import '../models/sentence.dart';
 import '../services/app_logger.dart';
+import '../services/source_sentence_anchor.dart';
 import 'audio_sentences_provider.dart';
 import 'learning_progress_provider.dart';
 
@@ -52,6 +53,7 @@ class TranscriptChangeSync {
       'TranscriptSync',
       'event=synced audioItemId=$audioItemId '
           'sentences=${oldSentences.length}->${newSentences.length} '
+          'changedSentences=${countChangedSentences(oldSentences, newSentences)} '
           'relinked=bookmarks:$bookmarks,words:$words,senseGroups:$senseGroups',
     );
   }

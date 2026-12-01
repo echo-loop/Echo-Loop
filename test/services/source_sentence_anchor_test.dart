@@ -225,4 +225,36 @@ void main() {
       expect(hasSameSentenceStructure(original, shifted), isFalse);
     });
   });
+
+  group('countChangedSentences', () {
+    test('字幕完全相同时没有变化的句子', () {
+      expect(countChangedSentences(original, original), 0);
+    });
+
+    test('文字、开始或结束时间任一变化都计为一句', () {
+      final edited = _sentences([
+        (0, 2, 'A!'),
+        (2, 4.5, 'B b.'),
+        (4.5, 6, 'C c.'),
+        (6, 8, 'D d.'),
+      ]);
+      expect(countChangedSentences(original, edited), 3);
+    });
+
+    test('句数不同时多出或缺少的句子也计入', () {
+      final longer = _sentences([
+        (0, 2, 'A a.'),
+        (2, 4, 'B b.'),
+        (4, 6, 'C c.'),
+        (6, 8, 'D d.'),
+        (8, 10, 'E e.'),
+      ]);
+      expect(countChangedSentences(original, longer), 1);
+      expect(countChangedSentences(longer, original), 1);
+    });
+
+    test('旧字幕为空时全部句子都计为变化', () {
+      expect(countChangedSentences(const [], original), 4);
+    });
+  });
 }
