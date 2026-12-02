@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../database/daos/study_statistics_dao.dart';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/models/community_collection_models.dart';
@@ -15,6 +16,7 @@ import '../domain/collection_subscription_sync_handler.dart';
 import '../domain/favorite_sync_handler.dart';
 import '../domain/favorite_sync_model.dart';
 import 'favorite_review_sync.dart';
+import 'study_time_sync.dart';
 import 'favorite_sync_outbox.dart';
 import '../domain/initial_sync_plan.dart';
 import '../domain/podcast_subscription_sync_handler.dart';
@@ -152,6 +154,8 @@ class UserSyncService {
     this._favoriteSchedules,
     this._favoriteReviews,
     this._favoriteReviewOutbox,
+    this._studyTimeOutbox,
+    this._studyStatistics,
   });
 
   final FavoriteSyncRepository? _favorites;
@@ -160,6 +164,11 @@ class UserSyncService {
 
   /// 当前会话的收藏复习接入；未提供收藏复习依赖时为 null。
   FavoriteReviewSyncRegistration? _favoriteReviewSync;
+  final StudyTimeSyncOutbox? _studyTimeOutbox;
+  final StudyStatisticsDao? _studyStatistics;
+
+  /// 当前会话的学习时长接入；未提供学习时长依赖时为 null。
+  StudyTimeSyncRegistration? _studyTimeSync;
   final FavoriteSyncOutbox? _favoriteOutbox;
 
   /// 应用收藏调度变化的入口，在同步事务提交之后调用。
@@ -277,6 +286,12 @@ class UserSyncService {
       if (!_isCurrent(generation, userId)) return;
       _scope = client.scope;
       _localChanged = true;
+      // 登录前（或尚无同步身份时）记在占位拥有者下的学习时长归入本设备身份。
+      await _studyTimeOutbox?.adoptLocalRows(
+        client.scope,
+        isCurrent: () => _isCurrent(generation, userId),
+      );
+      if (!_isCurrent(generation, userId)) return;
       _log(
         '同步会话建立 event=session_start generation=$generation firstSyncCompleted=${client.firstSyncCompleted} planned=${client.initialSyncPlanJson != null} enabled=$_enabled foreground=$_foreground',
       );
@@ -373,6 +388,40 @@ class UserSyncService {
               List<SyncAuthoritativeRecord> records, {
               required bool isUpgrade,
             }) => reviewSync.plan(
+              handler.entityType,
+              scope,
+              strategy,
+              records,
+              isUpgrade: isUpgrade,
+            ),
+          ));
+        }
+      }
+      _studyTimeSync = null;
+      final studyTimeOutbox = _studyTimeOutbox;
+      final statistics = _studyStatistics;
+      if (studyTimeOutbox != null && statistics != null) {
+        final studyTimeSync = StudyTimeSyncRegistration(
+          repository: _repository,
+          statistics: statistics,
+          outbox: studyTimeOutbox,
+          ensureCurrent: () {
+            if (!_isCurrent(generation, userId)) {
+              throw StateError('同步账号已变化');
+            }
+          },
+          onLocalChanged: () => _localChanged = true,
+        );
+        _studyTimeSync = studyTimeSync;
+        for (final handler in studyTimeSync.handlers) {
+          registrations.add((
+            handler,
+            (
+              SyncScope scope,
+              InitialSyncStrategy strategy,
+              List<SyncAuthoritativeRecord> records, {
+              required bool isUpgrade,
+            }) => studyTimeSync.plan(
               handler.entityType,
               scope,
               strategy,
@@ -613,7 +662,13 @@ class UserSyncService {
       }
       final records = await _repository.authoritativeRecords(scope!);
       if ((await _repository.pendingMutations(scope!)).isNotEmpty) {
+        final previous = scope!.clientId;
         scope = await _repository.renewClient(scope!, discardSent: false);
+        // 旧身份尚未保存首次计划，从未上传学习时长，整体归入新身份。
+        await _studyTimeOutbox?.renameOwner(
+          from: previous,
+          to: scope!.clientId,
+        );
       }
       final planners = _entityPlanners;
       for (final entityType in planners.keys.toList()..sort()) {
@@ -748,12 +803,16 @@ class UserSyncService {
         }
       }
       if (!_isCurrent(generation, userId)) return;
-      final outbox = _favoriteOutbox;
-      if (outbox != null &&
-          !_favoritesReconciled &&
-          client.firstSyncCompleted) {
-        await outbox.reconcile(scope);
+      if (!_favoritesReconciled && client.firstSyncCompleted) {
+        await _favoriteOutbox?.reconcile(scope);
         await _favoriteReviewSync?.reconcile(scope);
+        final studyTimeSync = _studyTimeSync;
+        if (studyTimeSync != null) {
+          await _repository.inSession(
+            () => _isCurrent(generation, userId),
+            () => studyTimeSync.reconcile(scope),
+          );
+        }
         _favoritesReconciled = true;
       }
       await _reprojectFavorites(generation, userId, scope);
@@ -1432,6 +1491,13 @@ class UserSyncService {
       await _collections.clearOwnedSubscriptions(userId);
       await _clearAccountFavorites();
       await _accountStudyData.clear();
+      if (_studyTimeOutbox != null) {
+        // 学习时长（含其它设备同步来的拥有者行）随学习统计清空，重新登录后由云端下发。
+        AppLogger.log(
+          'UserSyncProgress',
+          'event=progress_cleared entityType=study_time_day',
+        );
+      }
       await _podcasts?.clearOwners(only: userId, isCurrent: () => _loggingOut);
       await _refreshLocal();
       _userId = null;

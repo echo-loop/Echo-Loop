@@ -18,6 +18,9 @@ class StudyTimeService {
   final DailyStageStudyRecordDao _stageDao;
   late final StudyStatisticsDao _statisticsDao;
 
+  /// 时长的拥有者端口；为 null 时记入占位拥有者，行为与接入同步前一致。
+  final StudyTimeOwnership? _ownership;
+
   Future<void> _queueTail = Future<void>.value();
   Future<void>? _flushInFlight;
   int _nextEventId = 0;
@@ -29,6 +32,7 @@ class StudyTimeService {
     this._dao,
     this._stageDao, {
     StudyStatisticsDao? statisticsDao,
+    this._ownership,
   }) {
     _statisticsDao = statisticsDao ?? StudyStatisticsDao(_dao.attachedDatabase);
   }
@@ -268,7 +272,7 @@ class StudyTimeService {
     final result = Completer<void>();
     final event = _queueTail.then((_) async {
       try {
-        await _statisticsDao.applyDelta(delta);
+        await _statisticsDao.applyDelta(delta, ownership: _ownership);
         result.complete();
       } catch (error, stackTrace) {
         _failures.add(_StudyWriteFailure(eventId, error, stackTrace));

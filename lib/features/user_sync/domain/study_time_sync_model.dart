@@ -1,0 +1,143 @@
+import '../../../database/daos/study_time_owner_rows.dart';
+import '../../../models/study_stage.dart';
+import 'sync_json.dart';
+
+/// 学习时长的两个拥有者行实体（契约 §4.3、§4.4）。
+const studyTimeDayEntityType = 'study_time_day';
+const studyTimeStageDayEntityType = 'study_time_stage_day';
+const studyTimeEntityTypes = {
+  studyTimeDayEntityType,
+  studyTimeStageDayEntityType,
+};
+
+/// 单日单项时长上限：48 小时（毫秒），与服务端校验一致。
+const maxStudyTimeDayMilliseconds = 172800000;
+
+const _dayFields = {
+  'clientId',
+  'localDate',
+  'studyTimeMs',
+  'inputTimeMs',
+  'outputTimeMs',
+};
+
+final _localDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// 设备本地日历日（YYYY-MM-DD）。
+String studyLocalDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// 解析本地日历日为当天零点（本地时间）；格式不符或日期不存在时失败。
+DateTime parseStudyLocalDate(Object? value) {
+  if (value is! String || !_localDatePattern.hasMatch(value)) {
+    throw const FormatException('学习日期格式无效');
+  }
+  final parts = value.split('-').map(int.parse).toList();
+  final date = DateTime(parts[0], parts[1], parts[2]);
+  if (studyLocalDate(date) != value) {
+    throw const FormatException('学习日期不存在');
+  }
+  return date;
+}
+
+/// 学习阶段白名单：与 [StudyStage] 枚举名一致（新增阶段须同时更新服务端）。
+StudyStage studyStageOf(Object? value) {
+  for (final stage in StudyStage.values) {
+    if (stage.name == value) return stage;
+  }
+  throw const FormatException('未知学习阶段');
+}
+
+/// 一行学习时长的同步载荷。[stage] 为 null 时是 `study_time_day`，否则是
+/// `study_time_stage_day`。只有 [clientId] 对应的设备写入该行。
+final class StudyTimeSyncData {
+  StudyTimeSyncData({
+    required String clientId,
+    required this.localDate,
+    required this.stage,
+    required this.studyTimeMs,
+    required this.inputTimeMs,
+    required this.outputTimeMs,
+  }) : clientId = syncClientId(clientId) {
+    for (final value in [studyTimeMs, inputTimeMs, outputTimeMs]) {
+      if (value < 0 || value > maxStudyTimeDayMilliseconds) {
+        throw const FormatException('学习时长超出协议范围');
+      }
+    }
+  }
+
+  /// 本机拥有者行转为载荷；时长超出协议范围时失败（只留本机）。
+  factory StudyTimeSyncData.fromOwnerRow(StudyTimeOwnerRow row) =>
+      StudyTimeSyncData(
+        clientId: row.ownerId,
+        localDate: DateTime(row.date.year, row.date.month, row.date.day),
+        stage: row.stage,
+        studyTimeMs: row.studyTimeMilliseconds,
+        inputTimeMs: row.inputTimeMilliseconds,
+        outputTimeMs: row.outputTimeMilliseconds,
+      );
+
+  /// 严格解码：字段必须齐全且不能有未知字段。
+  factory StudyTimeSyncData.decode(
+    String entityType,
+    Map<String, Object?> payload,
+  ) {
+    final isStage = switch (entityType) {
+      studyTimeDayEntityType => false,
+      studyTimeStageDayEntityType => true,
+      _ => throw const FormatException('未知学习时长实体'),
+    };
+    final expected = {..._dayFields, if (isStage) 'stage'};
+    if (payload.length != expected.length ||
+        !payload.keys.every(expected.contains)) {
+      throw const FormatException('学习时长字段不完整或包含未知字段');
+    }
+    return StudyTimeSyncData(
+      clientId: syncClientId(payload['clientId']),
+      localDate: parseStudyLocalDate(payload['localDate']),
+      stage: isStage ? studyStageOf(payload['stage']) : null,
+      studyTimeMs: syncInteger(payload['studyTimeMs']),
+      inputTimeMs: syncInteger(payload['inputTimeMs']),
+      outputTimeMs: syncInteger(payload['outputTimeMs']),
+    );
+  }
+
+  final String clientId;
+
+  /// 本地日期（当天零点）。
+  final DateTime localDate;
+  final StudyStage? stage;
+  final int studyTimeMs;
+  final int inputTimeMs;
+  final int outputTimeMs;
+
+  String get entityType =>
+      stage == null ? studyTimeDayEntityType : studyTimeStageDayEntityType;
+
+  /// `<clientId>/<localDate>` 或 `<clientId>/<localDate>/<stage>`。
+  String get naturalKey => [
+    clientId,
+    studyLocalDate(localDate),
+    if (stage case final stage?) stage.name,
+  ].join('/');
+
+  Map<String, Object?> toData() => {
+    'clientId': clientId,
+    'localDate': studyLocalDate(localDate),
+    if (stage case final stage?) 'stage': stage.name,
+    'studyTimeMs': studyTimeMs,
+    'inputTimeMs': inputTimeMs,
+    'outputTimeMs': outputTimeMs,
+  };
+
+  StudyTimeOwnerRow toOwnerRow() => StudyTimeOwnerRow(
+    ownerId: clientId,
+    date: localDate,
+    stage: stage,
+    studyTimeMilliseconds: studyTimeMs,
+    inputTimeMilliseconds: inputTimeMs,
+    outputTimeMilliseconds: outputTimeMs,
+  );
+}

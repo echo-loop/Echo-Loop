@@ -156,6 +156,40 @@ void main() {
     );
   });
 
+  test('整行替换实体：同键未发送的操作被改写，已发送后才追加新操作', () async {
+    Future<SyncMutation> upsert(int studyTimeMs) => repository.enqueue(
+      scope: scope,
+      entityType: 'study_time_day',
+      naturalKey: 'client-1/2026-12-02',
+      action: 'upsert',
+      baseVersion: null,
+      data: {'studyTimeMs': studyTimeMs},
+      writeLocal: (_) async {},
+      replaceUnsent: true,
+    );
+
+    final first = await upsert(1000);
+    final second = await upsert(2000);
+    expect(second.mutationId, first.mutationId);
+    final pending = await repository.pendingMutations(scope);
+    expect(pending.single.mutation.data, {'studyTimeMs': 2000});
+    expect(
+      (await repository.requireClient(scope)).lastIssuedMutationId,
+      first.mutationId,
+    );
+
+    final sent = await repository.prepareToSend(scope, first.mutationId);
+    expect(sent.data, {'studyTimeMs': 2000});
+    final third = await upsert(3000);
+    expect(third.mutationId, first.mutationId + 1);
+    final after = await repository.pendingMutations(scope);
+    expect(after.map((entry) => entry.mutation.data['studyTimeMs']), [
+      2000,
+      3000,
+    ]);
+    expect(after.last.predecessorMutationId, first.mutationId);
+  });
+
   test('同一实体连续操作记录依赖，未发送操作可确定后继基础版本', () async {
     await enqueue();
     await enqueue();

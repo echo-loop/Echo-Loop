@@ -2520,7 +2520,7 @@
   "usageCurrentMonth": "Current Month",,
   "userSyncTitle": "Sync collections and podcasts"
   "userSyncDataTitle": "Sync data",
-  "userSyncScope": "Subscriptions and favorites sync. Learning progress and audio files stay on this device.",
+  "userSyncScope": "Subscriptions, favorites with their review progress, and study time sync. Audio learning progress and audio files stay on this device.",
   "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",
   "@userSyncCounts": {
     "placeholders": {
@@ -2539,7 +2539,7 @@
   "userSyncStart": "Start syncing",
   "userSyncLater": "Later",
   "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",
-  "userSyncSignOutWarning": "Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. They sync back from the cloud the next time you sign in. Local collections and their materials are kept. Study statistics and lookup history are not synced and cannot be recovered after signing out.",
+  "userSyncSignOutWarning": "Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, and subscriptions sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.",
   "userSyncBeforeSignOut": "Unsynced changes",
   "userSyncSignOutAfterSync": "Sync and sign out",
   "userSyncDiscardSignOut": "Discard changes and sign out",

@@ -5527,7 +5527,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncScope =>
-      'Subscriptions and favorites sync. Learning progress and audio files stay on this device.';
+      'Subscriptions, favorites with their review progress, and study time sync. Audio learning progress and audio files stay on this device.';
 
   @override
   String userSyncCounts(int localCount, int cloudCount) {
@@ -5559,7 +5559,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncSignOutWarning =>
-      'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. They sync back from the cloud the next time you sign in. Local collections and their materials are kept. Study statistics and lookup history are not synced and cannot be recovered after signing out.';
+      'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, and subscriptions sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.';
 
   @override
   String get userSyncBeforeSignOut => 'Unsynced changes';

@@ -42,6 +42,15 @@ final class PayloadSyncHandler implements SyncEntityHandler {
     required this._onIntentFailed,
   }) : _keyOfDelete = null;
 
+  /// 拥有者行实体：每个设备只写自己的行，upsert 整行替换，不接受 delete。
+  /// 协议语义与追加实体相同（不比较排序键，没有删除），差别在服务端的写入规则。
+  PayloadSyncHandler.ownerRow({
+    required this.entityType,
+    required this._keyOfUpsert,
+    required this._project,
+    required this._onIntentFailed,
+  }) : _keyOfDelete = null;
+
   @override
   final String entityType;
   final String Function(Map<String, Object?> payload) _keyOfUpsert;
@@ -49,6 +58,7 @@ final class PayloadSyncHandler implements SyncEntityHandler {
   final SyncProjectRecords _project;
   final SyncIntentFailed _onIntentFailed;
 
+  /// 不接受 delete 的实体（追加实体与拥有者行）。
   bool get isAppendOnly => _keyOfDelete == null;
 
   @override

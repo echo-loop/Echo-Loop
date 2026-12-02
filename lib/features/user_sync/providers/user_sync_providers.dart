@@ -6,7 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../database/providers.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
+import '../../../providers/daily_study_time_provider.dart';
 import '../../../providers/learning_session/favorite_review_due_count_provider.dart';
+import '../../../providers/study_duration_provider.dart';
+import '../../../providers/study_stats_provider.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
@@ -19,6 +22,7 @@ import '../application/favorite_schedule_sync.dart';
 import '../application/sync_manager.dart';
 import '../data/account_study_data_cleaner.dart';
 import 'favorite_sync_providers.dart';
+import 'study_time_sync_providers.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
@@ -38,7 +42,12 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       ref.read(audioLibraryProvider.notifier).loadLibrary(),
       ref.read(collectionListProvider.notifier).loadCollections(),
     ]);
-    if (ref.mounted) ref.invalidate(favoriteSentenceDueCountProvider);
+    if (!ref.mounted) return;
+    ref.invalidate(favoriteSentenceDueCountProvider);
+    // 其它设备的学习时长投影后，学习统计需要重新读取派生合计。
+    ref.invalidate(studyDurationRecordsProvider);
+    ref.invalidate(studyStatsProvider);
+    ref.invalidate(dailyStudyTimeProvider);
   }
 
   final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
@@ -83,6 +92,8 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     favoriteOutbox: ref.watch(favoriteSyncOutboxProvider),
     favoriteReviews: ref.watch(favoriteReviewSyncRepositoryProvider),
     favoriteReviewOutbox: ref.watch(favoriteReviewSyncOutboxProvider),
+    studyTimeOutbox: ref.watch(studyTimeSyncOutboxProvider),
+    studyStatistics: database.studyStatisticsDao,
     favoriteSchedules: (changes) async {
       if (!ref.mounted) return;
       await applyFavoriteScheduleChanges(

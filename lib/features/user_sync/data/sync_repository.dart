@@ -81,6 +81,10 @@ class SyncRepository {
   }
 
   /// 回调只执行所提供连接上的业务写入；网络和磁盘清理应放在事务之外。
+  ///
+  /// [replaceUnsent] 用于整行替换的实体（学习时长拥有者行）：同键最新一条操作尚未
+  /// 发送且动作与基础版本相同时，直接改写它的数据而不新增操作，队列中同一键只保留
+  /// 最新快照。已发送的操作不可改写（重试必须使用原信封），此时照常追加新操作。
   Future<SyncMutation> enqueue({
     required SyncScope scope,
     required String entityType,
@@ -89,9 +93,11 @@ class SyncRepository {
     required int? baseVersion,
     required Map<String, Object?> data,
     required Future<void> Function(AppDatabase) writeLocal,
+    bool replaceUnsent = false,
   }) async {
     // 在首个 await 前取得独立快照，调用方之后改动 Map 不影响操作内容。
     final frozenData = freezeSyncObject(data);
+    var coalesced = false;
     final mutation = await _db.transaction(() async {
       final client = await requireClient(scope);
       final mutation = SyncMutation(
@@ -117,6 +123,29 @@ class SyncRepository {
                 ..limit(1))
               .getSingleOrNull();
       await writeLocal(_db);
+      if (replaceUnsent &&
+          predecessor != null &&
+          predecessor.firstSentAt == null &&
+          predecessor.action == action &&
+          predecessor.baseVersion == baseVersion) {
+        await (_db.update(_db.syncMutations)..where(
+              (row) =>
+                  _scope(row, scope) &
+                  row.mutationId.equals(predecessor.mutationId),
+            ))
+            .write(
+              SyncMutationsCompanion(dataJson: Value(jsonEncode(frozenData))),
+            );
+        coalesced = true;
+        return SyncMutation(
+          mutationId: predecessor.mutationId,
+          entityType: entityType,
+          naturalKey: naturalKey,
+          action: action,
+          baseVersion: baseVersion,
+          data: frozenData,
+        );
+      }
       await _db
           .into(_db.syncMutations)
           .insert(
@@ -144,7 +173,9 @@ class SyncRepository {
       return mutation;
     });
     _log(
-      '本地操作与待传记录已提交 event=mutation_enqueued mutationId=${mutation.mutationId} action=$action baseVersion=$baseVersion',
+      coalesced
+          ? '本地操作已合并到未发送的同键待传记录 event=mutation_coalesced mutationId=${mutation.mutationId} action=$action'
+          : '本地操作与待传记录已提交 event=mutation_enqueued mutationId=${mutation.mutationId} action=$action baseVersion=$baseVersion',
     );
     return mutation;
   }

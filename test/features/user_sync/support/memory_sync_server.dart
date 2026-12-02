@@ -42,6 +42,9 @@ const legacyEntityTypes = {
   'favorite_sense_group',
 };
 
+/// 拥有者行实体：整行替换，不接受删除（契约 §2.1）。
+const _ownerRowEntityTypes = {'study_time_day', 'study_time_stage_day'};
+
 const _subscriptionEntityTypes = {
   'collection_subscription',
   'podcast_subscription',
@@ -499,7 +502,8 @@ class MemoryServer implements SyncRemoteDataSource {
     'message': '模拟拒绝',
   };
 
-  /// 收藏（后写入者胜出）、收藏复习快照（排序键 LWW）与复习事件（追加）的处理规则。
+  /// 收藏（后写入者胜出）、收藏复习快照（排序键 LWW）、复习事件（追加）与
+  /// 学习时长（拥有者行）的处理规则。
   Map<String, Object?> _processData(String clientId, SyncMutation mutation) {
     final type = mutation.entityType;
     final key = mutation.naturalKey;
@@ -508,6 +512,9 @@ class MemoryServer implements SyncRemoteDataSource {
     if (mutation.action == 'delete') {
       if (type == 'favorite_review_event') {
         return _rejected(mutation, 'INVALID_OPERATION');
+      }
+      if (_ownerRowEntityTypes.contains(type)) {
+        return _rejected(mutation, 'UNSUPPORTED_ACTION');
       }
       if (current == null) return _result(mutation, 'noop');
       if (mutation.baseVersion != current.version) {
@@ -544,6 +551,11 @@ class MemoryServer implements SyncRemoteDataSource {
       case 'favorite_review_event':
         if (current != null) {
           return _conflict(mutation, 'present', current.version);
+        }
+      case 'study_time_day' || 'study_time_stage_day':
+        // 拥有者行整行替换；只有拥有该行的设备（本次 Push 的客户端）可以写入。
+        if (payload['clientId'] != clientId) {
+          return _rejected(mutation, 'INVALID_MUTATION_DATA');
         }
       default:
         return _rejected(mutation, 'UNKNOWN_ENTITY_TYPE');
