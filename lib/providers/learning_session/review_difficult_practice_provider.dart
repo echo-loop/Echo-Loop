@@ -506,8 +506,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
           'sentenceIndex=${sentence?.index ?? 'none'} '
           'inRange=${sentence != null && _playbackRanges.contains(sentence, position)}',
     );
-    if (sentence != null &&
-        _playbackRanges.contains(sentence, position)) {
+    if (sentence != null && _playbackRanges.contains(sentence, position)) {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;

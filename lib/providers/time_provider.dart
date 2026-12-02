@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'settings_provider.dart';
 
 /// 当前时间读取函数类型。

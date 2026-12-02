@@ -1,4 +1,5 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import '../database/providers.dart';
 
 part 'daily_study_time_provider.g.dart';
@@ -20,7 +21,9 @@ class DailyStudyTime extends _$DailyStudyTime {
   /// await 期间 provider 可能已被 autoDispose 销毁，因此写回前必须检查 [ref.mounted]。
   Future<void> refresh() async {
     state = const AsyncLoading();
-    final seconds = await ref.read(studyTimeServiceProvider).getTodayStudyTime();
+    final seconds = await ref
+        .read(studyTimeServiceProvider)
+        .getTodayStudyTime();
     if (!ref.mounted) return;
     state = AsyncData(seconds);
   }

@@ -7,6 +7,7 @@
 library;
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import '../../models/intensive_listen_settings.dart';
 import '../intensive_listen_prefs_provider.dart';
 

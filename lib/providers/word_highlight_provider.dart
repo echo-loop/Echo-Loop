@@ -15,10 +15,7 @@ final wordTimestampsProvider = FutureProvider.autoDispose
           audioItemId: audioItemId,
           dao: ref.watch(audioItemDaoProvider),
           api: ref.watch(transcriptionApiClientProvider),
-          accessToken: ref
-              .watch(supabaseSessionProvider)
-              .value
-              ?.accessToken,
+          accessToken: ref.watch(supabaseSessionProvider).value?.accessToken,
         );
       } catch (error, stackTrace) {
         AppLogger.log(

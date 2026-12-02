@@ -68,9 +68,9 @@ class IntensiveListenPrefsNotifier
     String slot, {
     required double smartSpeed,
     int smartRepeatCount = 1,
-  }) => prefsFor(
-    slot,
-  ).resolve(smartSpeed: smartSpeed, smartRepeatCount: smartRepeatCount);
+  }) =>
+      prefsFor(slot)
+          .resolve(smartSpeed: smartSpeed, smartRepeatCount: smartRepeatCount);
 
   Future<void> setPlaybackSpeed(String slot, double value) =>
       updateSlot(slot, prefsFor(slot).copyWith(playbackSpeed: value));

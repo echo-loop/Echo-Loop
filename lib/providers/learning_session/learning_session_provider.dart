@@ -7,7 +7,9 @@ library;
 
 import 'dart:async';
 import 'dart:math' show min;
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import '../../analytics/analytics_providers.dart';
 import '../../analytics/audio_event_params.dart';
 import '../../analytics/models/event_names.dart';
@@ -599,9 +601,7 @@ class LearningSession extends _$LearningSession {
           'sentenceCount=${sentences.length} speed=${settings.playbackSpeed}',
     );
 
-    final progressNotifier = ref.read(
-      learningProgressProvider.notifier,
-    );
+    final progressNotifier = ref.read(learningProgressProvider.notifier);
     final progress = await progressNotifier.getLatestOrEnsureProgress(
       mediaItem.id,
     );
