@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
@@ -340,6 +341,7 @@ void main() {
     // 调用方 overrides 置于列表末尾：Riverpod 重复 override 为 last-wins，
     // 保证调用方能覆盖同名默认 provider（与 createTestApp 约定一致）
     overrides: dedupeOverrides([
+      isAuthenticatedProvider.overrideWithValue(true),
       analyticsOverride(),
       isAuthenticatedProvider.overrideWithValue(true),
       favoriteVocabularyLifecycleProvider.overrideWith(
@@ -727,6 +729,42 @@ void main() {
       find.byKey(const Key('selection_toolbar_button_Ask AI')),
       findsNothing,
     );
+  });
+
+  testWidgets('未登录收藏选区时提示登录，不写入收藏', (tester) async {
+    final dao = _RecordingSavedWordDao();
+    const origin = DictionaryLookupOrigin(
+      audioItemId: 'audio-1',
+      sentenceIndex: 7,
+      sentenceText: 'Alpha   beta, gamma',
+      sentenceStartMs: 1200,
+      sentenceEndMs: 3400,
+    );
+    await tester.pumpWidget(
+      wrap(
+        text: 'Alpha   beta, gamma',
+        origin: origin,
+        overrides: dedupeOverrides([
+          isAuthenticatedProvider.overrideWithValue(false),
+          savedWordDaoProvider.overrideWithValue(dao),
+          usageOverride(),
+          notificationPermissionOverride(),
+          remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
+              .overrideWithValue(false),
+        ]),
+      ),
+    );
+    await longPressSelect(
+      tester,
+      from: wordCenter(tester, 'Alpha'),
+      to: wordRightEdge(tester, 'beta'),
+    );
+
+    await tester.tap(find.byKey(const Key('selection_toolbar_button_Save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(dao.savedWord, isNull);
   });
 
   testWidgets('收藏多词选区：按词汇规则归一化、保存来源并保留查词现场', (tester) async {

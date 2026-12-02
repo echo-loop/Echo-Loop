@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
+import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
 import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
@@ -77,6 +78,7 @@ class SyncDevice {
   void _createService({required bool enabled}) {
     service = UserSyncService(
       repository: repository,
+      accountStudyData: AccountStudyDataCleaner(database: database),
       collections: collections,
       podcasts: podcasts,
       createRemote: remoteFor,

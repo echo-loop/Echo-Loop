@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/providers/auth_providers.dart';
+import '../features/auth/sign_in_required_dialog.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../router/app_router.dart';
 import '../database/enums.dart';
@@ -180,6 +181,21 @@ class _BlindListenPlayerScreenState
   /// 完成立即返回，_playCurrentParagraph 是 unawaited 异步执行）。
   /// 用 guard 隔离与 _handleSentenceDetail 的 pause+navigate 并发：避免 pause 写完
   /// state 后被 _playCurrentParagraph 同步部分覆盖。
+  /// 收藏句需要登录；取消收藏不经过登录门槛。
+  Future<void> _handleSentenceBookmarkToggle(Sentence sentence) async {
+    final isBookmarked = ref
+        .read(blindListenPlayerProvider)
+        .bookmarkedSentenceIndices
+        .contains(sentence.index);
+    if (!isBookmarked &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
+    await ref
+        .read(blindListenPlayerProvider.notifier)
+        .toggleBookmark(widget.audioItemId, sentence);
+  }
+
   Future<void> _handleSentencePlayFrom(Sentence sentence) async {
     if (_isSeeking) return;
     _isSeeking = true;
@@ -720,9 +736,7 @@ class _BlindListenPlayerScreenState
               bookmarkedSentenceIndices: playerState.bookmarkedSentenceIndices,
               onSentenceExplanationTap: _handleSentenceDetail,
               onSentencePlayFrom: _handleSentencePlayFrom,
-              onSentenceBookmarkToggle: (sentence) => ref
-                  .read(blindListenPlayerProvider.notifier)
-                  .toggleBookmark(widget.audioItemId, sentence),
+              onSentenceBookmarkToggle: _handleSentenceBookmarkToggle,
               // 显示字幕时，收藏句原文下方附弱化译文；未登录不显示。
               sentenceSecondaryTextBuilder:
                   playerState.displayMode == BlindListenDisplayMode.showAll &&

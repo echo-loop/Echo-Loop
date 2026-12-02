@@ -1534,6 +1534,21 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
   ///   保证状态机不在录音中，再取消录音，最后 seek。顺序参照 _handleSentenceTap
   ///   既有正确顺序：先 waiting → 后 cancel，避免 cancel 触发的 idle 监听器
   ///   误启动段间倒计时（troubleshooting 7.1 同款风险）。
+  /// 收藏句需要登录；取消收藏不经过登录门槛。
+  Future<void> _handleSentenceBookmarkToggle(Sentence sentence) async {
+    final isBookmarked = ref
+        .read(retellPlayerProvider)
+        .bookmarkedSentenceIndices
+        .contains(sentence.index);
+    if (!isBookmarked &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
+    await ref
+        .read(retellPlayerProvider.notifier)
+        .toggleBookmark(widget.audioItemId, sentence);
+  }
+
   Future<void> _handleSentencePlayFrom(Sentence sentence) async {
     if (_isSeeking) return;
     _isSeeking = true;
@@ -1882,9 +1897,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                     bookmarkedSentenceIndices: state.bookmarkedSentenceIndices,
                     onSentenceExplanationTap: _handleSentenceDetail,
                     onSentencePlayFrom: _handleSentencePlayFrom,
-                    onSentenceBookmarkToggle: (sentence) => ref
-                        .read(retellPlayerProvider.notifier)
-                        .toggleBookmark(widget.audioItemId, sentence),
+                    onSentenceBookmarkToggle: _handleSentenceBookmarkToggle,
                     guideTargetLocalIdx: guideTargetLocalIdx,
                     explanationAreaGuideStep: explanationStep,
                     bodyAreaGuideStep: bodyStep,

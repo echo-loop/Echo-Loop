@@ -19,7 +19,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
+import '../features/auth/sign_in_required_dialog.dart';
+import '../router/app_router.dart';
 import '../models/media_learning_startup.dart';
 import '../models/practice_completion_result.dart';
 import '../models/word_highlight_binding.dart';
@@ -251,6 +252,14 @@ class _ReviewDifficultPracticeScreenState
 
   /// 切换当前句子的难句标记
   Future<void> _handleToggleDifficult() async {
+    final current = ref
+        .read(reviewDifficultPracticeProvider.notifier)
+        .currentSentence;
+    if (current != null &&
+        !current.isBookmarked &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
     await ref
         .read(reviewDifficultPracticeProvider.notifier)
         .toggleCurrentBookmark(widget.audioItemId);

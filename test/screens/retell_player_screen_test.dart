@@ -404,6 +404,7 @@ void main() {
 
     return ProviderScope(
       overrides: dedupeOverrides([
+        isAuthenticatedProvider.overrideWithValue(true),
         ...learningSettingsOverrides(),
         guideRegistryProvider.overrideWithValue(_SeenGuideRegistry()),
         listeningPracticeProvider.overrideWith(

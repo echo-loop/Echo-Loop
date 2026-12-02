@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../features/auth/sign_in_required_dialog.dart';
 import '../../utils/time_format.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +68,7 @@ class _SentenceRecycleBinSheetState
   }
 
   Future<void> _onRestore(BookmarkWithAudio item) async {
+    if (!await ensureSignedInForFavorite(context: context, ref: ref)) return;
     await ref.read(favoriteSentenceLifecycleProvider).restore(item);
     if (!mounted) return;
     setState(() => _items.remove(item));

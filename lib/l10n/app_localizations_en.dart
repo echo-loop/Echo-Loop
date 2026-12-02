@@ -3579,6 +3579,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sign in to add shared collections to My Collections and sync new files.';
 
   @override
+  String get favoriteSignInRequiredTitle => 'Sign in to save favorites';
+
+  @override
+  String get favoriteSignInRequiredMessage =>
+      'Favorites sync to your account. Sign in to save them.';
+
+  @override
   String get goLearn => 'Start Practicing';
 
   @override
@@ -5557,6 +5564,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get userSyncFailed =>
       'Sync failed. Retry, or update the app if the protocol is unsupported.';
+
+  @override
+  String get userSyncSignOutWarning =>
+      'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. They sync back from the cloud the next time you sign in. Local collections and their materials are kept. Study statistics and lookup history are not synced and cannot be recovered after signing out.';
 
   @override
   String get userSyncBeforeSignOut => 'Unsynced changes';

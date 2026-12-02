@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/models/community_collection_models.dart';
+import '../data/account_study_data_cleaner.dart';
 import '../data/podcast_subscription_repository.dart';
 import '../../podcast/podcast_sync_key.dart';
 import '../../../models/collection.dart';
@@ -140,6 +141,7 @@ class UserSyncService {
     required this._currentUserId,
     required this._refreshLocal,
     required this._refreshContent,
+    required this._accountStudyData,
     this._enabled = true,
     this._podcasts,
     this._refreshPodcasts,
@@ -160,6 +162,7 @@ class UserSyncService {
   final PodcastSubscriptionRepository? _podcasts;
   final Future<void> Function()? _refreshPodcasts;
   final SyncRepository _repository;
+  final AccountStudyDataCleaner _accountStudyData;
   final CommunityCollectionRepository _collections;
   final SyncRemoteDataSource Function(String) _createRemote;
   final String? Function() _currentUserId;
@@ -1175,16 +1178,11 @@ class UserSyncService {
     if (apply != null) await apply(changes);
   }
 
-  /// 明确退出：删除本机中属于该账号权威集合的收藏（不入队）。仅本机收藏保留。
-  Future<void> _clearFavoritesOfAccount(SyncScope scope) async {
+  /// 账号退出：删除本机全部收藏（含仅本机收藏），记忆调度随之归档。
+  Future<void> _clearAccountFavorites() async {
     final favorites = _favorites;
     if (favorites == null) return;
-    final records = (await _repository.authoritativeRecords(scope))
-        .where((record) => isFavoriteEntityType(record.entityType))
-        .toList();
-    _favoriteScheduleHints.addAll(
-      await favorites.removeAccountFavorites(records),
-    );
+    _favoriteScheduleHints.addAll(await favorites.removeAllFavorites());
     await _applyFavoriteSchedules();
   }
 
@@ -1365,11 +1363,11 @@ class UserSyncService {
     try {
       if (_currentUserId() != userId) throw StateError('发送退出请求前账号已变化');
       await signOut();
-      if (discardPending) {
-        await _repository.renewClient(scope, discardSent: true);
-      }
+      // 清空同步身份、待传队列与权威基线；下次登录重新 Bootstrap，从云端拉取。
+      await _repository.deleteSyncState(userId: userId);
       await _collections.clearOwnedSubscriptions(userId);
-      await _clearFavoritesOfAccount(scope);
+      await _clearAccountFavorites();
+      await _accountStudyData.clear();
       await _podcasts?.clearOwners(only: userId, isCurrent: () => _loggingOut);
       await _refreshLocal();
       _userId = null;

@@ -13,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/sign_in_required_dialog.dart';
+import '../router/app_router.dart';
 import '../database/enums.dart';
 import '../models/media_learning_startup.dart';
 import '../models/practice_completion_result.dart';
@@ -293,6 +295,10 @@ class _IntensiveListenPlayerScreenState
     final playerState = ref.read(intensiveListenPlayerProvider);
     final idx = sentenceIndex ?? playerState.currentSentenceIndex;
     if (idx < 0 || idx >= player.sentences.length) return;
+    if (!playerState.difficultSentences.contains(idx) &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
 
     // 1. 切换内存状态
     player.toggleDifficultSentence(sentenceIndex: idx);
@@ -457,6 +463,9 @@ class _IntensiveListenPlayerScreenState
   /// 弹窗期间先接管盲听流程，防止倒计时自动翻句；关闭后才记录「已提示」并进入讲解，
   /// 进入讲解时才读取收藏开关，因此弹窗里改的值对本次点击立即生效。
   Future<void> _handleUnclear() async {
+    // 听不太懂会自动收藏该句，需要登录。
+    if (!await ensureSignedInForFavorite(context: context, ref: ref)) return;
+    if (!mounted) return;
     final player = ref.read(intensiveListenPlayerProvider.notifier);
     final reminderShown = ref
         .read(learningSettingsProvider)

@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/auth/sign_in_required_dialog.dart';
 import '../../utils/time_format.dart';
 
 import '../../database/providers.dart';
@@ -140,6 +141,7 @@ class _VocabularyRecycleBinSheetState
   }
 
   Future<void> _onRestore(_DeletedVocabItem item) async {
+    if (!await ensureSignedInForFavorite(context: context, ref: ref)) return;
     if (item.isSenseGroup) {
       await ref
           .read(favoriteVocabularyLifecycleProvider)

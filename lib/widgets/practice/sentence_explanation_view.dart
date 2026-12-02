@@ -1077,6 +1077,10 @@ class _SentenceExplanationViewState
     String normalizedText,
     bool currentlySaved,
   ) async {
+    if (!currentlySaved &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
     final provider = ref.read(savedSenseGroupListProvider.notifier);
 
     if (currentlySaved) {

@@ -296,6 +296,7 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
       ]);
       return;
     }
+    if (!await ensureSignedInForFavorite(context: context, ref: ref)) return;
     if (widget.query.bookmarkKind == DictionaryBookmarkKind.senseGroup) {
       final audioItemId = widget.query.audioItemId;
       if (audioItemId == null) return;

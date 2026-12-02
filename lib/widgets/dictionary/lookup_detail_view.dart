@@ -245,6 +245,7 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
       ]);
       return;
     }
+    if (!await ensureSignedInForFavorite(context: context, ref: ref)) return;
     await ref
         .read(savedWordListProvider.notifier)
         .saveWord(word: normalizedWord);

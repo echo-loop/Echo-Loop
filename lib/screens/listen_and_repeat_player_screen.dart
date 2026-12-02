@@ -14,8 +14,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../widgets/common/cloud_recognition_guide.dart';
+import '../features/auth/sign_in_required_dialog.dart';
 import '../widgets/speech_permission_dialog.dart';
 
 import 'package:go_router/go_router.dart';
@@ -179,6 +179,20 @@ class _ListenAndRepeatPlayerScreenState
   }
 
   /// 视频仍在加载或加载失败时取消进入任务并返回，不保存未开始的断点。
+  /// 收藏当前句需要登录；取消收藏不经过登录门槛。
+  Future<void> _handleToggleBookmark() async {
+    final isBookmarked = ref
+        .read(listenAndRepeatControllerProvider)
+        .currentSentenceBookmarked;
+    if (!isBookmarked &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
+    await ref
+        .read(listenAndRepeatControllerProvider.notifier)
+        .toggleCurrentBookmark();
+  }
+
   Future<void> _handleMediaStartupExit() async {
     await widget.mediaStartup?.cancel();
     if (mounted) context.pop();
@@ -684,7 +698,7 @@ class _ListenAndRepeatPlayerScreenState
                                 trailing: BookmarkToggleRow(
                                   isDifficult:
                                       ctrlState.currentSentenceBookmarked,
-                                  onTap: ctrl.toggleCurrentBookmark,
+                                  onTap: _handleToggleBookmark,
                                 ),
                               ),
                               // 主体内容：标注内容

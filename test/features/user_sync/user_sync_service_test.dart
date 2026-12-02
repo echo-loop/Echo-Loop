@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/models/collection.dart' as model;
+import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
+import 'package:echo_loop/features/user_sync/data/favorite_sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 
@@ -89,6 +91,7 @@ void main() {
 
   UserSyncService createService({bool enabled = true}) => UserSyncService(
     repository: repository,
+    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: collections,
     createRemote: (_) => server,
     currentUserId: () => currentUser,
@@ -356,6 +359,61 @@ void main() {
       server.isSubscribed('https://podcasts.apple.com/podcast/id123'),
       isTrue,
     );
+  });
+
+  test('退出清理本机收藏与学习统计，保留本地合集并重置同步身份', () async {
+    service = UserSyncService(
+      repository: repository,
+      collections: collections,
+      createRemote: (_) => server,
+      currentUserId: () => currentUser,
+      refreshLocal: () async {},
+      refreshContent: (_) async {},
+      favorites: FavoriteSyncRepository(database: database),
+      accountStudyData: AccountStudyDataCleaner(database: database),
+    );
+    await database.collectionDao.upsert(
+      CollectionsCompanion.insert(
+        id: 'my-local',
+        name: '我的合集',
+        createdDate: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    // 仅本机收藏同样属于账号数据，退出时一并清理。
+    await database
+        .into(database.savedWords)
+        .insert(
+          SavedWordsCompanion(
+            word: const Value('run'),
+            sentenceText: const Value('Local context.'),
+            createdAt: Value(DateTime.utc(2026)),
+            updatedAt: Value(DateTime.utc(2026)),
+          ),
+        );
+    await database
+        .into(database.lookupHistories)
+        .insert(
+          LookupHistoriesCompanion.insert(
+            word: 'hello',
+            lookedUpAt: DateTime.utc(2026),
+          ),
+        );
+    // 云端为空时首次同步自动按合并处理，无需手动选择。
+    await start();
+
+    await service.signOut(
+      discardPending: false,
+      signOut: () async => currentUser = null,
+    );
+
+    expect(
+      (await database.collectionDao.getAllActive()).map((row) => row.id),
+      ['my-local'],
+    );
+    expect(await database.select(database.savedWords).get(), isEmpty);
+    expect(await database.select(database.lookupHistories).get(), isEmpty);
+    expect(await repository.findClient('user-a'), isNull);
   });
 
   test('离线订阅立即落库并入队，不等待远端元数据', () async {

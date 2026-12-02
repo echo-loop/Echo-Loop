@@ -92,7 +92,7 @@ void main() {
       await settlePrompt();
       expect(find.text('同步后退出'), findsOneWidget);
       expect(find.text('放弃修改并退出'), findsOneWidget);
-      expect(find.textContaining('学习记录尚未上云'), findsOneWidget);
+      expect(find.textContaining('学习统计和查词历史不上云'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await settlePrompt();
       verifyNever(() => auth.signOut());

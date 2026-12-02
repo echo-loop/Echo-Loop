@@ -6314,6 +6314,18 @@ abstract class AppLocalizations {
   /// **'Sign in to add shared collections to My Collections and sync new files.'**
   String get communityCollectionSignInRequiredMessage;
 
+  /// No description provided for @favoriteSignInRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to save favorites'**
+  String get favoriteSignInRequiredTitle;
+
+  /// No description provided for @favoriteSignInRequiredMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites sync to your account. Sign in to save them.'**
+  String get favoriteSignInRequiredMessage;
+
   /// No description provided for @goLearn.
   ///
   /// In en, this message translates to:
@@ -9870,6 +9882,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync failed. Retry, or update the app if the protocol is unsupported.'**
   String get userSyncFailed;
+
+  /// No description provided for @userSyncSignOutWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. They sync back from the cloud the next time you sign in. Local collections and their materials are kept. Study statistics and lookup history are not synced and cannot be recovered after signing out.'**
+  String get userSyncSignOutWarning;
 
   /// No description provided for @userSyncBeforeSignOut.
   ///

@@ -363,67 +363,40 @@ class FavoriteSyncRepository {
     return items;
   }
 
-  /// 账号退出：删除本机中属于该账号权威集合的收藏行（不入队）。仅本机收藏保留。
+  /// 账号退出：删除本机全部收藏行（含仅本机收藏与回收站），不入队。
   ///
-  /// 返回需要归档调度的变化。
-  Future<List<FavoriteScheduleChange>> removeAccountFavorites(
-    List<SyncAuthoritativeRecord> records,
-  ) async {
-    final changes = <FavoriteScheduleChange>[];
-    for (final record in records) {
-      switch (record.entityType) {
-        case favoriteSentenceEntityType:
-          {
-            await (_db.delete(_db.bookmarks)..where(
-                  (row) => row.memorySubjectId.equals(record.naturalKey),
-                ))
-                .go();
-            changes.add(
-              FavoriteScheduleChange(
-                entityType: record.entityType,
-                memorySubjectId: record.naturalKey,
-                active: false,
-              ),
-            );
-          }
-        case favoriteWordEntityType:
-          {
-            final word = await savedWordByKey(record.naturalKey);
-            await (_db.delete(
-              _db.savedWords,
-            )..where((row) => row.word.equals(record.naturalKey))).go();
-            final subjectId = word?.memorySubjectId;
-            if (subjectId != null) {
-              changes.add(
-                FavoriteScheduleChange(
-                  entityType: record.entityType,
-                  memorySubjectId: subjectId,
-                  active: false,
-                ),
-              );
-            }
-          }
-        case favoriteSenseGroupEntityType:
-          {
-            final sense = await senseGroupByKey(record.naturalKey);
-            await (_db.delete(
-              _db.savedSenseGroups,
-            )..where((row) => row.phraseText.equals(record.naturalKey))).go();
-            final subjectId = sense?.memorySubjectId;
-            if (subjectId != null) {
-              changes.add(
-                FavoriteScheduleChange(
-                  entityType: record.entityType,
-                  memorySubjectId: subjectId,
-                  active: false,
-                ),
-              );
-            }
-          }
-      }
-    }
-    return changes;
-  }
+  /// 返回需要归档调度的变化，由调用方在事务之外应用。
+  Future<List<FavoriteScheduleChange>> removeAllFavorites() =>
+      _db.transaction(() async {
+        final changes = <FavoriteScheduleChange>[];
+        void archive(String entityType, String? subjectId) {
+          if (subjectId == null) return;
+          changes.add(
+            FavoriteScheduleChange(
+              entityType: entityType,
+              memorySubjectId: subjectId,
+              active: false,
+            ),
+          );
+        }
+
+        final bookmarks = await _db.select(_db.bookmarks).get();
+        final words = await _db.select(_db.savedWords).get();
+        final senseGroups = await _db.select(_db.savedSenseGroups).get();
+        for (final row in bookmarks) {
+          archive(favoriteSentenceEntityType, row.memorySubjectId);
+        }
+        for (final row in words) {
+          archive(favoriteWordEntityType, row.memorySubjectId);
+        }
+        for (final row in senseGroups) {
+          archive(favoriteSenseGroupEntityType, row.memorySubjectId);
+        }
+        await _db.delete(_db.bookmarks).go();
+        await _db.delete(_db.savedWords).go();
+        await _db.delete(_db.savedSenseGroups).go();
+        return changes;
+      });
 
   /// 权威收藏的音频是否尚未到达本机（待挂载，而不是本机删除）。
   Future<bool> isPendingAudio(SyncAuthoritativeRecord record) async {

@@ -1,0 +1,18 @@
+import '../../../database/app_database.dart';
+
+/// 退出账号时清理属于账号的学习统计与查词历史。
+///
+/// 本地合集、其中的材料及材料的学习进度保留；统计与查词历史不随合集走，退出即清空。
+class AccountStudyDataCleaner {
+  AccountStudyDataCleaner({required AppDatabase database}) : _db = database;
+
+  final AppDatabase _db;
+
+  /// 在同一事务中清空日统计、阶段统计、已学词形与查词历史。
+  Future<void> clear() => _db.transaction(() async {
+    await _db.delete(_db.dailyStudyRecords).go();
+    await _db.delete(_db.dailyStageStudyRecords).go();
+    await _db.delete(_db.learnedWordForms).go();
+    await _db.delete(_db.lookupHistories).go();
+  });
+}

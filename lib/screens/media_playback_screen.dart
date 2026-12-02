@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/providers/auth_providers.dart';
+import '../features/auth/sign_in_required_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../models/audio_item.dart';
 import '../models/listening_practice_state.dart';
@@ -593,6 +594,10 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
   /// 给出一次可见反馈，避免用户对列表突然切换感到困惑。
   Future<void> _handleBookmarkToggle(int index) async {
     final before = ref.read(mediaPlaybackProvider);
+    if (!before.bookmarkedIndices.contains(index) &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
     await ref.read(mediaPlaybackProvider.notifier).toggleBookmark(index);
     if (!mounted) return;
     final after = ref.read(mediaPlaybackProvider);

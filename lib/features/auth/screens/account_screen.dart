@@ -154,7 +154,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             title: Text(
               pending > 0 ? l10n.userSyncBeforeSignOut : l10n.authSignOut,
             ),
-            content: Text(l10n.userSyncRemovalWarning),
+            content: Text(l10n.userSyncSignOutWarning),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),

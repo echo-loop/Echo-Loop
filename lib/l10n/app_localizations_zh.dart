@@ -3397,6 +3397,12 @@ class AppLocalizationsZh extends AppLocalizations {
       '登录后可以将共享合集添加到我的合集，并同步后续内容。';
 
   @override
+  String get favoriteSignInRequiredTitle => '登录后收藏';
+
+  @override
+  String get favoriteSignInRequiredMessage => '收藏会同步到你的账号，登录后即可保存。';
+
+  @override
   String get goLearn => '去学习';
 
   @override
@@ -5280,6 +5286,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userSyncFailed => '同步失败，请重试；若提示版本不兼容，请更新应用';
+
+  @override
+  String get userSyncSignOutWarning =>
+      '退出登录会清除本机的收藏（含回收站）、学习统计、查词历史，以及社区合集和播客订阅；这些内容会在下次登录时从云端重新同步。本地合集及其材料会保留。学习统计和查词历史不上云，退出后无法恢复。';
 
   @override
   String get userSyncBeforeSignOut => '退出前处理待同步修改';

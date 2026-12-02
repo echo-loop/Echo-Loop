@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../analytics/analytics_providers.dart';
 import '../analytics/audio_event_params.dart';
 import '../analytics/models/event_names.dart';
+import '../features/auth/sign_in_required_dialog.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
 import '../database/providers.dart';
@@ -336,6 +337,12 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
     final belongsToTranscript =
         _sentences?.any((item) => item.index == sentence.index) ?? false;
     if (_isTogglingBookmark || !_bookmarkLoaded || !belongsToTranscript) {
+      return;
+    }
+    if (!_bookmarkedIndices.contains(sentence.index) &&
+        !await ensureSignedInForFavorite(context: context, ref: ref)) {
+      return;
+    }
       return;
     }
     _isTogglingBookmark = true;

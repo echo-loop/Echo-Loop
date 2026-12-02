@@ -17,6 +17,7 @@ import '../../remote_config/remote_config.dart';
 import '../../remote_config/remote_config_providers.dart';
 import '../application/favorite_schedule_sync.dart';
 import '../application/sync_manager.dart';
+import '../data/account_study_data_cleaner.dart';
 import 'favorite_sync_providers.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
@@ -44,6 +45,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
   final service = UserSyncService(
     enabled: ref.read(enabledFlag),
     repository: SyncRepository(database: database),
+    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: ref.watch(communityCollectionRepositoryProvider),
     podcasts: PodcastSubscriptionRepository(
       database,

@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/sign_in_required_dialog.dart';
 import '../../features/chatbot/chatbot_flags.dart';
 import '../../features/chatbot/sentence_passage.dart';
 import '../../features/chatbot/widgets/sentence_chat_button.dart';
@@ -268,6 +269,9 @@ class _SelectableSentenceTextState
       if (currentlySaved) {
         await notifier.removeWord(word);
       } else {
+        if (!await ensureSignedInForFavorite(context: context, ref: ref)) {
+          return;
+        }
         await notifier.saveWord(
           word: word,
           audioItemId: widget.origin.audioItemId,
