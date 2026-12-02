@@ -32,6 +32,7 @@ import 'tables/saved_sense_groups.dart';
 import 'tables/learned_word_forms.dart';
 import 'tables/daily_study_records.dart';
 import 'tables/daily_stage_study_records.dart';
+import 'tables/study_time_owner_records.dart';
 import 'tables/dictionary_cache.dart';
 import 'tables/lookup_histories.dart';
 import 'tables/memory_schedules.dart';
@@ -81,6 +82,7 @@ part 'app_database.g.dart';
     LearnedWordForms,
     DailyStudyRecords,
     DailyStageStudyRecords,
+    StudyTimeOwnerRecords,
     DictionaryCache,
     LookupHistories,
     MemorySchedules,
@@ -120,7 +122,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 73;
+  static const currentSchemaVersion = 74;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -987,6 +989,23 @@ class AppDatabase extends _$AppDatabase {
             'cloud_folder_path',
           ]) {
             await _addColumnIfNotExists('collections', column, 'TEXT');
+          }
+        }
+        // v73→v74：把既有学习时长迁移到本机拥有者行，保持升级后的合计不变。
+        if (from < 74) {
+          if (!await _tableExists('study_time_owner_records')) {
+            await m.createTable(studyTimeOwnerRecords);
+          }
+          final ownerRows = await customSelect(
+            'SELECT 1 FROM study_time_owner_records LIMIT 1',
+          ).get();
+          if (ownerRows.isEmpty) {
+            if (await _tableExists('daily_study_records')) {
+              await customStatement(copyTotalsToLocalOwnerSql);
+            }
+            if (await _tableExists('daily_stage_study_records')) {
+              await customStatement(copyStageTotalsToLocalOwnerSql);
+            }
           }
         }
       },

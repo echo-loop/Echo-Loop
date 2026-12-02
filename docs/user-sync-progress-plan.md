@@ -1,6 +1,6 @@
 # 学习进度多端同步计划（收藏复习、学习时长、音频学习进度）
 
-> 状态：设计已定。客户端阶段 1（共享基础设施与收藏复习进度）已实现，见 §10；学习时长、音频学习进度待实现。本文件是客户端与服务端共用的**协议与业务规则**，服务端表结构、迁移与索引细节只记录在服务端仓库的 `docs/user-sync-progress-server-plan.md`。
+> 状态：设计已定。客户端阶段 1（共享基础设施与收藏复习进度）、阶段 2（学习时长）已实现，见 §10；音频学习进度待实现。本文件是客户端与服务端共用的**协议与业务规则**，服务端表结构、迁移与索引细节只记录在服务端仓库的 `docs/user-sync-progress-server-plan.md`。
 >
 > **恢复指引**：上下文丢失后先读本文件，再读 [收藏同步计划](./user-sync-favorites-plan.md) 与 [用户同步接入约定](./user-sync-client-contract.md)。
 
@@ -141,7 +141,7 @@
 
 - 所有写入都在同一本地事务中记录待传操作。入口放在数据访问层（DAO 或 repository），不依赖调用方记得调用。
 - 学习统计与学习进度的写入入口很多，禁止逐个调用点补入队；必须在统一写入方法中完成。
-- 同一键在待传队列中只保留最新快照，避免学习时长每次写入都产生一条操作（实现方式由客户端计划定）。
+- 同一键在待传队列中只保留最新快照，避免学习时长每次写入都产生一条操作。客户端实现：入队时若同键最新一条操作尚未发送（且动作与基础版本相同），直接改写它的数据，不分配新编号；已发送的操作不可改写（重试必须使用原信封），此时追加新操作。日志 `mutation_coalesced`。
 - 入队前检查：同步会话活跃、开关开启、对象可同步。否则只写本机。
 
 ### 5.2 投影
@@ -168,6 +168,15 @@
 - 身份重置（设备标识更换）后，旧拥有者行保留在本机，不再上传新增；新增写入记入新拥有者。
 - 退出登录清空学习统计时，清空全部拥有者行；重新登录后由云端重新下发。
 - 视频/音频的输入、输出词数与打卡字段不参与合计，保持现有行为。
+- 客户端实现细化（阶段 2）：
+  - 本机拥有者行的总量行阶段为空串，阶段行取 `StudyStage` 枚举名；日期与每日表的日期编码一致。只有带时长的写入才创建拥有者行（只有词数的写入不产生行，也不上传）。
+  - 重算：每日行时长 = 该日总量行之和（没有拥有者行时为 0，词数与打卡保留）；阶段行只在有拥有者行时创建，已有但不再有拥有者行的阶段归零。
+  - 升级迁移把现有每日与分阶段时长一次性记为 `local` 的行（只复制有时长的行，拥有者表非空时不复制），升级后合计与原值一致。
+  - 当前拥有者 = 当前登录账号在本机的同步客户端标识（不受同步开关影响）；未登录或尚无同步身份时为 `local`。会话建立时与每次写入时，若当前拥有者不是 `local`，先把 `local` 的行并入（同日同阶段相加）。
+  - 首次选择前因已有待传操作而更换身份时，旧身份尚未保存计划、从未上传学习时长，其行整体改名为新身份。
+  - 投影跳过 `clientId` 等于本设备当前身份或 `local` 的远端行；远端行内容与本机相同则不写入，因此重复与乱序投递（旧版本由权威基线的版本守卫丢弃）都不改变合计。服务端不删除拥有者行，投影也不删除本机行。
+  - 补录与会话对账：上传本设备当前身份的行中与「云端基线或未失败的同键待传操作」不一致的行；与选择策略无关。
+  - 已知限制：账号切换（未主动退出就登录另一账号）时，旧账号身份下的行留在本机合计中，不上传到新账号；身份重置时旧身份尚未上传的增量只留本机，之后若云端有该行则以云端为准。
 
 ### 5.5 首次同步与升级补录
 
@@ -198,8 +207,10 @@
 - `progress_local_only entityType= reason=unsyncable|invalid`
 - `progress_backfill_planned entityType= upgrade= snapshots= events=` / `progress_reconciled` / `progress_cleared`
 - `entity_bootstrap count=`（计划缺少新实体，本次同步改为完整 Bootstrap）
-- `study_time_recomputed days=`
-- `study_time_owner_renamed`
+- `study_time_recomputed entityType= days=`
+- `study_time_owner_renamed from=local|renewed rows=`
+- 学习时长的补录与对账使用 `progress_backfill_planned entityType= upgrade= rows=`、`progress_reconciled entityType= rows=`；退出登录清空记录 `progress_cleared entityType=study_time_day`
+- `mutation_coalesced mutationId= action=`（同键未发送操作被改写）
 
 ## 8. 测试要求
 
@@ -224,3 +235,11 @@
 - 共享：`domain/sync_snapshot_order.dart`（排序键、规范化 JSON、毫秒时间格式）；`domain/payload_sync_handlers.dart`（快照与追加实体的通用 Handler，后续阶段复用）。
 - 收藏复习：`domain/favorite_review_sync_model.dart`（载荷、键、校验）、`data/favorite_review_sync_repository.dart`（本机映射、投影、序号重排、退出清理）、`application/favorite_review_sync.dart`（评分出站、补录与对账、Handler 接入）。出站入口是记忆调度评分事务内的 `MemoryReviewCommitListener`，不依赖调用方。
 - 测试：单元（排序键、模型、本机投影、评分事务观察者、请求参数）与 11 个多设备场景（场景结束时要求没有任何同步循环失败）（`test/features/user_sync/support/favorite_review_sync_scenarios.dart`，同时接入 `integration_test/user_sync_test.dart`）。
+
+### 阶段 2：学习时长（2026-12-03）
+
+- 本机模型：新增拥有者行表（拥有者 × 本地日期 × 阶段，学习 / 输入 / 输出毫秒），`StudyStatisticsDao.applyDelta` 只累加当前拥有者的行，并在同一事务中重算每日与分阶段表的时长列；读取方不变。schema v74 迁移把现有时长记为 `local` 行。
+- 拥有者端口：`database/daos/study_time_owner_rows.dart` 的 `StudyTimeOwnership`（写入事务内取当前拥有者、通知拥有者行变化），由 `application/study_time_sync.dart` 的 `StudyTimeSyncOutbox` 实现，经 `StudyTimeService` 传入，数据库层不依赖账号与同步状态。
+- 协议：`domain/study_time_sync_model.dart`（载荷、键、严格校验、阶段白名单）；两个实体用 `PayloadSyncHandler.ownerRow` 注册，`entityTypes` 声明随之加入。
+- 出站去重：`SyncRepository.enqueue(replaceUnsent: true)` 改写同键未发送的操作（§5.1）。
+- 测试：DAO（特征：随机写入序列与改动前语义逐行一致、多拥有者求和、改名、幂等替换）、v73→v74 迁移、模型校验、待传改写、8 个多设备场景（`test/features/user_sync/support/study_time_sync_scenarios.dart`，同时接入 `integration_test/user_sync_test.dart`）。
