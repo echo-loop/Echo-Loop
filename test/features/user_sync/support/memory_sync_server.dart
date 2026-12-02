@@ -425,14 +425,14 @@ class MemoryServer implements SyncRemoteDataSource {
     required (String, int)? origin,
   }) {
     _data.remove((entityType, naturalKey));
-    version++;
+    final deletedVersion = ++version;
     changes.add({
-      'seq': version,
+      'seq': deletedVersion,
       ..._dataRecord(
         entityType,
         naturalKey,
         _deletePayload(entityType, naturalKey),
-        version,
+        deletedVersion,
         deleted: true,
       ),
       if (origin != null) 'originClientId': origin.$1,
@@ -447,7 +447,8 @@ class MemoryServer implements SyncRemoteDataSource {
         _data.containsKey(('favorite_review', '$kind/$naturalKey'))) {
       _deleteData('favorite_review', '$kind/$naturalKey', origin: null);
     }
-    return version;
+    // 返回本次删除自身的版本（级联删除在其后另占一个版本）。
+    return deletedVersion;
   }
 
   Map<String, Object?> _deletePayload(String entityType, String naturalKey) {

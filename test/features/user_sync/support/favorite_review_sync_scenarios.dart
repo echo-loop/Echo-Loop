@@ -57,6 +57,8 @@ void favoriteReviewSyncScenarios() {
       }
       devices.clear();
       logs.dispose();
+      // 场景都在网络正常时同步，任何循环失败都说明协议或投影出错。
+      expect(logs.count('cycle_failed'), 0, reason: logs.describe());
     });
 
     test('设备 A 复习收藏后，设备 B 得到相同的调度快照与评分事件', () async {
