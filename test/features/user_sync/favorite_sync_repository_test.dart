@@ -80,7 +80,7 @@ void main() {
         expect(bookmark!.audioItemId, 'local-audio');
         expect(bookmark.startTime, 1.0);
         expect(bookmark.endTime, 3.0);
-        expect(bookmark.sentenceText, isEmpty);
+        expect(bookmark.sentenceText, 'Hello there.');
         expect(bookmark.deletedAt, isNull);
       },
     );

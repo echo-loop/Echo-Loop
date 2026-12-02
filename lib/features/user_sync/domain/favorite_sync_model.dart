@@ -11,6 +11,9 @@ const favoriteSenseGroupEntityType = 'favorite_sense_group';
 const favoriteFieldLabelMaxLength = 256;
 const favoriteEpisodeGuidMaxLength = 512;
 
+/// 与服务端一致：句子文字（句子本身或来源句）的长度上限。
+const favoriteSentenceTextMaxLength = 2000;
+
 /// 与服务端一致：单条媒体的最长时长（7 天），超出视为无效区间。
 const favoriteMaxMediaMilliseconds = 7 * 24 * 60 * 60 * 1000;
 
@@ -112,7 +115,7 @@ final class PodcastAudioIdentity extends FavoriteAudioIdentity {
   int get hashCode => Object.hash('podcast', podcastKey, episodeGuid);
 }
 
-/// 来源上下文（区间，毫秒）。句子文字不上云，由客户端按区间从本地字幕补全。
+/// 来源上下文（区间，毫秒）。
 class FavoriteSourceContext {
   const FavoriteSourceContext({required this.startMs, required this.endMs});
 
@@ -129,9 +132,11 @@ class FavoriteSentenceData {
     required this.audio,
     required int startMs,
     required int endMs,
+    String? sentenceText,
   }) : memorySubjectId = _uuid(memorySubjectId),
        startMs = _milliseconds(startMs),
-       endMs = _milliseconds(endMs) {
+       endMs = _milliseconds(endMs),
+       sentenceText = _validatedSentenceText(sentenceText, audio) {
     if (this.endMs <= this.startMs) {
       throw const FormatException('收藏句区间结束必须大于开始');
     }
@@ -141,6 +146,7 @@ class FavoriteSentenceData {
   final FavoriteAudioIdentity audio;
   final int startMs;
   final int endMs;
+  final String? sentenceText;
 
   String get naturalKey => memorySubjectId;
 
@@ -149,6 +155,7 @@ class FavoriteSentenceData {
     ...audio.toFields(),
     'startMs': startMs,
     'endMs': endMs,
+    'sentenceText': sentenceText,
   };
 
   static FavoriteSentenceData decode(Map<String, Object?> data) {
@@ -159,6 +166,7 @@ class FavoriteSentenceData {
       audio: audio,
       startMs: syncInteger(data['startMs']),
       endMs: syncInteger(data['endMs']),
+      sentenceText: _nullableText(data['sentenceText']),
     );
   }
 }
@@ -169,13 +177,16 @@ class FavoriteWordData {
     required String word,
     required this.audio,
     required this.context,
-  }) : word = _label(word) {
+    String? sentenceText,
+  }) : word = _label(word),
+       sentenceText = _validatedSentenceText(sentenceText, audio) {
     _validateContext(context);
   }
 
   final String word;
   final FavoriteAudioIdentity audio;
   final FavoriteSourceContext context;
+  final String? sentenceText;
 
   String get naturalKey => word;
 
@@ -183,12 +194,14 @@ class FavoriteWordData {
     'word': word,
     ...audio.toFields(),
     ...context.toFields(),
+    'sentenceText': sentenceText,
   };
 
   static FavoriteWordData decode(Map<String, Object?> data) => FavoriteWordData(
     word: syncString(data['word'], maxLength: favoriteFieldLabelMaxLength),
     audio: _requireAudio(data),
     context: _contextFrom(data),
+    sentenceText: _nullableText(data['sentenceText']),
   );
 }
 
@@ -201,10 +214,12 @@ class FavoriteSenseGroupData {
     required this.context,
     required int? groupStartMs,
     required int? groupEndMs,
+    String? sentenceText,
   }) : phraseText = _label(phraseText),
        displayText = _label(displayText),
        groupStartMs = groupStartMs == null ? null : _milliseconds(groupStartMs),
-       groupEndMs = groupEndMs == null ? null : _milliseconds(groupEndMs) {
+       groupEndMs = groupEndMs == null ? null : _milliseconds(groupEndMs),
+       sentenceText = _validatedSentenceText(sentenceText, audio) {
     _validateContext(context);
     if ((this.groupStartMs == null) != (this.groupEndMs == null) ||
         (this.groupStartMs != null &&
@@ -220,6 +235,7 @@ class FavoriteSenseGroupData {
   final FavoriteSourceContext context;
   final int? groupStartMs;
   final int? groupEndMs;
+  final String? sentenceText;
 
   String get naturalKey => phraseText;
 
@@ -230,6 +246,7 @@ class FavoriteSenseGroupData {
     ...context.toFields(),
     'groupStartMs': groupStartMs,
     'groupEndMs': groupEndMs,
+    'sentenceText': sentenceText,
   };
 
   static FavoriteSenseGroupData decode(Map<String, Object?> data) =>
@@ -246,6 +263,7 @@ class FavoriteSenseGroupData {
         context: _contextFrom(data),
         groupStartMs: _nullableMilliseconds(data['groupStartMs']),
         groupEndMs: _nullableMilliseconds(data['groupEndMs']),
+        sentenceText: _nullableText(data['sentenceText']),
       );
 }
 
@@ -286,6 +304,21 @@ FavoriteSourceContext _contextFrom(Map<String, Object?> data) =>
       startMs: _nullableMilliseconds(data['startMs']),
       endMs: _nullableMilliseconds(data['endMs']),
     );
+
+/// 句子文字只随社区音频上传；播客字幕需要用户转录，暂不上传。空文字视为没有文字。
+String? _validatedSentenceText(String? value, FavoriteAudioIdentity audio) {
+  if (value == null || value.isEmpty) return null;
+  if (value.length > favoriteSentenceTextMaxLength) {
+    throw const FormatException('句子文字超出同步范围');
+  }
+  if (audio is! CommunityAudioIdentity) {
+    throw const FormatException('播客文字暂不上传');
+  }
+  return value;
+}
+
+String? _nullableText(Object? value) =>
+    value == null ? null : syncString(value);
 
 void _validateContext(FavoriteSourceContext context) {
   if ((context.startMs == null) != (context.endMs == null)) {

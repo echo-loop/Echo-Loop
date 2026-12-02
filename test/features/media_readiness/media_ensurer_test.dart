@@ -87,9 +87,8 @@ void main() {
         ),
         communityDownloadProvider.overrideWith(() => community),
         podcastDownloadControllerProvider.overrideWith(() => podcast),
-        localMediaFileExistsProvider(
-          item.id,
-        ).overrideWith((ref) => Future.value(localFileExists)),
+        localMediaFileExistsProvider(item.id)
+            .overrideWith((ref) => Future.value(localFileExists)),
       ]),
     );
     addTearDown(container.dispose);
@@ -181,5 +180,30 @@ void main() {
     await ensure(container, 'audio-1');
 
     expect(container.read(mediaDownloadSnapshotProvider('audio-1')), isNotNull);
+  });
+
+  test('进入页面时未下载则自动启动下载', () async {
+    final container = makeContainer(_community());
+
+    await container.read(mediaEnsurerProvider).ensureOnEntry('audio-1');
+
+    expect(community.startedIds, ['audio-1']);
+  });
+
+  test('进入页面时遇到失败状态不自动重试，由占位页的按钮重试', () async {
+    final container = makeContainer(
+      _community(),
+      communityState: {
+        'audio-1': const DownloadFailed(
+          audioItemId: 'audio-1',
+          displayName: 'Puma',
+          error: 'network',
+        ),
+      },
+    );
+
+    await container.read(mediaEnsurerProvider).ensureOnEntry('audio-1');
+
+    expect(community.startedIds, isEmpty);
   });
 }

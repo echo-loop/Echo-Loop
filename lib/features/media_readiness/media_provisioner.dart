@@ -43,7 +43,7 @@ class CommunityMediaProvisioner implements MediaProvisioner {
   }
 }
 
-/// 播客单集：仅下载音频；RSS 字幕由控制器在音频成功后附加（没有字幕地址则跳过）。
+/// 播客单集：仅下载音频。字幕需要用户手动转录，暂不自动获取（待后端字幕基础设施就绪后再开放）。
 class PodcastMediaProvisioner implements MediaProvisioner {
   PodcastMediaProvisioner(this._ref);
 
@@ -87,6 +87,14 @@ class MediaEnsurer {
       }
     }
     AppLogger.log(_logTag, 'skip: no provisioner id=$audioItemId');
+  }
+
+  /// 页面进入时调用：只在「未开始」时自动下载。失败不自动重试，由占位页的重试按钮触发。
+  Future<void> ensureOnEntry(String audioItemId) async {
+    if (_ref.read(mediaReadinessProvider(audioItemId)) is! MediaNotDownloaded) {
+      return;
+    }
+    await ensure(audioItemId);
   }
 }
 

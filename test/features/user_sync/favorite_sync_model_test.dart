@@ -173,4 +173,50 @@ void main() {
       });
     });
   });
+
+  group('favorite sentence text', () {
+    test('a community favorite carries its sentence text', () {
+      final sample = FavoriteWordData(
+        word: 'run',
+        audio: CommunityAudioIdentity(remoteAudio),
+        context: const FavoriteSourceContext(startMs: 1000, endMs: 3000),
+        sentenceText: 'Run fast.',
+      );
+
+      expect(sample.toData()['sentenceText'], 'Run fast.');
+      expect(
+        FavoriteWordData.decode(sample.toData()).sentenceText,
+        'Run fast.',
+      );
+    });
+
+    test('a podcast favorite does not carry sentence text yet', () {
+      expect(
+        () => FavoriteWordData(
+          word: 'run',
+          audio: PodcastAudioIdentity(
+            podcastKey: podcastKey,
+            episodeGuid: 'episode-guid-1',
+          ),
+          context: const FavoriteSourceContext(startMs: null, endMs: null),
+          sentenceText: 'Run fast.',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('a payload written before the text field decodes with no text', () {
+      final decoded = FavoriteSentenceData.decode({
+        'memorySubjectId': subject,
+        'audioSource': 'community',
+        'remoteAudioId': remoteAudio,
+        'podcastKey': null,
+        'episodeGuid': null,
+        'startMs': 1000,
+        'endMs': 3000,
+      });
+
+      expect(decoded.sentenceText, isNull);
+    });
+  });
 }

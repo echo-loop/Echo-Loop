@@ -162,16 +162,16 @@ class FavoriteSyncOutbox {
     final localKeys = {
       for (final item in local) (item.entityType, item.naturalKey),
     };
-    final liveCloudKeys = {
+    final cloudByKey = {
       for (final record in records)
-        if (!record.deleted) (record.entityType, record.naturalKey),
+        if (!record.deleted) (record.entityType, record.naturalKey): record,
     };
     final pendingKeys = await _pendingKeys(scope);
 
     var uploads = 0;
     for (final item in local) {
       final key = (item.entityType, item.naturalKey);
-      if (liveCloudKeys.contains(key) || pendingKeys.contains(key)) {
+      if (pendingKeys.contains(key) || !_needsUpload(item, cloudByKey[key])) {
         continue;
       }
       await enqueueUpsert(scope, item.entityType, item.naturalKey, item.data);
@@ -197,6 +197,14 @@ class FavoriteSyncOutbox {
       _logTag,
       'event=favorite_reconciled uploads=$uploads deletes=$deletes',
     );
+  }
+
+  /// 本机有而云端没有的收藏需要上传。云端缺少文字而本机有文字时也补传一次（旧版本上传的收藏没有文字）；
+  /// 只在云端没有文字时补传，避免两台设备因文字不同而每次启动互相覆盖。
+  bool _needsUpload(FavoriteLocalItem item, SyncAuthoritativeRecord? cloud) {
+    if (cloud == null) return true;
+    return cloud.data['sentenceText'] == null &&
+        item.data['sentenceText'] != null;
   }
 
   /// 收藏实体已纳入当前账号的首次选择计划时才入队，返回对应的客户端范围。

@@ -20,6 +20,9 @@ import '../features/usage/usage_providers.dart';
 import '../database/providers.dart';
 import '../features/chatbot/widgets/sentence_chat_button.dart';
 import '../features/chatbot/sentence_passage.dart';
+import '../features/media_readiness/media_provisioner.dart';
+import '../features/media_readiness/media_readiness.dart';
+import '../features/media_readiness/media_readiness_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/sense_group_range_playback.dart';
 import '../models/sentence.dart';
@@ -192,6 +195,15 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
     _loadBookmarkStatus();
     _previewCurrentSentenceFrame();
     unawaited(_loadSentences());
+    // 统一入口：音频未就绪时自动下载，就绪后重新读取字幕。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.listenManual(
+        mediaReadinessProvider(widget.args.audioItemId),
+        _onMediaReadinessChanged,
+        fireImmediately: true,
+      );
+    });
   }
 
   @override
@@ -241,6 +253,22 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
     }
     if (!mounted) return;
     _applyTranscript(transcript);
+  }
+
+  /// 音频未就绪时自动下载；就绪后重新读取字幕，补全切句范围。
+  /// 首次状态（previous 为 null）不重新读取，避免已就绪的页面被重置。
+  void _onMediaReadinessChanged(MediaReadiness? previous, MediaReadiness next) {
+    final audioItemId = widget.args.audioItemId;
+    if (next is MediaReady) {
+      if (previous != null && previous is! MediaReady) {
+        ref.invalidate(audioSentencesProvider(audioItemId));
+        unawaited(_loadSentences());
+      }
+      return;
+    }
+    if (next is MediaNotDownloaded && previous is! MediaNotDownloaded) {
+      unawaited(ref.read(mediaEnsurerProvider).ensureOnEntry(audioItemId));
+    }
   }
 
   void _applyTranscript(List<Sentence> transcript) {

@@ -454,7 +454,7 @@ class FavoriteSyncRepository {
             BookmarksCompanion(
               audioItemId: Value(audioItemId),
               memorySubjectId: Value(data.memorySubjectId),
-              sentenceText: const Value(''),
+              sentenceText: Value(data.sentenceText ?? ''),
               startTime: Value(data.startMs / 1000),
               endTime: Value(data.endMs / 1000),
               createdAt: Value(now),
@@ -471,6 +471,9 @@ class FavoriteSyncRepository {
           endTime: Value(data.endMs / 1000),
           updatedAt: Value(now),
           deletedAt: const Value(null),
+          sentenceText: data.sentenceText == null
+              ? const Value.absent()
+              : Value(data.sentenceText!),
         ),
       );
     }
@@ -504,9 +507,7 @@ class FavoriteSyncRepository {
           sentenceStartMs: Value(data.context.startMs),
           sentenceEndMs: Value(data.context.endMs),
           // 来源变化后句子文字失效，由本机字幕重新补全（backfillTexts）。
-          sentenceText: sourceChanged
-              ? const Value(null)
-              : const Value.absent(),
+          sentenceText: _sentenceTextUpdate(data.sentenceText, sourceChanged),
           deletedAt: const Value(null),
           updatedAt: Value(_now()),
         ),
@@ -526,6 +527,7 @@ class FavoriteSyncRepository {
             word: Value(data.word),
             memorySubjectId: Value(memorySubjectId),
             audioItemId: Value(audioItemId),
+            sentenceText: Value(data.sentenceText),
             sentenceStartMs: Value(data.context.startMs),
             sentenceEndMs: Value(data.context.endMs),
             createdAt: Value(now),
@@ -571,9 +573,7 @@ class FavoriteSyncRepository {
           sentenceEndMs: Value(data.context.endMs),
           groupStartMs: Value(data.groupStartMs),
           groupEndMs: Value(data.groupEndMs),
-          sentenceText: sourceChanged
-              ? const Value(null)
-              : const Value.absent(),
+          sentenceText: _sentenceTextUpdate(data.sentenceText, sourceChanged),
           deletedAt: const Value(null),
           updatedAt: Value(_now()),
         ),
@@ -834,6 +834,7 @@ class FavoriteSyncRepository {
       audio: identity,
       startMs: _toMilliseconds(row.startTime),
       endMs: _toMilliseconds(row.endTime),
+      sentenceText: _sourceText(row.sentenceText, identity),
     );
   }
 
@@ -847,7 +848,20 @@ class FavoriteSyncRepository {
       startMs: row.sentenceStartMs,
       endMs: row.sentenceEndMs,
     ),
+    sentenceText: _sourceText(row.sentenceText, identity),
   );
+
+  /// 句子文字只随社区音频上传；播客暂不上传，文字留在本机。
+  String? _sourceText(String? text, FavoriteAudioIdentity identity) =>
+      identity is CommunityAudioIdentity && text != null && text.isNotEmpty
+      ? text
+      : null;
+
+  /// 云端带文字时采用云端文字；否则来源变化时文字失效，等待本机字幕补全。
+  Value<String?> _sentenceTextUpdate(String? text, bool sourceChanged) {
+    if (text != null) return Value(text);
+    return sourceChanged ? const Value(null) : const Value.absent();
+  }
 
   FavoriteSenseGroupData _senseGroupDataFrom(
     SavedSenseGroup row,
@@ -862,6 +876,7 @@ class FavoriteSyncRepository {
     ),
     groupStartMs: row.groupStartMs,
     groupEndMs: row.groupEndMs,
+    sentenceText: _sourceText(row.sentenceText, identity),
   );
 
   /// 构建失败（数据无效）时记录原因并返回 null，由调用方决定跳过哪一条。

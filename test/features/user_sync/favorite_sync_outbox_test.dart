@@ -166,4 +166,39 @@ void main() {
       expect(await syncRepository.pendingMutations(scope), isEmpty);
     },
   );
+
+  test(
+    'reconcile re-uploads a favorite whose cloud copy has no text',
+    () async {
+      final scope = await planWith({favoriteSentenceEntityType});
+      await insertCommunitySentence();
+      await syncRepository.saveAuthoritativeRecord(
+        scope,
+        SyncAuthoritativeRecord(
+          entityType: favoriteSentenceEntityType,
+          naturalKey: subject,
+          entityId: 'entity-1',
+          serverVersion: 4,
+          deleted: false,
+          data: const {
+            'memorySubjectId': subject,
+            'audioSource': 'community',
+            'remoteAudioId': remoteAudio,
+            'podcastKey': null,
+            'episodeGuid': null,
+            'startMs': 1000,
+            'endMs': 3000,
+            'sentenceText': null,
+            'serverVersion': 4,
+          },
+        ),
+      );
+
+      await outbox.reconcile(scope);
+
+      final pending = await syncRepository.pendingMutations(scope);
+      expect(pending.map((entry) => entry.mutation.naturalKey), [subject]);
+      expect(pending.single.mutation.data['sentenceText'], 'Hello there.');
+    },
+  );
 }
