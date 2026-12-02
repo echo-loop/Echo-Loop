@@ -5,58 +5,97 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../database/app_database.dart';
-import '../app_logger.dart';
-import '../../features/study_tab_banner/study_tab_banner_dismissals.dart'
-    show studyTabBannerDismissedPrefix;
+import '../../features/memory_scheduler/domain/memory_namespaces.dart';
 import '../../utils/app_data_dir.dart';
-import '../app_update_migration.dart';
+import '../app_logger.dart';
 import 'backup_constants.dart';
 import 'backup_manifest.dart';
 import 'backup_progress.dart';
 
-/// 不应跨设备恢复的 SharedPreferences key。
-const _spBlacklist = {
-  'demo_mode',
-  'developer_time_machine_at_ms',
-  'anonymous_id',
-  'unlock_all_reviews',
-  'SUPABASE_PERSIST_SESSION_KEY',
-};
+const _databaseEntry = 'database.sqlite';
+const _manifestEntry = 'manifest.json';
+const _mediaEntryPrefix = 'media/';
+const _manifestSizeLimit = 256 * 1024;
+const _ioBufferSize = 1024 * 1024;
+const _snapshotSchema = 'backup_snapshot';
 
-/// 不应跨设备恢复的 SharedPreferences key 前缀。
-const _spPrefixBlacklist = [
-  'app_update_',
-  // Supabase Flutter 持久化会话，内含 access/refresh token。
-  'sb-',
-  // GoTrue PKCE code verifier 等临时认证状态。
-  'supabase.auth.',
-  // 本机同步基线与待同步快照，不应跨设备导入。
-  'user_preferences_sync_',
-  // 评分请求冷却只属于本机，导入时也必须保留本机现值。
-  'rating_prompt_',
-  studyTabBannerDismissedPrefix,
+/// 备份范围内的表：本地合集、其音频条目、音频条目上的学习记录，以及本地音频上的收藏和记忆调度。
+///
+/// 社区合集与播客订阅可从后端或 RSS 重新获得；其它收藏、学习统计、查词历史、缓存、
+/// 同步状态与设置同样不在范围内。导出时只保留这些表中与本地合集相关的行。
+const _localCollectionTables = [
+  'collections',
+  'collection_audio_items',
+  'audio_items',
+  'tags',
+  'audio_item_tags',
+  'learning_progresses',
+  'stage_completions',
+  'playback_states',
+  'video_subtitle_masks',
+  'bookmarks',
+  'saved_words',
+  'saved_sense_groups',
+  'memory_schedules',
+  'memory_review_events',
 ];
 
-const _dbFileName = 'echo_loop.db';
-const _v3DatabaseEntry = 'database.sqlite';
-const _legacyDatabaseEntry = 'echo_loop.db';
-const _v3SettingsEntry = 'settings.json';
-const _legacySettingsEntry = 'preferences.json';
-const _manifestEntry = 'manifest.json';
-const _manifestSizeLimit = 256 * 1024;
-const _settingsSizeLimit = 4 * 1024 * 1024;
-const _ioBufferSize = 1024 * 1024;
+/// 以主键合并写入的表：备份中的行覆盖同主键的本机行，备份之外的本机行保持不变。
+const _mergeByKeyTables = <String, List<String>>{
+  'tags': ['id'],
+  'collections': ['id'],
+  'audio_items': ['id'],
+  'collection_audio_items': ['collection_id', 'audio_item_id'],
+  'audio_item_tags': ['tag_id', 'audio_item_id'],
+  'learning_progresses': ['audio_item_id'],
+  'playback_states': ['audio_item_id'],
+  'video_subtitle_masks': ['audio_item_id'],
+};
 
-typedef RestoredAppUpdateMigrator = Future<void> Function(
-  SharedPreferences preferences,
-  int fromVersion,
-);
+/// 学习时长列：不属于本地合集，导出时清零，恢复时既不写入备份值，也不覆盖本机已有值。
+const _studyTimeColumns = <String, Set<String>>{
+  'learning_progresses': {'total_study_duration_ms'},
+};
+
+/// 恢复时只补入归属于已补入收藏的调度，避免本机已有同一收藏时留下无主的调度。
+final _favoriteScheduleFilter =
+    "(s.namespace = '$kSavedSentenceNamespace' AND s.subject_id IN (SELECT memory_subject_id FROM main.bookmarks)) "
+    "OR (s.namespace = '$kSavedWordOrPhraseNamespace' AND s.subject_id IN (SELECT memory_subject_id FROM main.saved_words)) "
+    "OR (s.namespace = '$kSavedSenseGroupNamespace' AND s.subject_id IN (SELECT memory_subject_id FROM main.saved_sense_groups))";
+
+/// 导出时在数据库快照副本上执行的裁剪语句。顺序即依赖顺序：先删父行，再删子行。
+final _pruneStatements = [
+  "DELETE FROM collections WHERE source <> 'local'",
+  'DELETE FROM collection_audio_items WHERE collection_id NOT IN (SELECT id FROM collections)',
+  'DELETE FROM audio_items WHERE id NOT IN (SELECT audio_item_id FROM collection_audio_items)',
+  'DELETE FROM learning_progresses WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM stage_completions WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM playback_states WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM video_subtitle_masks WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM audio_item_tags WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM audio_item_tags)',
+  'DELETE FROM bookmarks WHERE audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM saved_words WHERE audio_item_id IS NULL OR audio_item_id NOT IN (SELECT id FROM audio_items)',
+  'DELETE FROM saved_sense_groups WHERE audio_item_id IS NULL OR audio_item_id NOT IN (SELECT id FROM audio_items)',
+  // 只保留本地收藏对应的记忆调度，社区与播客收藏的调度不随备份走。
+  """DELETE FROM memory_schedules WHERE NOT (
+    (namespace = '$kSavedSentenceNamespace' AND subject_id IN (SELECT memory_subject_id FROM bookmarks WHERE memory_subject_id IS NOT NULL))
+    OR (namespace = '$kSavedWordOrPhraseNamespace' AND subject_id IN (SELECT memory_subject_id FROM saved_words WHERE memory_subject_id IS NOT NULL))
+    OR (namespace = '$kSavedSenseGroupNamespace' AND subject_id IN (SELECT memory_subject_id FROM saved_sense_groups WHERE memory_subject_id IS NOT NULL)))""",
+  'DELETE FROM memory_review_events WHERE schedule_id NOT IN (SELECT id FROM memory_schedules)',
+  // 学习时长（包括收藏与复习事件上的耗时）不属于本地合集，导出的快照中清零。
+  'UPDATE learning_progresses SET total_study_duration_ms = 0',
+  'UPDATE stage_completions SET duration_ms = 0',
+  'UPDATE saved_words SET total_study_ms = 0',
+  'UPDATE saved_sense_groups SET total_study_ms = 0',
+  'UPDATE memory_review_events SET response_time_ms = NULL',
+];
 
 /// 将备份文件流式复制到桌面端用户选择的位置。
 Future<void> copyBackupFileStreaming(
@@ -70,20 +109,21 @@ Future<void> copyBackupFileStreaming(
 
 /// 数据备份与恢复服务。
 ///
-/// ZIP 的文件内容始终通过磁盘流处理；内存中仅保留 manifest、设置、路径和
-/// ZIP 中央目录元数据。调用方通过 [PreparedBackupImport] 和
-/// [AppliedBackupImport] 将恢复提交点延迟到新数据库重新打开之后。
+/// 备份只包含本地合集（`source = 'local'`）及其音频条目、媒体文件与本地学习数据。
+/// 社区合集、播客订阅可从后端或 RSS 重新获得，不进入备份；收藏、学习统计、设置与同步
+/// 状态同样不在范围内。恢复采用合并写入：备份中同 id 的行覆盖本机，备份之外的数据保持
+/// 不变，因此恢复不会触碰同步身份或云端相关的本机状态。
+///
+/// ZIP 的文件内容始终通过磁盘流处理；内存中仅保留 manifest、路径和 ZIP 中央目录元数据。
 class BackupService {
-  BackupService(
-    this._database, {
-    RestoredAppUpdateMigrator restoredAppUpdateMigrator =
-        _runRestoredAppUpdateMigrations,
-  }) : _restoredAppUpdateMigrator = restoredAppUpdateMigrator;
+  BackupService(this._database);
 
   final AppDatabase _database;
-  final RestoredAppUpdateMigrator _restoredAppUpdateMigrator;
 
-  /// 导出 v3 备份到 [outputDir]，返回页面会话持有的临时 `.elbak` 路径。
+  /// 导出备份到 [outputDir]，返回页面会话持有的临时 `.elbak` 路径。
+  ///
+  /// 数据库先通过 `VACUUM INTO` 复制为快照，再在快照副本上裁剪为本地合集数据；
+  /// 原数据库不做任何修改。
   Future<String> exportData({
     required String outputDir,
     required String appVersion,
@@ -114,27 +154,23 @@ class BackupService {
 
     try {
       onProgress?.call(const BackupProgress(stage: 'exportingDatabase'));
-      final snapshot = File(p.join(scratchDir.path, _v3DatabaseEntry));
+      final snapshot = File(p.join(scratchDir.path, _databaseEntry));
       await _database.createBackupSnapshot(snapshot);
+      final snapshotPath = snapshot.path;
+      final mediaPaths = await Isolate.run(
+        () => _pruneSnapshotToLocalCollectionsSync(snapshotPath),
+      );
       _log(
-        'export_database_done path=${snapshot.path} bytes=${await snapshot.length()}',
+        'export_database_done path=${snapshot.path} '
+        'bytes=${await snapshot.length()} mediaReferences=${mediaPaths.length}',
       );
-
-      onProgress?.call(const BackupProgress(stage: 'exportingPreferences'));
-      final preferences = await SharedPreferences.getInstance();
-      final settingsFile = File(p.join(scratchDir.path, _v3SettingsEntry));
-      await settingsFile.writeAsString(
-        jsonEncode(_dumpPreferences(preferences)),
-      );
-      _log('export_settings_done bytes=${await settingsFile.length()}');
 
       onProgress?.call(const BackupProgress(stage: 'exportingMedia'));
-      final mediaSources = await _collectMediaSources(dataDir);
+      final mediaSources = await _collectMediaSources(dataDir, mediaPaths);
       _log('export_media_collected count=${mediaSources.length}');
 
       final dbSha256 = await sha256.bind(snapshot.openRead()).first;
       final databaseSize = await snapshot.length();
-      final settingsSize = await settingsFile.length();
       final mediaSize = mediaSources.fold<int>(
         0,
         (total, source) => total + source.size,
@@ -143,18 +179,15 @@ class BackupService {
         version: BackupManifest.currentVersion,
         appVersion: appVersion,
         schemaVersion: _database.schemaVersion,
-        appUpdateMigrationVersion:
-            preferences.getInt(appUpdateMigrationVersionKey) ?? 0,
         createdAt: DateTime.now().toUtc(),
         platform: platform,
         dbSha256: dbSha256.toString(),
         mediaFileCount: mediaSources.length,
-        totalSizeBytes: databaseSize + settingsSize + mediaSize,
+        totalSizeBytes: databaseSize + mediaSize,
       );
 
       final sources = <_ArchiveSource>[
-        _ArchiveSource(_v3DatabaseEntry, snapshot.path, databaseSize),
-        _ArchiveSource(_v3SettingsEntry, settingsFile.path, settingsSize),
+        _ArchiveSource(_databaseEntry, snapshot.path, databaseSize),
         ...mediaSources,
       ];
 
@@ -166,8 +199,8 @@ class BackupService {
       );
       await partialFile.rename(finalFile.path);
       _log(
-        'export_success path=${finalFile.path} bytes=${await finalFile.length()} '
-        'durationMs=${stopwatch.elapsedMilliseconds}',
+        'export_success path=${finalFile.path} '
+        'bytes=${await finalFile.length()} durationMs=${stopwatch.elapsedMilliseconds}',
       );
       return finalFile.path;
     } catch (error, stackTrace) {
@@ -198,9 +231,9 @@ class BackupService {
     );
   }
 
-  /// 在当前数据库仍打开时完成恢复前的全部只读校验。
+  /// 在不修改当前数据的前提下完成恢复前的全部只读校验。
   ///
-  /// 数据库 entry 会流式写入临时文件；媒体内容在此阶段不会解压。
+  /// 数据库快照会流式写入临时目录；媒体内容在此阶段不会解压。
   Future<PreparedBackupImport> prepareImport({
     required String zipPath,
     void Function(BackupProgress)? onProgress,
@@ -218,26 +251,17 @@ class BackupService {
           AppDatabase.currentSchemaVersion,
         ),
       );
-      final currentMediaPaths = await _collectSafeMediaPaths();
-      final preferences = await SharedPreferences.getInstance();
       final prepared = PreparedBackupImport._(
         manifest: preparedData.manifest,
         zipPath: zipPath,
         tempDirectory: tempDir,
         databaseSnapshot: File(preparedData.databasePath),
-        settings: preparedData.settings,
-        importedMediaPaths: preparedData.importedMediaPaths,
         archiveMediaPaths: preparedData.archiveMediaPaths,
-        currentMediaPaths: currentMediaPaths,
-        previousSettings: _dumpPreferences(preferences),
-        previousAppUpdateMigrationVersion: preferences.getInt(
-          appUpdateMigrationVersionKey,
-        ),
       );
       _log(
-        'prepare_import_success zipPath=$zipPath version=${prepared.manifest.version} '
-        'schema=${prepared.manifest.schemaVersion} media=${prepared.importedMediaPaths.length} '
-        'resources=ignored durationMs=${stopwatch.elapsedMilliseconds}',
+        'prepare_import_success zipPath=$zipPath '
+        'version=${prepared.manifest.version} schema=${prepared.manifest.schemaVersion} '
+        'media=${prepared.archiveMediaPaths.length} durationMs=${stopwatch.elapsedMilliseconds}',
       );
       return prepared;
     } catch (error, stackTrace) {
@@ -247,58 +271,32 @@ class BackupService {
     }
   }
 
-  /// 数据库关闭后应用已校验的备份，并返回延迟提交的恢复会话。
-  Future<AppliedBackupImport> applyPreparedImport(
+  /// 把已校验的备份合并写入当前数据库与媒体目录。
+  ///
+  /// 媒体文件先写入，数据库合并在单个事务内完成。任一步失败都会还原媒体文件，
+  /// 事务同时回滚，因此失败后本机数据与恢复前一致。成功返回后，调用方应重新加载
+  /// 依赖本地合集数据的 Provider。
+  Future<void> applyPreparedImport(
     PreparedBackupImport prepared, {
     void Function(BackupProgress)? onProgress,
   }) async {
     final dataDir = await getAppDataDirectory();
-    final session = AppliedBackupImport._(
-      prepared: prepared,
-      dataDirectory: dataDir,
-    );
+    final rollback = _MediaRollback(dataDir, prepared.archiveMediaPaths);
     _log(
-      'apply_import_start zipPath=${prepared.zipPath} '
-      'dataDir=${dataDir.path} '
-      'rollbackDir=${session._rollbackDirectory.path}',
+      'apply_import_start zipPath=${prepared.zipPath} dataDir=${dataDir.path}',
     );
-
     try {
-      await session._protectCurrentData();
-      _log('apply_import_data_protected');
-
+      await rollback.protectExisting();
       onProgress?.call(const BackupProgress(stage: 'importingMedia'));
-      session._payloadExtractionStarted = true;
-      final archiveMediaPaths = prepared.archiveMediaPaths.toList();
-      await Isolate.run(
-        () => _extractPayloadSync(
-          prepared.zipPath,
-          dataDir.path,
-          prepared.manifest.version,
-          archiveMediaPaths,
-        ),
-      );
+      await rollback.extractFrom(prepared.zipPath);
       _log(
-        'apply_import_payload_done media=${prepared.archiveMediaPaths.length} '
-        'resources=ignored',
+        'apply_import_media_done media=${prepared.archiveMediaPaths.length}',
       );
 
       onProgress?.call(const BackupProgress(stage: 'importingDatabase'));
-      await session._installDatabase();
-      _log(
-        'apply_import_database_done path=${p.join(dataDir.path, _dbFileName)}',
-      );
-
-      onProgress?.call(const BackupProgress(stage: 'importingPreferences'));
-      session._settingsWereApplied = true;
-      await _restorePreferences(prepared.settings);
-      final preferences = await SharedPreferences.getInstance();
-      await _restoredAppUpdateMigrator(
-        preferences,
-        prepared.manifest.appUpdateMigrationVersion,
-      );
-      _log('apply_import_preferences_done');
-      return session;
+      await _mergeSnapshotIntoDatabase(prepared.databaseSnapshot);
+      await rollback.discard();
+      _log('apply_import_success zipPath=${prepared.zipPath}');
     } catch (error, stackTrace) {
       _logFailure(
         'apply_import_failed zipPath=${prepared.zipPath}',
@@ -306,7 +304,7 @@ class BackupService {
         stackTrace,
       );
       try {
-        await session.rollback();
+        await rollback.restore();
         _log('apply_import_rollback_success');
       } catch (rollbackError, rollbackStackTrace) {
         _logFailure(
@@ -319,106 +317,161 @@ class BackupService {
     }
   }
 
-  Future<List<_ArchiveSource>> _collectMediaSources(Directory dataDir) async {
-    final paths = await _collectSafeMediaPaths();
+  /// 把快照中的本地合集数据合并进当前数据库，整体在一个事务内完成。
+  Future<void> _mergeSnapshotIntoDatabase(File snapshot) async {
+    // ATTACH / DETACH 不能在事务内执行，因此包围事务单独进行。
+    await _database.customStatement('ATTACH DATABASE ? AS $_snapshotSchema', [
+      snapshot.path,
+    ]);
+    try {
+      await _database.transaction(() async {
+        for (final entry in _mergeByKeyTables.entries) {
+          await _mergeRowsByKey(entry.key, entry.value);
+        }
+        await _insertMissingRows(
+          'stage_completions',
+          omitColumns: {'id'},
+          match:
+              'm.audio_item_id = s.audio_item_id AND m.stage = s.stage '
+              'AND m.sub_stage = s.sub_stage AND m.completed_at = s.completed_at',
+        );
+        await _insertMissingRows(
+          'bookmarks',
+          omitColumns: {'id'},
+          match:
+              'm.audio_item_id = s.audio_item_id AND m.start_time = s.start_time '
+              'AND m.end_time = s.end_time',
+        );
+        await _insertMissingRows(
+          'saved_words',
+          omitColumns: {'id'},
+          match: 'm.word = s.word',
+        );
+        await _insertMissingRows(
+          'saved_sense_groups',
+          omitColumns: {'id'},
+          match: 'm.phrase_text = s.phrase_text',
+        );
+        await _insertMissingRows(
+          'memory_schedules',
+          match: 'm.id = s.id OR (m.namespace = s.namespace AND m.subject_id = s.subject_id)',
+          filter: _favoriteScheduleFilter,
+        );
+        await _insertMissingRows(
+          'memory_review_events',
+          match: 'm.id = s.id OR (m.schedule_id = s.schedule_id AND m.sequence = s.sequence)',
+          filter: 's.schedule_id IN (SELECT id FROM main.memory_schedules)',
+        );
+      });
+    } finally {
+      await _database.customStatement('DETACH DATABASE $_snapshotSchema');
+    }
+  }
+
+  Future<void> _mergeRowsByKey(String table, List<String> keyColumns) async {
+    final studyTimeColumns = _studyTimeColumns[table] ?? const <String>{};
+    final columns = (await _tableColumns(table))
+        .where((column) => !studyTimeColumns.contains(column))
+        .toList();
+    final valueColumns = columns
+        .where((column) => !keyColumns.contains(column))
+        .toList();
+    final conflictAction = valueColumns.isEmpty
+        ? 'DO NOTHING'
+        : 'DO UPDATE SET ${valueColumns.map((column) => '$column = excluded.$column').join(', ')}';
+    final columnList = columns.join(', ');
+    // WHERE 1 用于消除 INSERT ... SELECT 与 ON CONFLICT 的语法歧义。
+    await _database.customStatement(
+      'INSERT INTO main.$table ($columnList) '
+      'SELECT $columnList FROM $_snapshotSchema.$table WHERE 1 '
+      'ON CONFLICT (${keyColumns.join(', ')}) $conflictAction',
+    );
+  }
+
+  /// 只补入本机不存在的行，本机已有的行保持不变。
+  ///
+  /// [match] 描述快照行 s 与本机行 m 是否为同一条记录；[filter] 进一步限制可补入的快照行；
+  /// [omitColumns] 为不写入的列，自增主键由本机重新分配。
+  Future<void> _insertMissingRows(
+    String table, {
+    required String match,
+    String? filter,
+    Set<String> omitColumns = const {},
+  }) async {
+    final columnList = (await _tableColumns(table))
+        .where((column) => !omitColumns.contains(column))
+        .join(', ');
+    final filterClause = filter == null ? '' : ' AND ($filter)';
+    await _database.customStatement(
+      'INSERT INTO main.$table ($columnList) '
+      'SELECT DISTINCT $columnList FROM $_snapshotSchema.$table AS s '
+      'WHERE NOT EXISTS (SELECT 1 FROM main.$table AS m WHERE ($match))$filterClause',
+    );
+  }
+
+  /// 读取本机表的列名。备份与当前 schema 版本一致，因此快照与本机列完全相同。
+  Future<List<String>> _tableColumns(String table) async {
+    final rows = await _database
+        .customSelect(
+          'SELECT name FROM pragma_table_info(?)',
+          variables: [Variable.withString(table)],
+        )
+        .get();
+    return [for (final row in rows) row.read<String>('name')];
+  }
+
+  Future<List<_ArchiveSource>> _collectMediaSources(
+    Directory dataDir,
+    Set<String> relativePaths,
+  ) async {
     final sources = <_ArchiveSource>[];
     final resolvedRoot = await dataDir.resolveSymbolicLinks();
-    for (final relativePath in paths) {
+    for (final relativePath in relativePaths.toList()..sort()) {
       final file = File(_joinRelative(dataDir.path, relativePath));
       final type = await FileSystemEntity.type(file.path, followLinks: false);
       if (type != FileSystemEntityType.file) continue;
       final resolvedFile = await file.resolveSymbolicLinks();
       if (!p.isWithin(resolvedRoot, resolvedFile)) continue;
       sources.add(
-        _ArchiveSource('media/$relativePath', file.path, await file.length()),
+        _ArchiveSource(
+          '$_mediaEntryPrefix$relativePath',
+          file.path,
+          await file.length(),
+        ),
       );
     }
     return sources;
   }
-
-  Future<Set<String>> _collectSafeMediaPaths() async {
-    final paths = <String>{};
-    for (final MapEntry(key: table, value: columns)
-        in _mediaPathColumns.entries) {
-      final rows = await _database
-          .customSelect('SELECT ${columns.join(', ')} FROM $table')
-          .get();
-      for (final row in rows) {
-        for (final column in columns) {
-          final value = row.readNullable<String>(column);
-          if (value == null || value.isEmpty) continue;
-          final safePath = _tryNormalizeDataPath(value);
-          if (safePath != null) paths.add(safePath);
-        }
-      }
-    }
-    return paths;
-  }
 }
 
-/// 已通过完整只读校验、等待应用的恢复数据。
-class PreparedBackupImport {
-  PreparedBackupImport._({
-    required this.manifest,
-    required this.zipPath,
-    required this.tempDirectory,
-    required this.databaseSnapshot,
-    required this.settings,
-    required this.importedMediaPaths,
-    required this.archiveMediaPaths,
-    required this.currentMediaPaths,
-    required this.previousSettings,
-    required this.previousAppUpdateMigrationVersion,
-  });
-
-  final BackupManifest manifest;
-  final String zipPath;
-  final Directory tempDirectory;
-  final File databaseSnapshot;
-  final Map<String, Object?> settings;
-  final Set<String> importedMediaPaths;
-  final Set<String> archiveMediaPaths;
-  final Set<String> currentMediaPaths;
-  final Map<String, Object?> previousSettings;
-  final int? previousAppUpdateMigrationVersion;
-
-  /// 清理数据库快照和恢复准备目录。
-  Future<void> dispose() => _deleteDirectoryIfExists(tempDirectory);
-}
-
-/// 已写入新数据但尚未最终提交的恢复会话。
-class AppliedBackupImport {
-  AppliedBackupImport._({required this.prepared, required this.dataDirectory})
-    : _token = DateTime.now().microsecondsSinceEpoch.toString(),
-      _rollbackDirectory = Directory(
+/// 恢复媒体文件前的回滚记录。
+///
+/// 只保护备份将覆盖的同路径文件，备份之外的本机媒体保持不动。失败时删除本次写入的
+/// 文件，并把保护的原文件放回原位。
+class _MediaRollback {
+  _MediaRollback(this._dataDirectory, this._mediaPaths)
+    : _directory = Directory(
         p.join(
-          dataDirectory.path,
+          _dataDirectory.path,
           '.backup_restore_rollback_${DateTime.now().microsecondsSinceEpoch}',
         ),
       );
 
-  final PreparedBackupImport prepared;
-  final Directory dataDirectory;
-  final String _token;
-  final Directory _rollbackDirectory;
-  final List<String> _protectedMediaPaths = [];
-  final Map<String, String> _protectedDatabaseFiles = {};
-  bool _payloadExtractionStarted = false;
-  bool _databaseWasInstalled = false;
-  bool _settingsWereApplied = false;
-  bool _finalized = false;
+  final Directory _dataDirectory;
+  final Set<String> _mediaPaths;
+  final Directory _directory;
+  final List<String> _protectedPaths = [];
+  bool _extractionStarted = false;
 
-  Future<void> _protectCurrentData() async {
-    await _rollbackDirectory.create(recursive: true);
-    _log('rollback_area_created path=${_rollbackDirectory.path}');
-    final allMediaPaths = <String>{
-      ...prepared.currentMediaPaths,
-      ...prepared.importedMediaPaths,
-    }.toList()..sort();
+  List<String> get _sortedMediaPaths => _mediaPaths.toList()..sort();
 
-    for (final relativePath in allMediaPaths) {
-      final source = File(_joinRelative(dataDirectory.path, relativePath));
-      final type = await FileSystemEntity.type(source.path, followLinks: false);
+  /// 把将被覆盖的现有文件移入回滚目录。
+  Future<void> protectExisting() async {
+    await _directory.create(recursive: true);
+    for (final relativePath in _sortedMediaPaths) {
+      await _ensureNoSymlinkAncestors(_dataDirectory.path, relativePath);
+      final target = File(_joinRelative(_dataDirectory.path, relativePath));
+      final type = await FileSystemEntity.type(target.path, followLinks: false);
       if (type == FileSystemEntityType.notFound) continue;
       if (type != FileSystemEntityType.file) {
         throw BackupException(
@@ -426,105 +479,65 @@ class AppliedBackupImport {
           code: BackupFailureCode.unsafeArchive,
         );
       }
-      await _ensureNoSymlinkAncestors(dataDirectory.path, relativePath);
-      final rollback = File(
-        _joinRelative(p.join(_rollbackDirectory.path, 'media'), relativePath),
-      );
-      await rollback.parent.create(recursive: true);
-      await source.rename(rollback.path);
-      _protectedMediaPaths.add(relativePath);
+      final saved = File(_joinRelative(_directory.path, relativePath));
+      await saved.parent.create(recursive: true);
+      await target.rename(saved.path);
+      _protectedPaths.add(relativePath);
     }
+    _log('current_media_protected count=${_protectedPaths.length}');
+  }
 
-    for (final suffix in ['', '-wal', '-shm']) {
-      final source = File(p.join(dataDirectory.path, '$_dbFileName$suffix'));
-      if (!await source.exists()) continue;
-      final rollback = File(
-        p.join(_rollbackDirectory.path, 'database', '$_dbFileName$suffix'),
-      );
-      await rollback.parent.create(recursive: true);
-      await source.rename(rollback.path);
-      _protectedDatabaseFiles[source.path] = rollback.path;
-    }
-    _log(
-      'current_data_protected media=${_protectedMediaPaths.length} '
-      'databaseFiles=${_protectedDatabaseFiles.length}',
+  /// 从备份解压媒体文件。解压开始后，回滚会删除这些路径上的文件。
+  Future<void> extractFrom(String backupPath) async {
+    _extractionStarted = true;
+    final dataDirPath = _dataDirectory.path;
+    final mediaPaths = _sortedMediaPaths;
+    await Isolate.run(
+      () => _extractMediaSync(backupPath, dataDirPath, mediaPaths),
     );
   }
 
-  Future<void> _installDatabase() async {
-    final destination = File(p.join(dataDirectory.path, _dbFileName));
-    final partial = File('${destination.path}.restore-$_token.part');
-    await _deleteFileIfExists(partial);
-    final sink = partial.openWrite();
-    try {
-      await prepared.databaseSnapshot.openRead().pipe(sink);
-      await partial.rename(destination.path);
-      _databaseWasInstalled = true;
-    } catch (_) {
-      await sink.close();
-      await _deleteFileIfExists(partial);
-      rethrow;
-    }
-  }
-
-  /// 确认新数据库和 Provider 已正常加载，删除旧数据回滚区。
-  Future<void> commit() async {
-    if (_finalized) return;
-    _finalized = true;
-    await _deleteDirectoryIfExists(_rollbackDirectory);
-    _log('apply_import_commit_success rollbackDir=${_rollbackDirectory.path}');
-  }
-
-  /// 删除新数据并恢复旧数据库、媒体和 SharedPreferences。
-  Future<void> rollback() async {
-    if (_finalized) return;
-    _finalized = true;
-
-    if (_payloadExtractionStarted) {
-      for (final relativePath in prepared.importedMediaPaths) {
-        await _deleteFileIfExists(
-          File(_joinRelative(dataDirectory.path, relativePath)),
-        );
+  /// 删除本次写入的媒体，并把保护的原文件放回原位。
+  Future<void> restore() async {
+    if (_extractionStarted) {
+      for (final relativePath in _mediaPaths) {
+        final target = File(_joinRelative(_dataDirectory.path, relativePath));
+        await _deleteFileIfExists(target);
+        // 解压先写 .restore.part 临时文件，失败时一并清理。
+        await _deleteFileIfExists(File('${target.path}.restore.part'));
       }
     }
-    for (final relativePath in _protectedMediaPaths.reversed) {
-      final rollback = File(
-        _joinRelative(p.join(_rollbackDirectory.path, 'media'), relativePath),
-      );
-      if (!await rollback.exists()) continue;
-      final target = File(_joinRelative(dataDirectory.path, relativePath));
+    for (final relativePath in _protectedPaths.reversed) {
+      final saved = File(_joinRelative(_directory.path, relativePath));
+      final target = File(_joinRelative(_dataDirectory.path, relativePath));
       await target.parent.create(recursive: true);
-      await rollback.rename(target.path);
+      await saved.rename(target.path);
     }
-
-    if (_databaseWasInstalled) {
-      for (final suffix in ['', '-wal', '-shm']) {
-        await _deleteFileIfExists(
-          File(p.join(dataDirectory.path, '$_dbFileName$suffix')),
-        );
-      }
-    }
-    for (final entry in _protectedDatabaseFiles.entries) {
-      final rollback = File(entry.value);
-      if (!await rollback.exists()) continue;
-      await _deleteFileIfExists(File(entry.key));
-      await rollback.parent.create(recursive: true);
-      await rollback.rename(entry.key);
-    }
-
-    if (_settingsWereApplied) {
-      await _restorePreferences(prepared.previousSettings);
-      final preferences = await SharedPreferences.getInstance();
-      final previousVersion = prepared.previousAppUpdateMigrationVersion;
-      if (previousVersion == null) {
-        await preferences.remove(appUpdateMigrationVersionKey);
-      } else {
-        await preferences.setInt(appUpdateMigrationVersionKey, previousVersion);
-      }
-    }
-    await _deleteDirectoryIfExists(_rollbackDirectory);
-    _log('apply_import_rollback_cleaned path=${_rollbackDirectory.path}');
+    await _deleteDirectoryIfExists(_directory);
   }
+
+  /// 恢复成功后删除回滚目录，原文件不再需要。
+  Future<void> discard() => _deleteDirectoryIfExists(_directory);
+}
+
+/// 已通过完整只读校验、等待写入的备份数据。
+class PreparedBackupImport {
+  PreparedBackupImport._({
+    required this.manifest,
+    required this.zipPath,
+    required this.tempDirectory,
+    required this.databaseSnapshot,
+    required this.archiveMediaPaths,
+  });
+
+  final BackupManifest manifest;
+  final String zipPath;
+  final Directory tempDirectory;
+  final File databaseSnapshot;
+  final Set<String> archiveMediaPaths;
+
+  /// 清理数据库快照和校验临时目录。
+  Future<void> dispose() => _deleteDirectoryIfExists(tempDirectory);
 }
 
 void _log(String message) => AppLogger.log('Backup', message);
@@ -532,21 +545,6 @@ void _log(String message) => AppLogger.log('Backup', message);
 void _logFailure(String operation, Object error, StackTrace stackTrace) {
   _log('$operation error=$error');
   _log('$operation stackTrace=$stackTrace');
-}
-
-/// 使恢复数据从备份时的迁移进度继续升级到当前版本。
-Future<void> _runRestoredAppUpdateMigrations(
-  SharedPreferences preferences,
-  int fromVersion,
-) async {
-  if (fromVersion < 0 || fromVersion > currentAppUpdateMigrationVersion) {
-    throw BackupException(
-      'Unsupported app update migration version: $fromVersion',
-      code: BackupFailureCode.incompatibleVersion,
-    );
-  }
-  await preferences.setInt(appUpdateMigrationVersionKey, fromVersion);
-  await runAppUpdateMigrations(preferences);
 }
 
 void _createStreamingZipSync(
@@ -582,27 +580,29 @@ void _createStreamingZipSync(
 BackupManifest _readManifestSync(String backupPath) {
   final headers = _validateZipHeaders(backupPath);
   return _withDecodedArchive(backupPath, (archive) {
-    final entry = archive.findFile(_manifestEntry);
-    if (entry == null || !entry.isFile) {
-      throw const BackupException(
-        'Invalid backup: manifest.json not found',
-        code: BackupFailureCode.invalidArchive,
-      );
-    }
-    final manifest = _decodeManifest(
-      _readSmallEntry(entry, _manifestSizeLimit),
-    );
-    if (manifest.version < 1 ||
-        manifest.version > BackupManifest.currentVersion) {
-      throw BackupException(
-        'Unsupported backup version: ${manifest.version}',
-        code: BackupFailureCode.unsupportedVersion,
-      );
-    }
-    _validateAppUpdateMigrationVersion(manifest);
-    _validateVersionSpecificEntries(headers, manifest.version);
+    final manifest = _readManifestEntry(archive);
+    _validateArchiveEntries(headers);
     return manifest;
   });
+}
+
+/// 读取 manifest 并校验格式版本。v3 及更早的全库备份不再支持恢复。
+BackupManifest _readManifestEntry(Archive archive) {
+  final entry = archive.findFile(_manifestEntry);
+  if (entry == null || !entry.isFile) {
+    throw const BackupException(
+      'Invalid backup: manifest.json not found',
+      code: BackupFailureCode.invalidArchive,
+    );
+  }
+  final manifest = _decodeManifest(_readSmallEntry(entry, _manifestSizeLimit));
+  if (manifest.version != BackupManifest.currentVersion) {
+    throw BackupException(
+      'Unsupported backup version: ${manifest.version}',
+      code: BackupFailureCode.unsupportedVersion,
+    );
+  }
+  return manifest;
 }
 
 _PreparedArchiveData _prepareArchiveSync(
@@ -612,54 +612,24 @@ _PreparedArchiveData _prepareArchiveSync(
 ) {
   final headers = _validateZipHeaders(backupPath);
   return _withDecodedArchive(backupPath, (archive) {
-    final manifestEntry = archive.findFile(_manifestEntry);
-    if (manifestEntry == null || !manifestEntry.isFile) {
-      throw const BackupException(
-        'Invalid backup: manifest.json not found',
-        code: BackupFailureCode.invalidArchive,
-      );
-    }
-    final manifest = _decodeManifest(
-      _readSmallEntry(manifestEntry, _manifestSizeLimit),
-    );
-    if (manifest.version < 1 ||
-        manifest.version > BackupManifest.currentVersion) {
+    final manifest = _readManifestEntry(archive);
+    _validateArchiveEntries(headers);
+    // 合并写入依赖列结构完全一致，结构不同的备份无法安全写入，直接拒绝。
+    if (manifest.schemaVersion != currentSchemaVersion) {
       throw BackupException(
-        'Unsupported backup version: ${manifest.version}',
-        code: BackupFailureCode.unsupportedVersion,
-      );
-    }
-    _validateAppUpdateMigrationVersion(manifest);
-    if (manifest.schemaVersion > currentSchemaVersion) {
-      throw const BackupException(
-        'incompatibleVersion',
+        'Backup schema ${manifest.schemaVersion} does not match $currentSchemaVersion',
         code: BackupFailureCode.incompatibleVersion,
       );
     }
-
-    _validateVersionSpecificEntries(headers, manifest.version);
-    final databaseEntryName = manifest.version >= 3
-        ? _v3DatabaseEntry
-        : _legacyDatabaseEntry;
-    final settingsEntryName = manifest.version >= 3
-        ? _v3SettingsEntry
-        : _legacySettingsEntry;
-    final databaseEntry = archive.findFile(databaseEntryName);
-    final settingsEntry = archive.findFile(settingsEntryName);
+    final databaseEntry = archive.findFile(_databaseEntry);
     if (databaseEntry == null || !databaseEntry.isFile) {
       throw const BackupException(
         'Invalid backup: database file not found',
         code: BackupFailureCode.invalidArchive,
       );
     }
-    if (settingsEntry == null || !settingsEntry.isFile) {
-      throw const BackupException(
-        'Invalid backup: settings file not found',
-        code: BackupFailureCode.invalidArchive,
-      );
-    }
 
-    final databasePath = p.join(tempDirectory, _v3DatabaseEntry);
+    final databasePath = p.join(tempDirectory, _databaseEntry);
     _writeEntryToFileVerified(databaseEntry, databasePath);
     final databaseHash = _computeFileSha256Sync(databasePath);
     if (databaseHash.toLowerCase() != manifest.dbSha256.toLowerCase()) {
@@ -669,61 +639,52 @@ _PreparedArchiveData _prepareArchiveSync(
       );
     }
 
-    final importedMediaPaths = _validateDatabaseSnapshot(
+    final mediaPaths = _validateDatabaseSnapshot(
       databasePath,
       manifest.schemaVersion,
     );
     final archiveMediaPaths = <String>{};
     for (final header in headers) {
       final name = _canonicalArchivePath(header.filename);
-      if (name.startsWith('media/') && !name.endsWith('/')) {
-        final relative = name.substring('media/'.length);
-        if (!importedMediaPaths.contains(relative)) {
-          throw BackupException(
-            'Media entry is not referenced by database: $name',
-            code: BackupFailureCode.unsafeArchive,
-          );
-        }
-        archiveMediaPaths.add(relative);
+      if (!name.startsWith(_mediaEntryPrefix) || name.endsWith('/')) continue;
+      final relative = name.substring(_mediaEntryPrefix.length);
+      if (!mediaPaths.contains(relative)) {
+        throw BackupException(
+          'Media entry is not referenced by database: $name',
+          code: BackupFailureCode.unsafeArchive,
+        );
       }
+      archiveMediaPaths.add(relative);
     }
-
-    final settings = _decodeSettings(
-      _readSmallEntry(settingsEntry, _settingsSizeLimit),
-    );
     return _PreparedArchiveData(
       manifest: manifest,
       databasePath: databasePath,
-      settings: settings,
-      importedMediaPaths: importedMediaPaths,
       archiveMediaPaths: archiveMediaPaths,
     );
   });
 }
 
-void _extractPayloadSync(
+/// 只解压备份中被数据库引用的媒体文件。
+void _extractMediaSync(
   String backupPath,
   String dataDirectory,
-  int expectedVersion,
   List<String> expectedMediaPaths,
 ) {
   final headers = _validateZipHeaders(backupPath);
-  _validateVersionSpecificEntries(headers, expectedVersion);
+  _validateArchiveEntries(headers);
   final expectedMedia = expectedMediaPaths.toSet();
   _withDecodedArchive<void>(backupPath, (archive) {
     for (final entry in archive) {
       final name = _canonicalArchivePath(entry.name);
-      if (!entry.isFile) continue;
-      if (name.startsWith('media/')) {
-        final relative = name.substring('media/'.length);
-        if (!expectedMedia.contains(relative)) {
-          throw BackupException(
-            'Unexpected media entry: $name',
-            code: BackupFailureCode.unsafeArchive,
-          );
-        }
-        _writeEntryAtomically(entry, _joinRelative(dataDirectory, relative));
+      if (!entry.isFile || !name.startsWith(_mediaEntryPrefix)) continue;
+      final relative = name.substring(_mediaEntryPrefix.length);
+      if (!expectedMedia.contains(relative)) {
+        throw BackupException(
+          'Unexpected media entry: $name',
+          code: BackupFailureCode.unsafeArchive,
+        );
       }
+      _writeEntryAtomically(entry, _joinRelative(dataDirectory, relative));
     }
   });
 }
@@ -794,43 +755,34 @@ List<ZipFileHeader> _validateZipHeaders(String backupPath) {
   }
 }
 
-void _validateVersionSpecificEntries(List<ZipFileHeader> headers, int version) {
+/// 只允许 manifest、数据库快照与媒体目录。所有文件条目必须以 Store 方式存储，便于流式读取。
+void _validateArchiveEntries(List<ZipFileHeader> headers) {
   var hasManifest = false;
   var hasDatabase = false;
-  var hasSettings = false;
   for (final header in headers) {
     final name = _canonicalArchivePath(header.filename);
     final isDirectory = name.endsWith('/');
     final isManifest = name == _manifestEntry;
-    final isDatabase =
-        name == (version >= 3 ? _v3DatabaseEntry : _legacyDatabaseEntry);
-    final isSettings =
-        name == (version >= 3 ? _v3SettingsEntry : _legacySettingsEntry);
-    final isMedia = name == 'media/' || name.startsWith('media/');
-    final isResource =
-        version >= 2 &&
-        (name == 'resources/' ||
-            name == 'resources/dictionary/' ||
-            name.startsWith('resources/dictionary/'));
-    if (!isManifest && !isDatabase && !isSettings && !isMedia && !isResource) {
+    final isDatabase = name == _databaseEntry;
+    final isMedia =
+        name == _mediaEntryPrefix || name.startsWith(_mediaEntryPrefix);
+    if (!isManifest && !isDatabase && !isMedia) {
       throw BackupException(
         'Unexpected archive entry: $name',
         code: BackupFailureCode.unsafeArchive,
       );
     }
-    if (version >= 3 &&
-        !isDirectory &&
+    if (!isDirectory &&
         header.compressionMethod != ZipFile.zipCompressionStore) {
       throw BackupException(
-        'v3 entry must use Store mode: $name',
+        'Archive entry must use Store mode: $name',
         code: BackupFailureCode.invalidArchive,
       );
     }
     hasManifest |= isManifest;
     hasDatabase |= isDatabase;
-    hasSettings |= isSettings;
   }
-  if (!hasManifest || !hasDatabase || !hasSettings) {
+  if (!hasManifest || !hasDatabase) {
     throw const BackupException(
       'Backup is missing required entries',
       code: BackupFailureCode.invalidArchive,
@@ -857,16 +809,6 @@ T _withDecodedArchive<T>(
   } finally {
     archive?.clearSync();
     input.closeSync();
-  }
-}
-
-void _validateAppUpdateMigrationVersion(BackupManifest manifest) {
-  final version = manifest.appUpdateMigrationVersion;
-  if (version < 0 || version > currentAppUpdateMigrationVersion) {
-    throw BackupException(
-      'Unsupported app update migration version: $version',
-      code: BackupFailureCode.incompatibleVersion,
-    );
   }
 }
 
@@ -942,13 +884,68 @@ String? _tryNormalizeDataPath(String rawPath) {
   return normalized;
 }
 
-/// 数据库中引用应用数据目录内文件的列：备份按这些列收集文件，恢复按这些列校验路径。
+/// 数据库中引用应用数据目录内文件的列：导出按这些列收集文件，恢复按这些列校验路径。
 const _mediaPathColumns = <String, List<String>>{
   'audio_items': ['audio_path', 'transcript_path'],
   // v69 起本地合集的自定义封面。
   'collections': ['local_cover_path'],
 };
 
+/// 在导出用的数据库快照副本上只保留本地合集数据，并返回这些数据引用的媒体相对路径。
+///
+/// 副本由 `VACUUM INTO` 生成，裁剪只作用于副本，不影响当前数据库。
+/// 在 Isolate 中同步执行；失败时由调用方删除整个导出目录。
+Set<String> _pruneSnapshotToLocalCollectionsSync(String snapshotPath) {
+  final database = sqlite3.open(snapshotPath);
+  try {
+    // 逐条删除时不依赖外键级联，顺序由 _pruneStatements 保证。
+    database.execute('PRAGMA foreign_keys = OFF');
+    database.execute('BEGIN IMMEDIATE');
+    try {
+      for (final statement in _pruneStatements) {
+        database.execute(statement);
+      }
+      final scopeList = _localCollectionTables
+          .map((table) => "'$table'")
+          .join(', ');
+      final otherTables = database.select(
+        "SELECT name FROM sqlite_master WHERE type = 'table' "
+        "AND name NOT LIKE 'sqlite_%' AND name NOT IN ($scopeList)",
+      );
+      for (final row in otherTables) {
+        database.execute('DELETE FROM "${row['name']}"');
+      }
+      database.execute('COMMIT');
+    } catch (_) {
+      database.execute('ROLLBACK');
+      rethrow;
+    }
+    database.execute('VACUUM');
+    return _collectMediaPaths(database);
+  } finally {
+    database.close();
+  }
+}
+
+/// 收集快照中仍被引用的媒体路径；不合法的路径不会被导出。
+Set<String> _collectMediaPaths(Database database) {
+  final paths = <String>{};
+  for (final MapEntry(key: table, value: columns)
+      in _mediaPathColumns.entries) {
+    final rows = database.select('SELECT ${columns.join(', ')} FROM $table');
+    for (final row in rows) {
+      for (final column in columns) {
+        final value = row[column];
+        if (value is! String || value.isEmpty) continue;
+        final safePath = _tryNormalizeDataPath(value);
+        if (safePath != null) paths.add(safePath);
+      }
+    }
+  }
+  return paths;
+}
+
+/// 校验快照的完整性、结构版本与合集范围，返回其引用的媒体相对路径。
 Set<String> _validateDatabaseSnapshot(
   String databasePath,
   int expectedSchemaVersion,
@@ -974,17 +971,24 @@ Set<String> _validateDatabaseSnapshot(
         code: BackupFailureCode.corruptedArchive,
       );
     }
+    // 备份只能包含本地合集；出现其它合集说明文件不是由本应用的导出流程生成。
+    final nonLocalCount =
+        database
+                .select(
+                  "SELECT COUNT(*) AS total FROM collections WHERE source <> 'local'",
+                )
+                .single['total']
+            as int;
+    if (nonLocalCount > 0) {
+      throw const BackupException(
+        'Backup contains non-local collections',
+        code: BackupFailureCode.invalidArchive,
+      );
+    }
 
     final paths = <String>{};
-    for (final MapEntry(key: table, value: allColumns)
+    for (final MapEntry(key: table, value: columns)
         in _mediaPathColumns.entries) {
-      // 旧版本备份可能还没有较新的列（如 v69 前没有封面列），只校验实际存在的列。
-      final existingColumns = database
-          .select('SELECT name FROM pragma_table_info(?)', [table])
-          .map((row) => row['name'] as String)
-          .toSet();
-      final columns = allColumns.where(existingColumns.contains).toList();
-      if (columns.isEmpty) continue;
       final rows = database.select('SELECT ${columns.join(', ')} FROM $table');
       for (final row in rows) {
         for (final column in columns) {
@@ -1029,41 +1033,6 @@ BackupManifest _decodeManifest(Uint8List bytes) {
       code: BackupFailureCode.invalidArchive,
     );
   }
-}
-
-Map<String, Object?> _decodeSettings(Uint8List bytes) {
-  final decoded = _decodeJsonObject(bytes);
-  final normalized = <String, Object?>{};
-  for (final entry in decoded.entries) {
-    final value = entry.value;
-    if (value == null ||
-        value is String ||
-        value is int ||
-        value is double ||
-        value is bool) {
-      normalized[entry.key] = value;
-      continue;
-    }
-    if (value is List) {
-      final strings = <String>[];
-      for (final item in value) {
-        if (item is! String) {
-          throw const BackupException(
-            'Invalid settings list value',
-            code: BackupFailureCode.invalidArchive,
-          );
-        }
-        strings.add(item);
-      }
-      normalized[entry.key] = strings;
-      continue;
-    }
-    throw BackupException(
-      'Unsupported setting value: ${entry.key}',
-      code: BackupFailureCode.invalidArchive,
-    );
-  }
-  return normalized;
 }
 
 Map<String, Object?> _decodeJsonObject(Uint8List bytes) {
@@ -1161,45 +1130,6 @@ String _computeFileSha256Sync(String path) {
   }
 }
 
-Map<String, Object?> _dumpPreferences(SharedPreferences preferences) {
-  final result = <String, Object?>{};
-  for (final key in preferences.getKeys()) {
-    if (_shouldSkipPreference(key)) continue;
-    result[key] = preferences.get(key);
-  }
-  return result;
-}
-
-Future<void> _restorePreferences(Map<String, Object?> data) async {
-  final preferences = await SharedPreferences.getInstance();
-  for (final key in preferences.getKeys()) {
-    if (_shouldSkipPreference(key)) continue;
-    await preferences.remove(key);
-  }
-  for (final entry in data.entries) {
-    if (_shouldSkipPreference(entry.key)) continue;
-    final value = entry.value;
-    if (value is String) {
-      await preferences.setString(entry.key, value);
-    } else if (value is int) {
-      await preferences.setInt(entry.key, value);
-    } else if (value is double) {
-      await preferences.setDouble(entry.key, value);
-    } else if (value is bool) {
-      await preferences.setBool(entry.key, value);
-    } else if (value is List<String>) {
-      await preferences.setStringList(entry.key, value);
-    }
-  }
-}
-
-bool _shouldSkipPreference(String key) {
-  return _spBlacklist.contains(key) ||
-      _spPrefixBlacklist.any(key.startsWith) ||
-      // 旧版本 GeoInterceptor 写入；避免无用的历史地区值进入备份。
-      key == 'geo_country';
-}
-
 String _joinRelative(String root, String relativePath) {
   return p.joinAll([root, ...p.posix.split(relativePath)]);
 }
@@ -1256,15 +1186,11 @@ class _PreparedArchiveData {
   const _PreparedArchiveData({
     required this.manifest,
     required this.databasePath,
-    required this.settings,
-    required this.importedMediaPaths,
     required this.archiveMediaPaths,
   });
 
   final BackupManifest manifest;
   final String databasePath;
-  final Map<String, Object?> settings;
-  final Set<String> importedMediaPaths;
   final Set<String> archiveMediaPaths;
 }
 

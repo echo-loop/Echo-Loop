@@ -23,6 +23,7 @@ void main() {
                 fileName: 'backup.elbak',
                 sizeLabel: '总大小',
                 size: '1 MB',
+                scopeNote: '仅备份本地合集和学习记录',
                 supportsDesktopSave: false,
                 downloadLabel: '下载',
                 shareLabel: '分享',
@@ -42,6 +43,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('备份文件已准备好'), findsOneWidget);
+    expect(find.text('仅备份本地合集和学习记录'), findsOneWidget);
 
     final dialogRect = tester.getRect(find.byType(AlertDialog));
     final closeRect = tester.getRect(find.byTooltip('Close'));
@@ -73,6 +75,7 @@ void main() {
                 fileName: 'backup.elbak',
                 sizeLabel: '总大小',
                 size: '1 MB',
+                scopeNote: '仅备份本地合集和学习记录',
                 supportsDesktopSave: false,
                 downloadLabel: '下载',
                 shareLabel: '分享',
@@ -95,5 +98,24 @@ void main() {
 
     await tester.pump(const Duration(seconds: 6));
     expect(find.text('下载完成'), findsOneWidget);
+  });
+  testWidgets('备份页面说明备份范围（中文）', (tester) async {
+    await tester.pumpWidget(
+      createTestApp(const BackupRestoreScreen(), locale: const Locale('zh')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('仅备份本地合集、本地音频的收藏'), findsOneWidget);
+    expect(find.textContaining('不含社区合集'), findsOneWidget);
+  });
+
+  testWidgets('备份页面说明备份范围（英文）', (tester) async {
+    await tester.pumpWidget(createTestApp(const BackupRestoreScreen()));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Backs up only local collections'),
+      findsOneWidget,
+    );
   });
 }

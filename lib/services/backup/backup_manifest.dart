@@ -2,8 +2,8 @@
 ///
 /// 记录备份的元数据，用于导入前验证和预览。
 class BackupManifest {
-  /// 当前应用生成的备份格式版本。
-  static const currentVersion = 3;
+  /// 当前应用生成的备份格式版本。v4 起只包含本地合集数据，不再兼容 v3 及更早的全库备份。
+  static const currentVersion = 4;
 
   /// 备份格式版本。
   final int version;
@@ -11,14 +11,8 @@ class BackupManifest {
   /// 创建备份时的 App 版本号
   final String appVersion;
 
-  /// 数据库 schema 版本
+  /// 数据库 schema 版本；恢复要求与当前应用一致。
   final int schemaVersion;
-
-  /// 备份数据已完成的应用升级迁移版本。
-  ///
-  /// v1/v2 和早期 v3 清单没有该字段时按 0 处理，恢复后幂等地
-  /// 重放全部应用升级迁移。
-  final int appUpdateMigrationVersion;
 
   /// 备份创建时间
   final DateTime createdAt;
@@ -35,24 +29,15 @@ class BackupManifest {
   /// 备份总大小（字节）
   final int totalSizeBytes;
 
-  /// 已备份的离线资源文件数量（ASR、TTS 模型与在线词典）。
-  final int offlineResourceFileCount;
-
-  /// 已备份的离线资源原始大小。
-  final int offlineResourceSizeBytes;
-
   const BackupManifest({
     required this.version,
     required this.appVersion,
     required this.schemaVersion,
-    this.appUpdateMigrationVersion = 0,
     required this.createdAt,
     required this.platform,
     required this.dbSha256,
     required this.mediaFileCount,
     required this.totalSizeBytes,
-    this.offlineResourceFileCount = 0,
-    this.offlineResourceSizeBytes = 0,
   });
 
   /// 从 JSON Map 反序列化
@@ -61,17 +46,11 @@ class BackupManifest {
       version: _requiredInt(json, 'version'),
       appVersion: _requiredString(json, 'appVersion'),
       schemaVersion: _requiredInt(json, 'schemaVersion'),
-      appUpdateMigrationVersion: _optionalInt(
-        json,
-        'appUpdateMigrationVersion',
-      ),
       createdAt: DateTime.parse(_requiredString(json, 'createdAt')),
       platform: _requiredString(json, 'platform'),
       dbSha256: _requiredString(json, 'dbSha256'),
       mediaFileCount: _requiredInt(json, 'mediaFileCount'),
       totalSizeBytes: _requiredInt(json, 'totalSizeBytes'),
-      offlineResourceFileCount: _optionalInt(json, 'offlineResourceFileCount'),
-      offlineResourceSizeBytes: _optionalInt(json, 'offlineResourceSizeBytes'),
     );
   }
 
@@ -81,14 +60,11 @@ class BackupManifest {
       'version': version,
       'appVersion': appVersion,
       'schemaVersion': schemaVersion,
-      'appUpdateMigrationVersion': appUpdateMigrationVersion,
       'createdAt': createdAt.toUtc().toIso8601String(),
       'platform': platform,
       'dbSha256': dbSha256,
       'mediaFileCount': mediaFileCount,
       'totalSizeBytes': totalSizeBytes,
-      'offlineResourceFileCount': offlineResourceFileCount,
-      'offlineResourceSizeBytes': offlineResourceSizeBytes,
     };
   }
 
@@ -107,13 +83,6 @@ class BackupManifest {
 
 int _requiredInt(Map<String, Object?> json, String key) {
   final value = json[key];
-  if (value is int) return value;
-  throw FormatException('Invalid backup manifest field: $key');
-}
-
-int _optionalInt(Map<String, Object?> json, String key) {
-  final value = json[key];
-  if (value == null) return 0;
   if (value is int) return value;
   throw FormatException('Invalid backup manifest field: $key');
 }

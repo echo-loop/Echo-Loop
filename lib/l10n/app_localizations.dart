@@ -5303,7 +5303,7 @@ abstract class AppLocalizations {
   /// No description provided for @importIncompatible.
   ///
   /// In en, this message translates to:
-  /// **'This backup was created with a newer version of the app. Please update the app first.'**
+  /// **'This backup is not compatible with this version of the app: its format is no longer supported, or its data structure differs.'**
   String get importIncompatible;
 
   /// No description provided for @importInvalidFile.
@@ -5317,12 +5317,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exporting database...'**
   String get exportingDatabase;
-
-  /// No description provided for @exportingPreferences.
-  ///
-  /// In en, this message translates to:
-  /// **'Exporting preferences...'**
-  String get exportingPreferences;
 
   /// No description provided for @exportingMedia.
   ///
@@ -5354,17 +5348,17 @@ abstract class AppLocalizations {
   /// **'Restoring database...'**
   String get importingDatabase;
 
-  /// No description provided for @importingPreferences.
-  ///
-  /// In en, this message translates to:
-  /// **'Restoring preferences...'**
-  String get importingPreferences;
-
   /// No description provided for @backupAndRestore.
   ///
   /// In en, this message translates to:
   /// **'Backup & Restore'**
   String get backupAndRestore;
+
+  /// No description provided for @backupScopeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Backs up only local collections, favorites from local audio and learning records. Community, podcasts, other favorites, study stats, study time and settings are excluded.'**
+  String get backupScopeNote;
 
   /// No description provided for @backupData.
   ///
@@ -5393,13 +5387,13 @@ abstract class AppLocalizations {
   /// No description provided for @restoreOverwriteTitle.
   ///
   /// In en, this message translates to:
-  /// **'Overwrite and restore all data?'**
+  /// **'Restore local collections?'**
   String get restoreOverwriteTitle;
 
   /// No description provided for @restoreOverwriteMessage.
   ///
   /// In en, this message translates to:
-  /// **'This will overwrite learning data, settings, audio files, subtitles, and dictionaries on this device. This action cannot be undone.'**
+  /// **'Only local collections, favorites and learning records are restored. Same-ID collections on this device are overwritten and cannot be undone. Community, podcasts, other favorites, study stats, study time and settings are unaffected.'**
   String get restoreOverwriteMessage;
 
   /// No description provided for @restoreOverwriteAction.
@@ -5407,18 +5401,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Overwrite & Restore'**
   String get restoreOverwriteAction;
-
-  /// No description provided for @exportingResources.
-  ///
-  /// In en, this message translates to:
-  /// **'Backing up offline dictionaries...'**
-  String get exportingResources;
-
-  /// No description provided for @importingResources.
-  ///
-  /// In en, this message translates to:
-  /// **'Restoring offline dictionaries...'**
-  String get importingResources;
 
   /// No description provided for @backupFailed.
   ///

@@ -2984,16 +2984,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importIncompatible =>
-      'This backup was created with a newer version of the app. Please update the app first.';
+      'This backup is not compatible with this version of the app: its format is no longer supported, or its data structure differs.';
 
   @override
   String get importInvalidFile => 'Invalid backup file';
 
   @override
   String get exportingDatabase => 'Exporting database...';
-
-  @override
-  String get exportingPreferences => 'Exporting preferences...';
 
   @override
   String get exportingMedia => 'Exporting media files...';
@@ -3011,10 +3008,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importingDatabase => 'Restoring database...';
 
   @override
-  String get importingPreferences => 'Restoring preferences...';
+  String get backupAndRestore => 'Backup & Restore';
 
   @override
-  String get backupAndRestore => 'Backup & Restore';
+  String get backupScopeNote =>
+      'Backs up only local collections, favorites from local audio and learning records. Community, podcasts, other favorites, study stats, study time and settings are excluded.';
 
   @override
   String get backupData => 'Back Up';
@@ -3029,20 +3027,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupFileName => 'File name';
 
   @override
-  String get restoreOverwriteTitle => 'Overwrite and restore all data?';
+  String get restoreOverwriteTitle => 'Restore local collections?';
 
   @override
   String get restoreOverwriteMessage =>
-      'This will overwrite learning data, settings, audio files, subtitles, and dictionaries on this device. This action cannot be undone.';
+      'Only local collections, favorites and learning records are restored. Same-ID collections on this device are overwritten and cannot be undone. Community, podcasts, other favorites, study stats, study time and settings are unaffected.';
 
   @override
   String get restoreOverwriteAction => 'Overwrite & Restore';
-
-  @override
-  String get exportingResources => 'Backing up offline dictionaries...';
-
-  @override
-  String get importingResources => 'Restoring offline dictionaries...';
 
   @override
   String backupFailed(String error) {

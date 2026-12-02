@@ -2832,16 +2832,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupSize => '总大小';
 
   @override
-  String get importIncompatible => '此备份由更新版本的应用创建，请先更新应用。';
+  String get importIncompatible => '此备份与当前应用不兼容：备份格式已停止支持，或数据结构版本不同。';
 
   @override
   String get importInvalidFile => '无效的备份文件';
 
   @override
   String get exportingDatabase => '正在导出数据库...';
-
-  @override
-  String get exportingPreferences => '正在导出设置...';
 
   @override
   String get exportingMedia => '正在导出媒体文件...';
@@ -2859,10 +2856,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importingDatabase => '正在恢复数据库...';
 
   @override
-  String get importingPreferences => '正在恢复设置...';
+  String get backupAndRestore => '备份与恢复';
 
   @override
-  String get backupAndRestore => '备份与恢复';
+  String get backupScopeNote =>
+      '仅备份本地合集、本地音频的收藏和学习记录，不含社区合集、播客、其它收藏、学习统计、学习时长和设置。';
 
   @override
   String get backupData => '备份';
@@ -2877,19 +2875,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupFileName => '文件名';
 
   @override
-  String get restoreOverwriteTitle => '覆盖并恢复全部数据？';
+  String get restoreOverwriteTitle => '恢复本地合集？';
 
   @override
-  String get restoreOverwriteMessage => '恢复后将覆盖当前设备上的学习数据、设置、音频、字幕和词典，且无法撤销。';
+  String get restoreOverwriteMessage =>
+      '只恢复本地合集、收藏和学习记录；本机已有的同 ID 合集会被覆盖，且无法撤销。社区合集、播客、其它收藏、学习统计、学习时长和设置不受影响。';
 
   @override
   String get restoreOverwriteAction => '覆盖并恢复';
-
-  @override
-  String get exportingResources => '正在备份离线词典...';
-
-  @override
-  String get importingResources => '正在恢复离线词典...';
 
   @override
   String backupFailed(String error) {

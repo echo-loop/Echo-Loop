@@ -122,7 +122,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       }
       return;
     }
-    if (manifest.schemaVersion > AppDatabase.currentSchemaVersion) {
+    if (manifest.schemaVersion != AppDatabase.currentSchemaVersion) {
       if (mounted) _showError(l10n.importIncompatible);
       return;
     }
@@ -249,6 +249,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             fileName: fileName,
             sizeLabel: l10n.backupSize,
             size: size,
+            scopeNote: l10n.backupScopeNote,
             supportsDesktopSave: _supportsDesktopSave,
             downloadLabel: l10n.download,
             shareLabel: l10n.pdfShare,
@@ -374,6 +375,18 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.s,
+              vertical: AppSpacing.m,
+            ),
+            child: Text(
+              l10n.backupScopeNote,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -450,15 +463,11 @@ class BackupProgressDialog extends StatelessWidget {
   String _progressText(AppLocalizations l10n, BackupProgress progress) {
     return switch (progress.stage) {
       'exportingDatabase' => l10n.exportingDatabase,
-      'exportingPreferences' => l10n.exportingPreferences,
       'exportingMedia' => l10n.exportingMedia,
-      'exportingResources' => l10n.exportingResources,
       'exportingPacking' => l10n.exportingPacking,
       'importingExtracting' => l10n.importingExtracting,
       'importingMedia' => l10n.importingMedia,
-      'importingResources' => l10n.importingResources,
       'importingDatabase' => l10n.importingDatabase,
-      'importingPreferences' => l10n.importingPreferences,
       _ => progress.stage,
     };
   }
@@ -474,6 +483,7 @@ class BackupReadyDialog extends StatelessWidget {
     required this.fileName,
     required this.sizeLabel,
     required this.size,
+    required this.scopeNote,
     required this.supportsDesktopSave,
     required this.downloadLabel,
     required this.shareLabel,
@@ -490,6 +500,7 @@ class BackupReadyDialog extends StatelessWidget {
   final String fileName;
   final String sizeLabel;
   final String size;
+  final String scopeNote;
   final bool supportsDesktopSave;
   final String downloadLabel;
   final String shareLabel;
@@ -574,6 +585,13 @@ class BackupReadyDialog extends StatelessWidget {
                       _infoItem(context, sizeLabel, size),
                     ],
                   ),
+                ),
+              ),
+              Text(
+                scopeNote,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: AppSpacing.l),
