@@ -1,0 +1,256 @@
+import '../../../services/app_logger.dart';
+import '../data/favorite_sync_repository.dart';
+import '../data/sync_repository.dart';
+import '../domain/favorite_sync_model.dart';
+import '../domain/initial_sync_plan.dart';
+import '../domain/sync_local_state.dart';
+
+const _logTag = 'UserSyncFavorites';
+
+/// 收藏本机变化的出站入口：把收藏的新增、恢复、更新与删除转为同步变更。
+///
+/// 生命周期 provider 在自己的事务内调用本类，入队与本机写入同事务提交。
+/// 只有首次选择已纳入该收藏实体时才入队；未纳入的收藏由首次选择或补录统一上传。
+class FavoriteSyncOutbox {
+  FavoriteSyncOutbox({
+    required this._repository,
+    required this._favorites,
+    required this._activeUserId,
+    required this._isSyncEnabled,
+  });
+
+  final SyncRepository _repository;
+  final FavoriteSyncRepository _favorites;
+  final String? Function() _activeUserId;
+  final bool Function() _isSyncEnabled;
+
+  /// 收藏句变化（新增、恢复、取消或随音频清空）。本机行已不存在时按删除处理。
+  Future<void> sentenceChanged(String memorySubjectId) async {
+    final scope = await _activeScope(favoriteSentenceEntityType);
+    if (scope == null) {
+      return;
+    }
+    final row = await _favorites.bookmarkByMemorySubjectId(memorySubjectId);
+    if (row == null || row.deletedAt != null) {
+      await enqueueDelete(scope, favoriteSentenceEntityType, memorySubjectId);
+      return;
+    }
+    final data = await _buildOrNull(
+      favoriteSentenceEntityType,
+      () => _favorites.sentenceDataOf(row),
+    );
+    await _upsertOrLocalOnly(
+      scope,
+      favoriteSentenceEntityType,
+      memorySubjectId,
+      data?.toData(),
+    );
+  }
+
+  /// 收藏词变化。
+  Future<void> wordChanged(String word) async {
+    final scope = await _activeScope(favoriteWordEntityType);
+    if (scope == null) {
+      return;
+    }
+    final row = await _favorites.savedWordByKey(word);
+    if (row == null || row.deletedAt != null) {
+      await enqueueDelete(scope, favoriteWordEntityType, word);
+      return;
+    }
+    final data = await _buildOrNull(
+      favoriteWordEntityType,
+      () => _favorites.wordDataOf(row),
+    );
+    await _upsertOrLocalOnly(
+      scope,
+      favoriteWordEntityType,
+      word,
+      data?.toData(),
+    );
+  }
+
+  /// 收藏意群变化。
+  Future<void> senseGroupChanged(String phraseText) async {
+    final scope = await _activeScope(favoriteSenseGroupEntityType);
+    if (scope == null) {
+      return;
+    }
+    final row = await _favorites.senseGroupByKey(phraseText);
+    if (row == null || row.deletedAt != null) {
+      await enqueueDelete(scope, favoriteSenseGroupEntityType, phraseText);
+      return;
+    }
+    final data = await _buildOrNull(
+      favoriteSenseGroupEntityType,
+      () => _favorites.senseGroupDataOf(row),
+    );
+    await _upsertOrLocalOnly(
+      scope,
+      favoriteSenseGroupEntityType,
+      phraseText,
+      data?.toData(),
+    );
+  }
+
+  /// 入队一条收藏上传。
+  Future<void> enqueueUpsert(
+    SyncScope scope,
+    String entityType,
+    String naturalKey,
+    Map<String, Object?> data,
+  ) async {
+    await _repository.enqueue(
+      scope: scope,
+      entityType: entityType,
+      naturalKey: naturalKey,
+      action: 'upsert',
+      baseVersion: null,
+      data: data,
+      writeLocal: (_) async {},
+    );
+    AppLogger.log(
+      _logTag,
+      'event=favorite_enqueued entityType=$entityType action=upsert',
+    );
+  }
+
+  /// 入队删除。云端从未有过该收藏且没有待传操作时无需入队，本机删除即可。
+  Future<void> enqueueDelete(
+    SyncScope scope,
+    String entityType,
+    String naturalKey,
+  ) async {
+    final records = await _repository.authoritativeRecords(scope);
+    final baseline = records
+        .where(
+          (record) =>
+              record.entityType == entityType &&
+              record.naturalKey == naturalKey,
+        )
+        .firstOrNull;
+    final pending = (await _pendingKeys(scope))
+        .contains((entityType, naturalKey));
+    if (!pending && (baseline == null || baseline.deleted)) {
+      return;
+    }
+    await _repository.enqueue(
+      scope: scope,
+      entityType: entityType,
+      naturalKey: naturalKey,
+      action: 'delete',
+      // 待传的上传尚未确认时不带基础版本，由后继操作继承前驱的成功版本。
+      baseVersion: baseline?.serverVersion,
+      data: favoriteDeleteData(entityType, naturalKey),
+      writeLocal: (_) async {},
+    );
+    AppLogger.log(
+      _logTag,
+      'event=favorite_enqueued entityType=$entityType action=delete',
+    );
+  }
+
+  /// 会话建立后的对账（首次同步完成后执行）：补上离线期间漏掉的变化。
+  ///
+  /// - 本机有效、云端无有效记录、也没有待传操作：上传。
+  /// - 云端有效、本机已删除或本机行缺失、且音频可用：删除。音频未到达时属于待挂载，不删除。
+  Future<void> reconcile(SyncScope scope) async {
+    final records = (await _repository.authoritativeRecords(scope))
+        .where((record) => isFavoriteEntityType(record.entityType))
+        .toList();
+    final local = await _favorites.syncableLocalItems();
+    final localKeys = {
+      for (final item in local) (item.entityType, item.naturalKey),
+    };
+    final liveCloudKeys = {
+      for (final record in records)
+        if (!record.deleted) (record.entityType, record.naturalKey),
+    };
+    final pendingKeys = await _pendingKeys(scope);
+
+    var uploads = 0;
+    for (final item in local) {
+      final key = (item.entityType, item.naturalKey);
+      if (liveCloudKeys.contains(key) || pendingKeys.contains(key)) {
+        continue;
+      }
+      await enqueueUpsert(scope, item.entityType, item.naturalKey, item.data);
+      uploads++;
+    }
+
+    var deletes = 0;
+    for (final record in records) {
+      if (record.deleted) {
+        continue;
+      }
+      final key = (record.entityType, record.naturalKey);
+      if (localKeys.contains(key) || pendingKeys.contains(key)) {
+        continue;
+      }
+      if (await _favorites.isPendingAudio(record)) {
+        continue;
+      }
+      await enqueueDelete(scope, record.entityType, record.naturalKey);
+      deletes++;
+    }
+    AppLogger.log(
+      _logTag,
+      'event=favorite_reconciled uploads=$uploads deletes=$deletes',
+    );
+  }
+
+  /// 收藏实体已纳入当前账号的首次选择计划时才入队，返回对应的客户端范围。
+  Future<SyncScope?> _activeScope(String entityType) async {
+    final userId = _activeUserId();
+    if (userId == null || !_isSyncEnabled()) {
+      return null;
+    }
+    final client = await _repository.clientForUser(userId);
+    final planJson = client?.initialSyncPlanJson;
+    if (client == null || planJson == null) {
+      return null;
+    }
+    if (!InitialSyncPlan.decode(planJson).entityTypes.contains(entityType)) {
+      return null;
+    }
+    return client.scope;
+  }
+
+  Future<void> _upsertOrLocalOnly(
+    SyncScope scope,
+    String entityType,
+    String naturalKey,
+    Map<String, Object?>? data,
+  ) async {
+    if (data == null) {
+      AppLogger.log(
+        _logTag,
+        'event=favorite_local_only entityType=$entityType reason=unsyncable',
+      );
+      return;
+    }
+    await enqueueUpsert(scope, entityType, naturalKey, data);
+  }
+
+  /// 数据无效时记录原因并视为不可同步，不向上抛出，避免一条坏数据阻断整次本机写入。
+  Future<T?> _buildOrNull<T>(
+    String entityType,
+    Future<T?> Function() build,
+  ) async {
+    try {
+      return await build();
+    } on FormatException catch (error) {
+      AppLogger.log(
+        _logTag,
+        'event=favorite_local_only entityType=$entityType reason=invalid errorType=${error.runtimeType}',
+      );
+      return null;
+    }
+  }
+
+  Future<Set<(String, String)>> _pendingKeys(SyncScope scope) async => {
+    for (final entry in await _repository.pendingMutations(scope))
+      if (isFavoriteEntityType(entry.mutation.entityType))
+        (entry.mutation.entityType, entry.mutation.naturalKey),
+  };
+}

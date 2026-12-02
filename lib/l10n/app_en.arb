@@ -2521,7 +2521,7 @@
   "usageCurrentMonth": "Current Month",,
   "userSyncTitle": "Sync collections and podcasts"
   "userSyncDataTitle": "Sync data",
-  "userSyncScope": "Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.",
+  "userSyncScope": "Subscriptions and favorites sync. Learning progress and audio files stay on this device.",
   "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",
   "@userSyncCounts": {
     "placeholders": {
@@ -2536,7 +2536,7 @@
   "userSyncCloud": "Use cloud subscriptions",
   "userSyncMerge": "Merge both",
   "userSyncLocal": "Use this device",
-  "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Saved words and chunks are kept. Learning records are not backed up to the cloud.",
+  "userSyncRemovalWarning": "Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Favorites synced from this account are removed from this device; favorites that exist only on this device are kept. Learning records are not backed up to the cloud.",
   "userSyncStart": "Start syncing",
   "userSyncLater": "Later",
   "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",

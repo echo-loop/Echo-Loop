@@ -325,7 +325,7 @@ void main() {
       expect((await s.collectionOf(b, target))!.syncOwnerUserId, s.userId);
     });
 
-    scenario('新设备再次订阅已取消的合集：复活同一行，不冲突', (s) async {
+    scenario('新设备再次订阅已取消的合集：插入新行，不冲突', (s) async {
       final target = published[4];
       final a = await s.device('A');
       final c = await s.device('C');
@@ -333,12 +333,12 @@ void main() {
       await s.firstSync(a);
       final id = await s.subscribe(a, target);
       await s.unsubscribe(a, id);
-      final tombstone = await s.server(
+      final removed = await s.server(
         (v) => v.subscription(target, afterSeq: s.baseSeq),
       );
-      expect(tombstone!.isActive, isFalse);
+      expect(removed!.isActive, isFalse);
 
-      // Bootstrap 不含墓碑，新设备以空基础版本订阅。
+      // Bootstrap 不含已删除的订阅，新设备以空基础版本订阅。
       await s.firstSync(c);
       final mark = s.logs.mark;
       await s.subscribe(c, target);
@@ -348,12 +348,13 @@ void main() {
       ], from: mark);
       final revived = (await s.changes()).last;
       expect(revived.operation, 'upsert');
-      expect(revived.entityId, tombstone.entityId);
+      // 取消订阅时删除了原行，再次订阅插入新行
+      expect(revived.entityId, isNot(removed.entityId));
       final row = await s.server(
         (v) => v.subscription(target, afterSeq: s.baseSeq),
       );
       expect(row!.isActive, isTrue);
-      expect(row.entityId, tombstone.entityId);
+      expect(row.entityId, isNot(removed.entityId));
       expect(row.serverVersion, revived.seq);
 
       final pulled = s.logs.mark;

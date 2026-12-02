@@ -14,6 +14,8 @@ import '../features/memory_scheduler/domain/memory_schedule.dart';
 import '../features/memory_scheduler/domain/memory_scheduler_commands.dart';
 import '../features/memory_scheduler/domain/memory_subject_ref.dart';
 import '../features/memory_scheduler/providers/memory_scheduler_providers.dart';
+import '../features/user_sync/application/favorite_sync_outbox.dart';
+import '../features/user_sync/providers/favorite_sync_providers.dart';
 import '../models/sentence.dart';
 import 'learning_session/favorite_review_due_count_provider.dart';
 
@@ -26,6 +28,8 @@ class FavoriteSentenceLifecycle {
   FavoriteSentenceLifecycle(this._ref);
 
   final Ref _ref;
+
+  FavoriteSyncOutbox get _outbox => _ref.read(favoriteSyncOutboxProvider);
 
   /// 写入收藏句并立即创建或恢复其 FSRS 快照。
   ///
@@ -50,6 +54,7 @@ class FavoriteSentenceLifecycle {
         );
         await dao.reviveWithSentence(latest.id, sentence);
         await _ensureActive(_requireSubjectId(latest));
+        await _outbox.sentenceChanged(_requireSubjectId(latest));
         return;
       }
       final now = DateTime.now();
@@ -66,6 +71,7 @@ class FavoriteSentenceLifecycle {
         ),
       );
       await _ensureActive(subjectId);
+      await _outbox.sentenceChanged(subjectId);
     });
     _invalidateDueCount();
   }
@@ -112,6 +118,7 @@ class FavoriteSentenceLifecycle {
       final subjectId = _requireSubjectId(item.bookmark);
       await _ref.read(bookmarkDaoProvider).restoreById(item.bookmark.id);
       await _ensureActive(subjectId);
+      await _outbox.sentenceChanged(subjectId);
     });
     _invalidateDueCount();
   }
@@ -129,6 +136,12 @@ class FavoriteSentenceLifecycle {
     await _ref
         .read(bookmarkDaoProvider)
         .softDeleteByIds(bookmarks.map((b) => b.id));
+    for (final bookmark in bookmarks) {
+      final subjectId = bookmark.memorySubjectId;
+      if (subjectId != null && subjectId.isNotEmpty) {
+        await _outbox.sentenceChanged(subjectId);
+      }
+    }
   }
 
   String _requireSubjectId(Bookmark bookmark) {
@@ -149,7 +162,15 @@ class FavoriteSentenceLifecycle {
           .archiveSentenceSchedulesForAudios({
             audioItemId,
           }, archivedAt: DateTime.now().toUtc());
+      final subjectIds = (await dao.getByAudioId(audioItemId))
+          .where((bookmark) => bookmark.deletedAt == null)
+          .map((bookmark) => bookmark.memorySubjectId)
+          .whereType<String>()
+          .toList();
       await dao.removeAllForAudio(audioItemId);
+      for (final subjectId in subjectIds) {
+        await _outbox.sentenceChanged(subjectId);
+      }
     });
     _invalidateDueCount();
   }

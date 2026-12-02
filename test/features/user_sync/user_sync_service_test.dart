@@ -418,7 +418,7 @@ void main() {
   for (final strategy in InitialSyncStrategy.values) {
     test('首次 ${strategy.name} 策略持久化并完成安全确认', () async {
       await addLegacy();
-      // 仅有墓碑也表示云端有历史。
+      // 仅有删除记录也表示云端有历史。
       server.version = 3;
       server.subscribed = false;
       await start();
@@ -445,7 +445,7 @@ void main() {
         (await collections.subscriptions(currentUser!)).isNotEmpty,
         strategy != InitialSyncStrategy.cloud,
       );
-      // 云端只剩墓碑时订阅直接恢复，不再经过冲突重试。
+      // 云端只剩删除记录时订阅直接恢复，不再经过冲突重试。
       expect(server.sent.length, strategy == InitialSyncStrategy.cloud ? 0 : 1);
     });
   }

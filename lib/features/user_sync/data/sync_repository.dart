@@ -59,6 +59,15 @@ class SyncRepository {
     });
   }
 
+  /// 只读查询账号的同步客户端；不存在时返回 null，不创建新 Client ID。
+  Future<SyncClientState?> clientForUser(String userId) async {
+    syncString(userId);
+    final existing = await (_db.select(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(userId))).getSingleOrNull();
+    return existing == null ? null : _client(existing);
+  }
+
   Future<SyncClientState> requireClient(SyncScope scope) async {
     final row =
         await (_db.select(_db.syncClientStates)..where(
@@ -392,7 +401,7 @@ class SyncRepository {
             data: record.data,
           ),
       };
-      // Bootstrap 省略墓碑，保留已知版本；相同版本的活跃快照仍有效。
+      // Bootstrap 不返回已删除的实体，保留本机已知的删除版本；相同版本的活跃快照仍有效。
       for (final record in records) {
         final key = (record.entityType, record.naturalKey);
         if ((replacement[key]?.serverVersion ?? -1) <= record.serverVersion) {

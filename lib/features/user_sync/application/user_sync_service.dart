@@ -8,7 +8,11 @@ import '../../podcast/podcast_sync_key.dart';
 import '../../../models/collection.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
+import '../data/favorite_sync_repository.dart';
 import '../domain/collection_subscription_sync_handler.dart';
+import '../domain/favorite_sync_handler.dart';
+import '../domain/favorite_sync_model.dart';
+import 'favorite_sync_outbox.dart';
 import '../domain/initial_sync_plan.dart';
 import '../domain/podcast_subscription_sync_handler.dart';
 import '../domain/sync_entity_handler.dart';
@@ -139,8 +143,20 @@ class UserSyncService {
     this._enabled = true,
     this._podcasts,
     this._refreshPodcasts,
+    this._favorites,
+    this._favoriteOutbox,
+    this._favoriteSchedules,
   });
 
+  final FavoriteSyncRepository? _favorites;
+  final FavoriteSyncOutbox? _favoriteOutbox;
+
+  /// 应用收藏调度变化的入口，在同步事务提交之后调用。
+  final Future<void> Function(List<FavoriteScheduleChange>)? _favoriteSchedules;
+
+  /// 本轮收藏投影产生的调度提示，循环结束后应用；应用前以本机数据为准重新判断。
+  final List<FavoriteScheduleChange> _favoriteScheduleHints = [];
+  bool _favoritesReconciled = false;
   final PodcastSubscriptionRepository? _podcasts;
   final Future<void> Function()? _refreshPodcasts;
   final SyncRepository _repository;
@@ -148,12 +164,14 @@ class UserSyncService {
   final SyncRemoteDataSource Function(String) _createRemote;
   final String? Function() _currentUserId;
   final Future<void> Function() _refreshLocal;
+
   /// 单合集内容补全入口，只补全仍处于待补全状态的合集；用户同步不触发全量同步。
   final Future<void> Function(String localCollectionId) _refreshContent;
   final StreamController<UserSyncState> _states = StreamController.broadcast();
   UserSyncState _state = const UserSyncState();
   UserSyncState get state => _state;
   String? get activeUserId => _userId;
+  bool get syncEnabled => _enabled;
   Stream<UserSyncState> get states => _states.stream;
   SyncManager? _manager;
   SyncRemoteDataSource? _remote;
@@ -250,6 +268,7 @@ class UserSyncService {
       _log(
         '同步会话建立 event=session_start generation=$generation firstSyncCompleted=${client.firstSyncCompleted} planned=${client.initialSyncPlanJson != null} enabled=$_enabled foreground=$_foreground',
       );
+      _favoritesReconciled = false;
       final api = _createRemote(userId);
       _remote = api;
       final registrations = <(SyncEntityHandler, _InitialEntityPlanner)>[
@@ -308,6 +327,12 @@ class UserSyncService {
             _planPodcasts,
           ),
       ];
+      final favorites = _favorites;
+      if (favorites != null) {
+        registrations.addAll(
+          _favoriteRegistrations(generation, userId, favorites),
+        );
+      }
       _entityPlanners = {
         for (final (handler, planner) in registrations)
           handler.entityType: planner,
@@ -674,8 +699,17 @@ class UserSyncService {
         }
       }
       if (!_isCurrent(generation, userId)) return;
+      final outbox = _favoriteOutbox;
+      if (outbox != null &&
+          !_favoritesReconciled &&
+          client.firstSyncCompleted) {
+        await outbox.reconcile(scope);
+        _favoritesReconciled = true;
+      }
+      await _reprojectFavorites(generation, userId, scope);
       final changed = _localChanged;
       _localChanged = false;
+      await _applyFavoriteSchedules();
       if (changed) {
         await _collections.cleanupRemovedFiles();
         if (!_isCurrent(generation, userId)) return;
@@ -972,6 +1006,188 @@ class UserSyncService {
     return null;
   }
 
+  /// 收藏的三个实体注册到同一套同步核心，每个实体只规划自己的类型。
+  List<(SyncEntityHandler, _InitialEntityPlanner)> _favoriteRegistrations(
+    int generation,
+    String userId,
+    FavoriteSyncRepository favorites,
+  ) {
+    Future<void> project(
+      SyncScope scope,
+      List<SyncAuthoritativeRecord> records,
+    ) async {
+      if (!_isCurrent(generation, userId)) throw StateError('同步账号已变化');
+      // 本机仍有未确认的同一收藏操作时不接收远端投影：该操作推送后会成为云端结果。
+      // 否则远端内容会覆盖本机待上传的内容，两端最终不一致。
+      final pending = {
+        for (final entry in await _repository.pendingMutations(scope))
+          (entry.mutation.entityType, entry.mutation.naturalKey),
+      };
+      _recordFavoriteProjections(
+        await favorites.projectRecords([
+          for (final record in records)
+            if (!pending.contains((record.entityType, record.naturalKey)))
+              record,
+        ]),
+      );
+    }
+
+    Future<void> restore(String entityType, String naturalKey) async {
+      if (!_isCurrent(generation, userId)) throw StateError('同步账号已变化');
+      _recordFavoriteProjections([
+        await favorites.restoreLocal(entityType, naturalKey),
+      ]);
+    }
+
+    return [
+      for (final entityType in const [
+        favoriteSentenceEntityType,
+        favoriteWordEntityType,
+        favoriteSenseGroupEntityType,
+      ])
+        (
+          FavoriteSyncHandler(
+            entityType: entityType,
+            projectRecords: project,
+            restoreLocal: restore,
+          ),
+          (
+            SyncScope scope,
+            InitialSyncStrategy strategy,
+            List<SyncAuthoritativeRecord> records, {
+            required bool isUpgrade,
+          }) => _planFavorites(
+            entityType,
+            scope,
+            strategy,
+            records,
+            isUpgrade: isUpgrade,
+          ),
+        ),
+    ];
+  }
+
+  /// 记录收藏投影的本机变化与调度提示。
+  void _recordFavoriteProjections(List<FavoriteProjection> projections) {
+    for (final projection in projections) {
+      if (projection.changesLocalData) _localChanged = true;
+      final change = projection.scheduleChange;
+      if (change != null) _favoriteScheduleHints.add(change);
+    }
+  }
+
+  /// 收藏的首次选择与补录，只处理 [entityType] 这一类收藏。
+  ///
+  /// 收藏跟随首次选择的策略：合并与补录上传本机独有的收藏；以云端为准时本机独有的收藏软删除；
+  /// 以本机为准时云端独有的收藏改为删除。仅本机收藏（音频不可同步）不参与比较。
+  Future<String?> _planFavorites(
+    String entityType,
+    SyncScope scope,
+    InitialSyncStrategy strategy,
+    List<SyncAuthoritativeRecord> records, {
+    required bool isUpgrade,
+  }) async {
+    final favorites = _favorites;
+    final outbox = _favoriteOutbox;
+    if (favorites == null || outbox == null) return null;
+    final local = {
+      for (final item in await favorites.syncableLocalItems())
+        if (item.entityType == entityType) item.naturalKey: item,
+    };
+    final cloudLive = {
+      for (final record in records)
+        if (record.entityType == entityType && !record.deleted)
+          record.naturalKey: record,
+    };
+    for (final entry in local.entries) {
+      if (cloudLive.containsKey(entry.key)) continue;
+      if (!isUpgrade && strategy == InitialSyncStrategy.cloud) {
+        _recordFavoriteProjections([
+          await favorites.projectRecord(
+            _favoriteDeletedRecord(entityType, entry.key),
+          ),
+        ]);
+        continue;
+      }
+      await outbox.enqueueUpsert(
+        scope,
+        entityType,
+        entry.key,
+        entry.value.data,
+      );
+    }
+    if (isUpgrade) return null;
+    if (strategy == InitialSyncStrategy.local) {
+      for (final naturalKey in cloudLive.keys) {
+        if (!local.containsKey(naturalKey)) {
+          await outbox.enqueueDelete(scope, entityType, naturalKey);
+        }
+      }
+    } else {
+      _recordFavoriteProjections(
+        await favorites.projectRecords(cloudLive.values.toList()),
+      );
+    }
+    return null;
+  }
+
+  SyncAuthoritativeRecord _favoriteDeletedRecord(
+    String entityType,
+    String naturalKey,
+  ) => SyncAuthoritativeRecord(
+    entityType: entityType,
+    naturalKey: naturalKey,
+    entityId: null,
+    serverVersion: 0,
+    deleted: true,
+    data: favoriteDeleteData(entityType, naturalKey),
+  );
+
+  /// 音频到达后补投影待挂载的收藏，并从本地字幕补全句子文字。在同步事务之外补全文字。
+  Future<void> _reprojectFavorites(
+    int generation,
+    String userId,
+    SyncScope scope,
+  ) async {
+    final favorites = _favorites;
+    if (favorites == null) return;
+    final records = (await _repository.authoritativeRecords(scope))
+        .where((record) => isFavoriteEntityType(record.entityType))
+        .toList();
+    final projections = await _repository.inSession(
+      () => _isCurrent(generation, userId),
+      () => favorites.reprojectPending(records),
+    );
+    _recordFavoriteProjections(projections);
+    final filled = await _repository.inSession(
+      () => _isCurrent(generation, userId),
+      favorites.backfillTexts,
+    );
+    if (filled > 0) _localChanged = true;
+  }
+
+  /// 应用本轮收藏的调度提示。应用前由 [applyFavoriteScheduleChanges] 以本机数据为准判断。
+  Future<void> _applyFavoriteSchedules() async {
+    if (_favoriteScheduleHints.isEmpty) return;
+    final changes = List<FavoriteScheduleChange>.of(_favoriteScheduleHints);
+    _favoriteScheduleHints.clear();
+    final apply = _favoriteSchedules;
+    if (apply != null) await apply(changes);
+  }
+
+  /// 明确退出：删除本机中属于该账号权威集合的收藏（不入队）。仅本机收藏保留。
+  Future<void> _clearFavoritesOfAccount(SyncScope scope) async {
+    final favorites = _favorites;
+    if (favorites == null) return;
+    final records = (await _repository.authoritativeRecords(scope))
+        .where((record) => isFavoriteEntityType(record.entityType))
+        .toList();
+    _favoriteScheduleHints.addAll(
+      await favorites.removeAccountFavorites(records),
+    );
+    await _applyFavoriteSchedules();
+  }
+
   Future<Set<String>> _prepareAddedEntities(
     int generation,
     String userId,
@@ -1153,6 +1369,7 @@ class UserSyncService {
         await _repository.renewClient(scope, discardSent: true);
       }
       await _collections.clearOwnedSubscriptions(userId);
+      await _clearFavoritesOfAccount(scope);
       await _podcasts?.clearOwners(only: userId, isCurrent: () => _loggingOut);
       await _refreshLocal();
       _userId = null;

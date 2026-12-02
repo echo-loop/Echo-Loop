@@ -237,7 +237,7 @@ void userSyncDeviceScenarios() {
       );
     });
 
-    _scenario('Bootstrap 不含墓碑的新设备再次订阅已取消的合集，不冲突', (s) async {
+    _scenario('Bootstrap 不含已删除订阅的新设备再次订阅已取消的合集，不冲突', (s) async {
       final a = await s.device('A');
       final b = await s.device('B');
       await s.show();

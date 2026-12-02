@@ -9820,7 +9820,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncScope.
   ///
   /// In en, this message translates to:
-  /// **'Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.'**
+  /// **'Subscriptions and favorites sync. Learning progress and audio files stay on this device.'**
   String get userSyncScope;
 
   /// No description provided for @userSyncCounts.
@@ -9850,7 +9850,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncRemovalWarning.
   ///
   /// In en, this message translates to:
-  /// **'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Saved words and chunks are kept. Learning records are not backed up to the cloud.'**
+  /// **'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Favorites synced from this account are removed from this device; favorites that exist only on this device are kept. Learning records are not backed up to the cloud.'**
   String get userSyncRemovalWarning;
 
   /// No description provided for @userSyncStart.

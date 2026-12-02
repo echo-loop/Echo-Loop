@@ -5528,7 +5528,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncScope =>
-      'Only collection subscriptions sync. Learning progress, favorites and audio files stay on this device.';
+      'Subscriptions and favorites sync. Learning progress and audio files stay on this device.';
 
   @override
   String userSyncCounts(int localCount, int cloudCount) {
@@ -5546,7 +5546,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncRemovalWarning =>
-      'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Saved words and chunks are kept. Learning records are not backed up to the cloud.';
+      'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Favorites synced from this account are removed from this device; favorites that exist only on this device are kept. Learning records are not backed up to the cloud.';
 
   @override
   String get userSyncStart => 'Start syncing';

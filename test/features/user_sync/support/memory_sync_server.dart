@@ -25,13 +25,8 @@ Map<String, Object?> remoteRecord(
 };
 
 class _ServerRecord {
-  _ServerRecord({
-    required this.subscribed,
-    this.version,
-    this.entityType = 'collection_subscription',
-  });
+  _ServerRecord({this.version, this.entityType = 'collection_subscription'});
   final String entityType;
-  bool subscribed;
 
   /// null 表示测试直接设定状态，版本取当前全局 seq。
   int? version;
@@ -80,10 +75,27 @@ class MemoryServer implements SyncRemoteDataSource {
 
   /// 默认合集的订阅状态；直接设置时版本取当前全局 seq。
   bool get subscribed => isSubscribed(collectionId);
-  set subscribed(bool value) =>
-      _records[collectionId] = _ServerRecord(subscribed: value);
+  set subscribed(bool value) => _setRecord(
+    collectionId,
+    subscribe: value,
+    entityType: 'collection_subscription',
+  );
 
-  bool isSubscribed(String id) => _records[id]?.subscribed ?? false;
+  bool isSubscribed(String id) => _records.containsKey(id);
+
+  /// 订阅写入记录；取消订阅删除记录，与服务端物理删除一致，不保留墓碑。
+  void _setRecord(
+    String id, {
+    required bool subscribe,
+    required String entityType,
+    int? version,
+  }) {
+    if (subscribe) {
+      _records[id] = _ServerRecord(version: version, entityType: entityType);
+    } else {
+      _records.remove(id);
+    }
+  }
 
   /// 模拟其它客户端直接改变订阅（变更没有本机来源编号）。
   void applyRemote(
@@ -93,10 +105,11 @@ class MemoryServer implements SyncRemoteDataSource {
   }) {
     if (isSubscribed(id) == subscribe) return;
     version++;
-    _records[id] = _ServerRecord(
-      subscribed: subscribe,
-      version: version,
+    _setRecord(
+      id,
+      subscribe: subscribe,
       entityType: entityType,
+      version: version,
     );
     changes.add({
       'seq': version,
@@ -142,15 +155,14 @@ class MemoryServer implements SyncRemoteDataSource {
       'items': pageToken == null
           ? [
               for (final MapEntry(key: id, value: record) in _records.entries)
-                if (record.subscribed)
-                  {
-                    ...remoteRecord(
-                      _versionOf(id)!,
-                      id: id,
-                      entityType: record.entityType,
-                    ),
-                    if (unknownEntity) 'entityType': 'future_entity',
-                  },
+                {
+                  ...remoteRecord(
+                    _versionOf(id)!,
+                    id: id,
+                    entityType: record.entityType,
+                  ),
+                  if (unknownEntity) 'entityType': 'future_entity',
+                },
             ]
           : [],
       'nextPageToken': pagedBootstrap && pageToken == null ? 'next' : null,
@@ -209,10 +221,11 @@ class MemoryServer implements SyncRemoteDataSource {
   ) {
     final id = mutation.naturalKey;
     version++;
-    _records[id] = _ServerRecord(
-      subscribed: subscribe,
-      version: version,
+    _setRecord(
+      id,
+      subscribe: subscribe,
       entityType: mutation.entityType,
+      version: version,
     );
     changes.add({
       'seq': version,

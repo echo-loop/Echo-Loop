@@ -243,7 +243,7 @@ void main() {
     expect((await repository.requireClient(scope)).committedMutationId, 0);
   });
 
-  test('权威版本守卫防止旧更新复活墓碑并按账号隔离', () async {
+  test('权威版本守卫防止旧更新复活已删除的记录并按账号隔离', () async {
     SyncAuthoritativeRecord record(int version, bool deleted) =>
         SyncAuthoritativeRecord(
           entityType: 'collection_subscription',

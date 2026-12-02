@@ -15,12 +15,15 @@ import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/data/community_sync_service.dart';
 import '../../remote_config/remote_config.dart';
 import '../../remote_config/remote_config_providers.dart';
+import '../application/favorite_schedule_sync.dart';
 import '../application/sync_manager.dart';
+import 'favorite_sync_providers.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
 import '../data/podcast_subscription_repository.dart';
 import '../data/subscription_collection_removal.dart';
+import '../../memory_scheduler/providers/memory_scheduler_providers.dart';
 import '../../podcast/podcast_repository.dart';
 
 final userSyncServiceProvider = Provider<UserSyncService>((ref) {
@@ -73,6 +76,16 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       }
 
       await Future.wait([refreshNext(), refreshNext()]);
+    },
+    favorites: ref.watch(favoriteSyncRepositoryProvider),
+    favoriteOutbox: ref.watch(favoriteSyncOutboxProvider),
+    favoriteSchedules: (changes) async {
+      if (!ref.mounted) return;
+      await applyFavoriteScheduleChanges(
+        ref.read(memorySchedulerProvider),
+        ref.read(favoriteSyncRepositoryProvider),
+        changes,
+      );
     },
     currentUserId: currentUserId,
     createRemote: (userId) {

@@ -198,12 +198,12 @@ void main() {
     expect(server.sent.length, 4);
   });
 
-  test('订阅不比较版本：Bootstrap 未带墓碑的设备再次订阅直接恢复', () async {
+  test('订阅不比较版本：Bootstrap 未返回已删除订阅的设备再次订阅直接恢复', () async {
     await a.enqueue('subscribe');
     await a.enqueue('unsubscribe');
     await a.manager.start(a.scope, synchronizeLocal: true);
     expect(server.subscribed, isFalse);
-    // B 的 Bootstrap 不含墓碑，只能以 baseVersion=null 订阅。
+    // B 的 Bootstrap 不含已删除的订阅，只能以 baseVersion=null 订阅。
     await b.manager.start(b.scope, synchronizeLocal: true);
     await b.enqueue('subscribe');
     await b.manager.requestSync();
@@ -355,7 +355,7 @@ void main() {
     expect((await a.repository.requireClient(a.scope)).pullCursor, 2);
   });
 
-  test('Push 后 Cursor 过期重建保留已知墓碑版本和待传操作', () async {
+  test('Push 后 Cursor 过期重建保留已知删除版本和待传操作', () async {
     await a.enqueue('subscribe');
     await a.manager.start(a.scope, synchronizeLocal: true);
     await a.enqueue('unsubscribe', baseVersion: 1);

@@ -5252,7 +5252,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncDataTitle => '同步数据';
 
   @override
-  String get userSyncScope => '当前只同步订阅关系，学习进度、收藏和音频文件暂不上云。';
+  String get userSyncScope => '当前同步订阅关系和收藏，学习进度和音频文件暂不上云。';
 
   @override
   String userSyncCounts(int localCount, int cloudCount) {
@@ -5270,7 +5270,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userSyncRemovalWarning =>
-      '替换订阅或退出会移除相应的社区合集、播客及其未共享的音频和学习记录。收藏词汇和意群会保留。学习记录尚未上云。';
+      '替换订阅或退出会移除相应的社区合集、播客及其未共享的音频和学习记录。账号同步来的收藏会从本机移除；仅本机的收藏会保留。学习记录尚未上云。';
 
   @override
   String get userSyncStart => '开始同步';
