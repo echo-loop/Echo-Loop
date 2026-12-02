@@ -35,6 +35,7 @@ class SyncLogRecorder {
     'UserSync',
     'UserSyncStore',
     'UserSyncSession',
+    'UserSyncProgress',
     'CommunityCollectionRepo',
     'Backup',
   };

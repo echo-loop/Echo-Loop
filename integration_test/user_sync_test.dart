@@ -3,10 +3,12 @@
 library;
 
 import 'helpers/test_main_setup.dart';
+import '../test/features/user_sync/support/favorite_review_sync_scenarios.dart';
 import '../test/features/user_sync/support/user_sync_device_scenarios.dart';
 
 void main() {
   setupIntegrationTestBinding();
   registerCommonSetUpAll();
   userSyncDeviceScenarios();
+  favoriteReviewSyncScenarios();
 }

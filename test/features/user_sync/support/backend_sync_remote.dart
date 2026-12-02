@@ -139,12 +139,14 @@ class BackendSyncRemote implements SyncRemoteDataSource {
   Future<SyncBootstrapResponse> bootstrap({
     String? pageToken,
     int limit = 200,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) {
     _checkNetwork();
     return _client.bootstrap(
       pageToken: pageToken,
       limit: limit,
+      entityTypes: entityTypes,
       cancelToken: cancelToken,
     );
   }
@@ -154,6 +156,7 @@ class BackendSyncRemote implements SyncRemoteDataSource {
     required String clientId,
     required int cursor,
     int limit = 100,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) {
     _checkNetwork();
@@ -161,6 +164,7 @@ class BackendSyncRemote implements SyncRemoteDataSource {
       clientId: clientId,
       cursor: cursor,
       limit: limit,
+      entityTypes: entityTypes,
       cancelToken: cancelToken,
     );
   }

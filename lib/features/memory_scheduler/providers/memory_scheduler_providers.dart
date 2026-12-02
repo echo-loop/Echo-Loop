@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../database/providers.dart';
+import '../../user_sync/providers/favorite_sync_providers.dart';
 import '../adapters/fsrs/fsrs_memory_model_adapter.dart';
 import '../application/default_memory_scheduler.dart';
 import '../application/memory_model_registry.dart';
@@ -38,11 +39,14 @@ final memoryModelRegistryProvider = Provider<MemoryModelRegistry>((ref) {
   ]);
 });
 
-/// 调度快照和事件的 Drift Repository。
+/// 调度快照和事件的 Drift Repository。评分与收藏复习的同步待传操作同事务提交。
 final memoryScheduleRepositoryProvider = Provider<MemoryScheduleRepository>((
   ref,
 ) {
-  return DriftMemoryScheduleRepository(ref.watch(appDatabaseProvider));
+  return DriftMemoryScheduleRepository(
+    ref.watch(appDatabaseProvider),
+    reviewListener: ref.watch(favoriteReviewSyncOutboxProvider),
+  );
 });
 
 /// 调度 ID 的生产生成器。

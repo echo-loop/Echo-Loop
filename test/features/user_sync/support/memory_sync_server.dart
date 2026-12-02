@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
@@ -32,6 +33,45 @@ class _ServerRecord {
   int? version;
 }
 
+/// 未声明实体类型的旧客户端可见的实体（契约 §2.4）。
+const legacyEntityTypes = {
+  'collection_subscription',
+  'podcast_subscription',
+  'favorite_sentence',
+  'favorite_word',
+  'favorite_sense_group',
+};
+
+const _subscriptionEntityTypes = {
+  'collection_subscription',
+  'podcast_subscription',
+};
+
+const _favoriteKeyFields = {
+  'favorite_sentence': 'memorySubjectId',
+  'favorite_word': 'word',
+  'favorite_sense_group': 'phraseText',
+};
+
+const _favoriteKinds = {
+  'sentence': 'favorite_sentence',
+  'word': 'favorite_word',
+  'sense_group': 'favorite_sense_group',
+};
+
+/// 收藏与学习进度实体的服务端记录：业务载荷与版本。
+class _DataRecord {
+  _DataRecord(this.payload, this.version);
+  final Map<String, Object?> payload;
+  final int version;
+}
+
+/// 规范化 JSON：键排序、无空白，独立于客户端实现，用于核对两端的排序规则。
+String _canonical(Map<String, Object?> payload) {
+  final keys = payload.keys.toList()..sort();
+  return jsonEncode({for (final key in keys) key: payload[key]});
+}
+
 /// 模拟账号共享服务端，与后端同步协议语义一致：
 /// 订阅是幂等的集合加入（不比较版本），取消订阅必须版本匹配；
 /// Pull 只向产生变更的客户端返回来源 Mutation ID。
@@ -43,6 +83,12 @@ class MemoryServer implements SyncRemoteDataSource {
   final List<SyncMutation> sent = [];
   final List<String> calls = [];
   final Map<String, _ServerRecord> _records = {};
+
+  /// 收藏与学习进度实体，按（实体类型，自然键）索引。
+  final Map<(String, String), _DataRecord> _data = {};
+
+  /// 每次 Bootstrap 或 Pull 声明的实体类型（null 表示未声明的旧客户端）。
+  final List<Set<String>?> declaredEntityTypes = [];
 
   /// 这些合集的订阅返回 COLLECTION_NOT_SUBSCRIBABLE（已下架）。
   final Set<String> unsubscribable = {};
@@ -143,9 +189,12 @@ class MemoryServer implements SyncRemoteDataSource {
   Future<SyncBootstrapResponse> bootstrap({
     String? pageToken,
     int limit = 200,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) async {
     calls.add('bootstrap');
+    declaredEntityTypes.add(entityTypes);
+    final visible = entityTypes ?? legacyEntityTypes;
     checkNetwork();
     if (pageToken != null && failBootstrapPage) throw StateError('模拟第二页失败');
     if (pageToken == null) bootstrapBase = version;
@@ -155,14 +204,19 @@ class MemoryServer implements SyncRemoteDataSource {
       'items': pageToken == null
           ? [
               for (final MapEntry(key: id, value: record) in _records.entries)
-                {
-                  ...remoteRecord(
-                    _versionOf(id)!,
-                    id: id,
-                    entityType: record.entityType,
-                  ),
-                  if (unknownEntity) 'entityType': 'future_entity',
-                },
+                if (visible.contains(record.entityType))
+                  {
+                    ...remoteRecord(
+                      _versionOf(id)!,
+                      id: id,
+                      entityType: record.entityType,
+                    ),
+                    if (unknownEntity) 'entityType': 'future_entity',
+                  },
+              for (final MapEntry(key: (type, key), value: record)
+                  in _data.entries)
+                if (visible.contains(type))
+                  _dataRecord(type, key, record.payload, record.version),
             ]
           : [],
       'nextPageToken': pagedBootstrap && pageToken == null ? 'next' : null,
@@ -174,9 +228,12 @@ class MemoryServer implements SyncRemoteDataSource {
     required String clientId,
     required int cursor,
     int limit = 100,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) async {
     calls.add('pull');
+    declaredEntityTypes.add(entityTypes);
+    final visible = entityTypes ?? legacyEntityTypes;
     checkNetwork();
     if (expiredPulls > 0) {
       expiredPulls--;
@@ -187,12 +244,26 @@ class MemoryServer implements SyncRemoteDataSource {
       );
     }
     await pullGate?.future;
+    // 未声明的实体类型不下发，但 Cursor 仍越过它们前进。
     final remaining = changes
-        .where((change) => syncInteger(change['seq']) > cursor)
+        .where(
+          (change) =>
+              syncInteger(change['seq']) > cursor &&
+              visible.contains(change['entityType']),
+        )
         .toList();
     final page = remaining.take(1).toList();
-    final next = page.isEmpty ? version : page.last['seq'];
     final more = remaining.length > page.length;
+    // 最后一页时 Cursor 前进到已扫描的最新变更（含未声明而跳过的类型）。
+    final scanned = changes
+        .map((change) => syncInteger(change['seq']))
+        .where((seq) => seq > cursor)
+        .fold<int>(cursor, (max, seq) => seq > max ? seq : max);
+    final next = page.isEmpty
+        ? version
+        : more
+        ? page.last['seq']
+        : scanned;
     return SyncPullResponse.fromJson({
       'changes': [
         for (final change in page)
@@ -248,6 +319,9 @@ class MemoryServer implements SyncRemoteDataSource {
   }
 
   Map<String, Object?> _process(String clientId, SyncMutation mutation) {
+    if (!_subscriptionEntityTypes.contains(mutation.entityType)) {
+      return _processData(clientId, mutation);
+    }
     final id = mutation.naturalKey;
     final subscribe = mutation.action == 'subscribe';
     final current = _versionOf(id);
@@ -286,6 +360,217 @@ class MemoryServer implements SyncRemoteDataSource {
       };
     }
     return _apply(clientId, mutation, false);
+  }
+
+  /// 服务端当前的业务载荷（不含版本）；不存在时为 null。
+  Map<String, Object?>? dataOf(String entityType, String naturalKey) =>
+      _data[(entityType, naturalKey)]?.payload;
+
+  /// 某类实体当前的全部自然键。
+  Set<String> keysOf(String entityType) => {
+    for (final (type, key) in _data.keys)
+      if (type == entityType) key,
+  };
+
+  /// 模拟其它客户端直接写入（变更没有本机来源编号）。
+  void applyRemoteData(
+    String entityType,
+    String naturalKey,
+    Map<String, Object?>? payload,
+  ) {
+    if (payload == null) {
+      _deleteData(entityType, naturalKey, origin: null);
+    } else {
+      _writeData(entityType, naturalKey, payload, origin: null);
+    }
+  }
+
+  Map<String, Object?> _dataRecord(
+    String entityType,
+    String naturalKey,
+    Map<String, Object?> payload,
+    int version, {
+    bool deleted = false,
+  }) => {
+    'entityType': entityType,
+    'entityId': 'server-$entityType-$naturalKey',
+    'naturalKey': naturalKey,
+    'operation': deleted ? 'delete' : 'upsert',
+    'data': {...payload, 'serverVersion': version},
+  };
+
+  int _writeData(
+    String entityType,
+    String naturalKey,
+    Map<String, Object?> payload, {
+    required (String, int)? origin,
+  }) {
+    version++;
+    _data[(entityType, naturalKey)] = _DataRecord(
+      Map.unmodifiable(payload),
+      version,
+    );
+    changes.add({
+      'seq': version,
+      ..._dataRecord(entityType, naturalKey, payload, version),
+      if (origin != null) 'originClientId': origin.$1,
+      if (origin != null) 'originMutationId': origin.$2,
+    });
+    return version;
+  }
+
+  int _deleteData(
+    String entityType,
+    String naturalKey, {
+    required (String, int)? origin,
+  }) {
+    _data.remove((entityType, naturalKey));
+    version++;
+    changes.add({
+      'seq': version,
+      ..._dataRecord(
+        entityType,
+        naturalKey,
+        _deletePayload(entityType, naturalKey),
+        version,
+        deleted: true,
+      ),
+      if (origin != null) 'originClientId': origin.$1,
+      if (origin != null) 'originMutationId': origin.$2,
+    });
+    // 收藏删除时在同一事务内级联删除其复习快照（契约 §4.1）。
+    final kind = _favoriteKinds.entries
+        .where((entry) => entry.value == entityType)
+        .firstOrNull
+        ?.key;
+    if (kind != null &&
+        _data.containsKey(('favorite_review', '$kind/$naturalKey'))) {
+      _deleteData('favorite_review', '$kind/$naturalKey', origin: null);
+    }
+    return version;
+  }
+
+  Map<String, Object?> _deletePayload(String entityType, String naturalKey) {
+    final keyField = _favoriteKeyFields[entityType];
+    if (keyField != null) return {keyField: naturalKey};
+    if (entityType == 'favorite_review') {
+      final slash = naturalKey.indexOf('/');
+      return {
+        'favoriteKind': naturalKey.substring(0, slash),
+        'favoriteKey': naturalKey.substring(slash + 1),
+      };
+    }
+    throw StateError('模拟服务端不支持删除 $entityType');
+  }
+
+  Map<String, Object?> _result(
+    SyncMutation mutation,
+    String status, {
+    int? serverVersion,
+  }) => {
+    'mutationId': mutation.mutationId,
+    'status': status,
+    'naturalKey': mutation.naturalKey,
+    'entityId': serverVersion == null
+        ? null
+        : 'server-${mutation.entityType}-${mutation.naturalKey}',
+    'serverVersion': serverVersion,
+  };
+
+  Map<String, Object?> _conflict(
+    SyncMutation mutation,
+    String currentState,
+    int currentVersion,
+  ) => {
+    'mutationId': mutation.mutationId,
+    'status': 'conflict',
+    'naturalKey': mutation.naturalKey,
+    'entityId': 'server-${mutation.entityType}-${mutation.naturalKey}',
+    'currentState': currentState,
+    'currentServerVersion': currentVersion,
+  };
+
+  Map<String, Object?> _rejected(SyncMutation mutation, String code) => {
+    'mutationId': mutation.mutationId,
+    'status': 'rejected',
+    'naturalKey': mutation.naturalKey,
+    'code': code,
+    'message': '模拟拒绝',
+  };
+
+  /// 收藏（后写入者胜出）、收藏复习快照（排序键 LWW）与复习事件（追加）的处理规则。
+  Map<String, Object?> _processData(String clientId, SyncMutation mutation) {
+    final type = mutation.entityType;
+    final key = mutation.naturalKey;
+    final origin = (clientId, mutation.mutationId);
+    final current = _data[(type, key)];
+    if (mutation.action == 'delete') {
+      if (type == 'favorite_review_event') {
+        return _rejected(mutation, 'INVALID_OPERATION');
+      }
+      if (current == null) return _result(mutation, 'noop');
+      if (mutation.baseVersion != current.version) {
+        return _conflict(
+          mutation,
+          _favoriteKeyFields.containsKey(type) ? 'favorited' : 'present',
+          current.version,
+        );
+      }
+      return _result(
+        mutation,
+        'applied',
+        serverVersion: _deleteData(type, key, origin: origin),
+      );
+    }
+    final payload = mutation.data;
+    final sameContent =
+        current != null && _canonical(current.payload) == _canonical(payload);
+    if (sameContent) {
+      return _result(mutation, 'noop', serverVersion: current.version);
+    }
+    switch (type) {
+      case 'favorite_sentence' || 'favorite_word' || 'favorite_sense_group':
+        break;
+      case 'favorite_review':
+        final favoriteType = _favoriteKinds[payload['favoriteKind']];
+        if (favoriteType == null ||
+            !_data.containsKey((favoriteType, payload['favoriteKey']))) {
+          return _rejected(mutation, 'FAVORITE_NOT_FOUND');
+        }
+        if (current != null && !_isNewerReview(payload, current.payload)) {
+          return _conflict(mutation, 'present', current.version);
+        }
+      case 'favorite_review_event':
+        if (current != null) {
+          return _conflict(mutation, 'present', current.version);
+        }
+      default:
+        return _rejected(mutation, 'UNKNOWN_ENTITY_TYPE');
+    }
+    return _result(
+      mutation,
+      'applied',
+      serverVersion: _writeData(type, key, payload, origin: origin),
+    );
+  }
+
+  /// 主排序键 reviewCount，次排序键 lastReviewedAt（缺失最小），最后比较规范化 JSON。
+  bool _isNewerReview(
+    Map<String, Object?> submitted,
+    Map<String, Object?> stored,
+  ) {
+    final byCount = (submitted['reviewCount']! as int).compareTo(
+      stored['reviewCount']! as int,
+    );
+    if (byCount != 0) return byCount > 0;
+    final a = submitted['lastReviewedAt'] as String?;
+    final b = stored['lastReviewedAt'] as String?;
+    if (a != b) {
+      if (a == null) return false;
+      if (b == null) return true;
+      return a.compareTo(b) > 0;
+    }
+    return _canonical(submitted).compareTo(_canonical(stored)) > 0;
   }
 
   @override

@@ -5,6 +5,7 @@ import '../../../database/app_database.dart'
     hide MemoryReviewEvent, MemorySchedule;
 import '../../../database/app_database.dart' as database show MemoryReviewEvent;
 import '../../../database/daos/memory_schedule_dao.dart';
+import '../application/memory_review_commit_listener.dart';
 import '../application/memory_schedule_repository.dart';
 import '../domain/memory_review_event.dart';
 import '../domain/memory_schedule.dart';
@@ -17,11 +18,17 @@ import 'memory_schedule_mapper.dart';
 /// 将调度快照和评分事件在同一 Drift 事务中持久化。
 final class DriftMemoryScheduleRepository implements MemoryScheduleRepository {
   /// 创建 Repository；数据库连接的生命周期仍由调用方拥有。
-  DriftMemoryScheduleRepository(this._database, {MemoryScheduleMapper? mapper})
-    : _mapper = mapper ?? MemoryScheduleMapper();
+  ///
+  /// [reviewListener] 在评分事务内收到已提交的快照与事件；为 null 时行为与原先一致。
+  DriftMemoryScheduleRepository(
+    this._database, {
+    MemoryScheduleMapper? mapper,
+    this._reviewListener,
+  }) : _mapper = mapper ?? MemoryScheduleMapper();
 
   final AppDatabase _database;
   final MemoryScheduleMapper _mapper;
+  final MemoryReviewCommitListener? _reviewListener;
 
   MemoryScheduleDao get _dao => _database.memoryScheduleDao;
 
@@ -162,6 +169,7 @@ final class DriftMemoryScheduleRepository implements MemoryScheduleRepository {
         createdAt: commit.event.createdAt,
       );
       await _dao.insertEvent(_mapper.eventToCompanion(event));
+      await _reviewListener?.onReviewCommitted(commit.after, event);
       return MemoryReviewResult(
         schedule: commit.after,
         event: event,

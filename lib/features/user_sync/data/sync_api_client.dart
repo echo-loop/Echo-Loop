@@ -30,16 +30,20 @@ class SyncApiException implements Exception {
   String toString() => 'SyncApiException(status=$statusCode, code=$code)';
 }
 
+/// [entityTypes] 为客户端声明支持的实体类型（契约 §2.4）；为 null 时不声明，
+/// 服务端按旧客户端只返回早期的五种实体。
 abstract interface class SyncRemoteDataSource {
   Future<SyncBootstrapResponse> bootstrap({
     String? pageToken,
     int limit = 200,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   });
   Future<SyncPullResponse> pull({
     required String clientId,
     required int cursor,
     int limit = 100,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   });
   Future<SyncPushResponse> push({
@@ -111,6 +115,7 @@ class SyncApiClient implements SyncRemoteDataSource {
   Future<SyncBootstrapResponse> bootstrap({
     String? pageToken,
     int limit = 200,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) async {
     _validateLimit(limit, 500);
@@ -121,6 +126,7 @@ class SyncApiClient implements SyncRemoteDataSource {
         queryParameters: {
           if (pageToken != null) 'pageToken': pageToken,
           'limit': limit,
+          ...?_entityTypesQuery(entityTypes),
         },
         options: authRetryOnceOptions(),
         cancelToken: cancelToken,
@@ -138,6 +144,7 @@ class SyncApiClient implements SyncRemoteDataSource {
     required String clientId,
     required int cursor,
     int limit = 100,
+    Set<String>? entityTypes,
     CancelToken? cancelToken,
   }) async {
     syncClientId(clientId);
@@ -150,6 +157,7 @@ class SyncApiClient implements SyncRemoteDataSource {
           'clientId': clientId,
           'cursor': cursor,
           'limit': limit,
+          ...?_entityTypesQuery(entityTypes),
         },
         options: authRetryOnceOptions(),
         cancelToken: cancelToken,
@@ -261,6 +269,17 @@ class SyncApiClient implements SyncRemoteDataSource {
     } on HttpException {
       return null;
     }
+  }
+
+  /// 逗号分隔、排序后的实体类型，请求内容与声明顺序无关。
+  Map<String, Object?>? _entityTypesQuery(Set<String>? entityTypes) {
+    if (entityTypes == null) return null;
+    final types = entityTypes.toList()..sort();
+    if (types.isEmpty ||
+        types.any((type) => syncString(type, maxLength: 64).contains(','))) {
+      throw ArgumentError.value(entityTypes, 'entityTypes', '实体类型声明无效');
+    }
+    return {'entityTypes': types.join(',')};
   }
 
   void _validateLimit(int value, int max) {

@@ -81,6 +81,8 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     },
     favorites: ref.watch(favoriteSyncRepositoryProvider),
     favoriteOutbox: ref.watch(favoriteSyncOutboxProvider),
+    favoriteReviews: ref.watch(favoriteReviewSyncRepositoryProvider),
+    favoriteReviewOutbox: ref.watch(favoriteReviewSyncOutboxProvider),
     favoriteSchedules: (changes) async {
       if (!ref.mounted) return;
       await applyFavoriteScheduleChanges(

@@ -105,6 +105,35 @@ void main() {
     expect(page.nextPageToken, 'next-page');
   });
 
+  test('声明实体类型时 Bootstrap 与 Pull 携带排序后的逗号分隔列表', () async {
+    adapter.body = {
+      'baseCursor': 0,
+      'items': <Object?>[],
+      'nextPageToken': null,
+    };
+    await api.bootstrap(
+      entityTypes: {'favorite_review_event', 'collection_subscription'},
+    );
+    adapter.body = pullBody();
+    await api.pull(
+      clientId: 'client-1',
+      cursor: 0,
+      entityTypes: {'favorite_review', 'collection_subscription'},
+    );
+    expect(
+      adapter.requests.first.queryParameters['entityTypes'],
+      'collection_subscription,favorite_review_event',
+    );
+    expect(
+      adapter.requests.last.queryParameters['entityTypes'],
+      'collection_subscription,favorite_review',
+    );
+    await expectLater(
+      api.pull(clientId: 'client-1', cursor: 0, entityTypes: {'a,b'}),
+      throwsArgumentError,
+    );
+  });
+
   test('Pull 分别保留处理水位和安全确认水位', () async {
     adapter.body = {
       'changes': [

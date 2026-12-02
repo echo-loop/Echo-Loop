@@ -1,9 +1,12 @@
 import 'package:drift/native.dart';
-import 'package:echo_loop/database/app_database.dart' hide MemorySchedule;
+import 'package:echo_loop/database/app_database.dart'
+    hide MemorySchedule, MemoryReviewEvent;
+import 'package:echo_loop/features/memory_scheduler/application/memory_review_commit_listener.dart';
 import 'package:echo_loop/features/memory_scheduler/application/memory_schedule_repository.dart';
 import 'package:echo_loop/features/memory_scheduler/config/memory_profiles.dart';
 import 'package:echo_loop/features/memory_scheduler/data/drift_memory_schedule_repository.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
+import 'package:echo_loop/features/memory_scheduler/domain/memory_review_event.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_schedule.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_scheduler_commands.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_scheduler_exceptions.dart';
@@ -126,6 +129,46 @@ void main() {
     expect(stored?.revision, 1);
   });
 
+  test('评分提交观察者在同一事务内收到快照与事件，抛出异常时整次评分回滚', () async {
+    final before = _schedule(id: 'schedule-1', subjectId: 'one');
+    await repository.createIfAbsent(before);
+    final listener = _RecordingListener(database);
+    repository = DriftMemoryScheduleRepository(
+      database,
+      reviewListener: listener,
+    );
+    final reviewedAt = DateTime.utc(2026, 7, 26, 9);
+    MemoryReviewCommit commit(String operationId) => MemoryReviewCommit(
+      before: before,
+      after: _reviewed(before),
+      event: MemoryReviewEventDraft(
+        id: 'event-$operationId',
+        operationId: operationId,
+        rating: MemoryRating.good,
+        isLapse: false,
+        reviewedAt: reviewedAt,
+        responseTime: null,
+        dueBefore: before.dueAt,
+        createdAt: reviewedAt,
+      ),
+      expectedRevision: before.revision,
+    );
+
+    listener.failure = StateError('入队失败');
+    await expectLater(
+      repository.commitReview(commit('operation-1')),
+      throwsStateError,
+    );
+    expect((await repository.getBySubject(before.subject))?.revision, 0);
+    expect(await repository.getEvents(before.id), isEmpty);
+
+    listener.failure = null;
+    await repository.commitReview(commit('operation-2'));
+    expect(listener.received, ['schedule-1:1:operation-2']);
+    // 观察者被调用时事件已在同一事务中可见。
+    expect(listener.eventVisible, isTrue);
+  });
+
   test('评分 revision 过期时不写入事件', () async {
     final before = _schedule(id: 'schedule-1', subjectId: 'one');
     await repository.createIfAbsent(before);
@@ -218,4 +261,30 @@ MemorySchedule _reviewed(MemorySchedule before) {
     modelState: const <String, Object?>{'state': 'after'},
     archivedAt: null,
   );
+}
+
+/// 记录评分提交观察者收到的内容；可注入失败以验证回滚。
+final class _RecordingListener implements MemoryReviewCommitListener {
+  _RecordingListener(this._database);
+
+  final AppDatabase _database;
+  final received = <String>[];
+  Object? failure;
+  bool eventVisible = false;
+
+  @override
+  Future<void> onReviewCommitted(
+    MemorySchedule schedule,
+    MemoryReviewEvent event,
+  ) async {
+    final failure = this.failure;
+    if (failure != null) throw failure;
+    eventVisible =
+        await _database.memoryScheduleDao.getEventByOperation(
+          scheduleId: schedule.id,
+          operationId: event.operationId,
+        ) !=
+        null;
+    received.add('${schedule.id}:${schedule.revision}:${event.operationId}');
+  }
 }

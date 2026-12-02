@@ -45,7 +45,12 @@ class SyncManager {
       }
       _handlers[handler.entityType] = handler;
     }
+    _declaredEntityTypes = Set.unmodifiable(_handlers.keys);
   }
+
+  /// 向服务端声明的实体类型（契约 §2.4），由已注册的 Handler 派生：
+  /// 只声明能解析的类型，服务端不会下发本机无法处理的实体。
+  late final Set<String> _declaredEntityTypes;
 
   /// 在最后一页投影前准备新增实体，同一事务内重新读取入队结果。
   final Future<Set<String>> Function(SyncScope scope, bool complete)?
@@ -321,7 +326,8 @@ class SyncManager {
     var client = await _repository.requireClient(scope);
     if (!isCurrent()) return;
     try {
-      if (!client.bootstrapCompleted) {
+      if (!client.bootstrapCompleted ||
+          await _needsEntityBootstrap(scope, isCurrent)) {
         await _bootstrap(scope, cancel, isCurrent);
       } else {
         await _pull(scope, cancel, isCurrent);
@@ -420,6 +426,20 @@ class SyncManager {
     }
   }
 
+  /// 升级后新增的实体从未随旧 Cursor 下发，增量 Pull 拿不到其它设备的存量记录；
+  /// 计划尚未纳入这些实体时改为完整 Bootstrap，在最后一页事务内补录并更新计划。
+  Future<bool> _needsEntityBootstrap(
+    SyncScope scope,
+    bool Function() isCurrent,
+  ) async {
+    final prepare = prepareEntities;
+    if (!_synchronizeLocal || prepare == null) return false;
+    final missing = await prepare(scope, false);
+    if (missing.isEmpty || !isCurrent()) return false;
+    _log('新增同步实体需要完整拉取 event=entity_bootstrap count=${missing.length}');
+    return true;
+  }
+
   bool _matchesIntent(
     SyncAuthoritativeRecord? baseline,
     SyncMutation mutation,
@@ -467,6 +487,7 @@ class SyncManager {
       final page = await _remote.pull(
         clientId: scope.clientId,
         cursor: cursor,
+        entityTypes: _declaredEntityTypes,
         cancelToken: cancel,
       );
       if (!isCurrent()) return;
@@ -527,6 +548,7 @@ class SyncManager {
       if (!isCurrent()) return;
       final page = await _remote.bootstrap(
         pageToken: token,
+        entityTypes: _declaredEntityTypes,
         cancelToken: cancel,
       );
       if (!isCurrent()) return;
@@ -554,6 +576,7 @@ class SyncManager {
       page = await _remote.pull(
         clientId: scope.clientId,
         cursor: cursor,
+        entityTypes: _declaredEntityTypes,
         cancelToken: cancel,
       );
       if (!isCurrent()) return;

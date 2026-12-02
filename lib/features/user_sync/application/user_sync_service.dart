@@ -9,10 +9,12 @@ import '../../podcast/podcast_sync_key.dart';
 import '../../../models/collection.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
+import '../data/favorite_review_sync_repository.dart';
 import '../data/favorite_sync_repository.dart';
 import '../domain/collection_subscription_sync_handler.dart';
 import '../domain/favorite_sync_handler.dart';
 import '../domain/favorite_sync_model.dart';
+import 'favorite_review_sync.dart';
 import 'favorite_sync_outbox.dart';
 import '../domain/initial_sync_plan.dart';
 import '../domain/podcast_subscription_sync_handler.dart';
@@ -148,9 +150,16 @@ class UserSyncService {
     this._favorites,
     this._favoriteOutbox,
     this._favoriteSchedules,
+    this._favoriteReviews,
+    this._favoriteReviewOutbox,
   });
 
   final FavoriteSyncRepository? _favorites;
+  final FavoriteReviewSyncRepository? _favoriteReviews;
+  final FavoriteReviewSyncOutbox? _favoriteReviewOutbox;
+
+  /// 当前会话的收藏复习接入；未提供收藏复习依赖时为 null。
+  FavoriteReviewSyncRegistration? _favoriteReviewSync;
   final FavoriteSyncOutbox? _favoriteOutbox;
 
   /// 应用收藏调度变化的入口，在同步事务提交之后调用。
@@ -335,6 +344,43 @@ class UserSyncService {
         registrations.addAll(
           _favoriteRegistrations(generation, userId, favorites),
         );
+      }
+      _favoriteReviewSync = null;
+      final reviews = _favoriteReviews;
+      final reviewOutbox = _favoriteReviewOutbox;
+      if (favorites != null && reviews != null && reviewOutbox != null) {
+        final reviewSync = FavoriteReviewSyncRegistration(
+          repository: _repository,
+          reviews: reviews,
+          outbox: reviewOutbox,
+          ensureCurrent: () {
+            if (!_isCurrent(generation, userId)) {
+              throw StateError('同步账号已变化');
+            }
+          },
+          onLocalChanged: () => _localChanged = true,
+        );
+        _favoriteReviewSync = reviewSync;
+        for (final handler in [
+          reviewSync.snapshotHandler,
+          reviewSync.eventHandler,
+        ]) {
+          registrations.add((
+            handler,
+            (
+              SyncScope scope,
+              InitialSyncStrategy strategy,
+              List<SyncAuthoritativeRecord> records, {
+              required bool isUpgrade,
+            }) => reviewSync.plan(
+              handler.entityType,
+              scope,
+              strategy,
+              records,
+              isUpgrade: isUpgrade,
+            ),
+          ));
+        }
       }
       _entityPlanners = {
         for (final (handler, planner) in registrations)
@@ -707,6 +753,7 @@ class UserSyncService {
           !_favoritesReconciled &&
           client.firstSyncCompleted) {
         await outbox.reconcile(scope);
+        await _favoriteReviewSync?.reconcile(scope);
         _favoritesReconciled = true;
       }
       await _reprojectFavorites(generation, userId, scope);
@@ -1162,6 +1209,15 @@ class UserSyncService {
       () => favorites.reprojectPending(records),
     );
     _recordFavoriteProjections(projections);
+    final reviewSync = _favoriteReviewSync;
+    if (reviewSync != null &&
+        projections.any((projection) => projection.changesLocalData)) {
+      // 收藏晚到：收藏投影后补投影其复习快照与事件。
+      await _repository.inSession(
+        () => _isCurrent(generation, userId),
+        () => reviewSync.reproject(scope),
+      );
+    }
     final filled = await _repository.inSession(
       () => _isCurrent(generation, userId),
       favorites.backfillTexts,
@@ -1184,6 +1240,14 @@ class UserSyncService {
     if (favorites == null) return;
     _favoriteScheduleHints.addAll(await favorites.removeAllFavorites());
     await _applyFavoriteSchedules();
+    // 复习状态属于账号数据：清空收藏的调度与评分事件，重新登录后由云端下发。
+    final cleared = await _favoriteReviews?.clearAll();
+    if (cleared != null) {
+      AppLogger.log(
+        'UserSyncProgress',
+        'event=progress_cleared entityType=favorite_review count=$cleared',
+      );
+    }
   }
 
   Future<Set<String>> _prepareAddedEntities(

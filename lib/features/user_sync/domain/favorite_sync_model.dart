@@ -336,6 +336,9 @@ final _uuidPattern = RegExp(
   r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
 );
 
+/// 收藏句记忆主体 ID 的规范形式（小写 UUID），复习实体的键与收藏句保持一致。
+String normalizeFavoriteSubjectId(String value) => _uuid(value);
+
 String _uuid(String value) {
   if (!_uuidPattern.hasMatch(value)) {
     throw const FormatException('收藏 UUID 无效');
