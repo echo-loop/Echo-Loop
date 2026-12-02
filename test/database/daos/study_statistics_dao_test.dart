@@ -58,12 +58,23 @@ void main() {
     var row = await db.dailyStudyRecordDao.getByDate(date);
     expect(row?.studyTimeMilliseconds, 1200);
     expect(row?.studyTimeSeconds, 0);
+    // 旧库升级后的形态：每日行保留旧秒字段，时长已迁移为占位拥有者行。
     await db
         .into(db.dailyStudyRecords)
         .insert(
           DailyStudyRecordsCompanion.insert(
             date: DateTime(2026, 9, 9),
             studyTimeSeconds: const Value(2),
+            studyTimeMilliseconds: const Value(2000),
+          ),
+        );
+    await db
+        .into(db.studyTimeOwnerRecords)
+        .insert(
+          StudyTimeOwnerRecordsCompanion.insert(
+            ownerId: 'local',
+            date: DateTime(2026, 9, 9),
+            stage: '',
             studyTimeMilliseconds: const Value(2000),
           ),
         );

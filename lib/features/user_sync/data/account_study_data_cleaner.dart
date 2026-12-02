@@ -8,10 +8,13 @@ class AccountStudyDataCleaner {
 
   final AppDatabase _db;
 
-  /// 在同一事务中清空日统计、阶段统计、已学词形与查词历史。
+  /// 在同一事务中清空日统计、阶段统计、学习时长拥有者行、已学词形与查词历史。
+  ///
+  /// 拥有者行包含其它设备同步来的时长，重新登录后由云端重新下发。
   Future<void> clear() => _db.transaction(() async {
     await _db.delete(_db.dailyStudyRecords).go();
     await _db.delete(_db.dailyStageStudyRecords).go();
+    await _db.delete(_db.studyTimeOwnerRecords).go();
     await _db.delete(_db.learnedWordForms).go();
     await _db.delete(_db.lookupHistories).go();
   });

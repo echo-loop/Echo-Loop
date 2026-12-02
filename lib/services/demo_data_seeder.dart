@@ -162,6 +162,9 @@ class DemoDataSeeder {
 
       // 9. 插入每日分阶段学习记录
       await _seedDailyStageStudyRecords(now);
+
+      // 10. 时长合计由拥有者行派生：把演示时长记为本机占位拥有者，后续学习在其上累加。
+      await db.studyStatisticsDao.adoptTotalsAsLocalOwner();
     });
   }
 

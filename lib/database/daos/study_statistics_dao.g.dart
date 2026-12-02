@@ -10,6 +10,8 @@ mixin _$StudyStatisticsDaoMixin on DatabaseAccessor<AppDatabase> {
       attachedDatabase.dailyStageStudyRecords;
   $LearnedWordFormsTable get learnedWordForms =>
       attachedDatabase.learnedWordForms;
+  $StudyTimeOwnerRecordsTable get studyTimeOwnerRecords =>
+      attachedDatabase.studyTimeOwnerRecords;
   StudyStatisticsDaoManager get managers => StudyStatisticsDaoManager(this);
 }
 
@@ -30,5 +32,10 @@ class StudyStatisticsDaoManager {
       $$LearnedWordFormsTableTableManager(
         _db.attachedDatabase,
         _db.learnedWordForms,
+      );
+  $$StudyTimeOwnerRecordsTableTableManager get studyTimeOwnerRecords =>
+      $$StudyTimeOwnerRecordsTableTableManager(
+        _db.attachedDatabase,
+        _db.studyTimeOwnerRecords,
       );
 }
