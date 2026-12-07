@@ -25,11 +25,15 @@ class LocalDictResultView extends StatelessWidget {
   /// 失败后的重试回调；为空时不显示重试按钮（如收藏复习页只展示已加载结果）
   final VoidCallback? onRetry;
 
+  /// 登录后打开登录流程。
+  final VoidCallback? onSignIn;
+
   const LocalDictResultView({
     super.key,
     required this.state,
     required this.word,
     this.onRetry,
+    this.onSignIn,
   });
 
   @override
@@ -45,10 +49,34 @@ class LocalDictResultView extends StatelessWidget {
     if (s is LookupError) {
       return _buildError(context, theme);
     }
+    if (s is LookupAuthRequired) {
+      return _buildAuthRequired(context, theme);
+    }
     // Loading / Idle / 其它
     return const Padding(
       padding: EdgeInsets.all(AppSpacing.xl),
       child: Center(child: CircularProgressIndicator.adaptive()),
+    );
+  }
+
+  Widget _buildAuthRequired(BuildContext context, ThemeData theme) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.lookupSignInRequiredMessage,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (onSignIn case final signIn?)
+            TextButton(onPressed: signIn, child: Text(l10n.authSignInButton)),
+        ],
+      ),
     );
   }
 
@@ -233,9 +261,8 @@ class LocalDictResultView extends StatelessWidget {
 
   /// 单条释义行 — 词性标签 + 释义文本
   Widget _buildDefinitionLine(ThemeData theme, String line) {
-    final posMatch = RegExp(
-      r'^([a-z]+\.(?:\s*&\s*[a-z]+\.)*)\s*',
-    ).firstMatch(line);
+    final posMatch = RegExp(r'^([a-z]+\.(?:\s*&\s*[a-z]+\.)*)\s*')
+        .firstMatch(line);
 
     if (posMatch == null) {
       return Text(

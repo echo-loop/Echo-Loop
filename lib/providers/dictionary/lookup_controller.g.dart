@@ -196,7 +196,7 @@ final class DictionaryLookupControllerProvider
 }
 
 String _$dictionaryLookupControllerHash() =>
-    r'b7b63d78af19b04fded11952210bace31ecc56e1';
+    r'be50513e61af0c83ad74f8ecb072015148413989';
 
 /// 查词会话 controller（family by word，autoDispose）
 

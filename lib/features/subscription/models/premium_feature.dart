@@ -5,7 +5,8 @@
 /// 调用点不变。
 ///
 /// 本轮（Phase 0）只覆盖「消耗后端算力的 AI 功能」，核心学习闭环
-/// （盲听 / 精听 / 跟读 / 复述 / 复习 / 收藏 / 离线 ASR）全部免费，不入此枚举。
+/// （盲听 / 精听 / 跟读 / 复述 / 复习 / 收藏）全部免费，不入此枚举；
+/// 跟读的云端识别消耗后端算力，单独以 [aiListenRepeat] 计量。
 library;
 
 /// Premium 付费能力枚举。
@@ -39,4 +40,10 @@ enum PremiumFeature {
   /// （`POST /api/v1/stream/evaluate-review`），免费用户每月 5 次，
   /// 超额后端返回 402 `quota_exceeded`。
   aiRetellReview,
+
+  /// 跟读云端识别（后端 `POST /api/v1/evaluate-listen-repeat`）。
+  ///
+  /// 对应后端计量项 `listen_repeat`，免费用户每月有限次，超额后端返回 402
+  /// `quota_exceeded`；仅计量云端转录，跟读本身不受限。
+  aiListenRepeat,
 }

@@ -810,7 +810,9 @@ void main() {
 
   test('切换用户 → 重对账并绑定新购买身份', () async {
     await withClock(Clock.fixed(now), () async {
-      final purchases = FakePurchaseService();
+      final identify = Completer<void>();
+      final purchases = FakePurchaseService()
+        ..ensureIdentifiedCompleters['u2'] = identify;
       final container = makeContainer(
         identity: signedIn,
         repo: FakeEntitlementRepository(
@@ -828,6 +830,13 @@ void main() {
 
       container.read(testIdentityProvider.notifier).state =
           const SubscriptionIdentity(userId: 'u2', accessToken: 't2');
+      await pumpEventQueue();
+      expect(
+        container.read(subscriptionControllerProvider).status,
+        EntitlementStatus.unknown,
+      );
+
+      identify.complete();
       await pumpEventQueue();
 
       expect(
@@ -1595,7 +1604,12 @@ void main() {
         container
             .read(subscriptionControllerProvider.notifier)
             .purchase('pro_yearly')
-            .then((_) => completed = true, onError: (Object e) => thrown = e);
+            .then(
+              (_) => completed = true,
+              onError: (Object e) {
+                thrown = e;
+              },
+            );
         async.flushMicrotasks();
         async.elapse(const Duration(seconds: 5));
         async.flushMicrotasks();

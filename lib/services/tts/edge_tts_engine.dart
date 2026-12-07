@@ -1,11 +1,9 @@
 /// 微软 Edge 在线 TTS 引擎（flutter_edge_tts）。
 ///
-/// 经 Edge「大声朗读」WebSocket 端点合成 MP3 并落盘，由统一管线入缓存后播放；
-/// 同一文本二次播放直接命中缓存，无需联网。
+/// 经 Edge「大声朗读」WebSocket 端点合成 MP3 并落盘，供句子音频 API 路径使用。
 ///
 /// 该端点非微软公开 API（逆向协议），可能随时变更或失效：失败时 [synthesize]
-/// 返回 null（不抛出），并经 [EdgeTtsFailureRecorder] 记录失败原因，由上层决定是否
-/// 提示用户切换引擎。第三方包只在本文件引用，便于将来替换实现。
+/// 返回 null（不抛出）。第三方包只在本文件引用，便于将来替换实现。
 library;
 
 import 'dart:async';
@@ -16,31 +14,9 @@ import 'package:flutter_edge_tts/flutter_edge_tts.dart';
 import 'package:path/path.dart' as p;
 
 import '../app_logger.dart';
-import 'edge_voices.dart';
 import 'tts_engine.dart';
 
-/// Edge 合成失败原因（决定提示文案）。
-enum EdgeTtsFailureKind {
-  /// 网络不可达（断网、DNS/TLS 失败、连接超时）。
-  network,
-
-  /// 服务端异常（鉴权被拒、协议变更、返回空音频等）。
-  service,
-}
-
-/// 记录最近一次 Edge 合成结果，供控制器在发音失败后选择提示文案。
-///
-/// 由引擎写、控制器读；与引擎实例解耦，切换音色重建引擎后仍保留。
-class EdgeTtsFailureRecorder {
-  EdgeTtsFailureKind? _lastFailure;
-
-  /// 最近一次合成失败原因；最近一次合成成功则为 null。
-  EdgeTtsFailureKind? get lastFailure => _lastFailure;
-
-  void recordFailure(EdgeTtsFailureKind kind) => _lastFailure = kind;
-
-  void recordSuccess() => _lastFailure = null;
-}
+const String defaultEdgeVoice = 'en-US-AvaNeural';
 
 /// 合成一段文本为 MP3 字节。测试可注入 fake，不碰网络。
 typedef EdgeSynthesize = Future<Uint8List> Function({
@@ -50,16 +26,11 @@ typedef EdgeSynthesize = Future<Uint8List> Function({
 });
 
 class EdgeTtsEngine implements TtsEngine {
-  EdgeTtsEngine({
-    EdgeTtsFailureRecorder? failureRecorder,
-    EdgeSynthesize? synthesizer,
-  }) : _failureRecorder = failureRecorder,
-       _synthesizer = synthesizer;
+  EdgeTtsEngine({EdgeSynthesize? synthesizer}) : _synthesizer = synthesizer;
 
   /// 建连超时。库默认 20s；协调器总超时有限，这里收紧以便失败后还有余量重试一次。
   static const Duration _connectionTimeout = Duration(seconds: 8);
 
-  final EdgeTtsFailureRecorder? _failureRecorder;
   EdgeSynthesize? _synthesizer;
 
   /// 默认实现持有的客户端（[dispose] 时关闭其 HTTP 客户端与在途 WebSocket）。
@@ -89,11 +60,7 @@ class EdgeTtsEngine implements TtsEngine {
       AppLogger.log('EdgeTts', '✗ 合成跳过：未配置音色');
       return null;
     }
-    final voice =
-        effective.voiceName ??
-        edgeDefaultVoice(
-          effective.languageTag == 'en-GB' ? TtsAccent.uk : TtsAccent.us,
-        ).id;
+    final voice = effective.voiceName ?? defaultEdgeVoice;
 
     final bytes = await _synthesizeWithRetry(
       text: text,
@@ -109,7 +76,6 @@ class EdgeTtsEngine implements TtsEngine {
       AppLogger.log('EdgeTts', '✗ 写入合成文件失败：$e');
       return null;
     }
-    _failureRecorder?.recordSuccess();
     return TtsSynthesisResult(filePath: filePath, format: 'mp3');
   }
 
@@ -140,14 +106,13 @@ class EdgeTtsEngine implements TtsEngine {
       } on Exception catch (e) {
         // 第三方包边界：除 EdgeTtsException 外，消息解析异常（如 FormatException）
         // 会经 stream 原样抛出；引擎契约要求失败返回 null 而非抛出。
-        final kind = classifyEdgeTtsFailure(e);
+        final isNetworkFailure = _isNetworkFailure(e);
         AppLogger.log(
           'EdgeTts',
-          '✗ 合成失败：类型=${kind.name} 音色=$voice 第$attempt次 '
+          '✗ 合成失败：音色=$voice 第$attempt次 '
               '耗时=${stopwatch.elapsedMilliseconds}ms 错误=$e',
         );
-        if (kind == EdgeTtsFailureKind.network || attempt == maxAttempts) {
-          _failureRecorder?.recordFailure(kind);
+        if (isNetworkFailure || attempt == maxAttempts) {
           return null;
         }
       }
@@ -198,16 +163,16 @@ class EdgeTtsEngine implements TtsEngine {
 
 /// 按异常链判断失败原因：底层是 Socket/TLS/超时/HTTP 连接错误视为网络问题，
 /// 其余（升级被拒、空音频、协议解析失败）视为服务端问题。
-EdgeTtsFailureKind classifyEdgeTtsFailure(Exception error) {
+bool _isNetworkFailure(Exception error) {
   Object? cause = error is EdgeTtsException ? error.cause : error;
   while (cause != null) {
     if (cause is SocketException ||
         cause is HandshakeException ||
         cause is TimeoutException ||
         cause is HttpException) {
-      return EdgeTtsFailureKind.network;
+      return true;
     }
     cause = cause is EdgeTtsException ? cause.cause : null;
   }
-  return EdgeTtsFailureKind.service;
+  return false;
 }

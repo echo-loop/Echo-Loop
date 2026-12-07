@@ -25,7 +25,6 @@ import '../../providers/subtitle_text_prefs_provider.dart';
 import '../../providers/pronunciation/pronunciation_providers.dart';
 import '../../providers/saved_word_provider.dart';
 import '../../providers/saved_sense_group_provider.dart';
-import '../../providers/tts/tts_controller_provider.dart';
 import '../../services/dictionary/ai_dictionary_source.dart';
 import '../../services/dictionary/web_dictionary_source.dart';
 import '../../utils/text_normalize.dart';
@@ -70,15 +69,10 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   /// 滑入期间内容直接定型（被滑入运动掩盖），滑入结束后才启用切换源的平滑过渡。
   bool _entered = false;
 
-  /// 统一 TTS 控制器（build 时缓存，供 [dispose] 取消词典预热——
-  /// `ConsumerState.dispose` 内不可用 `ref`，见 CLAUDE.md §7.14）。
-  TtsController? _ttsController;
-
   /// 本地发音控制器缓存，供 dispose 阶段停止短音频。
   TextPlaybackController? _textPlaybackController;
 
   /// 当前共享播放器的播放 key；关闭面板时据此避免误停宿主页音频。
-  String? _activeTtsKey;
   String? _activeTextPlaybackKey;
 
   /// 本面板可能发起朗读的单词与例句 key。
@@ -93,7 +87,6 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   /// 自动发音查询代际，防止切词时旧的 post-frame 回调继续播放。
   int _autoSpeakEpoch = 0;
   String? _lastAutoSpokenWord;
-  bool _autoSpeakInFlight = false;
 
   /// 可拉伸源面板的当前高度（像素）。默认 3/5 屏高（真机反馈：1/2 偏低、
   /// 2/3 偏高），
@@ -142,12 +135,8 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     final host = _panelHost;
     if (host == null || host.isOpen) return;
     _autoSpeakEpoch++;
-    _ttsController?.cancelTextsPrewarm(owner: this);
+    _textPlaybackController?.cancelTextPrewarm(owner: this);
     _stopDictionaryPlayback();
-    if (_autoSpeakInFlight) {
-      // 自动发音可能尚未把 speakingKey 同步回面板，不能只依赖播放状态判断。
-      unawaited(_ttsController?.stop() ?? Future<void>.value());
-    }
   }
 
   @override
@@ -159,7 +148,7 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     }
     if (oldWord != _normalizedWord) {
       // 切词：停掉旧词的在途预热/朗读，立即预热新词。
-      _ttsController?.cancelTextsPrewarm(owner: this);
+      _textPlaybackController?.cancelTextPrewarm(owner: this);
       _stopDictionaryPlayback();
       _dictionaryPlaybackKeys.clear();
       _headwordPrewarmSignature = null;
@@ -181,22 +170,13 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     });
   }
 
-  /// 播放自动发音并保留请求所有权，关闭面板时可直接取消尚未同步 UI 状态的 TTS。
-  ///
-  /// 自动发音不是用户主动操作，本地模型未就绪时静默跳过，不弹下载提示。
+  /// 播放自动发音并保留请求所有权，关闭面板时可取消在途请求。
   Future<void> _playAutoSpeak(String word, int epoch) async {
     if (!mounted || epoch != _autoSpeakEpoch) return;
     if (!ref.read(dictionarySettingsProvider).autoSpeakOnLookup) {
       return;
     }
-    _autoSpeakInFlight = true;
-    try {
-      await ref
-          .read(textPlaybackProvider.notifier)
-          .speak(word, key: word, promptIfModelMissing: false);
-    } finally {
-      if (epoch == _autoSpeakEpoch) _autoSpeakInFlight = false;
-    }
+    await ref.read(textPlaybackProvider.notifier).speak(word, key: word);
   }
 
   /// 面板每次重新可见都重新开始当前查询的模型和文本预热。
@@ -204,7 +184,7 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     _isPrewarmVisible = visible;
     final epoch = ++_prewarmVisibilityEpoch;
     if (!visible) {
-      _ttsController?.cancelTextsPrewarm(owner: this);
+      _textPlaybackController?.cancelTextPrewarm(owner: this);
       _headwordPrewarmSignature = null;
       _stopDictionaryPlayback();
       return;
@@ -213,13 +193,8 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
       if (!mounted || !_isPrewarmVisible || epoch != _prewarmVisibilityEpoch) {
         return;
       }
-      _ttsController?.warmUpCurrentEngine();
       _headwordPrewarmSignature = null;
-      _scheduleHeadwordPrewarm(
-        ref.read(
-          ttsControllerProvider.select((state) => state.configurationVersion),
-        ),
-      );
+      _scheduleHeadwordPrewarm();
       _prewarmDictionaryTexts(_lastDictionaryPrewarmTexts);
     });
   }
@@ -245,8 +220,8 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   void dispose() {
     widget.entryAnimation?.removeStatusListener(_onEntryAnimationStatus);
     _panelHost?.removeOpenStateListener(_handlePanelOpenStateChanged);
-    // 面板关闭即停在途预热，避免离开后继续占用 CPU 合成用不到的例句。
-    _ttsController?.cancelTextsPrewarm(owner: this);
+    // 面板关闭即停在途 CDN 预热，避免离开后继续下载用不到的音频。
+    _textPlaybackController?.cancelTextPrewarm(owner: this);
     // 共享播放器也承载复习页来源句，只停止由本面板发起的朗读。
     _stopDictionaryPlayback();
     // 会话结束：清除粘滞源，下次打开面板恢复默认词典。
@@ -266,10 +241,6 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
 
   /// 只停止 key 属于当前词典内容的播放，避免误停宿主页正在播放的句子。
   void _stopDictionaryPlayback() {
-    if (_activeTtsKey case final key?
-        when _dictionaryPlaybackKeys.contains(key)) {
-      unawaited(_ttsController?.stop() ?? Future<void>.value());
-    }
     if (_activeTextPlaybackKey case final key?
         when _dictionaryPlaybackKeys.contains(key)) {
       unawaited(_textPlaybackController?.stop() ?? Future<void>.value());
@@ -372,21 +343,20 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     _lastDictionaryPrewarmTexts = List.unmodifiable(texts);
     _dictionaryPlaybackKeys.addAll(texts);
     if (texts.isEmpty || !_isPrewarmVisible) return;
-    _ttsController?.prewarmTextsIncremental(texts, owner: this);
+    _textPlaybackController?.prewarmTexts(texts, owner: this);
   }
 
-  /// 调度标题发音预热：CDN 已有音频则只落本地缓存，缺失时才进入 TTS 预热。
-  void _scheduleHeadwordPrewarm(int configurationVersion) {
-    final signature =
-        '$_lookupQuery|$configurationVersion|$_prewarmVisibilityEpoch';
+  /// 调度标题发音预热：按播放时的词数规则生成并缓存缺失音频。
+  void _scheduleHeadwordPrewarm() {
+    final signature = '$_lookupQuery|$_prewarmVisibilityEpoch';
     if (_headwordPrewarmSignature == signature) return;
     _headwordPrewarmSignature = signature;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_isPrewarmVisible) return;
-      // 与标题点击使用同一文本（保留大小写），CDN 文件名才能命中。
+      // 与标题点击使用同一文本（保留大小写），确保缓存键一致。
       ref
           .read(textPlaybackProvider.notifier)
-          .prewarmWord(_lookupQuery, owner: this);
+          .prewarmText(_lookupQuery, owner: this);
     });
   }
 
@@ -398,26 +368,17 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
     final lookupQuery = _lookupQuery;
     final controllerProvider = _controllerProvider(lookupQuery);
     final state = ref.watch(controllerProvider);
-    final ttsConfigurationVersion = ref.watch(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-    );
     final notifier = ref.read(controllerProvider.notifier);
 
-    // 缓存 TTS 控制器与会话粘滞源供 dispose 使用（dispose 内不可用 ref，§7.14）。
-    _ttsController = ref.read(ttsControllerProvider.notifier);
+    // 缓存文本播放控制器与会话粘滞源供 dispose 使用。
     _textPlaybackController = ref.read(textPlaybackProvider.notifier);
-    _activeTtsKey = ref.watch(
-      ttsControllerProvider.select((state) => state.speakingKey),
-    );
     _activeTextPlaybackKey = ref.watch(
       textPlaybackProvider.select((state) => state.playingKey),
     );
     _sessionSource = ref.read(dictionarySessionSourceProvider.notifier);
-    _scheduleHeadwordPrewarm(ttsConfigurationVersion);
+    _scheduleHeadwordPrewarm();
 
-    // 例句边流边预热：流式帧与完成态都取当前部分结果，增量预热「单词 + 已到达例句」，
-    // 用户点击发音时命中缓存秒播。每帧传完整可发音列表，增量入口靠 seen-set 只对
-    // 新出现的例句发起合成，已提交的自动跳过（不重发整份、不打断已在推进的批次）。
+    // 例句边流边检查 CDN：流式帧与完成态都取当前部分结果，确保新增例句也会预热。
     ref.listen(controllerProvider, (prev, next) {
       final cur = next.current;
       final result = switch (cur) {

@@ -44,7 +44,7 @@ final class RetellPlayerProvider
   }
 }
 
-String _$retellPlayerHash() => r'e76ec2be5b3a0cbcf94f87c7b166e089b0c51a13';
+String _$retellPlayerHash() => r'bb9fedf898c4591f04689d02c73f31bec7e75f2a';
 
 /// 复述专用播放器 Provider
 

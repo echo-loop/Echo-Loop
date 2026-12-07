@@ -837,6 +837,62 @@ void main() {
     // 新机制：plan 永远包含 retell；autoSkipRetell 开启时，complete 推进
     // 到 retell 位置后 hook 自动连续 skip，直到跳出 retell 区。
 
+    test('review28 v2 全文盲听完成：关闭自动跳过时停在段落复述', () async {
+      final now = DateTime(2026, 4, 1, 10, 0);
+      final progress = LearningProgress(
+        audioItemId: 'a1',
+        currentStage: LearningStage.review28,
+        currentSubStage: SubStageType.blindListen,
+        lastStageCompletedAt: now.subtract(const Duration(days: 30)),
+        currentStageStartedAt: now,
+        updatedAt: now,
+        planVersionsByStage: const {LearningStage.review28: 2},
+      );
+      final container = createContainer(
+        LearningProgressState(progressMap: {'a1': progress}),
+        nowGetter: () => now,
+        autoSkipRetell: false,
+      );
+
+      await notifier(container).completeCurrentSubStage('a1');
+
+      final after = readProgress(container, 'a1')!;
+      expect(after.currentStage, LearningStage.review28);
+      expect(after.currentSubStage, SubStageType.reviewRetellParagraph);
+      expect(
+        after.skippedSubStageKeys.contains('review28:reviewRetellParagraph'),
+        isFalse,
+      );
+    });
+
+    test('review28 v2 全文盲听完成：开启自动跳过时直接完成且不回到盲听', () async {
+      final now = DateTime(2026, 4, 1, 10, 0);
+      final progress = LearningProgress(
+        audioItemId: 'a1',
+        currentStage: LearningStage.review28,
+        currentSubStage: SubStageType.blindListen,
+        lastStageCompletedAt: now.subtract(const Duration(days: 30)),
+        currentStageStartedAt: now,
+        updatedAt: now,
+        planVersionsByStage: const {LearningStage.review28: 2},
+      );
+      final container = createContainer(
+        LearningProgressState(progressMap: {'a1': progress}),
+        nowGetter: () => now,
+        autoSkipRetell: true,
+      );
+
+      await notifier(container).completeCurrentSubStage('a1');
+
+      final after = readProgress(container, 'a1')!;
+      expect(after.currentStage, LearningStage.completed);
+      expect(after.currentSubStage, SubStageType.blindListen);
+      expect(
+        after.skippedSubStageKeys.contains('review28:reviewRetellParagraph'),
+        isTrue,
+      );
+    });
+
     test(
       'autoSkipRetell=true：firstLearn(v2) 盲听完成 → review0（自动跳过 retell）',
       () async {

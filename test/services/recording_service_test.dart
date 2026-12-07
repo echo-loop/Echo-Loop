@@ -30,16 +30,13 @@ class _Backend implements SpeechPracticeBackend {
       );
 
   @override
-  Future<SpeechPracticePermissionState> requestPermissions({
-    bool onlyMic = false,
-  }) => getPermissionStatus();
+  Future<SpeechPracticePermissionState> requestPermissions() =>
+      getPermissionStatus();
 
   @override
   Future<int> getDeviceRamBytes() async => 0;
 
   @override
-  Future<void> setRecognitionEnabled(bool enabled) async {}
-
   @override
   Future<void> warmup({String locale = 'en-US'}) async {
     await warmupGate?.future;
@@ -49,6 +46,7 @@ class _Backend implements SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   }) async {
     startCalls += 1;
     activePromptId = promptId;
@@ -100,49 +98,6 @@ void main() {
     expect(backend.startCalls, 0);
     expect(backend.cancelCalls, 0);
     expect(backend.shutdownCalls, greaterThanOrEqualTo(1));
-    await backend.dispose();
-  });
-
-  test('等待最终转录期间取消会立即结束等待', () async {
-    final backend = _Backend();
-    final service = RecordingService(backend);
-    await service.startRecording(promptId: 'round:1');
-    final stopped = await service.stopSession(promptId: 'round:1');
-    final filePath = stopped.filePath;
-    expect(filePath, isNotEmpty);
-    final wait = service.waitForTranscript(
-      filePath: filePath ?? '',
-      timeout: const Duration(minutes: 1),
-    );
-
-    await service.cancelRecording();
-    final result = await wait;
-
-    expect(result.errorCode, 'cancelled');
-    expect(backend.deletedRecordings, isEmpty);
-    await service.dispose();
-    await backend.dispose();
-  });
-
-  test('取消转录处理中回合时可丢弃已停止的录音文件', () async {
-    const promptId = 'round:processing';
-    final backend = _Backend();
-    final service = RecordingService(backend);
-    await service.startRecording(promptId: promptId);
-    final stopped = await service.stopSession(promptId: promptId);
-    final filePath = stopped.filePath;
-    expect(filePath, isNotEmpty);
-    final wait = service.waitForTranscript(
-      filePath: filePath ?? '',
-      timeout: const Duration(minutes: 1),
-    );
-
-    await service.cancelRecording(discardStoppedRecording: true);
-    final result = await wait;
-
-    expect(result.errorCode, 'cancelled');
-    expect(backend.deletedRecordings, [filePath]);
-    await service.dispose();
     await backend.dispose();
   });
 

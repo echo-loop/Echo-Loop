@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/database/daos/saved_word_dao.dart';
 import 'package:echo_loop/database/daos/saved_sense_group_dao.dart';
 import 'package:echo_loop/database/app_database.dart';
@@ -35,6 +36,8 @@ import 'package:echo_loop/widgets/selection/app_selectable_text.dart';
 import 'package:echo_loop/widgets/selection/platform_selection_handles.dart';
 import 'package:echo_loop/widgets/selection/text_selection_session.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -313,6 +316,7 @@ void main() {
   });
 
   tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
   });
@@ -327,6 +331,7 @@ void main() {
       sentenceText: 'ctx',
     ),
     VoidCallback? onBeforeLookup,
+    ValueChanged<Offset>? onContextMenuRequested,
     Widget Function(Widget sentence)? layout,
     List<Override> overrides = const [],
     ThemeMode themeMode = ThemeMode.light,
@@ -336,6 +341,7 @@ void main() {
     // 保证调用方能覆盖同名默认 provider（与 createTestApp 约定一致）
     overrides: dedupeOverrides([
       analyticsOverride(),
+      isAuthenticatedProvider.overrideWithValue(true),
       favoriteVocabularyLifecycleProvider.overrideWith(
         _TestFavoriteVocabularyLifecycle.new,
       ),
@@ -379,6 +385,7 @@ void main() {
                 highlightedSegments: segments,
                 origin: origin,
                 onBeforeLookup: onBeforeLookup,
+                onContextMenuRequested: onContextMenuRequested,
               );
               if (layout != null) return layout(sentence);
               return Align(alignment: Alignment.topLeft, child: sentence);
@@ -470,6 +477,60 @@ void main() {
     final paragraph = selectionState(tester).contentParagraph!;
     return (paragraph.text as TextSpan).children!.cast<TextSpan>();
   }
+
+  testWidgets('桌面鼠标右键请求句子菜单，不触发文本选区', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final positions = <Offset>[];
+      await tester.pumpWidget(wrap(onContextMenuRequested: positions.add));
+      await tester.pumpAndSettle();
+
+      final position = wordCenter(tester, 'beta');
+      await tester.tapAt(
+        position,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+
+      expect(positions, [position]);
+      expect(selectedText(tester), isEmpty);
+
+      await tapWord(tester, 'beta');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dict_sheet_sizer')), findsOneWidget);
+      final secondPosition = wordCenter(tester, 'gamma');
+      await tester.tapAt(
+        secondPosition,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(positions, [position, secondPosition]);
+      expect(selectedText(tester), isEmpty);
+      expect(find.byKey(const Key('dict_sheet_sizer')), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('移动平台次键输入不请求句子菜单', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final positions = <Offset>[];
+      await tester.pumpWidget(wrap(onContextMenuRequested: positions.add));
+      await tester.pumpAndSettle();
+
+      await tester.tapAt(
+        wordCenter(tester, 'beta'),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+
+      expect(positions, isEmpty);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('点词：打开面板查询该词（剥标点交给归一化），onBeforeLookup 先触发', (tester) async {
     var beforeCalls = 0;

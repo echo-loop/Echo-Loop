@@ -13,7 +13,7 @@ enum TranscriptSource {
   /// AI 转录生成（云端）
   ai,
 
-  /// 设备本地转录生成（离线 Whisper）。
+  /// 由旧版设备本地转录生成，保留用于读取历史数据。
   ///
   /// 词级时间戳与 [local] 一样是按字符长度合成的近似值（VAD 提供句级真实边界，
   /// sherpa-onnx Whisper 不产词级时间戳），故凡按「ai vs 非 ai」区分词级时间戳

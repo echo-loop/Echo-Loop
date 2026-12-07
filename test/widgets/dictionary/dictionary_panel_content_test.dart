@@ -10,13 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
-import 'package:echo_loop/providers/tts/tts_controller_provider.dart';
 import 'package:echo_loop/providers/saved_word_provider.dart';
 import 'package:echo_loop/utils/saved_text_index.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/services/dictionary_service.dart';
+import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
 import 'package:echo_loop/theme/app_theme.dart';
 import 'package:echo_loop/widgets/dictionary/dictionary_panel_host.dart';
 import 'package:echo_loop/widgets/tts/speak_button.dart';
@@ -29,59 +30,18 @@ late SharedPreferences _prefs;
 
 /// 记录桩控制器每次 TTS 文本预热的入参（在 setUp 清空），
 /// 供断言「打开弹窗即以单词本身预热」。
-final List<List<String>> _prewarmCalls = [];
 
 /// 记录面板交给统一朗读入口预热的标题单词（在 setUp 清空）。
 final List<String> _headwordPrewarmCalls = [];
 final List<String> _autoSpeakCalls = [];
-final List<bool> _autoSpeakPromptFlags = [];
 String? _initialSpeakingKey;
-int _ttsStopCalls = 0;
 int _textPlaybackStopCalls = 0;
-bool _forwardTextPlaybackToTts = false;
-
-/// 桩 [TtsController]：弹窗内嵌发音按钮、查词完成会自动触发例句预热，
-/// 真实控制器会经平台 TTS 引擎/method channel 异步合成，在 widget 测试中
-/// 永不完成而拖住 pumpAndSettle（并发跑时确定性挂起）。这里把预热/发音/停止
-/// 全部置空，使本测试只验证弹窗 UI、不触碰真实 TTS 栈。
-class _StubTtsController extends TtsController {
-  @override
-  TtsControllerState build() =>
-      TtsControllerState(speakingKey: _initialSpeakingKey);
-  @override
-  Future<void> speak(
-    String text, {
-    String? key,
-    bool promptIfModelMissing = true,
-  }) async {
-    state = TtsControllerState(speakingKey: key ?? text);
-  }
-
-  @override
-  Future<void> prewarmTexts(List<String> texts, {required Object owner}) async {
-    _prewarmCalls.add(texts);
-  }
-
-  @override
-  Future<void> prewarmTextsIncremental(
-    List<String> texts, {
-    required Object owner,
-  }) async {
-    _prewarmCalls.add(texts);
-  }
-
-  @override
-  void cancelTextsPrewarm({required Object owner}) {}
-  @override
-  Future<void> stop() async {
-    _ttsStopCalls++;
-  }
-}
 
 /// 记录词典自动发音调用，避免测试触碰真实音频播放器。
 class _StubTextPlaybackController extends TextPlaybackController {
   @override
-  TextPlaybackState build() => const TextPlaybackState();
+  TextPlaybackState build() =>
+      TextPlaybackState(playingKey: _initialSpeakingKey);
 
   @override
   Future<void> speak(
@@ -90,19 +50,37 @@ class _StubTextPlaybackController extends TextPlaybackController {
     bool promptIfModelMissing = true,
   }) async {
     _autoSpeakCalls.add(text);
-    _autoSpeakPromptFlags.add(promptIfModelMissing);
     state = TextPlaybackState(playingKey: key ?? text);
-    if (_forwardTextPlaybackToTts) {
-      await ref
-          .read(ttsControllerProvider.notifier)
-          .speak(text, key: key, promptIfModelMissing: promptIfModelMissing);
-    }
+  }
+
+  @override
+  Future<AudioPlaybackResult> speakWithResult(
+    String text, {
+    String? key,
+    bool promptIfModelMissing = true,
+  }) async {
+    await speak(text, key: key, promptIfModelMissing: promptIfModelMissing);
+    return AudioPlaybackResult.completed;
   }
 
   @override
   Future<void> prewarmWord(String word, {required Object owner}) async {
     _headwordPrewarmCalls.add(word);
   }
+
+  @override
+  Future<void> prewarmText(String text, {required Object owner}) async {
+    _headwordPrewarmCalls.add(text);
+  }
+
+  @override
+  Future<void> prewarmTexts(
+    Iterable<String> texts, {
+    required Object owner,
+  }) async {}
+
+  @override
+  void cancelTextPrewarm({required Object owner}) {}
 
   @override
   Future<void> stop() async {
@@ -181,9 +159,9 @@ Widget _buildTestPage(
   return ProviderScope(
     overrides: dedupeOverrides([
       analyticsOverride(),
+      isAuthenticatedProvider.overrideWithValue(true),
       dictionaryServiceOverride(_dictionaryService),
       sharedPreferencesProvider.overrideWithValue(_prefs),
-      ttsControllerProvider.overrideWith(_StubTtsController.new),
       textPlaybackProvider.overrideWith(_StubTextPlaybackController.new),
       savedTextIndexProvider.overrideWithValue(const SavedTextIndex.empty()),
     ]),
@@ -230,26 +208,26 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     _prefs = await SharedPreferences.getInstance();
-    _prewarmCalls.clear();
     _headwordPrewarmCalls.clear();
     _autoSpeakCalls.clear();
-    _autoSpeakPromptFlags.clear();
     _initialSpeakingKey = null;
-    _ttsStopCalls = 0;
     _textPlaybackStopCalls = 0;
-    _forwardTextPlaybackToTts = false;
     _dictionaryService = _createTestDictionaryService();
   });
 
   group('DictionaryPanel', () {
     testWidgets('关闭面板不会停止宿主页正在播放的句子', (tester) async {
       _initialSpeakingKey = 'favorite-vocabulary-review-source';
+      await _prefs.setString(
+        'dictionary_settings',
+        '{"autoSpeakOnLookup":false}',
+      );
       await _openSheet(tester, 'run');
 
       await tester.tap(find.byKey(const Key('dict_panel_close')));
       await tester.pumpAndSettle();
 
-      expect(_ttsStopCalls, 0);
+      expect(_textPlaybackStopCalls, 0);
     });
 
     testWidgets('关闭面板仍会停止词典自身发起的朗读', (tester) async {
@@ -259,7 +237,7 @@ void main() {
       await tester.tap(find.byKey(const Key('dict_panel_close')));
       await tester.pumpAndSettle();
 
-      expect(_ttsStopCalls, greaterThan(0));
+      expect(_textPlaybackStopCalls, greaterThan(0));
     });
 
     testWidgets('关闭面板立即停止自动发音', (tester) async {
@@ -275,13 +253,12 @@ void main() {
         'dictionary_settings',
         '{"autoSpeakOnLookup":false}',
       );
-      _forwardTextPlaybackToTts = true;
       await _openSheet(tester, 'run');
 
       await tester.tap(find.byType(SpeakButton));
       await tester.pump();
 
-      expect(_textPlaybackStopCalls, 0, reason: 'TTS 状态变化不应反向停止发起它的文本播放控制器');
+      expect(_textPlaybackStopCalls, 0);
     });
 
     testWidgets('显示完整词典内容（音标、释义、星级、标签）', (tester) async {
@@ -390,8 +367,6 @@ void main() {
       await _openSheet(tester, 'running');
 
       expect(_autoSpeakCalls, ['running']);
-      // 自动发音不是用户主动点击，模型缺失时不得弹出下载提示。
-      expect(_autoSpeakPromptFlags, [false]);
       await tester.pump();
       expect(_autoSpeakCalls, ['running']);
     });

@@ -18,11 +18,11 @@ import '../../features/subscription/models/premium_feature.dart';
 import '../../features/subscription/models/ai_quota_rejection.dart';
 import '../../features/subscription/utils/ai_quota_copy.dart';
 import '../../providers/pronunciation/pronunciation_providers.dart';
-import '../../providers/tts/tts_controller_provider.dart';
 import '../../theme/app_theme.dart';
 import '../common/shimmer_placeholder.dart';
 import 'ai_multi_word_result_view.dart';
 import 'pos_tag.dart';
+import '../tts/sentence_speak_action.dart';
 
 /// AI 词典结果视图
 class AiDictResultView extends StatelessWidget {
@@ -77,7 +77,7 @@ class AiDictResultView extends StatelessWidget {
     if (s is LookupAuthRequired) return _authRequired(context);
     if (s is LookupPhraseTooLong) return _phraseTooLong(context);
     if (s is LookupQuotaExceeded) {
-      return _quotaExceeded(context, s.reason);
+      return _quotaExceeded(context, s.reason, s.rejection);
     }
     if (s is LookupError) return _error(context);
     if (s is LookupNotFound) return _empty(context);
@@ -153,7 +153,11 @@ class AiDictResultView extends StatelessWidget {
   /// 本月免费额度用尽：业界标准内联升级引导卡（说明额度用尽 + 高亮升级按钮）。
   ///
   /// 用户点击「升级」按钮才进入订阅页（不自动跳转）。
-  Widget _quotaExceeded(BuildContext context, AiQuotaRejectionReason reason) {
+  Widget _quotaExceeded(
+    BuildContext context,
+    AiQuotaRejectionReason reason,
+    AiQuotaRejection? rejection,
+  ) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
@@ -174,11 +178,16 @@ class AiDictResultView extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    aiQuotaTitleFor(
-                      l10n,
-                      PremiumFeature.aiWordAnalysis,
-                      reason,
-                    ),
+                    rejection?.isPaidPlan == true
+                        ? aiQuotaPaidTitleFor(
+                            l10n,
+                            PremiumFeature.aiWordAnalysis,
+                          )
+                        : aiQuotaTitleFor(
+                            l10n,
+                            PremiumFeature.aiWordAnalysis,
+                            reason,
+                          ),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: cs.onSurface,
                       fontWeight: FontWeight.w600,
@@ -189,19 +198,30 @@ class AiDictResultView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              aiQuotaMessageFor(l10n, reason),
+              rejection?.isPaidPlan == true
+                  ? rejection?.resetAt == null
+                        ? l10n.aiQuotaPaidMessage
+                        : l10n.aiQuotaPaidResetMessage(
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatMediumDate(rejection!.resetAt!.toLocal()),
+                          )
+                  : aiQuotaMessageFor(l10n, reason),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: AppSpacing.m),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: onUpgrade,
-                child: Text(l10n.aiQuotaExceededCta),
+            if (rejection?.isPaidPlan != true &&
+                reason != AiQuotaRejectionReason.featureDisabled) ...[
+              const SizedBox(height: AppSpacing.m),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: onUpgrade,
+                  child: Text(l10n.aiQuotaExceededCta),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -606,13 +626,13 @@ class _ExampleView extends ConsumerWidget {
     // 朗读态（speakingKey == 本句）由协调器维护，保证同时只有一句在播；
     // 平时不显喇叭，仅朗读期间显示，播完 speakingKey 复位即自动消失。
     final isSpeaking = ref.watch(
-      ttsControllerProvider.select((s) => s.speakingKey == example.sentence),
+      textPlaybackProvider.select((s) => s.playingKey == example.sentence),
     );
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 2),
       child: InkWell(
         onTap: () =>
-            ref.read(textPlaybackProvider.notifier).speak(example.sentence),
+            speakTextFromUi(context: context, ref: ref, text: example.sentence),
         borderRadius: BorderRadius.circular(4),
         child: Container(
           padding: const EdgeInsets.only(left: 10),

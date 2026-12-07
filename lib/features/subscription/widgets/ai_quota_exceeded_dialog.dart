@@ -9,6 +9,8 @@ import '../models/ai_quota_rejection.dart';
 import '../models/premium_feature.dart';
 import '../providers/ai_quota_limit_provider.dart';
 import '../providers/subscription_identity.dart';
+import '../providers/subscription_controller.dart';
+import '../state/entitlement_state.dart';
 import '../utils/ai_quota_copy.dart';
 import 'feature_gate.dart' show openPaywall;
 
@@ -23,6 +25,7 @@ Future<void> showAiQuotaExceededDialog({
   required WidgetRef ref,
   PremiumFeature? feature,
   AiQuotaRejectionReason reason = AiQuotaRejectionReason.exhausted,
+  AiQuotaRejection? rejection,
   bool respectReminderCooldown = false,
 }) async {
   final userId = ref.read(subscriptionIdentityProvider).userId;
@@ -35,24 +38,47 @@ Future<void> showAiQuotaExceededDialog({
   }
 
   final l10n = AppLocalizations.of(context)!;
+  final quotaRejection = rejection ?? AiQuotaRejection(reason: reason);
+  final featureDisabled =
+      quotaRejection.reason == AiQuotaRejectionReason.featureDisabled;
+  final isPaidPlan =
+      quotaRejection.isPaidPlan ||
+      ref.read(subscriptionControllerProvider).status ==
+          EntitlementStatus.premium;
   final result = await showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => AlertDialog(
       title: Text(
-        aiQuotaTitleFor(l10n, feature, reason),
+        featureDisabled
+            ? l10n.aiQuotaFeatureDisabledTitle
+            : isPaidPlan
+            ? aiQuotaPaidTitleFor(l10n, feature)
+            : aiQuotaTitleFor(l10n, feature, quotaRejection.reason),
         style: Theme.of(dialogContext).textTheme.titleLarge,
       ),
-      content: Text(aiQuotaMessageFor(l10n, reason)),
+      content: Text(
+        featureDisabled
+            ? l10n.aiQuotaFeatureDisabledMessage
+            : isPaidPlan
+            ? quotaRejection.resetAt == null
+                  ? l10n.aiQuotaPaidMessage
+                  : l10n.aiQuotaPaidResetMessage(
+                      MaterialLocalizations.of(dialogContext)
+                          .formatMediumDate(quotaRejection.resetAt!.toLocal()),
+                    )
+            : aiQuotaMessageFor(l10n, quotaRejection.reason),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop('dismiss'),
           child: Text(l10n.aiQuotaExceededDismiss),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop('subscribe'),
-          child: Text(l10n.aiQuotaExceededSubscribe),
-        ),
+        if (!isPaidPlan && !featureDisabled)
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop('subscribe'),
+            child: Text(l10n.aiQuotaExceededSubscribe),
+          ),
       ],
     ),
   );

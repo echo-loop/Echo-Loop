@@ -77,12 +77,11 @@ class _FakeSpeechPermissionService implements SpeechPermissionService {
       );
 
   @override
-  Future<SpeechPracticePermissionState> request({
-    required bool onlyMic,
-  }) async => const SpeechPracticePermissionState(
-    microphone: SpeechPracticePermissionStatus.granted,
-    speech: SpeechPracticePermissionStatus.granted,
-  );
+  Future<SpeechPracticePermissionState> request() async =>
+      const SpeechPracticePermissionState(
+        microphone: SpeechPracticePermissionStatus.granted,
+        speech: SpeechPracticePermissionStatus.granted,
+      );
 
   @override
   Future<void> openAppSettings() async {}
@@ -245,13 +244,11 @@ Widget _createTestWidget({
 }) {
   var usePassedController = true;
   final audioItemDao = _MockAudioItemDao();
-  when(
-    () => audioItemDao.getWordTimestamps(any()),
-  ).thenAnswer((_) async => null);
+  when(() => audioItemDao.getWordTimestamps(any()))
+      .thenAnswer((_) async => null);
   when(() => audioItemDao.getById(any())).thenAnswer((_) async => null);
-  when(
-    () => audioItemDao.getTranscriptSrt(any()),
-  ).thenAnswer((_) async => null);
+  when(() => audioItemDao.getTranscriptSrt(any()))
+      .thenAnswer((_) async => null);
 
   final router = GoRouter(
     initialLocation: startAtHome ? '/' : '/collections/c1/a1/listen-and-repeat',
@@ -650,7 +647,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
-      expect(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)), findsOneWidget);
+      expect(
+        find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+        findsOneWidget,
+      );
       expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
     });
 
@@ -665,11 +665,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      await tester.tap(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.pause)));
+      await tester.tap(
+        find.byKey(playbackCenterIconKey(PlaybackToggleIcon.pause)),
+      );
       await tester.pump();
       expect(controller.pausePlaybackCalls, 1);
 
-      await tester.tap(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)));
+      await tester.tap(
+        find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+      );
       await tester.pump();
       expect(controller.resumeOrReplayCalls, 1);
     });
@@ -951,9 +955,8 @@ void main() {
 
     testWidgets('完成后不再检查学习版通知提示', (tester) async {
       final notificationService = _MockNotificationPermissionService();
-      when(
-        () => notificationService.canShowPrompt(),
-      ).thenAnswer((_) async => true);
+      when(() => notificationService.canShowPrompt())
+          .thenAnswer((_) async => true);
 
       final controller = _TestListenAndRepeatController(
         createState(),

@@ -195,6 +195,88 @@ void main() {
       );
     });
 
+    test('后端 feature_disabled 映射为禁用状态且不触发权益对账', () async {
+      final rejected = <PremiumFeature>[];
+      notifier = SentenceAiNotifier(
+        cacheDao: mockDao,
+        apiClient: mockApi,
+        onBackendQuotaRejected: rejected.add,
+      );
+      when(
+        () => mockDao.getByHash(any(), l2TranslationType),
+      ).thenAnswer((_) async => null);
+      stubTranslateStream(
+        text,
+        () => _errorTranslation(
+          DioException(
+            requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+              statusCode: 402,
+              data: {
+                'code': 'feature_disabled',
+                'quota': {'plan': 'paid', 'used': 0, 'limit': 0},
+              },
+            ),
+          ),
+        ),
+      );
+
+      await expectLater(
+        notifier
+            .getTranslationStream(
+              text,
+              targetLanguage: lang,
+              accessToken: 'token',
+            )
+            .toList(),
+        throwsA(
+          isA<AiFeatureQuotaExceededException>().having(
+            (error) => error.reason,
+            'reason',
+            AiQuotaRejectionReason.featureDisabled,
+          ),
+        ),
+      );
+      expect(rejected, isEmpty);
+    });
+
+    test('后端 paid_required 映射为免费版功能门禁而非通用 Dio 错误', () async {
+      when(
+        () => mockDao.getByHash(any(), l2TranslationType),
+      ).thenAnswer((_) async => null);
+      stubTranslateStream(
+        text,
+        () => _errorTranslation(
+          DioException(
+            requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+              statusCode: 402,
+              data: {'code': 'paid_required'},
+            ),
+          ),
+        ),
+      );
+
+      await expectLater(
+        notifier
+            .getTranslationStream(
+              text,
+              targetLanguage: lang,
+              accessToken: 'token',
+            )
+            .toList(),
+        throwsA(
+          isA<AiFeatureQuotaExceededException>().having(
+            (error) => error.reason,
+            'reason',
+            AiQuotaRejectionReason.unsupportedForFreePlan,
+          ),
+        ),
+      );
+    });
+
     test('后端 402 → 触发 onBackendQuotaRejected（E7 权益分歧收敛信号）', () async {
       final rejected = <PremiumFeature>[];
       notifier = SentenceAiNotifier(

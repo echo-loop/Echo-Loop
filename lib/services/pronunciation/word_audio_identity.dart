@@ -32,6 +32,15 @@ String? wordAudioFileName(String text) {
   return '$digest.m4a';
 }
 
+/// 返回 speak-word API 的 MP3 文件名，支持 1–5 个英文词组成的文本。
+String speakWordMp3FileName(String text) => '${speakWordAudioDigest(text)}.mp3';
+
+/// 按 speak-word 后端合同归一化文本并计算 SHA-256。
+String speakWordAudioDigest(String text) {
+  final normalized = normalizeWordForAudio(text);
+  return sha256.convert(utf8.encode(normalized)).toString();
+}
+
 /// 与生成端 `normalize_v1` 一致：去首尾空白；仅首字母大写且其余字母小写时整体转小写；
 /// 全大写与混合大小写保持原样。
 String normalizeWordForAudio(String text) {

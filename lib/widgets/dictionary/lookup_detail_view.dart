@@ -19,7 +19,6 @@ import '../../providers/dictionary/visible_sources_provider.dart';
 import '../../providers/pronunciation/pronunciation_providers.dart';
 import '../../providers/saved_sense_group_provider.dart';
 import '../../providers/saved_word_provider.dart';
-import '../../providers/tts/tts_controller_provider.dart';
 import '../../services/app_logger.dart';
 import '../../services/dictionary/ai_dictionary_source.dart';
 import '../../theme/app_theme.dart';
@@ -51,9 +50,6 @@ class LookupDetailView extends ConsumerStatefulWidget {
 }
 
 class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
-  /// dispose 阶段不能使用 ref，提前缓存 TTS 控制器以便取消未完成的预热
-  TtsController? _ttsController;
-
   /// 同上：缓存文本播放控制器，离开页面时停止本页发起的自动朗读
   TextPlaybackController? _textPlayback;
 
@@ -69,13 +65,12 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
   void initState() {
     super.initState();
     AppLogger.log('Lookup', '打开查词详情 查询词="${widget.query}"');
-    _ttsController = ref.read(ttsControllerProvider.notifier);
     _textPlayback = ref.read(textPlaybackProvider.notifier);
-    // 确认查词即在后台预热标题发音；点击发音时 CDN 或 TTS 缓存已就绪，无需等待合成。
+    // 查词确认后按播放链路预热标题；自动朗读与预热共享仓库中的在途请求。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       AppLogger.log('Lookup', '预热标题发音 查询词="${widget.query}"');
-      unawaited(_textPlayback?.prewarmWord(widget.query, owner: this));
+      unawaited(_textPlayback?.prewarmText(widget.query, owner: this));
       _autoSpeakIfEnabled();
     });
   }
@@ -88,18 +83,12 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
     }
     _autoSpeakStarted = true;
     AppLogger.log('Lookup', '自动发音 查询词="${widget.query}"');
-    unawaited(
-      _textPlayback?.speak(
-        widget.query,
-        key: widget.query,
-        promptIfModelMissing: false,
-      ),
-    );
+    unawaited(_textPlayback?.speak(widget.query, key: widget.query));
   }
 
   @override
   void dispose() {
-    _ttsController?.cancelTextsPrewarm(owner: this);
+    _textPlayback?.cancelTextPrewarm(owner: this);
     if (_autoSpeakStarted) unawaited(_textPlayback?.stop());
     super.dispose();
   }
@@ -185,6 +174,7 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
                     state: mainState.current,
                     word: widget.query,
                     onRetry: mainNotifier.retry,
+                    onSignIn: () => openSignInPage(context),
                   ),
           ),
           if (isSingleWord &&
@@ -212,8 +202,8 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
     );
   }
 
-  /// 主查询结果（单词基础释义或词组 AI 解析）到达后，帧结束时预热例句发音。
-  /// 同一结果对象只提交一次；流式部分结果每帧是新对象，由 TTS 增量预热去重。
+  /// 主查询结果（单词基础释义或词组 AI 解析）到达后，帧结束时检查例句 CDN 缓存。
+  /// 同一结果对象只提交一次；仓库按缓存键合并流式更新期间的重复请求。
   void _schedulePrewarmForMainResult(DictionaryLookupResult? result) {
     if (result == null || identical(result, _lastPrewarmedResult)) return;
     _lastPrewarmedResult = result;
@@ -225,7 +215,7 @@ class _LookupDetailViewState extends ConsumerState<LookupDetailView> {
     if (texts.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _ttsController?.prewarmTextsIncremental(texts, owner: this);
+      _textPlayback?.prewarmTexts(texts, owner: this);
     });
   }
 
@@ -367,7 +357,7 @@ class _AiLookupCardState extends ConsumerState<_AiLookupCard> {
     AppLogger.log('Lookup', 'AI 卡片状态 查询词="${widget.query}" 状态=$status');
   }
 
-  /// AI 结果到达后在帧结束时预热例句发音；只对新结果提交一次。
+  /// AI 结果到达后在帧结束时检查例句 CDN；只对新结果提交一次。
   void _schedulePrewarmForAiResult(DictionaryLookupResult? result) {
     if (result == null || identical(result, _lastPrewarmedAiResult)) return;
     _lastPrewarmedAiResult = result;
@@ -380,8 +370,8 @@ class _AiLookupCardState extends ConsumerState<_AiLookupCard> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref
-          .read(ttsControllerProvider.notifier)
-          .prewarmTextsIncremental(texts, owner: widget.prewarmOwner);
+          .read(textPlaybackProvider.notifier)
+          .prewarmTexts(texts, owner: widget.prewarmOwner);
     });
   }
 

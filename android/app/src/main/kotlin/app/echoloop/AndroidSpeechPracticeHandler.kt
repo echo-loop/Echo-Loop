@@ -21,7 +21,7 @@ import java.io.File
  * 使用 AudioRecord（WAV 录音 + VAD）实现
  * 与 iOS 侧 IOSSpeechPracticeHandler 相同的协议。
  *
- * 语音识别由 Dart 侧的离线 ASR 引擎（sherpa-onnx）负责，
+ * 语音识别由云端服务负责，
  * 原生层仅负责录音和 VAD。
  */
 class AndroidSpeechPracticeHandler(
@@ -43,6 +43,7 @@ class AndroidSpeechPracticeHandler(
 
     // 句子级状态
     private var isRecording = false
+    @Volatile private var streamAudioEnabled = false
     private var currentPromptId: String? = null
     private var currentFilePath: String? = null
     private var sessionGeneration = 0
@@ -71,6 +72,16 @@ class AndroidSpeechPracticeHandler(
         methodChannel.setMethodCallHandler(this)
         eventChannel.setStreamHandler(this)
         wavRecorder.onBuffer = { rms, frameCount -> handleVoiceActivity(rms, frameCount) }
+        wavRecorder.onPcmChunk = { pcm ->
+            val promptId = currentPromptId
+            if (streamAudioEnabled && promptId != null) {
+                emitEvent(mapOf(
+                    "type" to "realtimeAudioChunk",
+                    "promptId" to promptId,
+                    "audioChunk" to pcm,
+                ))
+            }
+        }
     }
 
     // region StreamHandler
@@ -104,7 +115,6 @@ class AndroidSpeechPracticeHandler(
                     .getMemoryInfo(memInfo)
                 result.success(mapOf("ramBytes" to memInfo.totalMem))
             }
-            "setRecognitionEnabled" -> result.success(emptyMap<String, Any>()) // Android 纯录音，ASR 由 Dart 层处理
             else -> result.notImplemented()
         }
     }
@@ -187,6 +197,16 @@ class AndroidSpeechPracticeHandler(
         }
         // release() 会清空 onBuffer，重新初始化后必须恢复。
         wavRecorder.onBuffer = { rms, frameCount -> handleVoiceActivity(rms, frameCount) }
+        wavRecorder.onPcmChunk = { pcm ->
+            val promptId = currentPromptId
+            if (streamAudioEnabled && promptId != null) {
+                emitEvent(mapOf(
+                    "type" to "realtimeAudioChunk",
+                    "promptId" to promptId,
+                    "audioChunk" to pcm,
+                ))
+            }
+        }
     }
 
     private fun cleanupEngine() {
@@ -200,6 +220,7 @@ class AndroidSpeechPracticeHandler(
     // region startSession / stopSession / cancelSession
 
     private fun startSession(call: MethodCall, result: MethodChannel.Result) {
+        streamAudioEnabled = call.argument<Boolean>("streamAudio") == true
         val promptId = call.argument<String>("promptId")
         if (promptId.isNullOrEmpty()) {
             result.error("invalidArguments", "Missing promptId", null)
@@ -244,6 +265,7 @@ class AndroidSpeechPracticeHandler(
 
     private fun stopSession(result: MethodChannel.Result) {
         isRecording = false
+        streamAudioEnabled = false
         val promptId = currentPromptId ?: ""
 
         val filePath = if (wavRecorder.isInitialized) {
@@ -286,6 +308,7 @@ class AndroidSpeechPracticeHandler(
 
     private fun cancelSession(result: MethodChannel.Result) {
         isRecording = false
+        streamAudioEnabled = false
         cleanupSentenceState()
         result.success(emptyMap<String, Any>())
     }

@@ -66,6 +66,7 @@ import '../widgets/common/paragraph_visibility_controls.dart';
 import '../widgets/retell/retell_settings_sheet.dart';
 import '../widgets/player_hotkey_scope.dart';
 import '../widgets/speech_permission_dialog.dart';
+import '../widgets/common/cloud_recognition_guide.dart';
 import '../widgets/practice/practice_play_count_label.dart';
 import '../widgets/retell/retell_review_sheet.dart';
 
@@ -489,6 +490,13 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
         case 'quota_exceeded':
           unawaited(_showRetellReviewQuotaDialog());
           return;
+        case 'transcription_quota_exceeded':
+          unawaited(
+            _showRetellReviewQuotaDialog(
+              feature: PremiumFeature.aiListenRepeat,
+            ),
+          );
+          return;
       }
       final message = retellReviewErrorMessage(
         AppLocalizations.of(context)!,
@@ -522,15 +530,18 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
   ///
   /// 用户主动点击 AI 评估时，和句子翻译/解析一致，不受全局提醒冷却期限制；
   /// 仍记录已展示时间，使其它自动触发的 AI 提醒遵守统一节流规则。
-  Future<void> _showRetellReviewQuotaDialog() async {
+  Future<void> _showRetellReviewQuotaDialog({
+    PremiumFeature feature = PremiumFeature.aiRetellReview,
+  }) async {
     if (_isShowingAiQuotaDialog || !mounted) return;
     _isShowingAiQuotaDialog = true;
     try {
       await showAiQuotaExceededDialog(
         context: context,
         ref: ref,
-        feature: PremiumFeature.aiRetellReview,
+        feature: feature,
         reason: ref.read(retellReviewEvaluationProvider).quotaReason,
+        rejection: ref.read(retellReviewEvaluationProvider).quotaRejection,
       );
     } finally {
       _isShowingAiQuotaDialog = false;
@@ -1625,6 +1636,15 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(retellRecordingControllerProvider, (previous, next) {
+      guideCloudRecognitionFailure(
+        context,
+        ref,
+        previous?.currentAttempt,
+        next.currentAttempt,
+        feature: PremiumFeature.aiRetellReview,
+      );
+    });
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     // 只监听非倒计时字段，排除 pauseRemaining，

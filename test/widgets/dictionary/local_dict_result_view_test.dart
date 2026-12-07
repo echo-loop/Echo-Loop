@@ -100,12 +100,29 @@ void main() {
   testWidgets('查询失败且未提供重试回调：不显示重试按钮', (tester) async {
     await tester.pumpWidget(
       _wrap(
-        const LocalDictResultView(
-          word: 'run',
-          state: LookupError('network'),
-        ),
+        const LocalDictResultView(word: 'run', state: LookupError('network')),
       ),
     );
     expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('需要登录：显示查词登录提示并提供登录操作', (tester) async {
+    var signInOpened = false;
+    await tester.pumpWidget(
+      _wrap(
+        LocalDictResultView(
+          word: 'run',
+          state: const LookupAuthRequired(),
+          onSignIn: () => signInOpened = true,
+        ),
+      ),
+    );
+
+    expect(
+      find.text('Dictionary lookup requires an account. Please sign in first.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Sign In'));
+    expect(signInOpened, isTrue);
   });
 }

@@ -1,4 +1,4 @@
-platform :osx, '13.4'
+platform :osx, '14.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -41,7 +41,7 @@ post_install do |installer|
 
     # 部分三方 Podspec 仍默认 10.11，统一抬升到项目基线，避免 Xcode 警告。
     target.build_configurations.each do |config|
-      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '13.4'
+      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '14.0'
     end
 
     # sqlite3 Pod 的 C 源码在新版 Xcode SDK 下产生大量隐式转换警告，抑制之。

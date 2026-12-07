@@ -22,7 +22,6 @@ import '../database/providers.dart';
 import '../l10n/app_localizations.dart';
 import '../models/dict_entry.dart';
 import '../providers/short_audio_player_provider.dart';
-import '../providers/tts/tts_controller_provider.dart';
 import '../providers/pronunciation/pronunciation_providers.dart';
 import '../widgets/tts/speak_button.dart';
 import '../providers/learning_session/bookmark_review_provider.dart';
@@ -37,8 +36,13 @@ import '../providers/dictionary/visible_sources_provider.dart';
 import '../services/app_logger.dart';
 import '../services/dictionary/ai_dictionary_source.dart';
 import '../services/pronunciation/local_audio_clip_player.dart';
+import '../features/auth/sign_in_required_dialog.dart';
+import '../features/auth/providers/auth_providers.dart';
 import '../services/pronunciation/local_audio_range_player.dart';
 import '../services/pronunciation/source_sentence_player.dart';
+import '../services/pronunciation/sentence_audio_identity.dart';
+import '../services/pronunciation/word_audio_identity.dart';
+import '../services/pronunciation/word_audio_repository.dart';
 import '../router/app_router.dart';
 import '../theme/app_theme.dart';
 import '../models/favorites_export/favorites_export_options.dart';
@@ -67,6 +71,14 @@ bool _isInScrollableViewport(BuildContext context) {
     Offset.zero & renderObject.size,
   );
   return (Offset.zero & viewportBox.size).overlaps(rect);
+}
+
+String _favoritePrewarmCacheKey(String text) {
+  const locale = 'en-US';
+  if (WordAudioRepository.supportsSpeakWordText(text)) {
+    return 'words/${wordAudioFileName(text) ?? speakWordMp3FileName(text)}';
+  }
+  return 'sentences/$locale/${speakSentenceFileName(text)}';
 }
 
 /// 收藏页面视图模式
@@ -200,13 +212,28 @@ class _FavoritesSegment extends StatelessWidget {
 enum _FavoritesMoreAction { recycleBin, reviewSettings, export }
 
 Future<AudioPlaybackResult> _playSourceSentence(
+  BuildContext context,
   WidgetRef ref, {
   required String key,
   required String? audioItemId,
   required String? sentenceText,
   required int? sentenceStartMs,
   required int? sentenceEndMs,
-}) {
+}) async {
+  final l10n = AppLocalizations.of(context);
+  if (!ref.read(isAuthenticatedProvider)) {
+    if (l10n != null) {
+      unawaited(
+        ensureSignedInForAction(
+          context: context,
+          ref: ref,
+          title: l10n.pronunciationSignInRequiredTitle,
+          message: l10n.pronunciationSignInRequiredMessage,
+        ),
+      );
+    }
+    return AudioPlaybackResult.cancelled;
+  }
   AppLogger.log(
     'FavoritesPlayback',
     'source request key=$key text="$sentenceText" audio=$audioItemId',
@@ -215,16 +242,32 @@ Future<AudioPlaybackResult> _playSourceSentence(
     audioItemDao: ref.read(audioItemDaoProvider),
     audioClipPlayer: ref.read(shortAudioPlayerProvider),
     speak: (text, playbackKey) => ref
-        .read(ttsControllerProvider.notifier)
+        .read(textPlaybackProvider.notifier)
         .speakWithResult(text, key: playbackKey),
   );
-  return player.play(
+  final result = await player.play(
     audioItemId: audioItemId,
     sentenceText: sentenceText,
     sentenceStartMs: sentenceStartMs,
     sentenceEndMs: sentenceEndMs,
     playbackKey: key,
   );
+  if (result == AudioPlaybackResult.failed && context.mounted && l10n != null) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.playbackFailedTitle),
+        content: Text(l10n.playbackFailedMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      ),
+    );
+  }
+  return result;
 }
 
 /// 收藏页面
@@ -1072,23 +1115,10 @@ class _WordsViewState extends ConsumerState<_WordsView> {
   /// 上次触发查询的单词列表，用于去重
   List<String> _lastWordKeys = [];
 
-  /// 统一 TTS 控制器（build 时缓存，供 dispose 取消预热——dispose 内不可用 ref，§7.14）。
-  TtsController? _ttsController;
+  /// 预热控制器（build 时缓存，dispose 内不能再读 ref）。
+  TextPlaybackController? _textPlaybackController;
   bool _isScrolling = false;
   int _scrollSession = 0;
-  bool _hasWarmedCurrentEngine = false;
-
-  void _scheduleEngineWarmup() {
-    if (!widget.isActive || _hasWarmedCurrentEngine) return;
-    _hasWarmedCurrentEngine = true;
-    final controller = _ttsController;
-    if (controller == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.isActive) {
-        controller.warmUpCurrentEngine();
-      }
-    });
-  }
 
   bool _handleScroll(ScrollNotification notification) {
     if (!widget.isActive) return false;
@@ -1099,7 +1129,7 @@ class _WordsViewState extends ConsumerState<_WordsView> {
         'FavoritesTts',
         'scroll start session=$startedSession: cancel prewarm',
       );
-      _ttsController?.cancelTextsPrewarm(owner: this);
+      _textPlaybackController?.cancelTextPrewarm(owner: this);
       // 让已创建的 tile 收到 isScrolling=true 并清除提交标记；滚动停止后
       // 才能对当前视口重新提交预热。通知在布局期派发，延后重建避免 frame 异常。
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1145,18 +1175,16 @@ class _WordsViewState extends ConsumerState<_WordsView> {
   @override
   void didUpdateWidget(_WordsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 切离词汇 tab（IndexedStack 不销毁本视图）→ 停在途预热；重置签名使重新
-    // 激活时可再次触发（届时已缓存的命中即跳过，未完成的续上）。
+    // 切离词汇 tab（IndexedStack 不销毁本视图）时取消在途预热。
     if (oldWidget.isActive && !widget.isActive) {
-      _ttsController?.cancelTextsPrewarm(owner: this);
-      _hasWarmedCurrentEngine = false;
+      _textPlaybackController?.cancelTextPrewarm(owner: this);
     }
   }
 
   @override
   void dispose() {
-    // 离开收藏页即停在途预热，避免继续占用 CPU 合成用不到的发音。
-    _ttsController?.cancelTextsPrewarm(owner: this);
+    // 离开收藏页即停止在途 CDN 查询。
+    _textPlaybackController?.cancelTextPrewarm(owner: this);
     super.dispose();
   }
 
@@ -1212,11 +1240,9 @@ class _WordsViewState extends ConsumerState<_WordsView> {
       for (final p in phrases) _VocabularyPhrase(p),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    // Tile 负责提交自己的预热；父视图保留同一控制器，以便切 tab 或离页时
-    // 取消尚未完成的增量预热队列。
+    // Tile 负责提交 CDN 预热；父视图缓存控制器以便切 tab 或离页时取消任务。
     if (widget.isActive) {
-      _ttsController = ref.read(ttsControllerProvider.notifier);
-      _scheduleEngineWarmup();
+      _textPlaybackController = ref.read(textPlaybackProvider.notifier);
     }
 
     return NotificationListener<ScrollNotification>(
@@ -1403,7 +1429,7 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
   String? _audioName;
   bool _sourceAudioResolved = false;
   bool _hasSubmittedPrewarm = false;
-  int _lastPrewarmConfigurationVersion = -1;
+  String? _lastPrewarmGateLog;
 
   @override
   void initState() {
@@ -1428,27 +1454,55 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
 
   /// Tile 被列表创建后才提交意群预热；增量接口负责跨 tile 去重与后台排队。
   void _schedulePrewarm() {
-    final configurationVersion = ref.read(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-    );
-    if (!widget.isActive ||
-        widget.isScrolling ||
-        (_hasSubmittedPrewarm &&
-            _lastPrewarmConfigurationVersion == configurationVersion)) {
+    if (!widget.isActive || widget.isScrolling || _hasSubmittedPrewarm) {
+      final reason = !widget.isActive
+          ? 'inactive'
+          : widget.isScrolling
+          ? 'scrolling'
+          : 'already-submitted';
+      if (_lastPrewarmGateLog != reason) {
+        AppLogger.log(
+          'FavoritesTts',
+          '意群 tile 预热暂缓：id=${widget.savedPhrase.id} reason=$reason',
+        );
+        _lastPrewarmGateLog = reason;
+      }
       return;
     }
     _hasSubmittedPrewarm = true;
-    _lastPrewarmConfigurationVersion = configurationVersion;
+    _lastPrewarmGateLog = null;
     final text = widget.savedPhrase.displayText;
+    final cacheKey = _favoritePrewarmCacheKey(text);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          widget.isActive &&
-          !widget.isScrolling &&
-          _isInScrollableViewport(context)) {
-        ref.read(ttsControllerProvider.notifier).prewarmTextsIncremental([
-          text,
-        ], owner: widget.prewarmOwner);
+      if (!mounted) {
+        AppLogger.log(
+          'FavoritesTts',
+          '意群 tile 预热跳过：id=${widget.savedPhrase.id} key=$cacheKey reason=unmounted',
+        );
+        return;
       }
+      final isInViewport = _isInScrollableViewport(context);
+      if (!widget.isActive || widget.isScrolling || !isInViewport) {
+        _hasSubmittedPrewarm = false;
+        final reason = !widget.isActive
+            ? 'inactive'
+            : widget.isScrolling
+            ? 'scrolling'
+            : 'outside-viewport';
+        AppLogger.log(
+          'FavoritesTts',
+          '意群 tile 预热跳过：id=${widget.savedPhrase.id} '
+              'key=$cacheKey reason=$reason',
+        );
+        return;
+      }
+      AppLogger.log(
+        'FavoritesTts',
+        '意群 tile 提交预热：id=${widget.savedPhrase.id} key=$cacheKey',
+      );
+      ref
+          .read(textPlaybackProvider.notifier)
+          .prewarmText(text, owner: widget.prewarmOwner);
     });
   }
 
@@ -1512,11 +1566,8 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
       await player.stop();
       return;
     }
-    if (ref.read(ttsControllerProvider).speakingKey == key) {
-      await ref.read(ttsControllerProvider.notifier).stop();
-      return;
-    }
     await _playSourceSentence(
+      context,
       ref,
       key: key,
       audioItemId: phrase.audioItemId,
@@ -1529,9 +1580,6 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-    );
     _schedulePrewarm();
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -1694,7 +1742,7 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
   String? _audioName;
   bool _sourceAudioResolved = false;
   bool _hasSubmittedPrewarm = false;
-  int _lastPrewarmConfigurationVersion = -1;
+  String? _lastPrewarmGateLog;
 
   @override
   void initState() {
@@ -1719,28 +1767,55 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
 
   /// Tile 被列表创建后才预热；CDN 单词音频命中时无需再生成同词的 TTS 缓存。
   void _schedulePrewarm() {
-    final configurationVersion = ref.read(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-    );
-    if (!widget.isActive ||
-        widget.isScrolling ||
-        (_hasSubmittedPrewarm &&
-            _lastPrewarmConfigurationVersion == configurationVersion)) {
+    if (!widget.isActive || widget.isScrolling || _hasSubmittedPrewarm) {
+      final reason = !widget.isActive
+          ? 'inactive'
+          : widget.isScrolling
+          ? 'scrolling'
+          : 'already-submitted';
+      if (_lastPrewarmGateLog != reason) {
+        AppLogger.log(
+          'FavoritesTts',
+          '单词 tile 预热暂缓：id=${widget.savedWord.id} reason=$reason',
+        );
+        _lastPrewarmGateLog = reason;
+      }
       return;
     }
     _hasSubmittedPrewarm = true;
-    _lastPrewarmConfigurationVersion = configurationVersion;
+    _lastPrewarmGateLog = null;
     final word = widget.savedWord.word;
+    final cacheKey = _favoritePrewarmCacheKey(word);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !widget.isActive ||
-          widget.isScrolling ||
-          !_isInScrollableViewport(context)) {
+      if (!mounted) {
+        AppLogger.log(
+          'FavoritesTts',
+          '单词 tile 预热跳过：id=${widget.savedWord.id} key=$cacheKey reason=unmounted',
+        );
         return;
       }
+      final isInViewport = _isInScrollableViewport(context);
+      if (!widget.isActive || widget.isScrolling || !isInViewport) {
+        _hasSubmittedPrewarm = false;
+        final reason = !widget.isActive
+            ? 'inactive'
+            : widget.isScrolling
+            ? 'scrolling'
+            : 'outside-viewport';
+        AppLogger.log(
+          'FavoritesTts',
+          '单词 tile 预热跳过：id=${widget.savedWord.id} '
+              'key=$cacheKey reason=$reason',
+        );
+        return;
+      }
+      AppLogger.log(
+        'FavoritesTts',
+        '单词 tile 提交预热：id=${widget.savedWord.id} key=$cacheKey',
+      );
       ref
           .read(textPlaybackProvider.notifier)
-          .prewarmWord(word, owner: widget.prewarmOwner);
+          .prewarmText(word, owner: widget.prewarmOwner);
     });
   }
 
@@ -1801,11 +1876,8 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
       await player.stop();
       return;
     }
-    if (ref.read(ttsControllerProvider).speakingKey == key) {
-      await ref.read(ttsControllerProvider.notifier).stop();
-      return;
-    }
     await _playSourceSentence(
+      context,
       ref,
       key: key,
       audioItemId: word.audioItemId,
@@ -1818,9 +1890,6 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-    );
     _schedulePrewarm();
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;

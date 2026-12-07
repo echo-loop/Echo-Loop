@@ -587,12 +587,6 @@ class _OnboardingSurveyScreenState
                           color: colorScheme.onSurfaceVariant,
                           textStyle: textTheme.bodySmall,
                         ),
-                        _PermissionPreviewChip(
-                          icon: Icons.record_voice_over_outlined,
-                          label: l10n.onboardingPermissionsSpeech,
-                          color: colorScheme.onSurfaceVariant,
-                          textStyle: textTheme.bodySmall,
-                        ),
                       ],
                     ),
                   ],

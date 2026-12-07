@@ -1,4 +1,4 @@
-/// 从词典查询结果提取「可点击发音」的英文文本（供后台预热）
+/// 从词典查询结果提取「可点击发音」的英文文本（供本地/CDN 缓存预热）
 ///
 /// 词典弹窗里单词标题与每条例句都内嵌点击发音（`SpeakButton` / `_ExampleView`，
 /// 见 `dictionary_panel.dart` 与 `ai_dict_result_view.dart`）。本函数把这些
@@ -60,13 +60,13 @@ List<String> dictionarySpeakableTexts(DictionaryLookupResult result) {
   return out;
 }
 
-/// 返回词典结果中需要交给 TTS 后台预热的例句文本（不含标题）。
+/// 返回词典结果中需要检查本地/CDN 缓存的例句文本（不含标题）。
 ///
-/// 标题由 `TextPlaybackController.prewarmWord` 单独处理：CDN 已有预录音频时不占用
-/// TTS 合成额度，仅 CDN 缺失时才进入 TTS 预热。具体调度仍由页面完成，本模型层
-/// 不依赖状态管理。
+/// 标题由 `TextPlaybackController.prewarmText` 单独处理；标题与例句都按实际播放规则
+/// 查缓存，并在未命中时调用 speak-word、Edge 或 speak-sentence 生成本地音频。
+/// 具体调度仍由页面完成，本模型层不依赖状态管理。
 List<String> dictionaryPrewarmTexts(DictionaryLookupResult result) {
-  return dictionarySpeakableTexts(
-    result,
-  ).where((text) => text != result.headword).toList();
+  return dictionarySpeakableTexts(result)
+      .where((text) => text != result.headword)
+      .toList();
 }

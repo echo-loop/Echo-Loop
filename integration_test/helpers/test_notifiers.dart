@@ -41,8 +41,6 @@ import 'package:echo_loop/providers/learning_session/review_difficult_practice_p
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/new_user_guide_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart'
-    show showOfflineAsrSectionProvider, offlineAsrSettingsProvider;
 import 'package:echo_loop/providers/package_info_provider.dart';
 import 'package:echo_loop/providers/review_reminder_provider.dart';
 import 'package:echo_loop/providers/saved_word_provider.dart';
@@ -116,23 +114,6 @@ class TestAudioEngine extends FakeAudioEngine {
 }
 
 class TestDailyStudyTime extends FakeDailyStudyTime {}
-
-/// 集成测试默认关闭 ASR（与之前行为一致）
-class TestOfflineAsrSettings extends FakeOfflineAsrSettings {
-  TestOfflineAsrSettings()
-    : super(
-        OfflineAsrSettingsState(
-          enabled: false,
-          backend: AsrBackend.platform,
-          engineReady: false,
-          recommendedModel: const AsrModelInfo(
-            id: 'test-model',
-            displayName: 'Test Model',
-            type: AsrModelType.moonshine,
-          ),
-        ),
-      );
-}
 
 class TestStudyTimeService extends FakeStudyTimeService {}
 
@@ -219,6 +200,7 @@ class TestSpeechPracticePlatform implements SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   }) async {
     lastPromptId = promptId;
     _counter += 1;
@@ -370,8 +352,6 @@ Widget createTestApp() {
     overrides: [
       ...onboardingTestOverrides(),
       ...learningSettingsTestOverrides(),
-      showOfflineAsrSectionProvider.overrideWithValue(false),
-      offlineAsrSettingsProvider.overrideWith(() => TestOfflineAsrSettings()),
       appSettingsProvider.overrideWith(() => TestAppSettings()),
       audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
       collectionListProvider.overrideWith(() => TestCollectionList()),
@@ -434,8 +414,6 @@ Widget createTestAppWithAudio({
     overrides: dedupeOverrides([
       ...onboardingTestOverrides(),
       ...learningSettingsTestOverrides(),
-      showOfflineAsrSectionProvider.overrideWithValue(false),
-      offlineAsrSettingsProvider.overrideWith(() => TestOfflineAsrSettings()),
       appSettingsProvider.overrideWith(() => TestAppSettings()),
       audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
       collectionListProvider.overrideWith(() => TestCollectionList()),
@@ -528,9 +506,9 @@ class _AudioPreloadWrapperState extends ConsumerState<_AudioPreloadWrapper> {
       },
     );
 
-    final progressNotifier =
-        ref.read(learningProgressProvider.notifier)
-            as TestLearningProgressNotifier;
+    final progressNotifier = ref.read(
+      learningProgressProvider.notifier,
+    ) as TestLearningProgressNotifier;
     progressNotifier.setProgress(widget.progress);
 
     // 按 (currentStage, currentSubStage) 推导已完成的 sub_stage key 集合

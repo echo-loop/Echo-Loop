@@ -31,7 +31,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumTitle => 'Echo Loop 会员';
 
   @override
-  String get premiumTagline => '无限 AI，学习更高效。';
+  String get premiumTagline => 'AI 辅助学习，提升效率。';
 
   @override
   String get aiQuotaExceededGenericTitle => '本月 AI 免费额度已用完';
@@ -63,7 +63,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiQuotaFeatureRetellReview => 'AI 复述评估';
 
   @override
-  String get aiQuotaExceededMessage => '升级会员，获得无限 AI 额度和 AI 功能。';
+  String get aiQuotaExceededMessage => '升级会员即可继续使用此 AI 功能。';
+
+  @override
+  String get aiQuotaPaidGenericTitle => '本周期 AI 使用过于频繁';
+
+  @override
+  String aiQuotaPaidTitle(String feature) {
+    return '本周期 $feature使用过于频繁';
+  }
+
+  @override
+  String get aiQuotaPaidMessage => '当前套餐的 AI 服务使用已超出本周期限制，请稍后再试。';
+
+  @override
+  String aiQuotaPaidResetMessage(String resetDate) {
+    return '当前套餐的 AI 服务使用已超出本周期限制，将于 $resetDate 恢复。';
+  }
 
   @override
   String get aiQuotaUnsupportedGenericTitle => '免费版暂不支持此 AI 功能';
@@ -75,6 +91,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiQuotaUnsupportedMessage => '升级会员，解锁该功能和更多 AI 功能。';
+
+  @override
+  String get aiQuotaFeatureDisabledTitle => '该 AI 功能当前已关闭';
+
+  @override
+  String get aiQuotaFeatureDisabledMessage => '此功能暂不可用。';
 
   @override
   String get aiQuotaExceededCta => '升级会员';
@@ -101,28 +123,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumActive => '你已是会员';
 
   @override
-  String get premiumBenefitTranslation => '无限 AI 翻译';
+  String get premiumBenefitTranslation => 'AI 翻译';
 
   @override
-  String get premiumBenefitAnalysis => '无限 AI 句子解析';
+  String get premiumBenefitAnalysis => 'AI 句子解析';
 
   @override
-  String get premiumBenefitWordAnalysis => '无限 AI 词汇解析';
+  String get premiumBenefitWordAnalysis => 'AI 词汇解析';
 
   @override
-  String get premiumBenefitTranscription => '更多 AI 字幕转录';
+  String get premiumBenefitTranscription => 'AI 字幕转录';
 
   @override
-  String get premiumBenefitAiAssistant => '无限 AI 助手对话';
+  String get premiumBenefitAiAssistant => 'AI 助手对话';
 
   @override
   String get premiumBenefitPrioritySupport => '优先客户支持';
 
   @override
-  String get premiumBenefitSenseGroups => '无限 AI 句子意群拆分';
+  String get premiumBenefitSenseGroups => 'AI 句子意群拆分';
 
   @override
-  String get premiumBenefitRetellReview => '无限 AI 复述评估';
+  String get premiumBenefitRetellReview => 'AI 复述评估';
 
   @override
   String get premiumSubscribe => '订阅';
@@ -1708,78 +1730,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exitReviewDifficultPracticeConfirmMessage => '进度会保存，下次可继续。';
 
   @override
-  String get speechRecognition => '语音识别';
-
-  @override
-  String get speechRecognitionNotConfigured => '未设置';
-
-  @override
-  String get speechRecognitionEnabled => '已开启';
-
-  @override
-  String get speechRecognitionDisabled => '已关闭';
-
-  @override
-  String get speechRecognitionDescription =>
-      '语音识别用于练习评分和后续本地转录。你可以选择适合当前设备的模型。';
-
-  @override
-  String get asrEngine => '语音引擎';
-
-  @override
-  String get asrBackendPlatform => 'Apple AI';
-
-  @override
-  String get asrBackendPlatformDescription => '使用系统自带的语音识别，无需下载';
-
-  @override
-  String get asrBackendOffline => 'Echo Loop AI';
-
-  @override
-  String get asrBackendOfflineDescription => '使用应用自带的 AI 模型，支持离线使用，需下载';
-
-  @override
-  String get asrModelFastDescription => '速度最快，适合低端设备。';
-
-  @override
-  String get asrModelBalancedDescription => '准确率和速度平衡。';
-
-  @override
-  String get asrModelAccurateDescription => '准确率更高，但体积更大、速度更慢。';
-
-  @override
-  String get localSpeechRecognition => '本地语音识别';
-
-  @override
-  String speechModelSize(String size) {
-    return '模型大小：约 $size';
-  }
-
-  @override
-  String speechModelApproxSize(String size) {
-    return '约 $size';
-  }
-
-  @override
-  String speechModelReady(String size) {
-    return '就绪 · $size';
-  }
-
-  @override
-  String get speechModelStatusReady => '就绪';
-
-  @override
-  String get speechModelStatusNeedsDownload => '需下载';
-
-  @override
-  String speechModelDownloading(String progress) {
-    return '正在下载... $progress';
-  }
-
-  @override
-  String get speechModelDownloadFailed => '下载失败，点击重试。';
-
-  @override
   String get downloadErrorStorage => '存储空间不足，请清理后重试。';
 
   @override
@@ -1805,52 +1755,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get speechRecognitionRequiredMessage =>
-      '语音识别用于自动评估跟读和复述效果，开始前需要先下载模型。';
-
-  @override
-  String get asrModelDownloadRequiredTitle => '需要下载语音识别模型';
-
-  @override
-  String asrModelDownloadEstimate(String size) {
-    return '预计下载量：约 $size';
-  }
-
-  @override
-  String get asrModelDownloadSettingsHint => '你也可以前往设置选择其他语音识别模型。';
-
-  @override
-  String get asrModelDownloadingTitle => '正在下载语音识别模型';
-
-  @override
-  String asrModelDownloadingMessage(String size) {
-    return '预计下载量：约 $size';
-  }
-
-  @override
-  String asrModelDownloadProgress(String progress) {
-    return '已完成 $progress';
-  }
-
-  @override
-  String get asrModelDownloadFailedTitle => '语音识别模型下载失败';
-
-  @override
-  String asrModelDownloadFailedMessage(String size) {
-    return '下载未完成。预计下载量：约 $size';
-  }
-
-  @override
-  String get asrDownloadModel => '下载模型';
+  String get retryDownload => '重试';
 
   @override
   String get later => '稍后';
-
-  @override
-  String get speechRecognitionNotEnabled => '语音识别未启用，可在设置中开启';
-
-  @override
-  String get retryDownload => '重试';
 
   @override
   String get developer => '开发者';
@@ -1892,31 +1800,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTranscriptionSubtitle => '精度高，速度快，需联网登录';
 
   @override
-  String get offlineTranscription => '本地转录';
-
-  @override
-  String get offlineTranscriptionSubtitle => '离线、隐私，无需登录';
-
-  @override
-  String get transcriptionModelTier => '识别模型';
-
-  @override
-  String get localTranscriptionDecoding => '正在解码音频…';
-
-  @override
-  String get localTranscriptionForegroundHint => '转录完成前请保持应用在前台，切到后台或锁屏会中断转录。';
-
-  @override
-  String localTranscriptionProgressPercent(int percent) {
-    return '已完成 $percent%';
-  }
-
-  @override
-  String localTranscriptionModelRequiredMessage(String modelName) {
-    return '本地转录需先下载 $modelName 语音模型（仅一次，之后完全离线）。';
-  }
-
-  @override
   String get deleteSubtitle => '删除字幕';
 
   @override
@@ -1939,6 +1822,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transcriptionFailed => '转录失败';
+
+  @override
+  String get realtimeAsrUnavailable => '实时识别连接失败，请重试';
 
   @override
   String get transcriptionErrorConnection => '无法连接服务器';
@@ -3019,6 +2905,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get senseGroupSignInRequiredMessage => '使用 AI 功能前，请先登录。';
 
   @override
+  String get pronunciationSignInRequiredTitle => '登录后播放发音';
+
+  @override
+  String get pronunciationSignInRequiredMessage => '请登录后播放单词或句子发音。';
+
+  @override
+  String get lookupSignInRequiredTitle => '登录后查词';
+
+  @override
+  String get lookupSignInRequiredMessage => '查词需要使用账号服务，请先登录。';
+
+  @override
   String get senseGroupSyntheticTimingNoticeTitle => '意群时间可能不准';
 
   @override
@@ -3637,9 +3535,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingPermissionsMicrophone => '录音';
 
   @override
-  String get onboardingPermissionsSpeech => '语音识别';
-
-  @override
   String get playbackSection => '播放';
 
   @override
@@ -3853,12 +3748,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speechPermItemMicDesc => '录制你的朗读用于发音评估';
-
-  @override
-  String get speechPermItemSpeech => '语音识别';
-
-  @override
-  String get speechPermItemSpeechDesc => '对比朗读内容，逐字标注错误';
 
   @override
   String get speechPermStatusPending => '待授权';
@@ -4381,42 +4270,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get soundSettings => '声效';
 
   @override
-  String get ttsSettings => '语音合成';
-
-  @override
-  String get ttsSettingsDescription => '选择朗读单词和例句时使用的语音引擎与口音。';
-
-  @override
-  String get ttsEngine => '语音引擎';
-
-  @override
-  String get ttsEnginePlatform => '系统语音';
-
-  @override
-  String get ttsEnginePlatformApple => 'Apple AI';
-
-  @override
-  String get ttsEnginePlatformDescription => '设备自带，速度快、无需下载，但音质一般。';
-
-  @override
-  String get ttsEngineEchoLoop => 'Echo Loop AI (Advanced)';
-
-  @override
-  String get ttsEngineEchoLoopDescription => '音质最好，需下载模型，推荐高性能设备使用。';
-
-  @override
-  String get ttsEnginePiper => 'Echo Loop AI (Balanced)';
-
-  @override
-  String get ttsEnginePiperDescription => '音质自然流畅，需下载模型，推荐中等配置设备使用。';
-
-  @override
-  String get ttsEngineEdge => 'Edge TTS';
-
-  @override
-  String get ttsEngineEdgeDescription => '采用微软 Neural 音色，语音自然，需联网使用。';
-
-  @override
   String get edgeTtsUnavailableTitle => 'Edge 在线语音暂时不可用';
 
   @override
@@ -4429,109 +4282,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get edgeTtsUnavailableDismiss => '知道了';
-
-  @override
-  String get ttsModel => '模型';
-
-  @override
-  String get ttsModelHighQuality => '高质量';
-
-  @override
-  String get ttsModelHighQualityDescription => '音质最佳，速度可接受。约 300 MB。';
-
-  @override
-  String get ttsModelLite => '轻量';
-
-  @override
-  String get ttsModelLiteDescription => '体积小、速度慢，适合低端设备。约 100 MB。';
-
-  @override
-  String get ttsModelRecommended => '推荐';
-
-  @override
-  String get ttsModelNotDownloaded => '未下载';
-
-  @override
-  String get ttsModelDownloadRequiredTitle => '需要下载语音合成模型';
-
-  @override
-  String get ttsModelDownloadIntro => '首次使用此语音需要下载模型。';
-
-  @override
-  String ttsModelDownloadEstimate(Object size) {
-    return '预计下载量：约 $size';
-  }
-
-  @override
-  String get ttsModelDownloadSettingsHint => '你也可以前往设置选择其他语音合成模型。';
-
-  @override
-  String get ttsModelDownloadingTitle => '正在下载语音合成模型';
-
-  @override
-  String ttsModelDownloadingMessage(Object size) {
-    return '预计下载量：约 $size';
-  }
-
-  @override
-  String ttsModelDownloadProgress(Object progress) {
-    return '已完成 $progress';
-  }
-
-  @override
-  String get ttsModelDownloadFailedTitle => '语音合成模型下载失败';
-
-  @override
-  String ttsModelDownloadFailedMessage(Object size) {
-    return '下载未完成。预计下载量：约 $size';
-  }
-
-  @override
-  String get ttsDownloadModel => '下载模型';
-
-  @override
-  String get ttsAccent => '口音';
-
-  @override
-  String get ttsAccentUs => '美音';
-
-  @override
-  String get ttsAccentUk => '英音';
-
-  @override
-  String get ttsAccentHint => '（部分机型不区分美音和英音）';
-
-  @override
-  String get ttsVoice => '音色';
-
-  @override
-  String get ttsVoiceFemale => '女';
-
-  @override
-  String get ttsVoiceMale => '男';
-
-  @override
-  String get ttsDeleteModel => '删除模型';
-
-  @override
-  String get ttsDeleteModelConfirm => '删除 Echo Loop 语音模型？可随时重新下载。';
-
-  @override
-  String get ttsCancelDownload => '取消';
-
-  @override
-  String get ttsDownloadedModelsTitle => '已下载的 Echo Loop 模型';
-
-  @override
-  String ttsDownloadedModelsDesc(String size) {
-    return '未在使用 · 占用 $size';
-  }
-
-  @override
-  String get asrDeleteAllModelsConfirm => '删除所有已下载的 Echo Loop 语音识别模型？可随时重新下载。';
-
-  @override
-  String get asrDownloadedModelsTitle => '已下载的语音识别模型';
 
   @override
   String asrDownloadedModelsDesc(String size) {
@@ -4971,7 +4721,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get usageUnlimited => '不限量';
+  String get usageUnlimited => '按套餐提供';
 
   @override
   String get usageLoadFailed => '用量加载失败，点击重试';
@@ -5347,4 +5097,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioMenuMoreActions => '更多操作';
+
+  @override
+  String get listenAndRepeatRecognitionQuotaExceeded => '云端识别额度已用完，录音已保存';
+
+  @override
+  String get listenAndRepeatRecognitionAuthRequired => '登录后可使用云端识别，录音已保存';
+
+  @override
+  String get listenAndRepeatSignInRequiredTitle => '登录后使用云端识别';
+
+  @override
+  String get listenAndRepeatSignInRequiredMessage => '跟读和复述评分使用云端识别，登录后即可获得评分。';
+
+  @override
+  String get aiQuotaFeatureListenRepeat => '云端识别';
+
+  @override
+  String get usageFeatureListenRepeat => '云端识别';
 }

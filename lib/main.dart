@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -7,6 +9,7 @@ import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'l10n/app_localizations.dart';
 import 'utils/time_format.dart';
 import 'utils/echo_loop_scroll_behavior.dart';
@@ -25,7 +28,6 @@ import 'analytics/analytics_providers.dart';
 import 'analytics/analytics_service.dart';
 import 'analytics/models/event_names.dart';
 import 'providers/learning_settings_provider.dart';
-import 'providers/tts/tts_settings_provider.dart';
 import 'providers/intensive_listen_prefs_provider.dart';
 import 'providers/blind_listen_prefs_provider.dart';
 import 'providers/retell_prefs_provider.dart';
@@ -132,10 +134,6 @@ void main() async {
   // 学习设置（自动跳过复述）同步预读：plan / progress 启动期就需要拿到值。
   final initialLearningSettings = LearningSettings.fromPrefsSync(prefs);
 
-  // 语音合成设置（引擎/口音）同步预读：闪卡翻面等同步发音路径需立即拿到口音，
-  // 避免异步 hydrate 前先用默认美音发声。
-  final initialTtsSettings = TtsSettings.fromPrefsSync(prefs);
-
   // 各学习子阶段用户偏好(按槽位)同步预读:入口弹窗 / 播放器进入时需立即拿到记忆值。
   final initialIntensiveListenPrefs = intensiveListenPrefsFromPrefsSync(prefs);
   final initialBlindListenPrefs = blindListenPrefsFromPrefsSync(prefs);
@@ -182,7 +180,6 @@ void main() async {
           initialLearningSettingsProvider.overrideWithValue(
             initialLearningSettings,
           ),
-          initialTtsSettingsProvider.overrideWithValue(initialTtsSettings),
           initialIntensiveListenPrefsProvider.overrideWithValue(
             initialIntensiveListenPrefs,
           ),

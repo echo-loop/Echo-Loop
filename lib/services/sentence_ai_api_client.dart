@@ -40,6 +40,25 @@ class AiDictionaryStreamFrame {
   const AiDictionaryStreamFrame({required this.entry, required this.isFinal});
 }
 
+RetellReviewBasicResult _parseRetellReviewBasicResult(
+  Map<String, dynamic>? response, {
+  required String endpoint,
+}) {
+  final transcript = response?['text'];
+  final rating = switch (response?['rating']) {
+    'keepTrying' => RetellReviewBasicRating.keepTrying,
+    'fair' => RetellReviewBasicRating.fair,
+    'good' => RetellReviewBasicRating.good,
+    'excellent' => RetellReviewBasicRating.excellent,
+    'perfect' => RetellReviewBasicRating.perfect,
+    _ => null,
+  };
+  if (transcript is! String || transcript.trim().isEmpty || rating == null) {
+    throw FormatException('Invalid $endpoint response');
+  }
+  return RetellReviewBasicResult(transcript: transcript, rating: rating);
+}
+
 /// AI 句子解析流式协议帧。
 ///
 /// [isFinal] 只在后端完整成功末帧为 true；调用方只有收到 final 才能把最后
@@ -538,7 +557,60 @@ class SentenceAiApiClient {
     }
   }
 
-  /// 复述效果 AI 评估（流式）。
+  /// 基础复述评估（同步上传音频，并返回转录文本与五档评级）。
+  ///
+  /// 调用后端 `POST /api/v1/evaluate-review-basic`，按 `retell_review_basic` 计量。
+  /// HTTP 401/402/413/422 等错误保留为 [DioException]，由调用方映射状态。
+  Future<RetellReviewBasicResult> evaluateReviewBasic({
+    required File audioFile,
+    required String originalText,
+    required String accessToken,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/evaluate-review-basic',
+      data: FormData.fromMap({
+        'file': await MultipartFile.fromFile(
+          audioFile.path,
+          filename: 'retell-review.m4a',
+        ),
+        'originalText': originalText,
+        'language': 'en',
+      }),
+      options: Options(
+        headers: {'Authorization': 'Bearer $accessToken'},
+        receiveTimeout: const Duration(seconds: 60),
+      ),
+    );
+    return _parseRetellReviewBasicResult(
+      response.data,
+      endpoint: 'evaluate-review-basic',
+    );
+  }
+
+  /// 基础复述评估（使用已有转录文本，不上传或重复识别音频）。
+  ///
+  /// 调用后端 `POST /api/v1/evaluate-review-basic-transcript`，与音频版共用
+  /// 决策模型和 `retell_review_basic` 额度。
+  Future<RetellReviewBasicResult> evaluateReviewBasicTranscript({
+    required String transcript,
+    required String originalText,
+    required String accessToken,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/evaluate-review-basic-transcript',
+      data: {'transcript': transcript, 'originalText': originalText},
+      options: Options(
+        headers: {'Authorization': 'Bearer $accessToken'},
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    return _parseRetellReviewBasicResult(
+      response.data,
+      endpoint: 'evaluate-review-basic-transcript',
+    );
+  }
+
+  /// 复述效果 AI 评估（流式，上传音频）。
   ///
   /// 调用后端 `POST /api/v1/stream/evaluate-review`（需登录态，按后端
   /// `retell_review` 口径计量）。错误处理同 [senseGroupsStream]：401/402 等
@@ -550,9 +622,9 @@ class SentenceAiApiClient {
     required String accessToken,
     CancelToken? cancelToken,
   }) async* {
-    final response = await _dio.post<ResponseBody>(
-      '/api/v1/stream/evaluate-review',
-      data: FormData.fromMap({
+    yield* _streamReviewEvaluation(
+      path: '/api/v1/stream/evaluate-review',
+      fields: {
         'file': await MultipartFile.fromFile(
           audioFile.path,
           filename: 'retell-review.m4a',
@@ -560,7 +632,45 @@ class SentenceAiApiClient {
         'originalText': originalText,
         'language': 'en',
         'targetLanguage': targetLanguage,
-      }),
+      },
+      accessToken: accessToken,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// 复述效果 AI 评估（流式，已有转录，不上传音频）。
+  ///
+  /// 调用后端 `POST /api/v1/stream/evaluate-review-transcript`：服务端直接评估
+  /// [transcript]，不再转录。计费与错误处理同 [evaluateReviewStream]。
+  Stream<RetellReviewStreamFrame> evaluateReviewTranscriptStream({
+    required String transcript,
+    required String originalText,
+    required String targetLanguage,
+    required String accessToken,
+    CancelToken? cancelToken,
+  }) {
+    return _streamReviewEvaluation(
+      path: '/api/v1/stream/evaluate-review-transcript',
+      fields: {
+        'transcript': transcript,
+        'originalText': originalText,
+        'targetLanguage': targetLanguage,
+      },
+      accessToken: accessToken,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// 发送复述评估请求并解析 NDJSON 流；音频与转录两种输入共用这一段。
+  Stream<RetellReviewStreamFrame> _streamReviewEvaluation({
+    required String path,
+    required Map<String, dynamic> fields,
+    required String accessToken,
+    CancelToken? cancelToken,
+  }) async* {
+    final response = await _dio.post<ResponseBody>(
+      path,
+      data: FormData.fromMap(fields),
       options: Options(
         responseType: ResponseType.stream,
         validateStatus: (_) => true,

@@ -42,6 +42,12 @@ class _AppNoticePresenterState extends State<AppNoticePresenter> {
     if (dialogContext == null) return;
     final l10n = AppLocalizations.of(dialogContext);
     if (l10n == null) return;
+    if (notice.presentation == AppNoticePresentation.snackbar) {
+      ScaffoldMessenger.maybeOf(dialogContext)
+          ?.showSnackBar(SnackBar(content: Text(_message(l10n, notice))));
+      _presentingKeys.remove(notice.dedupeKey);
+      return;
+    }
     try {
       await showDialog<void>(
         context: dialogContext,
@@ -65,11 +71,13 @@ class _AppNoticePresenterState extends State<AppNoticePresenter> {
   String _title(AppLocalizations l10n, AppNotice notice) =>
       switch (notice.message) {
         AppNoticeMessage.playbackFailed => l10n.playbackFailedTitle,
+        AppNoticeMessage.realtimeAsrUnavailable => l10n.transcriptionFailed,
       };
 
   String _message(AppLocalizations l10n, AppNotice notice) =>
       switch (notice.message) {
         AppNoticeMessage.playbackFailed => l10n.playbackFailedMessage,
+        AppNoticeMessage.realtimeAsrUnavailable => l10n.realtimeAsrUnavailable,
       };
 
   @override

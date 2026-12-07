@@ -505,7 +505,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 权益列表仍展示
-    expect(find.text('More AI subtitle transcriptions'), findsOneWidget);
+    expect(find.text('AI subtitle transcription'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Subscribe'), findsOneWidget);
     expect(find.textContaining('RevenueCat'), findsNothing);
     expect(find.textContaining('Paddle'), findsNothing);
@@ -1055,58 +1055,47 @@ void main() {
 
     // 权益列表
     expect(find.text('Echo Loop Premium'), findsWidgets);
-    expect(find.text('Unlimited AI to power your learning'), findsOneWidget);
-    expect(find.text('Unlimited AI translations'), findsOneWidget);
-    expect(
-      find.text('Unlimited AI word and phrase explanations'),
-      findsOneWidget,
-    );
-    expect(find.text('Unlimited AI sentence analysis'), findsOneWidget);
-    expect(find.text('Unlimited AI assistant chats'), findsOneWidget);
+    expect(find.text('AI tools to support your learning'), findsOneWidget);
+    expect(find.text('AI translations'), findsOneWidget);
+    expect(find.text('AI word and phrase explanations'), findsOneWidget);
+    expect(find.text('AI sentence analysis'), findsOneWidget);
+    expect(find.text('AI assistant chats'), findsOneWidget);
     expect(find.text('Priority support'), findsOneWidget);
-    expect(find.text('Unlimited AI sentence chunking'), findsOneWidget);
-    expect(find.text('More AI subtitle transcriptions'), findsOneWidget);
+    expect(find.text('AI sentence chunking'), findsOneWidget);
+    expect(find.text('AI subtitle transcription'), findsOneWidget);
     expect(find.byKey(const ValueKey('paywall_header_logo')), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Unlimited AI translations')).dy <
-          tester
-              .getTopLeft(
-                find.text('Unlimited AI word and phrase explanations'),
-              )
-              .dy,
+      tester.getTopLeft(find.text('AI translations')).dy <
+          tester.getTopLeft(find.text('AI word and phrase explanations')).dy,
       isTrue,
     );
     expect(
-      tester
-              .getTopLeft(
-                find.text('Unlimited AI word and phrase explanations'),
-              )
-              .dy <
-          tester.getTopLeft(find.text('Unlimited AI sentence analysis')).dy,
+      tester.getTopLeft(find.text('AI word and phrase explanations')).dy <
+          tester.getTopLeft(find.text('AI sentence analysis')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('Unlimited AI sentence analysis')).dy <
-          tester.getTopLeft(find.text('Unlimited AI assistant chats')).dy,
+      tester.getTopLeft(find.text('AI sentence analysis')).dy <
+          tester.getTopLeft(find.text('AI assistant chats')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('Unlimited AI assistant chats')).dy <
-          tester.getTopLeft(find.text('Unlimited AI sentence chunking')).dy,
+      tester.getTopLeft(find.text('AI assistant chats')).dy <
+          tester.getTopLeft(find.text('AI sentence chunking')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('Unlimited AI sentence chunking')).dy <
-          tester.getTopLeft(find.text('Unlimited AI retell reviews')).dy,
+      tester.getTopLeft(find.text('AI sentence chunking')).dy <
+          tester.getTopLeft(find.text('AI retell reviews')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('Unlimited AI retell reviews')).dy <
-          tester.getTopLeft(find.text('More AI subtitle transcriptions')).dy,
+      tester.getTopLeft(find.text('AI retell reviews')).dy <
+          tester.getTopLeft(find.text('AI subtitle transcription')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('More AI subtitle transcriptions')).dy <
+      tester.getTopLeft(find.text('AI subtitle transcription')).dy <
           tester.getTopLeft(find.text('Priority support')).dy,
       isTrue,
     );
@@ -1158,17 +1147,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('无限 AI 助手对话'), findsOneWidget);
-    expect(find.text('无限 AI 句子解析'), findsOneWidget);
-    expect(find.text('更多 AI 字幕转录'), findsOneWidget);
+    expect(find.text('AI 助手对话'), findsOneWidget);
+    expect(find.text('AI 句子解析'), findsOneWidget);
+    expect(find.text('AI 字幕转录'), findsOneWidget);
     expect(find.text('优先客户支持'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('无限 AI 复述评估')).dy <
-          tester.getTopLeft(find.text('更多 AI 字幕转录')).dy,
+      tester.getTopLeft(find.text('AI 复述评估')).dy <
+          tester.getTopLeft(find.text('AI 字幕转录')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('更多 AI 字幕转录')).dy <
+      tester.getTopLeft(find.text('AI 字幕转录')).dy <
           tester.getTopLeft(find.text('优先客户支持')).dy,
       isTrue,
     );

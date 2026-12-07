@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../helpers/mock_providers.dart';
 
 /// 记录 record 事件的 tracker 桩，用于断言成功计数是否被触发
@@ -178,10 +179,12 @@ void main() {
   ProviderContainer makeContainer(
     Map<String, DictionarySource> sources, {
     String defaultId = 'a',
+    bool authenticated = true,
   }) {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue(sources),
+        isAuthenticatedProvider.overrideWithValue(authenticated),
         resolvedDefaultSourceIdProvider.overrideWithValue(defaultId),
         dictionaryLookupContextProvider.overrideWithValue(
           const DictionaryLookupContext(
@@ -227,6 +230,19 @@ void main() {
     expect(state.current, isA<LookupLoaded>());
     expect((state.current! as LookupLoaded).result.headword, 'run');
     expect(ctrl, isNotNull);
+  });
+
+  test('未登录时不请求网络词典源并返回登录态', () async {
+    final source = ControllableSource('a');
+    final c = makeContainer({'a': source}, authenticated: false);
+    start(c, 'hello');
+    await pump();
+
+    expect(source.calls, isEmpty);
+    expect(
+      c.read(dictionaryLookupControllerProvider('hello')).current,
+      isA<LookupAuthRequired>(),
+    );
   });
 
   test('切到另一个源加载；切回不重复查询', () async {
@@ -312,8 +328,7 @@ void main() {
     start(c, 'run');
 
     await pump();
-    expect(ai.requests, hasLength(1));
-    expect(ai.requests.single.accessToken, isNull);
+    expect(ai.requests, isEmpty);
     expect(
       c.read(dictionaryLookupControllerProvider('run')).current,
       isA<LookupAuthRequired>(),
@@ -323,7 +338,7 @@ void main() {
     await pump();
     await pump();
 
-    expect(ai.requests, hasLength(2));
+    expect(ai.requests, hasLength(1));
     expect(ai.requests.last.accessToken, 'fresh-token');
     expect(
       c.read(dictionaryLookupControllerProvider('run')).current,
@@ -333,7 +348,7 @@ void main() {
     // token 刷新仍是已登录态，不应把已加载的 AI 结果重复请求一次。
     authEvents.add(_session('refreshed-token'));
     await pump();
-    expect(ai.requests, hasLength(2));
+    expect(ai.requests, hasLength(1));
   });
 
   test('词组过长 → LookupPhraseTooLong', () async {
@@ -487,6 +502,7 @@ void main() {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue({'a': a, 'ai': ai}),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue('a'),
         visibleDictionarySourcesProvider.overrideWithValue([a, ai]),
         dictionaryLookupContextProvider.overrideWithValue(
@@ -514,6 +530,7 @@ void main() {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue({'a': a}),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue('a'),
         visibleDictionarySourcesProvider.overrideWithValue([a]),
         dictionaryLookupContextProvider.overrideWithValue(
@@ -552,6 +569,7 @@ void main() {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue({'a': a, 'b': b}),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue('a'),
         visibleDictionarySourcesProvider.overrideWithValue([a, b]),
         dictionaryLookupContextProvider.overrideWithValue(
@@ -599,6 +617,7 @@ void main() {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue({'a': a}),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue('a'),
         visibleDictionarySourcesProvider.overrideWithValue([a]),
         dictionaryLookupContextProvider.overrideWithValue(
@@ -630,6 +649,7 @@ void main() {
           'b': b,
           'ai': ai,
         }),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue('a'),
         visibleDictionarySourcesProvider.overrideWithValue([a, b, ai]),
         dictionaryLookupContextProvider.overrideWithValue(
@@ -676,6 +696,7 @@ void main() {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
         dictionarySourcesByIdProvider.overrideWithValue(sources),
+        isAuthenticatedProvider.overrideWithValue(true),
         resolvedDefaultSourceIdProvider.overrideWithValue(defaultId),
         dictionaryLookupContextProvider.overrideWithValue(
           const DictionaryLookupContext(

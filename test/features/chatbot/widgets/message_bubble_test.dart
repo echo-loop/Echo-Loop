@@ -116,7 +116,7 @@ void main() {
     );
     expect(upgrade, findsOneWidget);
     expect(
-      find.text('Upgrade to Premium for unlimited AI quota and AI features.'),
+      find.text('Upgrade to continue using this AI feature.'),
       findsOneWidget,
     );
     expect(find.text('Upgrade Now'), findsOneWidget);

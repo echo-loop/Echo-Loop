@@ -1,6 +1,4 @@
-/// EdgeTtsEngine 单元测试
-///
-/// 覆盖：成功写 mp3、服务端失败重试一次、网络失败不重试并记录类型、成功后清除失败记录。
+/// EdgeTtsEngine 在线回退的单元测试。
 library;
 
 import 'dart:io';
@@ -15,8 +13,8 @@ import 'package:path/path.dart' as p;
 void main() {
   late Directory tempDir;
   const config = TtsSpeechConfig(
-    languageTag: 'en-GB',
-    voiceName: 'en-GB-RyanNeural',
+    languageTag: 'en-US',
+    voiceName: defaultEdgeVoice,
   );
 
   setUp(() {
@@ -27,7 +25,6 @@ void main() {
     tempDir.deleteSync(recursive: true);
   });
 
-  /// 按顺序返回预设结果（字节或异常）的 fake 合成器，记录每次调用的参数。
   EdgeSynthesize scripted(
     List<Object> outcomes,
     List<({String text, String voice, String languageTag})> calls,
@@ -53,7 +50,7 @@ void main() {
         config: config,
       );
 
-  test('成功 → 写入 mp3 文件，按 config 的音色与语言合成', () async {
+  test('成功 → 写入 mp3 文件，使用固定的默认在线音色', () async {
     final calls = <({String text, String voice, String languageTag})>[];
     final engine = EdgeTtsEngine(
       synthesizer: scripted([
@@ -67,15 +64,13 @@ void main() {
     expect(result!.format, 'mp3');
     expect(result.filePath, p.join(tempDir.path, 'key.mp3'));
     expect(File(result.filePath).readAsBytesSync(), [1, 2, 3]);
-    expect(calls.single.voice, 'en-GB-RyanNeural');
-    expect(calls.single.languageTag, 'en-GB');
+    expect(calls.single.voice, defaultEdgeVoice);
+    expect(calls.single.languageTag, 'en-US');
   });
 
-  test('服务端偶发空音频 → 重试一次后成功，不记录失败', () async {
+  test('合成偶发失败后重试并成功', () async {
     final calls = <({String text, String voice, String languageTag})>[];
-    final recorder = EdgeTtsFailureRecorder();
     final engine = EdgeTtsEngine(
-      failureRecorder: recorder,
       synthesizer: scripted([
         const EdgeTtsException('empty_audio', 'empty'),
         Uint8List.fromList([9]),
@@ -86,34 +81,11 @@ void main() {
 
     expect(result, isNotNull);
     expect(calls, hasLength(2));
-    expect(recorder.lastFailure, isNull);
   });
 
-  test('服务端连续失败 → 返回 null 并记录 service', () async {
+  test('网络不可达时直接失败，不重复请求', () async {
     final calls = <({String text, String voice, String languageTag})>[];
-    final recorder = EdgeTtsFailureRecorder();
     final engine = EdgeTtsEngine(
-      failureRecorder: recorder,
-      synthesizer: scripted([
-        const EdgeTtsException(
-          'connection_failed',
-          'failed',
-          cause: EdgeTtsException('websocket_upgrade_failed', '403'),
-        ),
-        const EdgeTtsException('empty_audio', 'empty'),
-      ], calls),
-    );
-
-    expect(await synthesize(engine), isNull);
-    expect(calls, hasLength(2));
-    expect(recorder.lastFailure, EdgeTtsFailureKind.service);
-  });
-
-  test('网络不可达 → 不重试，返回 null 并记录 network', () async {
-    final calls = <({String text, String voice, String languageTag})>[];
-    final recorder = EdgeTtsFailureRecorder();
-    final engine = EdgeTtsEngine(
-      failureRecorder: recorder,
       synthesizer: scripted([
         const EdgeTtsException(
           'connection_failed',
@@ -125,26 +97,5 @@ void main() {
 
     expect(await synthesize(engine), isNull);
     expect(calls, hasLength(1));
-    expect(recorder.lastFailure, EdgeTtsFailureKind.network);
-  });
-
-  test('再次合成成功 → 清除之前的失败记录', () async {
-    final calls = <({String text, String voice, String languageTag})>[];
-    final recorder = EdgeTtsFailureRecorder()
-      ..recordFailure(EdgeTtsFailureKind.network);
-    final engine = EdgeTtsEngine(
-      failureRecorder: recorder,
-      synthesizer: scripted([
-        Uint8List.fromList([1]),
-      ], calls),
-    );
-
-    await synthesize(engine);
-
-    expect(recorder.lastFailure, isNull);
-  });
-
-  test('Edge 无实时朗读兜底', () async {
-    expect(await EdgeTtsEngine().speakLive('hello'), isFalse);
   });
 }

@@ -1,7 +1,7 @@
 /// 统一发音按钮
 ///
-/// 点击走统一发音链路：单词优先 CDN 预录音频（本地缓存优先），缺失、多词或播放失败时
-/// 走 [ttsControllerProvider] 缓存/生成。朗读期间显激活态（图标变主色），结束自动复位。
+/// 点击前统一要求登录，再由文本控制器按词数分流到 speak-word 或 speak-sentence。
+/// 朗读期间显激活态（图标变主色），结束自动复位。
 ///
 /// 单词、词典例句等所有发音入口统一使用本组件，保证交互一致。
 library;
@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/pronunciation/pronunciation_providers.dart';
-import '../../providers/tts/tts_controller_provider.dart';
+import 'sentence_speak_action.dart';
 
 class SpeakButton extends ConsumerWidget {
   const SpeakButton({
@@ -58,13 +58,10 @@ class SpeakButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final key = speakKey ?? text;
-    final speakingKey = ref.watch(
-      ttsControllerProvider.select((s) => s.speakingKey),
-    );
     final localPlayingKey = ref.watch(
       textPlaybackProvider.select((s) => s.playingKey),
     );
-    final isSpeaking = speakingKey == key || localPlayingKey == key;
+    final isSpeaking = localPlayingKey == key;
     final theme = Theme.of(context);
     final iconColor = isSpeaking
         ? theme.colorScheme.primary
@@ -79,7 +76,12 @@ class SpeakButton extends ConsumerWidget {
       style: style,
       onPressed: text.trim().isEmpty
           ? null
-          : () => ref.read(textPlaybackProvider.notifier).speak(text, key: key),
+          : () => speakTextFromUi(
+              context: context,
+              ref: ref,
+              text: text,
+              key: key,
+            ),
       icon: Icon(icon, color: iconColor),
     );
   }

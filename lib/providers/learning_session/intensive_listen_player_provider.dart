@@ -541,8 +541,9 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     );
   }
 
-  void toggleDifficultSentence() {
-    final idx = state.currentSentenceIndex;
+  void toggleDifficultSentence({int? sentenceIndex}) {
+    final idx = sentenceIndex ?? state.currentSentenceIndex;
+    if (idx < 0 || idx >= state.totalSentences) return;
     final newSet = Set<int>.from(state.difficultSentences);
     if (newSet.contains(idx)) {
       newSet.remove(idx);

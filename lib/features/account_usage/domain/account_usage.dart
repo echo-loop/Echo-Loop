@@ -78,6 +78,7 @@ enum UsageFeature {
   transcription('transcription'),
   chat('chat'),
   retellReview('retell_review'),
+  listenRepeat('listen_repeat'),
   tts('tts');
 
   const UsageFeature(this.apiKey);

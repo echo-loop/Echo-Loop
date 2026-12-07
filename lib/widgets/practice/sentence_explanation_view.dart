@@ -116,6 +116,9 @@ class SentenceExplanationView extends ConsumerStatefulWidget {
   /// 用户点击工具栏按钮（意群/翻译/解析）时触发，通知外部切换到手动模式
   final VoidCallback? onToolbarButtonTapped;
 
+  /// 桌面端右键时请求句子菜单。
+  final ValueChanged<Offset>? onContextMenuRequested;
+
   /// 是否启用新手引导（句子→意群→翻译→解析 showcase）。
   ///
   /// 默认 true。Free Player 单句模式用 PageView 预建相邻页时，必须仅对**当前页**
@@ -179,6 +182,7 @@ class SentenceExplanationView extends ConsumerStatefulWidget {
     this.senseGroupRangePlayback,
     this.onTimingsChanged,
     this.onToolbarButtonTapped,
+    this.onContextMenuRequested,
     this.enableGuide = true,
     this.contentHorizontalPadding = 0,
     this.diagnosticSource,
@@ -736,6 +740,7 @@ class _SentenceExplanationViewState
         ref: ref,
         feature: error.feature,
         reason: error.reason,
+        rejection: error.rejection,
         respectReminderCooldown: !force,
       );
     } finally {
@@ -1400,6 +1405,7 @@ class _SentenceExplanationViewState
                 savedGroupTexts: savedTexts,
                 onTapGroupWithRect: _showActionBar,
                 onToolbarButtonTapped: widget.onToolbarButtonTapped,
+                onContextMenuRequested: widget.onContextMenuRequested,
                 sentenceGuideStep: sentenceStep,
                 senseGroupGuideStep: senseGroupStep,
                 analysisGuideStep: analysisStep,

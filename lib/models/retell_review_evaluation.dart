@@ -30,6 +30,31 @@ List<T> _objectList<T>(
 /// token 取值与服务端返回值一致；面向用户的友好文案由 UI 层映射。
 enum RetellReviewRating { poor, fair, good, excellent, perfect }
 
+/// 基础复述评估接口返回的五档等级。
+enum RetellReviewBasicRating { keepTrying, fair, good, excellent, perfect }
+
+extension RetellReviewBasicRatingX on RetellReviewBasicRating {
+  /// 映射到 AI 评估报告使用的评级枚举。
+  RetellReviewRating get reviewRating => switch (this) {
+    RetellReviewBasicRating.keepTrying => RetellReviewRating.poor,
+    RetellReviewBasicRating.fair => RetellReviewRating.fair,
+    RetellReviewBasicRating.good => RetellReviewRating.good,
+    RetellReviewBasicRating.excellent => RetellReviewRating.excellent,
+    RetellReviewBasicRating.perfect => RetellReviewRating.perfect,
+  };
+}
+
+/// 基础复述评估结果：转录文本与原文相似度等级。
+class RetellReviewBasicResult {
+  final String transcript;
+  final RetellReviewBasicRating rating;
+
+  const RetellReviewBasicResult({
+    required this.transcript,
+    required this.rating,
+  });
+}
+
 /// null 表示评级尚未到达或无法识别，不做「最差评级」兜底，避免误导用户。
 RetellReviewRating? _ratingValue(Object? value) => switch (value) {
   'poor' => RetellReviewRating.poor,
@@ -218,6 +243,16 @@ class RetellReviewEvaluation {
           json['corrections'],
           RetellReviewCorrection.fromJson,
         ),
+      );
+
+  RetellReviewEvaluation withRating(RetellReviewRating? rating) =>
+      RetellReviewEvaluation(
+        transcript: transcript,
+        summary: summary,
+        rating: rating,
+        keyPoints: keyPoints,
+        suggestion: suggestion,
+        corrections: corrections,
       );
 }
 

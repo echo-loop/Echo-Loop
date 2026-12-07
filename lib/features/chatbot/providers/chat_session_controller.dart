@@ -148,10 +148,7 @@ class ChatSessionController extends _$ChatSessionController {
       state = state.copyWith(gate: ChatGate.authRequired);
       return;
     }
-    final accessToken = ref
-        .read(supabaseSessionProvider)
-        .value
-        ?.accessToken;
+    final accessToken = ref.read(supabaseSessionProvider).value?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       state = state.copyWith(gate: ChatGate.authRequired);
       return;
@@ -231,11 +228,17 @@ class ChatSessionController extends _$ChatSessionController {
       if (_disposed || seq != _seq) return;
       final status = _mapRunError(e);
       final quotaReason = _quotaReasonFor(e);
+      final quotaRejection = _quotaRejectionFor(e);
       // 用户主动取消（cancel→done）不算失败，不打 error 日志。
       if (status != ChatMessageStatus.done) {
         _log('流式失败 botId=$botId status=$status error=$e');
       }
-      _finishTurn(botId, status, quotaReason: quotaReason);
+      _finishTurn(
+        botId,
+        status,
+        quotaReason: quotaReason,
+        quotaRejection: quotaRejection,
+      );
     }
   }
 
@@ -265,6 +268,11 @@ class ChatSessionController extends _$ChatSessionController {
     }
     return AiQuotaRejection.fromResponseData(error.response?.data).reason;
   }
+
+  AiQuotaRejection? _quotaRejectionFor(Object error) =>
+      error is DioException && error.response?.statusCode == 402
+      ? AiQuotaRejection.fromResponseData(error.response?.data)
+      : null;
 
   /// 成功后消耗一次免费试用（会员不计）。
   void _consumeTrial() {
@@ -300,6 +308,7 @@ class ChatSessionController extends _$ChatSessionController {
     String id,
     ChatMessageStatus status, {
     AiQuotaRejectionReason quotaReason = AiQuotaRejectionReason.exhausted,
+    AiQuotaRejection? quotaRejection,
   }) {
     final target = state.messages.where((m) => m.id == id).firstOrNull;
     final removeEmpty =
@@ -311,7 +320,13 @@ class ChatSessionController extends _$ChatSessionController {
       if (m.id != id) {
         next.add(m); // 非目标消息原样保留
       } else if (!removeEmpty) {
-        next.add(m.copyWith(status: status, quotaReason: quotaReason));
+        next.add(
+          m.copyWith(
+            status: status,
+            quotaReason: quotaReason,
+            quotaRejection: quotaRejection,
+          ),
+        );
       }
       // removeEmpty && 目标 → 跳过（移除空占位）
     }

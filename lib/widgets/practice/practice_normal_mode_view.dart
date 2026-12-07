@@ -106,6 +106,9 @@ class PracticeNormalModeView extends StatelessWidget {
   /// 查词前副作用钩子（如进入等待用户态），点词与词组松手时触发
   final VoidCallback? onBeforeLookup;
 
+  /// 桌面端右键时请求句子菜单。
+  final ValueChanged<Offset>? onContextMenuRequested;
+
   /// 当前句子在原音播放时间轴中的位置；为空时保持原有显示。
   final WordHighlightBinding? wordHighlightBinding;
 
@@ -127,6 +130,7 @@ class PracticeNormalModeView extends StatelessWidget {
     ),
     this.lookupOrigin,
     this.onBeforeLookup,
+    this.onContextMenuRequested,
     this.wordHighlightBinding,
   });
 
@@ -148,6 +152,7 @@ class PracticeNormalModeView extends StatelessWidget {
                 origin: origin,
                 onBeforeLookup: onBeforeLookup,
                 activeWordIndex: activeWordIndex,
+                onContextMenuRequested: onContextMenuRequested,
               )
             : _buildStaticSentenceText(
                 text,

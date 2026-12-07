@@ -10,6 +10,7 @@ import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/subtitle_text_prefs.dart';
 import '../../../theme/app_theme.dart';
+import '../../subscription/models/ai_quota_rejection.dart';
 import '../../subscription/models/premium_feature.dart';
 import '../../subscription/utils/ai_quota_copy.dart';
 import '../models/chat_message.dart';
@@ -335,11 +336,13 @@ class ChatMessageBubble extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
-                  aiQuotaTitleFor(
-                    l10n,
-                    PremiumFeature.aiChat,
-                    message.quotaReason,
-                  ),
+                  message.quotaRejection?.isPaidPlan == true
+                      ? aiQuotaPaidTitleFor(l10n, PremiumFeature.aiChat)
+                      : aiQuotaTitleFor(
+                          l10n,
+                          PremiumFeature.aiChat,
+                          message.quotaReason,
+                        ),
                   style: TextStyle(
                     color: scheme.error,
                     fontWeight: FontWeight.w600,
@@ -350,14 +353,26 @@ class ChatMessageBubble extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            aiQuotaMessageFor(l10n, message.quotaReason),
+            message.quotaRejection?.isPaidPlan == true
+                ? message.quotaRejection?.resetAt == null
+                      ? l10n.aiQuotaPaidMessage
+                      : l10n.aiQuotaPaidResetMessage(
+                          MaterialLocalizations.of(context).formatMediumDate(
+                            message.quotaRejection!.resetAt!.toLocal(),
+                          ),
+                        )
+                : aiQuotaMessageFor(l10n, message.quotaReason),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: AppSpacing.s),
-          FilledButton(
-            onPressed: onUpgrade,
-            child: Text(l10n.aiQuotaExceededSubscribe),
-          ),
+          if (message.quotaRejection?.isPaidPlan != true &&
+              message.quotaReason !=
+                  AiQuotaRejectionReason.featureDisabled) ...[
+            const SizedBox(height: AppSpacing.s),
+            FilledButton(
+              onPressed: onUpgrade,
+              child: Text(l10n.aiQuotaExceededSubscribe),
+            ),
+          ],
         ],
       ),
     );

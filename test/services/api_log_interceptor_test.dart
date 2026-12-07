@@ -187,6 +187,24 @@ void main() {
       expect(log, isNot(contains('another-user-id')));
     });
 
+    test('音频 Base64 响应不写入日志', () {
+      const audioBase64 = 'private-audio-payload';
+      final options = RequestOptions(path: '/api/v1/speak-word');
+      final response = Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: {'audioBase64': audioBase64, 'locale': 'en-US'},
+      );
+
+      final log = capture(
+        () => interceptor.onResponse(response, ResponseInterceptorHandler()),
+      );
+
+      expect(log, contains('"audioBase64":"***"'));
+      expect(log, isNot(contains(audioBase64)));
+      expect(log, contains('en-US'));
+    });
+
     test('URI query、请求体和响应体中的 OAuth 敏感字段统一脱敏', () {
       final options = RequestOptions(
         path: '/api/v1/netdisk/baidu/oauth/session/status',

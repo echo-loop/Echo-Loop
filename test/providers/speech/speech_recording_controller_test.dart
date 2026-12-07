@@ -4,32 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // StateNotifier / StateProvider 已移入 legacy 库（Riverpod 3），此处保留旧写法
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
+import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
 import 'package:echo_loop/providers/speech/speech_recording_controller.dart';
+import 'package:echo_loop/services/listen_repeat_transcription_client.dart';
 import 'package:echo_loop/services/recording_service.dart';
+import 'package:echo_loop/services/realtime_asr_client.dart';
 import 'package:echo_loop/services/speech_completion_detector.dart';
 import 'package:echo_loop/services/speech_practice_platform.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart' show Session;
+
+import '../../helpers/cloud_recognition_fakes.dart';
 import '../../helpers/mock_providers.dart';
-
-const _testAsrModel = AsrModelInfo(
-  id: 'test-model',
-  displayName: 'Test Model',
-  type: AsrModelType.moonshine,
-);
-
-final _testAsrSettings = OfflineAsrSettingsState(
-  enabled: true,
-  backend: AsrBackend.platform,
-  recommendedModel: _testAsrModel,
-);
-
-/// 测试用的离线 ASR 设置 Notifier，返回预设状态
-class _FakeOfflineAsrSettingsNotifier extends OfflineAsrSettingsNotifier {
-  @override
-  OfflineAsrSettingsState build() => _testAsrSettings;
-}
 
 /// 返回固定停滞阈值的启发式，用于隔离验证计时器本身的行为。
 class _FixedThresholdHeuristic extends SpeechPracticeCompletionHeuristic {
@@ -51,12 +42,12 @@ class _FixedThresholdHeuristic extends SpeechPracticeCompletionHeuristic {
 class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   final _controller = StreamController<SpeechPracticeEvent>.broadcast();
   bool autoEmitFinal;
-  bool? recognitionEnabled;
   String? activePromptId;
   int counter = 0;
   int cancelSessionCalls = 0;
   Completer<void>? warmupGate;
   int startSessionCalls = 0;
+  int stopSessionCalls = 0;
   int shutdownCalls = 0;
 
   _FakeSpeechPracticeBackend({this.autoEmitFinal = true});
@@ -76,9 +67,7 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   }
 
   @override
-  Future<SpeechPracticePermissionState> requestPermissions({
-    bool onlyMic = false,
-  }) {
+  Future<SpeechPracticePermissionState> requestPermissions() {
     return getPermissionStatus();
   }
 
@@ -91,10 +80,6 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   Future<int> getDeviceRamBytes() async => 0;
 
   @override
-  Future<void> setRecognitionEnabled(bool enabled) async {
-    recognitionEnabled = enabled;
-  }
-
   @override
   Future<void> shutdown() async {
     shutdownCalls += 1;
@@ -104,6 +89,7 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   }) async {
     startSessionCalls += 1;
     activePromptId = promptId;
@@ -113,6 +99,7 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
 
   @override
   Future<SpeechPracticeStopResult> stopSession() async {
+    stopSessionCalls += 1;
     final promptId = activePromptId ?? 'shadowing:a1:0';
     if (autoEmitFinal) {
       scheduleMicrotask(() {
@@ -208,10 +195,6 @@ void main() {
           speechPracticeBackendProvider.overrideWith(
             (ref) => ref.watch(selectedBackendProvider),
           ),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       final controller = container.read(
@@ -253,10 +236,6 @@ void main() {
           analyticsOverride(),
           ...learningSettingsOverrides(listenAndRepeatRatingEnabled: false),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       final controller = container.read(
@@ -397,7 +376,7 @@ void main() {
   });
 
   group('SpeechRecordingController', () {
-    testWidgets('关闭评级仍启用 Apple 实时转录并按转录停滞自动结束', (tester) async {
+    testWidgets('关闭评级时不启动本地语音识别', (tester) async {
       ProviderContainer? container;
       _FakeSpeechPracticeBackend? backend;
       SpeechRecordingController? controller;
@@ -409,10 +388,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(listenAndRepeatRatingEnabled: false),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
         controller = container!.read(
@@ -423,7 +398,7 @@ void main() {
           promptId: 'shadowing:a1:0',
           referenceText: 'Anyhow I noticed your name on the door',
         );
-        expect(backend!.recognitionEnabled, isTrue);
+        expect(backend!.startSessionCalls, 1);
 
         backend!.emitSpeechStarted();
         backend!.emitPartial('I noticed your name on the door');
@@ -459,10 +434,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
 
@@ -479,8 +450,7 @@ void main() {
         backend!.emitSilence(const Duration(seconds: 1));
         await Future<void>.delayed(const Duration(milliseconds: 100));
 
-        final turnState = container!.read(speechRecordingControllerProvider);
-        expect(turnState.phase, SpeechRecordingPhase.processing);
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -502,10 +472,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
 
@@ -534,10 +500,7 @@ void main() {
         backend!.emitSilence(const Duration(seconds: 5));
         await Future<void>.delayed(const Duration(milliseconds: 100));
 
-        expect(
-          container!.read(speechRecordingControllerProvider).phase,
-          SpeechRecordingPhase.processing,
-        );
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -559,10 +522,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
 
@@ -589,10 +548,7 @@ void main() {
         // 5s 触发兜底
         backend!.emitSilence(const Duration(seconds: 5));
         await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(
-          container!.read(speechRecordingControllerProvider).phase,
-          SpeechRecordingPhase.processing,
-        );
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -614,10 +570,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
 
@@ -644,10 +596,7 @@ void main() {
           const Duration(seconds: 1, milliseconds: 50),
         );
 
-        expect(
-          container!.read(speechRecordingControllerProvider).phase,
-          SpeechRecordingPhase.processing,
-        );
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -669,10 +618,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
           ]),
         );
 
@@ -700,10 +645,7 @@ void main() {
         await Future<void>.delayed(
           const Duration(seconds: 1, milliseconds: 50),
         );
-        expect(
-          container!.read(speechRecordingControllerProvider).phase,
-          SpeechRecordingPhase.processing,
-        );
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -726,10 +668,6 @@ void main() {
             analyticsOverride(),
             ...learningSettingsOverrides(),
             speechPracticeBackendProvider.overrideWithValue(backend!),
-            recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-            offlineAsrSettingsProvider.overrideWith(
-              () => _FakeOfflineAsrSettingsNotifier(),
-            ),
             speechPracticeCompletionHeuristicProvider.overrideWithValue(
               const _FixedThresholdHeuristic(Duration(seconds: 1)),
             ),
@@ -759,10 +697,7 @@ void main() {
 
         // t≈1.8s：已越过重置后的计时器。
         await Future<void>.delayed(const Duration(milliseconds: 600));
-        expect(
-          container!.read(speechRecordingControllerProvider).phase,
-          SpeechRecordingPhase.processing,
-        );
+        expect(backend!.stopSessionCalls, 1);
       });
 
       addTearDown(() async {
@@ -779,10 +714,6 @@ void main() {
           analyticsOverride(),
           ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       addTearDown(() async {
@@ -821,10 +752,6 @@ void main() {
           analyticsOverride(),
           ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       addTearDown(() async {
@@ -855,17 +782,13 @@ void main() {
       );
     });
 
-    test('录音超过最大时长后自动停止并进入 processing', () async {
+    test('录音超过最大时长后自动停止', () async {
       final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           analyticsOverride(),
           ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       addTearDown(() async {
@@ -895,8 +818,7 @@ void main() {
 
       // 超过 1s 后触发最大时长兜底
       await Future<void>.delayed(const Duration(milliseconds: 150));
-      final finalState = container.read(speechRecordingControllerProvider);
-      expect(finalState.phase, SpeechRecordingPhase.processing);
+      expect(backend.stopSessionCalls, 1);
     });
 
     test('手动模式不启动等待计时器和自动停止', () async {
@@ -906,10 +828,6 @@ void main() {
           analyticsOverride(),
           ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       addTearDown(() async {
@@ -950,10 +868,6 @@ void main() {
           analyticsOverride(),
           ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
-          recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-          offlineAsrSettingsProvider.overrideWith(
-            () => _FakeOfflineAsrSettingsNotifier(),
-          ),
         ]),
       );
       addTearDown(() async {
@@ -981,4 +895,214 @@ void main() {
       expect(state.isRecordingPrompt('shadowing:a1:0'), isTrue);
     });
   });
+
+  group('SpeechRecordingController 跟读云端转录', () {
+    ProviderContainer cloudContainer({
+      required _FakeSpeechPracticeBackend backend,
+      required ListenRepeatTranscriptionClient client,
+      Session? session,
+      RealtimeAsrRepository? realtimeAsrRepository,
+      bool pro = false,
+      void Function(String context)? onQuotaDivergence,
+    }) {
+      final container = ProviderContainer(
+        overrides: dedupeOverrides([
+          analyticsOverride(),
+          ...learningSettingsOverrides(listenAndRepeatRatingEnabled: true),
+          speechPracticeBackendProvider.overrideWithValue(backend),
+          listenRepeatTranscriptionClientProvider.overrideWithValue(client),
+          if (realtimeAsrRepository != null)
+            realtimeAsrRepositoryProvider.overrideWithValue(
+              realtimeAsrRepository,
+            ),
+          supabaseSessionProvider.overrideWithValue(
+            AsyncData<Session?>(session),
+          ),
+          subscriptionIdentityProvider.overrideWithValue(
+            SubscriptionIdentity.anonymous,
+          ),
+          subscriptionEntitlementOverride(pro: pro),
+          entitlementQuotaDivergenceHandlerProvider.overrideWithValue(
+            onQuotaDivergence ?? (_) {},
+          ),
+        ]),
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    Future<SpeechRecordingState> recordAndStop(
+      ProviderContainer container,
+      _FakeSpeechPracticeBackend backend,
+    ) async {
+      final controller = container.read(
+        speechRecordingControllerProvider.notifier,
+      );
+      await controller.startRecording(
+        promptId: 'shadowing:cloud:0',
+        referenceText: 'Hello world',
+      );
+      backend.emitSpeechStarted();
+      await controller.stopAndEvaluate(referenceText: 'Hello world');
+      return container.read(speechRecordingControllerProvider);
+    }
+
+    test('云端转录成功后按转录文本评分，并释放原生识别资源', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final client = FakeListenRepeatTranscriptionClient(
+        transcript: 'Hello world',
+      );
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        session: FakeSession(),
+      );
+      addTearDown(() async {
+        await container
+            .read(speechRecordingControllerProvider.notifier)
+            .fullReset();
+        await backend.dispose();
+      });
+
+      final state = await recordAndStop(container, backend);
+
+      expect(client.calls, 1);
+      expect(client.lastAccessToken, 'test-access-token');
+      expect(backend.shutdownCalls, greaterThan(0));
+      expect(state.phase, SpeechRecordingPhase.idle);
+      expect(state.currentAttempt?.status, SpeechPracticeAttemptStatus.passed);
+      expect(state.currentAttempt?.hasRecording, isTrue);
+    });
+
+    test('额度用尽时保留录音、标记 quotaExceeded 并对账权益', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final client = FakeListenRepeatTranscriptionClient(
+        failure: ListenRepeatTranscriptionFailure.quotaExceeded,
+      );
+      final reconciled = <String>[];
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        session: FakeSession(),
+        onQuotaDivergence: reconciled.add,
+      );
+      addTearDown(() async {
+        await container
+            .read(speechRecordingControllerProvider.notifier)
+            .fullReset();
+        await backend.dispose();
+      });
+
+      final state = await recordAndStop(container, backend);
+
+      expect(
+        state.currentAttempt?.status,
+        SpeechPracticeAttemptStatus.quotaExceeded,
+      );
+      expect(state.currentAttempt?.hasRecording, isTrue);
+      expect(state.currentAttempt?.score, isNull);
+      expect(reconciled, ['listenRepeat']);
+    });
+
+    test('实时 ASR 额度用尽不取消跟读录音，结束后保留录音文件', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final client = FakeListenRepeatTranscriptionClient(transcript: 'unused');
+      final rejection = AiQuotaRejection(
+        resetAt: DateTime.utc(2027, 1),
+        plan: 'paid',
+      );
+      final realtimeRepository = _QuotaRealtimeAsrRepository(rejection);
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        session: FakeSession(),
+        realtimeAsrRepository: realtimeRepository,
+        pro: true,
+      );
+      addTearDown(() async {
+        await container
+            .read(speechRecordingControllerProvider.notifier)
+            .fullReset();
+        await backend.dispose();
+      });
+
+      final state = await recordAndStop(container, backend);
+      final attempt = state.currentAttempt;
+
+      expect(backend.cancelSessionCalls, 0);
+      expect(attempt?.status, SpeechPracticeAttemptStatus.quotaExceeded);
+      expect(attempt?.hasRecording, isTrue);
+      expect(attempt?.errorMessage, isNull);
+      expect(attempt?.quotaRejection, rejection);
+      expect(client.calls, 0);
+    });
+
+    test('未登录时不上传音频，直接标记 authRequired', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final client = FakeListenRepeatTranscriptionClient(
+        transcript: 'Hello world',
+      );
+      final container = cloudContainer(backend: backend, client: client);
+      addTearDown(() async {
+        await container
+            .read(speechRecordingControllerProvider.notifier)
+            .fullReset();
+        await backend.dispose();
+      });
+
+      final state = await recordAndStop(container, backend);
+
+      expect(client.calls, 0);
+      expect(
+        state.currentAttempt?.status,
+        SpeechPracticeAttemptStatus.authRequired,
+      );
+      expect(state.currentAttempt?.hasRecording, isTrue);
+    });
+
+    test('未预期异常不会卡在分析中，回到 idle 并保留录音', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final client = FakeListenRepeatTranscriptionClient(
+        unexpectedError: StateError('disk unavailable'),
+      );
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        session: FakeSession(),
+      );
+      addTearDown(() async {
+        await container
+            .read(speechRecordingControllerProvider.notifier)
+            .fullReset();
+        await backend.dispose();
+      });
+
+      final state = await recordAndStop(container, backend);
+
+      expect(state.phase, SpeechRecordingPhase.idle);
+      expect(state.currentAttempt?.status, SpeechPracticeAttemptStatus.error);
+      expect(state.currentAttempt?.hasRecording, isTrue);
+    });
+  });
+}
+
+class _QuotaRealtimeAsrRepository extends RealtimeAsrRepository {
+  _QuotaRealtimeAsrRepository(this.rejection)
+    : super(RealtimeAsrSessionService(Dio()), const IoRealtimeAsrTransport());
+
+  final AiQuotaRejection rejection;
+
+  @override
+  Future<RealtimeAsrConnection> openSession({
+    required RealtimeAsrFeature feature,
+    required String accessToken,
+    String language = 'en',
+  }) async {
+    expect(feature, RealtimeAsrFeature.listenRepeat);
+    throw RealtimeAsrException(
+      'quota_exceeded',
+      'quota used up',
+      quotaRejection: rejection,
+    );
+  }
 }

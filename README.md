@@ -14,7 +14,6 @@
   <p><sub><em>本项目由中央民族大学外国语学院 <a href="https://sfs.muc.edu.cn/info/1063/3729.htm">杨艳老师</a> 指导设计。</em></sub></p>
 
   <p>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Platform-iOS%20%C2%B7%20Android-brightgreen.svg" alt="Platform" />
     <a href="https://github.com/echo-loop/Echo-Loop/releases/latest"><img src="https://img.shields.io/github/v/release/echo-loop/Echo-Loop?label=release&color=orange" alt="Latest release" /></a>
     <a href="https://github.com/echo-loop/Echo-Loop/releases"><img src="https://img.shields.io/github/downloads/echo-loop/Echo-Loop/total?label=downloads" alt="Total release downloads" /></a>
@@ -126,8 +125,6 @@ Echo Loop 想做的，就是在不违背人性的前提下，用更科学的训�
 | 跟读 AI 评测 | ✅ | ✅ | ✅ | ✅ | ❌ |
 | 导入本地音视频 | ✅ | ✅ | ❌ | ❌ | ⚠️ 需自制卡片 |
 | 离线可用 | ✅ | ✅ | ✅ | ⚠️ 部分支持 | ✅ |
-| 开源 | ✅ | ❌ | ❌ | ❌ | ✅ |
-
 ---
 
 ## 🧠 学习方法论
@@ -207,11 +204,10 @@ flowchart LR
 - **无限收藏**：难句、单词、意群随便收藏，没有上限
 - **完整学习闭环**：精听、跟读、盲听、复述，加上 7 轮间隔复习和到点提醒
 - **难句专项复习 + 语境化闪卡**
-- **跟读评测**：使用系统或本机离线语音识别，不计次数
-- **本地离线转录字幕**：下载模型后在本机生成字幕，不用登录
+- **跟读评测**：使用云端语音识别，不计次数
 - **词典查询、学习数据统计、导出 PDF 笔记、备份与恢复**
 
-AI 讲解类功能每月有一份免费额度，大多数用户日常学习够用。只有 AI 用得很多的用户，才需要在 App 内升级会员。
+AI 讲解类功能提供免费额度；需要更多使用量时，可以在 App 内升级会员。
 
 </details>
 
@@ -230,9 +226,9 @@ AI 讲解类功能每月有一份免费额度，大多数用户日常学习够�
 </details>
 
 <details>
-<summary><strong>开源项目为什么还有付费？</strong></summary>
+<summary><strong>为什么 Echo Loop 还有付费功能？</strong></summary>
 
-代码完全开源（AGPL-3.0）。AI 功能每调用一次，都要向大模型服务商付费，会员收入用来支付这部分开销，让项目能持续维护下去。
+AI 功能会产生持续的运营成本，会员收入有助于项目长期维护。
 
 </details>
 
@@ -284,7 +280,7 @@ AI 讲解类功能每月有一份免费额度，大多数用户日常学习够�
 <details>
 <summary><strong>没有网络能用吗？</strong></summary>
 
-可以。学习流程、复习、收藏、跟读评测、本地转录都能离线使用；词典查询与云端 AI 功能需要联网。
+可以。学习流程、复习、收藏和播放可离线使用；跟读评测、复述评测、字幕 AI 转录及词典查询需要联网。
 
 </details>
 
@@ -318,7 +314,7 @@ AI 讲解类功能每月有一份免费额度，大多数用户日常学习够�
 - [x] 难句收藏 + 专项复习
 - [x] 语境化闪卡复习
 - [x] AI 翻译 / 句子解析
-- [x] iOS / macOS 原生 ASR 跟读评测
+- [x] 跟读评测
 - [x] 断点续学
 - [x] 学习数据统计
 - [x] 视频学习与字幕遮罩
@@ -368,7 +364,6 @@ AI 讲解类功能每月有一份免费额度，大多数用户日常学习够�
 **核心依赖**
 
 - 音频与视频：[just_audio](https://pub.dev/packages/just_audio) · [audio_session](https://pub.dev/packages/audio_session) · [media_kit](https://pub.dev/packages/media_kit) · [ffmpeg_kit_flutter_new_min](https://pub.dev/packages/ffmpeg_kit_flutter_new_min)
-- 语音：[flutter_tts](https://pub.dev/packages/flutter_tts) · [sherpa_onnx](https://pub.dev/packages/sherpa_onnx)
 - 数据与状态：[drift](https://pub.dev/packages/drift) · [flutter_riverpod](https://pub.dev/packages/flutter_riverpod)
 - 文本处理：[subtitle](https://pub.dev/packages/subtitle) · [lemmatizerx](https://pub.dev/packages/lemmatizerx)
 - 系统能力：[file_picker](https://pub.dev/packages/file_picker) · [flutter_local_notifications](https://pub.dev/packages/flutter_local_notifications)
@@ -377,165 +372,17 @@ AI 讲解类功能每月有一份免费额度，大多数用户日常学习够�
 
 ## 🧑‍💻 给开发者
 
-<details open>
-<summary><strong>🚀 快速开始</strong></summary>
+欢迎通过 Issue 和 Pull Request 参与项目。Echo Loop 使用 Flutter 和 Dart 开发。克隆仓库并安装依赖后，即可查看和修改代码。请勿提交凭据或本地配置文件。
 
-```bash
-git clone git@github.com:echo-loop/Echo-Loop.git
-cd Echo-Loop
-cp .dev.env.template .dev.env   # 填入 Supabase / Google 等编译期变量
-flutter pub get
-dart run build_runner build
-flutter run -d <ios|android|macos> --dart-define-from-file=.dev.env
-```
-
-> Supabase 与 Google 等编译期配置放在 `.dev.env`（调试）/ `.prod.env`（发布），通过
-> `--dart-define-from-file` 注入。这两个文件已被 `.gitignore`，请勿提交。
-> 全球 API 默认地址与中国 API 地址可用编译期变量覆盖；全球和中国静态资源 CDN 地址配置在
-> `lib/config/regional_service_endpoints.dart`；
-> 全球 API 默认地址为 `https://www.echo-loop.top`，可通过 `API_BASE_URL` 编译期变量覆盖；
-> 中国 API 默认地址为 `https://www.echo-loop.cn`，可通过 `API_CHINA_BASE_URL` 编译期变量覆盖，
-> 本地构建可在 `.prod.env` 中覆盖；GitHub Actions CI/Release 会直接将对应 GitHub Variables 传给构建命令；
-> release 包通过统一的 `isChinaUser` 结论选择区域：中国 Apple Storefront、设备国家码或
-> `/api/v1/client/config` 的 `context.countryCode` 任一返回 `CN`/`CHN` 即选择中国，
-> 不需要按地区构建。同一个 release 包包含全球与中国 API 候选地址。首次没有中国地区证据时先使用全球 API；
-> 地区结论变化后先保留当前 API，并立即用配置请求探测新的首选区域；遇到网络错误或 5xx
-> 时尝试另一区域一次。探测成功后切换到首选区域；备用成功后当前会话 API 暂用可用地址，
-> 后续配置刷新会重新探测首选区域。静态资源 CDN 始终跟随 `isChinaUser`；未设置 API 覆盖变量时使用源码默认地址。
-
-</details>
-
-<details>
-<summary><strong>🤝 如何贡献</strong></summary>
-
-欢迎提 Issue / PR。提交前请运行：
+提交改动前，请根据改动范围运行相应检查：
 
 ```bash
 flutter analyze
 flutter test
 ```
 
-Commit 标题遵循 `PREFIX: 内容` 格式（参考 `git log` 看常用前缀，如 FEAT / FIX / DOCS / MOD / OPT / CHORE / CI / RELEASE 等）。详细贡献流程见 [CONTRIBUTING.md](#)（待补）。本项目遵循 [Contributor Covenant](https://www.contributor-covenant.org/) 行为准则。
-
-</details>
-
-<details>
-<summary><strong>🛠️ 技术栈</strong></summary>
-
-![Flutter](https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white)
-![Dart](https://img.shields.io/badge/Dart-0175C2?logo=dart&logoColor=white)
-![Riverpod](https://img.shields.io/badge/Riverpod-1F2937?logo=flutter&logoColor=white)
-![Drift](https://img.shields.io/badge/Drift-SQLite-003B57?logo=sqlite&logoColor=white)
-![Material 3](https://img.shields.io/badge/Material-3-757575?logo=materialdesign&logoColor=white)
-
-| 类别 | 技术 | 用途 |
-|------|------|------|
-| UI 框架 | Flutter + Material 3 | 跨平台 UI |
-| 状态管理 | Riverpod（代码生成） | 单向数据流 |
-| 音频播放 | just_audio + audio_session | 音频引擎层 |
-| 视频与解码 | media_kit + FFmpeg（ffmpeg_kit_flutter_new_min） | 视频播放、音频解码、波形生成与剪辑导出 |
-| 离线语音识别 | sherpa_onnx | 本机转录与跟读识别 |
-| 字幕解析 | subtitle | SRT/VTT，LRC 由自有解析器处理 |
-| PDF 导出 | pdf + printing | 学习材料与收藏笔记 |
-| 登录与订阅 | Supabase · RevenueCat · Paddle | 账号登录、会员订阅与 AI 额度 |
-| 文件选择 | file_picker | 本地音视频/字幕导入 |
-| 数据持久化 | Drift (SQLite) + shared_preferences | 学习进度、收藏、缓存 |
-| 国际化 | flutter_localizations + ARB | 简体中文 / English |
-| 测试 | flutter_test + mocktail | 单元 / Widget / 集成 |
-| 静态分析 | flutter_lints | 代码规范 |
-
-</details>
-
-<details>
-<summary><strong>📁 项目结构</strong></summary>
-
-```
-lib/
-├── database/          # Drift 数据库：表定义与 DAO
-├── features/          # 按功能域划分的模块（字幕编辑、媒体剪辑、订阅、每日目标、AI 对话助手等）
-├── l10n/              # 国际化翻译文件（ARB 格式）
-├── models/            # 数据模型（AudioItem, Sentence, Collection 等）
-├── providers/         # Riverpod 状态管理（audio_engine、media_engine、listening_practice 等）
-├── screens/           # 页面
-├── services/          # 服务层（ASR、词典、TTS、备份、PDF 导出等）
-├── router/            # 路由
-└── widgets/           # 可复用组件
-
-integration_test/      # 端到端测试
-test/                  # 单元 / Widget 测试
-maestro/               # Maestro UI 烟测流程
-```
-
-</details>
-
-<details>
-<summary><strong>⌨️ 开发命令速查</strong></summary>
-
-**运行**
-
-```bash
-flutter run -d ios            # iOS
-flutter run -d android        # Android
-flutter run -d macos          # macOS（开发中，未发布）
-flutter run -d chrome         # Web（仅调试用，无发布计划）
-
-# iOS 模拟器
-xcrun simctl list devices available
-xcrun simctl boot <DEVICE_UDID>
-open -a Simulator
-```
-
-**测试 / 质量检查**
-
-```bash
-flutter analyze                          # 静态分析
-flutter test                             # 全部测试
-flutter test integration_test -d macos   # 集成测试
-# Maestro UI 烟测（先启动设备并安装开发包；Android 开发包示例）
-MAESTRO_APP_ID=app.echoloop.dev scripts/test_maestro.sh
-# Android 真机：自动构建、安装 dev 包并运行 Study 测试
-scripts/test_maestro_android.sh
-# 多台设备时，显式指定目标；也可一次性 export MAESTRO_ANDROID_DEVICE=<adb-serial>
-scripts/test_maestro_android.sh --device <adb-serial>
-dart format .                            # 格式化
-```
-
-> Maestro CLI 安装：`curl -fsSL https://get.maestro.mobile.dev | bash`。iOS 开发包请将
-> `MAESTRO_APP_ID` 改为 `top.echo-loop.dev`；测试流存放在 `maestro/`。
-
-**代码生成**（修改 Riverpod Provider 后）
-
-```bash
-dart run build_runner build
-```
-
-**构建**
-
-```bash
-# Supabase / Google 等编译期变量从 env 文件注入（发布用 .prod.env）
-flutter build macos --dart-define-from-file=.prod.env
-flutter build apk   --dart-define-from-file=.prod.env
-flutter build ios   --dart-define-from-file=.prod.env
-
-# 真机运行
-flutter run --release -d <DEVICE_ID> --dart-define-from-file=.dev.env
-```
-
-> 发布脚本 `scripts/run_simulator.sh`（读 `.dev.env`）、`scripts/release_{android,ios,macos}.sh`（读 `.prod.env`）
-> 已内置 `--dart-define-from-file`，无需手动传参。
-
-**环境要求**
-
-- Flutter 3.47.9+ / Dart 3.13+（以 `pubspec.yaml` 为准）
-- iOS 模拟器 / Android 模拟器 / 真机
-- 桌面端：macOS / Windows / Linux 开发环境
-
-</details>
+较大的改动建议先通过 Issue 讨论预期行为。
 
 ---
 
 国内 AtomGit 托管：<a href="https://atomgit.com/echo-loop/Echo-Loop">Echo Loop AtomGit 项目主页</a>
-
-## 📄 License
-
-[AGPL-3.0](./LICENSE)

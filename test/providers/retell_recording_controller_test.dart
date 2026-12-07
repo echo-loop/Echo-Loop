@@ -1,33 +1,33 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Session;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 
 import 'package:echo_loop/models/speech_practice_models.dart';
+import 'package:echo_loop/models/retell_review_evaluation.dart';
+import 'package:echo_loop/models/rating_thresholds.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
+import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
 import 'package:echo_loop/providers/retell_recording_controller_provider.dart';
+import 'package:echo_loop/services/sentence_ai_api_client.dart';
+import 'package:echo_loop/services/listen_repeat_rating_transcriber.dart';
+import 'package:echo_loop/services/listen_repeat_transcription_client.dart';
+import 'package:echo_loop/services/realtime_asr_client.dart';
+import 'package:echo_loop/services/retell_review_audio_preparer.dart';
+import 'package:echo_loop/providers/retell_review_evaluation_provider.dart'
+    show retellReviewAudioPreparerProvider;
 import 'package:echo_loop/services/speech_practice_platform.dart';
 
+import '../helpers/cloud_recognition_fakes.dart';
 import '../helpers/mock_providers.dart';
-
-const _testAsrModel = AsrModelInfo(
-  id: 'test-model',
-  displayName: 'Test Model',
-  type: AsrModelType.moonshine,
-);
-
-final _testAsrSettings = OfflineAsrSettingsState(
-  enabled: true,
-  backend: AsrBackend.platform,
-  recommendedModel: _testAsrModel,
-);
-
-class _FakeOfflineAsrSettingsNotifier extends OfflineAsrSettingsNotifier {
-  @override
-  OfflineAsrSettingsState build() => _testAsrSettings;
-}
 
 class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   final _controller = StreamController<SpeechPracticeEvent>.broadcast();
@@ -57,9 +57,7 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   }
 
   @override
-  Future<SpeechPracticePermissionState> requestPermissions({
-    bool onlyMic = false,
-  }) {
+  Future<SpeechPracticePermissionState> requestPermissions() {
     return getPermissionStatus();
   }
 
@@ -73,8 +71,6 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   Future<int> getDeviceRamBytes() async => 0;
 
   @override
-  Future<void> setRecognitionEnabled(bool enabled) async {}
-
   @override
   Future<void> shutdown() async {
     shutdownCalls += 1;
@@ -84,6 +80,7 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   }) async {
     activePromptId = promptId;
     counter += 1;
@@ -179,10 +176,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -215,10 +208,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -248,10 +237,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -287,10 +272,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -344,10 +325,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -390,10 +367,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -441,10 +414,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -490,10 +459,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -532,10 +497,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -574,10 +535,6 @@ void main() {
           const LearningSettings(retellRatingEnabled: false),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -621,10 +578,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -660,10 +613,6 @@ void main() {
           const LearningSettings(),
         ),
         speechPracticeBackendProvider.overrideWithValue(backend),
-        recommendedAsrModelProvider.overrideWithValue(_testAsrModel),
-        offlineAsrSettingsProvider.overrideWith(
-          () => _FakeOfflineAsrSettingsNotifier(),
-        ),
       ]),
     );
     final controller = container.read(
@@ -689,4 +638,457 @@ void main() {
 
     expect(recordedDuration, isNull);
   });
+
+  group('RetellRecordingController 云端评分', () {
+    ProviderContainer cloudContainer({
+      required _FakeSpeechPracticeBackend backend,
+      required SentenceAiApiClient client,
+      ListenRepeatTranscriptionClient? transcriptionClient,
+      RealtimeAsrRepository? realtimeAsrRepository,
+      bool pro = false,
+      Session? session,
+      void Function(String context)? onQuotaDivergence,
+    }) {
+      final container = ProviderContainer(
+        overrides: dedupeOverrides([
+          analyticsOverride(),
+          initialLearningSettingsProvider.overrideWithValue(
+            const LearningSettings(),
+          ),
+          speechPracticeBackendProvider.overrideWithValue(backend),
+          speechPracticeBackendProvider.overrideWithValue(backend),
+          sentenceAiApiClientProvider.overrideWithValue(client),
+          if (transcriptionClient != null)
+            listenRepeatTranscriptionClientProvider.overrideWithValue(
+              transcriptionClient,
+            ),
+          if (realtimeAsrRepository != null)
+            realtimeAsrRepositoryProvider.overrideWithValue(
+              realtimeAsrRepository,
+            ),
+          retellReviewAudioPreparerProvider.overrideWithValue(
+            _TestReviewAudioPreparer(),
+          ),
+          supabaseSessionProvider.overrideWithValue(
+            AsyncData<Session?>(session),
+          ),
+          subscriptionIdentityProvider.overrideWithValue(
+            SubscriptionIdentity.anonymous,
+          ),
+          subscriptionEntitlementOverride(pro: pro),
+          entitlementQuotaDivergenceHandlerProvider.overrideWithValue(
+            onQuotaDivergence ?? (_) {},
+          ),
+        ]),
+      );
+      return container;
+    }
+
+    Future<RetellRecordingState> recordAndStop(
+      RetellRecordingController controller,
+      ProviderContainer container,
+      _FakeSpeechPracticeBackend backend,
+    ) async {
+      await controller.startRecording(
+        promptId: 'retell:cloud:0',
+        referenceText: 'Hello world',
+      );
+      backend.emitSpeechStarted();
+      await controller.stopAndEvaluate(referenceText: 'Hello world');
+      return container.read(retellRecordingControllerProvider);
+    }
+
+    test('云端转录成功后按转录文本评分，并释放原生识别资源', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient(
+        result: const RetellReviewBasicResult(
+          transcript: 'Hello world',
+          rating: RetellReviewBasicRating.perfect,
+        ),
+      );
+      final transcriptionClient = FakeListenRepeatTranscriptionClient(
+        transcript: 'unexpected second transcript',
+      );
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        transcriptionClient: transcriptionClient,
+        session: FakeSession(),
+      );
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      final state = await recordAndStop(controller, container, backend);
+
+      expect(client.calls, 1);
+      expect(client.lastAccessToken, 'test-access-token');
+      expect(client.lastOriginalText, 'Hello world');
+      expect(state.phase, RetellRecordingPhase.idle);
+      expect(state.currentAttempt?.status, SpeechPracticeAttemptStatus.passed);
+      expect(state.currentAttempt?.score, RatingThresholds.retell.perfect);
+      expect(state.currentAttempt?.hasRecording, isTrue);
+      expect(
+        await container
+            .read(listenRepeatRatingTranscriberProvider)
+            .transcribe(
+              state.currentAttempt!.filePath!,
+              originalText: 'Hello world',
+            ),
+        'Hello world',
+      );
+      expect(
+        container
+            .read(listenRepeatRatingTranscriberProvider)
+            .cachedBasicRating(state.currentAttempt!.filePath!),
+        RetellReviewBasicRating.perfect,
+      );
+      expect(transcriptionClient.calls, 0);
+    });
+
+    test('实时转录完成后调用文本基础评分 API 并使用后端评级', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient(
+        transcriptResult: const RetellReviewBasicResult(
+          transcript: 'The shop closes at eight.',
+          rating: RetellReviewBasicRating.fair,
+        ),
+      );
+      final realtimeRepository = _FakeRealtimeAsrRepository(
+        _FakeRealtimeAsrConnection('The shop closes at eight.'),
+      );
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        realtimeAsrRepository: realtimeRepository,
+        pro: true,
+        session: FakeSession(),
+      );
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      final state = await recordAndStop(controller, container, backend);
+
+      expect(realtimeRepository.calls, 1);
+      expect(client.calls, 0);
+      expect(client.transcriptCalls, 1);
+      expect(client.lastTranscript, 'The shop closes at eight.');
+      expect(client.lastOriginalText, 'Hello world');
+      expect(state.currentAttempt?.score, RatingThresholds.retell.fair);
+      expect(
+        container
+            .read(listenRepeatRatingTranscriberProvider)
+            .cachedBasicRating(state.currentAttempt!.filePath!),
+        RetellReviewBasicRating.fair,
+      );
+    });
+
+    test('实时转录为空时不调用文本评分 API', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient();
+      final realtimeRepository = _FakeRealtimeAsrRepository(
+        _FakeRealtimeAsrConnection('  '),
+      );
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        realtimeAsrRepository: realtimeRepository,
+        pro: true,
+        session: FakeSession(),
+      );
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      final state = await recordAndStop(controller, container, backend);
+
+      expect(client.transcriptCalls, 0);
+      expect(
+        state.currentAttempt?.status,
+        SpeechPracticeAttemptStatus.noEnglishDetected,
+      );
+    });
+
+    test('实时 ASR 额度用尽不取消录音，结束后保留可回放录音 badge', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient();
+      final rejection = AiQuotaRejection(
+        resetAt: DateTime.utc(2027, 1),
+        plan: 'paid',
+      );
+      final realtimeRepository = _QuotaRealtimeAsrRepository(rejection);
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        realtimeAsrRepository: realtimeRepository,
+        pro: true,
+        session: FakeSession(),
+      );
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      await controller.startRecording(
+        promptId: 'retell:cloud:quota',
+        referenceText: 'Hello world',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        container.read(retellRecordingControllerProvider).phase,
+        RetellRecordingPhase.recording,
+      );
+      expect(backend.cancelSessionCalls, 0);
+
+      backend.emitSpeechStarted();
+      await controller.stopAndEvaluate(referenceText: 'Hello world');
+      final attempt = container
+          .read(retellRecordingControllerProvider)
+          .currentAttempt;
+
+      expect(attempt?.status, SpeechPracticeAttemptStatus.quotaExceeded);
+      expect(attempt?.hasRecording, isTrue);
+      expect(attempt?.errorMessage, isNull);
+      expect(attempt?.quotaRejection, rejection);
+      expect(backend.cancelSessionCalls, 0);
+      expect(client.calls, 0);
+    });
+
+    test('额度用尽时保留录音、标记 quotaExceeded 并对账权益', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient(failureStatus: 402);
+      final reconciled = <String>[];
+      final container = cloudContainer(
+        backend: backend,
+        client: client,
+        session: FakeSession(),
+        onQuotaDivergence: reconciled.add,
+      );
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      final state = await recordAndStop(controller, container, backend);
+
+      expect(
+        state.currentAttempt?.status,
+        SpeechPracticeAttemptStatus.quotaExceeded,
+      );
+      expect(state.currentAttempt?.hasRecording, isTrue);
+      expect(state.currentAttempt?.score, isNull);
+      expect(state.currentAttempt?.errorMessage, isNull);
+      expect(reconciled, ['retellReview']);
+    });
+
+    test('未登录时不上传音频，直接标记 authRequired', () async {
+      final backend = _FakeSpeechPracticeBackend();
+      final client = _FakeReviewBasicApiClient();
+      final container = cloudContainer(backend: backend, client: client);
+      final controller = container.read(
+        retellRecordingControllerProvider.notifier,
+      );
+      addTearDown(
+        () => disposeTestResources(
+          controller: controller,
+          container: container,
+          backend: backend,
+        ),
+      );
+
+      final state = await recordAndStop(controller, container, backend);
+
+      expect(client.calls, 0);
+      expect(
+        state.currentAttempt?.status,
+        SpeechPracticeAttemptStatus.authRequired,
+      );
+      expect(state.currentAttempt?.hasRecording, isTrue);
+    });
+  });
+}
+
+class _FakeReviewBasicApiClient extends SentenceAiApiClient {
+  _FakeReviewBasicApiClient({
+    this.result,
+    this.transcriptResult,
+    this.failureStatus,
+  }) : super.withDio(Dio());
+
+  final RetellReviewBasicResult? result;
+  final RetellReviewBasicResult? transcriptResult;
+  final int? failureStatus;
+  int calls = 0;
+  int transcriptCalls = 0;
+  String? lastAccessToken;
+  String? lastOriginalText;
+  String? lastTranscript;
+
+  @override
+  Future<RetellReviewBasicResult> evaluateReviewBasic({
+    required File audioFile,
+    required String originalText,
+    required String accessToken,
+  }) async {
+    calls += 1;
+    lastAccessToken = accessToken;
+    lastOriginalText = originalText;
+    final status = failureStatus;
+    if (status != null) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/api/v1/evaluate-review-basic'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/evaluate-review-basic'),
+          statusCode: status,
+        ),
+        type: DioExceptionType.badResponse,
+      );
+    }
+    return result!;
+  }
+
+  @override
+  Future<RetellReviewBasicResult> evaluateReviewBasicTranscript({
+    required String transcript,
+    required String originalText,
+    required String accessToken,
+  }) async {
+    transcriptCalls += 1;
+    lastTranscript = transcript;
+    lastAccessToken = accessToken;
+    lastOriginalText = originalText;
+    final status = failureStatus;
+    if (status != null) {
+      throw DioException(
+        requestOptions: RequestOptions(
+          path: '/api/v1/evaluate-review-basic-transcript',
+        ),
+        response: Response(
+          requestOptions: RequestOptions(
+            path: '/api/v1/evaluate-review-basic-transcript',
+          ),
+          statusCode: status,
+        ),
+        type: DioExceptionType.badResponse,
+      );
+    }
+    return transcriptResult!;
+  }
+}
+
+class _FakeRealtimeAsrRepository extends RealtimeAsrRepository {
+  _FakeRealtimeAsrRepository(this.connection)
+    : super(RealtimeAsrSessionService(Dio()), const IoRealtimeAsrTransport());
+
+  final RealtimeAsrConnection connection;
+  int calls = 0;
+
+  @override
+  Future<RealtimeAsrConnection> openSession({
+    required RealtimeAsrFeature feature,
+    required String accessToken,
+    String language = 'en',
+  }) async {
+    calls += 1;
+    expect(feature, RealtimeAsrFeature.retellReview);
+    expect(accessToken, 'test-access-token');
+    return connection;
+  }
+}
+
+class _QuotaRealtimeAsrRepository extends RealtimeAsrRepository {
+  _QuotaRealtimeAsrRepository(this.rejection)
+    : super(RealtimeAsrSessionService(Dio()), const IoRealtimeAsrTransport());
+
+  final AiQuotaRejection rejection;
+
+  @override
+  Future<RealtimeAsrConnection> openSession({
+    required RealtimeAsrFeature feature,
+    required String accessToken,
+    String language = 'en',
+  }) async {
+    expect(feature, RealtimeAsrFeature.retellReview);
+    throw RealtimeAsrException(
+      'quota_exceeded',
+      'quota used up',
+      quotaRejection: rejection,
+    );
+  }
+}
+
+class _FakeRealtimeAsrConnection implements RealtimeAsrConnection {
+  _FakeRealtimeAsrConnection(this.transcript);
+
+  final String transcript;
+  final StreamController<String> _transcripts =
+      StreamController<String>.broadcast();
+
+  @override
+  Future<void> get ready async {}
+
+  @override
+  Stream<String> get transcripts => _transcripts.stream;
+
+  @override
+  Future<String> get finalTranscript async => transcript;
+
+  @override
+  void addAudio(Uint8List pcmS16le) {}
+
+  @override
+  Future<String> finish({
+    Duration timeout = const Duration(seconds: 10),
+  }) async => transcript;
+
+  @override
+  Future<void> cancel() async {
+    await _transcripts.close();
+  }
+}
+
+class _TestReviewAudioPreparer implements RetellReviewAudioPreparer {
+  @override
+  Future<File> prepare(File source) async {
+    final file = File(
+      '${Directory.systemTemp.path}/retell-review-test-${DateTime.now().microsecondsSinceEpoch}.m4a',
+    );
+    await file.writeAsBytes([1]);
+    return file;
+  }
 }

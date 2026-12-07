@@ -16,12 +16,12 @@ final aiQuotaLimitStoreProvider = Provider<AiQuotaLimitStore>((ref) {
   return AiQuotaLimitStore(ref.read(sharedPreferencesProvider));
 });
 
-/// 监听会员状态，会员生效时清除当前用户的 quota reset 记录。
+/// 监听会员状态，会员生效时清除免费套餐限制并保留付费额度限制。
 final aiQuotaLimitCleanupProvider = Provider<void>((ref) {
   ref.listen(subscriptionControllerProvider, (previous, next) {
     if (!next.isActive) return;
     final userId = ref.read(subscriptionIdentityProvider).userId;
     if (userId == null) return;
-    unawaited(ref.read(aiQuotaLimitStoreProvider).clearAllResets(userId));
+    unawaited(ref.read(aiQuotaLimitStoreProvider).clearFreePlanResets(userId));
   }, fireImmediately: true);
 });

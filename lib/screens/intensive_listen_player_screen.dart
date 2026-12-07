@@ -9,12 +9,14 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../router/app_router.dart';
 import '../database/enums.dart';
 import '../models/media_learning_startup.dart';
+import '../models/practice_completion_result.dart';
+import '../models/sentence.dart';
 import '../models/word_highlight_binding.dart';
 import '../utils/playback_speed.dart';
 import '../utils/wakelock_mixin.dart';
@@ -34,7 +36,6 @@ import '../providers/favorite_sentence_lifecycle_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/notification_permission_dialog.dart'
     show maybeShowLearningNotificationPrompt;
-import '../widgets/speech_permission_dialog.dart';
 import '../widgets/intensive_listen/intensive_listen_settings_sheet.dart';
 import '../services/app_logger.dart';
 import '../widgets/dialogs/unclear_auto_save_dialog.dart';
@@ -44,6 +45,8 @@ import '../widgets/dialogs/step_complete_dialog.dart';
 import '../widgets/review/review_briefing_sheet.dart';
 import '../widgets/practice/selectable_sentence_text.dart';
 import '../widgets/common/bookmark_toggle_row.dart';
+import '../widgets/common/sentence_context_menu.dart';
+import '../widgets/common/text_context_menu.dart';
 import '../widgets/common/countdown_ring.dart';
 import '../widgets/common/playback_controls.dart';
 import '../widgets/common/practice_playback_footer.dart';
@@ -104,6 +107,8 @@ class _IntensiveListenPlayerScreenState
 
   /// 是否正在退出页面，防止退出过程中 listener 触发弹窗
   bool _isExiting = false;
+
+  bool _isSentenceContextMenuActive = false;
 
   /// 词典面板宿主（返回/退出时先关面板的 guard 用）
   final GlobalKey<DictionaryPanelHostState> _dictPanelHostKey =
@@ -274,13 +279,14 @@ class _IntensiveListenPlayerScreenState
   ///
   /// 先切换内存状态，再根据新状态决定新增或移除书签，
   /// 最后同步难句数快照到 learning_progress。
-  Future<void> _toggleAndSaveDifficult() async {
+  Future<void> _toggleAndSaveDifficult({int? sentenceIndex}) async {
     final player = ref.read(intensiveListenPlayerProvider.notifier);
     final playerState = ref.read(intensiveListenPlayerProvider);
-    final idx = playerState.currentSentenceIndex;
+    final idx = sentenceIndex ?? playerState.currentSentenceIndex;
+    if (idx < 0 || idx >= player.sentences.length) return;
 
     // 1. 切换内存状态
-    player.toggleDifficultSentence();
+    player.toggleDifficultSentence(sentenceIndex: idx);
 
     // 2. 读取切换后的状态，判断是新增还是移除
     final newState = ref.read(intensiveListenPlayerProvider);
@@ -298,6 +304,70 @@ class _IntensiveListenPlayerScreenState
       await ref
           .read(favoriteSentenceLifecycleProvider)
           .remove(widget.audioItemId, player.sentences[idx]);
+    }
+  }
+
+  /// 显示逐句精听正文的桌面右键菜单。
+  Future<void> _showSentenceContextMenu(
+    Sentence sentence,
+    int sentencePosition,
+    Offset position,
+  ) async {
+    if (_isSentenceContextMenuActive || sentence.text.trim().isEmpty) return;
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    _isSentenceContextMenuActive = true;
+    final wasBookmarked = ref
+        .read(intensiveListenPlayerProvider)
+        .difficultSentences
+        .contains(sentencePosition);
+    SentenceContextAction? action;
+    try {
+      action = await showSentenceContextMenu(
+        context: context,
+        position: position,
+        isBookmarked: wasBookmarked,
+        canToggleBookmark: true,
+        canExplain: false,
+        includeExplain: false,
+      );
+      if (!mounted || action == null) return;
+      switch (action) {
+        case SentenceContextAction.copy:
+          await Clipboard.setData(ClipboardData(text: sentence.text));
+          if (mounted) TextContextMenu.showFeedback(context, l10n.copied);
+        case SentenceContextAction.toggleBookmark:
+          final currentBookmarkState = ref
+              .read(intensiveListenPlayerProvider)
+              .difficultSentences
+              .contains(sentencePosition);
+          if (currentBookmarkState == wasBookmarked) {
+            await _toggleAndSaveDifficult(sentenceIndex: sentencePosition);
+          }
+          if (mounted) {
+            TextContextMenu.showFeedback(
+              context,
+              wasBookmarked ? l10n.sentenceMenuUnsaved : l10n.sentenceMenuSaved,
+            );
+          }
+        case SentenceContextAction.explain:
+          break;
+      }
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        'SentenceContextMenu',
+        '右键菜单操作失败 action=${action?.name} 句子索引=${sentence.index} '
+            '错误=$error\n$stackTrace',
+      );
+      if (mounted) {
+        TextContextMenu.showFeedback(
+          context,
+          l10n.sentenceMenuActionFailed,
+          icon: Icons.error_outline,
+        );
+      }
+    } finally {
+      _isSentenceContextMenuActive = false;
     }
   }
 
@@ -343,35 +413,6 @@ class _IntensiveListenPlayerScreenState
   ///
   /// 精听完成后调用，读取难句书签并进入跟读。
   /// 0 个难句时显示 SnackBar 提示并 pop 回计划页。
-  /// 返回学习计划页并自动启动下一个任务
-  ///
-  /// 先 go 回学习 Tab 清空导航栈，再 push 新的学习计划页（autoStart=true），
-  /// 效果等同于用户在学习列表点击"继续学习"。
-  Future<void> _navigateBackToPlanAndAutoStart() async {
-    if (!mounted) return;
-    final nextSubStage = ref
-        .read(learningProgressProvider)
-        .progressMap[widget.audioItemId]
-        ?.currentSubStage;
-    final canAutoStart = nextSubStage == null
-        ? true
-        : await ensureSpeechReadyForSubStage(context, ref, nextSubStage);
-    if (!mounted) return;
-
-    final route = widget.collectionId != null
-        ? AppRoutes.learningPlan(
-            widget.collectionId!,
-            widget.audioItemId,
-            autoStart: canAutoStart,
-          )
-        : AppRoutes.audioLearningPlan(
-            widget.audioItemId,
-            autoStart: canAutoStart,
-          );
-    GoRouter.of(context).go(AppRoutes.study);
-    GoRouter.of(context).push(route);
-  }
-
   /// 获取当前步骤的上下文信息
   ({
     int stepIndex,
@@ -533,6 +574,13 @@ class _IntensiveListenPlayerScreenState
       return;
     }
 
+    AppLogger.log(
+      'IntensiveListenScreen',
+      '完成弹窗选择 audio=${widget.audioItemId} '
+          'action=${result.action.name} stage=${stepCtx.stageName} '
+          'nextStep=${stepCtx.nextStepName ?? 'none'}',
+    );
+
     // 用户确认后：按难句比例自动判定难度 + 清除断点 + 标记完成
     try {
       final autoDifficulty = difficultyFromDifficultRatio(
@@ -572,10 +620,11 @@ class _IntensiveListenPlayerScreenState
     await ref.read(learningSessionProvider.notifier).exitLearningMode();
     if (!mounted) return;
 
-    if (result.action == StepCompleteAction.continueNext) {
-      await _navigateBackToPlanAndAutoStart();
+    if (result.action == StepCompleteAction.continueNext &&
+        stepCtx.nextStepName != null) {
+      context.pop(PracticeCompletionResult.continueNext);
     } else {
-      context.pop();
+      context.pop(PracticeCompletionResult.completed);
     }
   }
 
@@ -819,6 +868,14 @@ class _IntensiveListenPlayerScreenState
                                                     .onAnnotationUserInteraction();
                                               },
                                               enableGuide: false,
+                                              onContextMenuRequested:
+                                                  (position) => unawaited(
+                                                    _showSentenceContextMenu(
+                                                      sentence,
+                                                      sentenceIndex,
+                                                      position,
+                                                    ),
+                                                  ),
                                             ),
                                           )
                                         : PracticeNormalModeView(
@@ -832,10 +889,8 @@ class _IntensiveListenPlayerScreenState
                                                 !playerState.hasVideo ||
                                                 !presentation
                                                     .visualTrackVisible,
-                                            // 仅当句子初始就是难句时才展示「取消标记 / 重新标记」按钮；
-                                            // 否则（任务开始时未标记）只显示「听不太懂」。
-                                            alwaysShowToggleButton:
-                                                sentence.isBookmarked,
+                                            // 底部收藏按钮仅随当前状态显示；取消收藏后由顶部入口重新收藏。
+                                            alwaysShowToggleButton: false,
                                             showBookmarkRow: false,
                                             isDifficult: playerState
                                                 .difficultSentences
@@ -868,6 +923,14 @@ class _IntensiveListenPlayerScreenState
                                                 ),
                                             onBeforeLookup: () => player
                                                 .enterWaitingForUserInBlindMode(),
+                                            onContextMenuRequested:
+                                                (position) => unawaited(
+                                                  _showSentenceContextMenu(
+                                                    sentence,
+                                                    sentenceIndex,
+                                                    position,
+                                                  ),
+                                                ),
                                           );
                                     return KeyedSubtree(
                                       key: ValueKey(

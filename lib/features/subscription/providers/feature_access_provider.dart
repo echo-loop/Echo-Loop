@@ -27,7 +27,7 @@ part 'feature_access_provider.g.dart';
 bool featureAccess(Ref ref, PremiumFeature feature) {
   // 第一层：未登录禁用一切高级功能（连免费额度也不发放，须先登录）。
   if (!ref.watch(isAuthenticatedProvider)) return false;
-  // 第二层：已确认 Premium → 无限解锁。
+  // 第二层：已确认 Premium → 解锁会员功能。
   final entitlement = ref.watch(subscriptionControllerProvider);
   if (entitlement.isActive) return true;
   // 第三层：已登录的免费用户 → 由免费额度策略决定（有限次数）。

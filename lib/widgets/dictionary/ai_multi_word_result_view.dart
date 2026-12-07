@@ -12,8 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dictionary/dictionary_entry.dart';
 import '../../providers/pronunciation/pronunciation_providers.dart';
-import '../../providers/tts/tts_controller_provider.dart';
 import '../../theme/app_theme.dart';
+import '../tts/sentence_speak_action.dart';
 
 /// AI 多词表达正文（已加载且非空）
 class AiMultiWordResultView extends StatelessWidget {
@@ -53,9 +53,8 @@ class AiMultiWordResultView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
               child: Divider(
                 height: 1,
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.5),
+                color: Theme.of(context).colorScheme.outlineVariant
+                    .withValues(alpha: 0.5),
               ),
             ),
           );
@@ -293,15 +292,13 @@ class _ExampleView extends ConsumerWidget {
     final theme = Theme.of(context);
     final isSpeaking =
         sentence.isNotEmpty &&
-        ref.watch(
-          ttsControllerProvider.select((s) => s.speakingKey == sentence),
-        );
+        ref.watch(textPlaybackProvider.select((s) => s.playingKey == sentence));
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 2),
       child: InkWell(
         onTap: sentence.isEmpty
             ? null
-            : () => ref.read(textPlaybackProvider.notifier).speak(sentence),
+            : () => speakTextFromUi(context: context, ref: ref, text: sentence),
         borderRadius: BorderRadius.circular(4),
         child: Container(
           padding: const EdgeInsets.only(left: 10),

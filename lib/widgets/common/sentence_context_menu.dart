@@ -16,6 +16,7 @@ Future<SentenceContextAction?> showSentenceContextMenu({
   required bool isBookmarked,
   required bool canToggleBookmark,
   required bool canExplain,
+  bool includeExplain = true,
 }) {
   final l10n = AppLocalizations.of(context);
   final overlay = Overlay.of(context).context.findRenderObject();
@@ -70,12 +71,13 @@ Future<SentenceContextAction?> showSentenceContextMenu({
         SentenceBookmarkIcon(isBookmarked: isBookmarked),
         enabled: canToggleBookmark,
       ),
-      item(
-        SentenceContextAction.explain,
-        l10n.sentenceMenuExplain,
-        const SentenceExplanationIcon(),
-        enabled: canExplain,
-      ),
+      if (includeExplain)
+        item(
+          SentenceContextAction.explain,
+          l10n.sentenceMenuExplain,
+          const SentenceExplanationIcon(),
+          enabled: canExplain,
+        ),
     ],
   );
 }

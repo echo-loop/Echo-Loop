@@ -71,9 +71,13 @@ class LookupPhraseTooLong extends SourceLookupState {
 
 /// 本月免费额度用尽（后端返回 402）——由 UI 引导订阅升级。
 class LookupQuotaExceeded extends SourceLookupState {
-  const LookupQuotaExceeded({this.reason = AiQuotaRejectionReason.exhausted});
+  const LookupQuotaExceeded({
+    this.reason = AiQuotaRejectionReason.exhausted,
+    this.rejection,
+  });
 
   final AiQuotaRejectionReason reason;
+  final AiQuotaRejection? rejection;
 }
 
 /// 查询失败（网络/服务端等）
@@ -110,10 +114,7 @@ class DictionaryLookupState {
 /// 查词请求上下文（鉴权 + 目标语言），收敛为单一 provider 便于测试覆盖
 @riverpod
 DictionaryLookupContext dictionaryLookupContext(Ref ref) {
-  final accessToken = ref
-      .watch(supabaseSessionProvider)
-      .value
-      ?.accessToken;
+  final accessToken = ref.watch(supabaseSessionProvider).value?.accessToken;
   final targetLanguage = ref.watch(
     appSettingsProvider.select((s) => s.nativeLanguage),
   );
@@ -178,25 +179,20 @@ class DictionaryLookupController extends _$DictionaryLookupController {
         if (!t.isCancelled) t.cancel('controller disposed');
       }
     });
-    // 登录前停在 AI 登录引导的当前查询，在认证态转为有效后自动续跑。
-    // 只恢复仍被用户选中的 AI 源，避免用户已切词/切源后后台发起旧请求。
+    // 登录前停在登录引导的当前查询，在认证态转为有效后自动续跑。
+    // 只恢复仍被用户选中的查询源，避免用户已切词/切源后后台发起旧请求。
     ref.listen(supabaseSessionProvider, (previous, next) {
       final session = next.value;
       final wasAnonymous = previous?.value == null;
       if (session == null || !wasAnonymous) return;
-      if (state.selectedSourceId != AiDictionarySource.sourceId ||
-          state.current is! LookupAuthRequired) {
-        return;
-      }
+      if (state.current is! LookupAuthRequired) return;
+      final sourceId = state.selectedSourceId;
       _traceDictionaryLookup(
-        'resume-after-sign-in word="$word" source=${AiDictionarySource.sourceId}',
+        'resume-after-sign-in word="$word" source=$sourceId',
       );
       // 认证事件中的 token 比异步刷新的查词上下文更及时，避免刚登录便再次落入
       // LookupAuthRequired；目标语言仍从当前设置读取。
-      _lookup(
-        AiDictionarySource.sourceId,
-        accessTokenOverride: session.accessToken,
-      );
+      _lookup(sourceId, accessTokenOverride: session.accessToken);
     });
     final defaultId = _resolveInitialSourceId(preferredSourceId);
     _traceDictionaryLookup(
@@ -258,6 +254,16 @@ class DictionaryLookupController extends _$DictionaryLookupController {
     final source = ref.read(dictionarySourcesByIdProvider)[id];
     if (source == null) {
       _traceDictionaryLookup('skip word="$word" source=$id reason=missing');
+      return;
+    }
+    final hasAuthenticatedSession =
+        accessTokenOverride?.isNotEmpty == true ||
+        ref.read(isAuthenticatedProvider);
+    if (source.requiresNetwork && !hasAuthenticatedSession) {
+      _traceDictionaryLookup(
+        'skip word="$word" source=$id reason=sign_in_required',
+      );
+      _setState(id, const LookupAuthRequired());
       return;
     }
 
@@ -323,7 +329,10 @@ class DictionaryLookupController extends _$DictionaryLookupController {
       // 后端本月免费额度用尽 → 由 UI 引导订阅（区别于普通网络错误）。
       if (e.response?.statusCode == 402) {
         final rejection = AiQuotaRejection.fromResponseData(e.response?.data);
-        _setState(id, LookupQuotaExceeded(reason: rejection.reason));
+        _setState(
+          id,
+          LookupQuotaExceeded(reason: rejection.reason, rejection: rejection),
+        );
         return;
       }
       _setState(id, LookupError(e));

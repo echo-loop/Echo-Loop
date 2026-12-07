@@ -1637,6 +1637,18 @@ void main() {
       );
     });
 
+    test('toggle 可指定句子索引，不改变当前播放句', () {
+      notifier.toggleDifficultSentence(sentenceIndex: 1);
+
+      expect(container.read(intensiveListenPlayerProvider).difficultSentences, {
+        1,
+      });
+      expect(
+        container.read(intensiveListenPlayerProvider).currentSentenceIndex,
+        2,
+      );
+    });
+
     test('enterAnnotationMode 自动标记难句 + toggle 取消', () {
       // enterAnnotationMode 自动添加当前句子为难句
       notifier.enterAnnotationMode();

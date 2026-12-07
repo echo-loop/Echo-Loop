@@ -77,7 +77,7 @@ final class ListeningPracticeProvider
   }
 }
 
-String _$listeningPracticeHash() => r'8914b15ad3bb076bb3add5236ee7deeb8fe48bf8';
+String _$listeningPracticeHash() => r'1789d8f8238c4ae011e341ef802e6354ca29f423';
 
 /// 自由练习播放器的状态与业务编排。
 ///

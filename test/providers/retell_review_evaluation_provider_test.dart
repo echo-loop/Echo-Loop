@@ -7,26 +7,37 @@ import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
+import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
 import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
+import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
+    show sharedPreferencesProvider;
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
 import 'package:echo_loop/models/retell_review_evaluation.dart';
 import 'package:echo_loop/providers/retell_review_evaluation_provider.dart';
+import 'package:echo_loop/services/listen_repeat_rating_transcriber.dart';
+import 'package:echo_loop/services/listen_repeat_transcription_client.dart';
 import 'package:echo_loop/services/retell_review_audio_preparer.dart';
 import 'package:echo_loop/services/sentence_ai_api_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:universal_io/io.dart';
+
+import '../helpers/cloud_recognition_fakes.dart';
 import '../helpers/mock_providers.dart';
 
-/// 可脚本化的评估流替身，并记录 accessToken 入参。
+/// 可脚本化的评估流替身：分别记录音频入口与转录入口的调用，并记录 accessToken。
 class _ScriptApi implements SentenceAiApiClient {
   _ScriptApi(this.script);
   final Stream<RetellReviewStreamFrame> Function() script;
 
   int callCount = 0;
+  int audioCallCount = 0;
+  int transcriptCallCount = 0;
   String? lastAccessToken;
+  String? lastTranscript;
 
   @override
   Stream<RetellReviewStreamFrame> evaluateReviewStream({
@@ -37,7 +48,23 @@ class _ScriptApi implements SentenceAiApiClient {
     CancelToken? cancelToken,
   }) {
     callCount++;
+    audioCallCount++;
     lastAccessToken = accessToken;
+    return script();
+  }
+
+  @override
+  Stream<RetellReviewStreamFrame> evaluateReviewTranscriptStream({
+    required String transcript,
+    required String originalText,
+    required String targetLanguage,
+    required String accessToken,
+    CancelToken? cancelToken,
+  }) {
+    callCount++;
+    transcriptCallCount++;
+    lastAccessToken = accessToken;
+    lastTranscript = transcript;
     return script();
   }
 
@@ -113,8 +140,11 @@ void main() {
   late _RecordingTrialUsage trialUsage;
   late List<String> divergenceContexts;
   late File prepared;
+  late SharedPreferences preferences;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    preferences = await SharedPreferences.getInstance();
     prepared = File(
       '${Directory.systemTemp.path}/retell-review-controller-test.m4a',
     );
@@ -134,6 +164,7 @@ void main() {
   /// `valueOrNull`，故先 await 让其落定，避免误判 AsyncLoading → auth_required。
   Future<ProviderContainer> make(
     _ScriptApi api, {
+    FakeListenRepeatTranscriptionClient? listenClient,
     bool authenticated = true,
     bool hasSession = true,
     EntitlementState subscription = const EntitlementState.free(),
@@ -142,14 +173,23 @@ void main() {
     final container = ProviderContainer(
       overrides: dedupeOverrides([
         sentenceAiApiClientProvider.overrideWithValue(api),
+        listenRepeatTranscriptionClientProvider.overrideWithValue(
+          listenClient ??
+              FakeListenRepeatTranscriptionClient(
+                transcript: 'I practiced today.',
+              ),
+        ),
         retellReviewAudioPreparerProvider.overrideWithValue(preparer),
         isAuthenticatedProvider.overrideWithValue(authenticated),
-        supabaseSessionProvider.overrideWithValue(AsyncData<Session?>(hasSession ? _session() : null)),
+        supabaseSessionProvider.overrideWithValue(
+          AsyncData<Session?>(hasSession ? _session() : null),
+        ),
         subscriptionControllerProvider.overrideWith(
           () => _FixedSubscription(subscription),
         ),
         freeAllowancePolicyProvider.overrideWithValue(policy),
         aiTrialUsageProvider.overrideWith(() => trialUsage),
+        sharedPreferencesProvider.overrideWithValue(preferences),
         entitlementQuotaDivergenceHandlerProvider.overrideWithValue(
           divergenceContexts.add,
         ),
@@ -209,6 +249,23 @@ void main() {
     expect(trialUsage.consumed, isEmpty);
   });
 
+  test('AI 评估弹窗优先显示基础复述评估 API 返回的评级', () async {
+    final api = _ScriptApi(okStream);
+    final c = await make(api);
+    c
+        .read(listenRepeatRatingTranscriberProvider)
+        .cacheTranscript(
+          prepared.path,
+          'I practiced today.',
+          rating: RetellReviewBasicRating.excellent,
+        );
+
+    await evaluate(c);
+
+    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
+    expect(st(c).evaluation?.rating, RetellReviewRating.excellent);
+  });
+
   test('未登录直接失败，不转码也不发请求', () async {
     final api = _ScriptApi(okStream);
     final c = await make(api, authenticated: false, hasSession: false);
@@ -262,6 +319,45 @@ void main() {
     expect(trialUsage.consumed, isEmpty);
   });
 
+  test('额度重置前本地拦截主动评估且保留额度反馈', () async {
+    final api = _ScriptApi(okStream);
+    final c = await make(api);
+    await c
+        .read(aiQuotaLimitStoreProvider)
+        .recordResetAt(
+          'u',
+          PremiumFeature.aiRetellReview,
+          DateTime.now().toUtc().add(const Duration(days: 20)),
+        );
+
+    await evaluate(c);
+
+    expect(st(c).errorCode, 'quota_exceeded');
+    expect(st(c).quotaRejection?.resetAt, isNotNull);
+    expect(preparer.callCount, 0);
+    expect(api.callCount, 0);
+  });
+
+  test('feature_disabled 显示禁用状态且不触发权益分歧收敛', () async {
+    final api = _ScriptApi(
+      () => Stream.error(
+        _httpError(
+          402,
+          data: {
+            'code': 'feature_disabled',
+            'quota': {'plan': 'paid', 'used': 0, 'limit': 0},
+          },
+        ),
+      ),
+    );
+    final c = await make(api);
+    await evaluate(c);
+
+    expect(st(c).errorCode, 'feature_disabled');
+    expect(st(c).quotaReason, AiQuotaRejectionReason.featureDisabled);
+    expect(divergenceContexts, isEmpty);
+  });
+
   test('其余后端错误仍为 request_failed', () async {
     final api = _ScriptApi(() => Stream.error(_httpError(503)));
     final c = await make(api);
@@ -269,5 +365,79 @@ void main() {
 
     expect(st(c).errorCode, 'request_failed');
     expect(divergenceContexts, isEmpty);
+  });
+
+  test('云端识别：复用录音评分的同一份转录，不转码、不上传音频，也不重复识别', () async {
+    final listenClient = FakeListenRepeatTranscriptionClient(
+      transcript: 'I practiced today.',
+    );
+    final api = _ScriptApi(okStream);
+    final c = await make(api, listenClient: listenClient);
+    // 录音评分阶段已经对同一段录音发起过识别。
+    expect(
+      await c
+          .read(listenRepeatRatingTranscriberProvider)
+          .transcribe(prepared.path),
+      'I practiced today.',
+    );
+
+    await evaluate(c);
+
+    expect(api.transcriptCallCount, 1);
+    expect(api.audioCallCount, 0);
+    expect(api.lastTranscript, 'I practiced today.');
+    expect(preparer.callCount, 0);
+    expect(listenClient.calls, 1);
+    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
+    expect(trialUsage.consumed, [PremiumFeature.aiRetellReview]);
+  });
+
+  test('云端识别：评分尚未完成时 AI 评估等待同一请求', () async {
+    final listenClient = FakeListenRepeatTranscriptionClient(
+      transcript: 'I practiced today.',
+    );
+    final api = _ScriptApi(okStream);
+    final c = await make(api, listenClient: listenClient);
+    final rating = c
+        .read(listenRepeatRatingTranscriberProvider)
+        .transcribe(prepared.path);
+
+    await evaluate(c);
+    await rating;
+
+    expect(listenClient.calls, 1);
+    expect(api.callCount, 1);
+    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
+  });
+
+  test('云端识别额度用尽 → transcription_quota_exceeded，不发评估请求', () async {
+    final listenClient = FakeListenRepeatTranscriptionClient(
+      failure: ListenRepeatTranscriptionFailure.quotaExceeded,
+    );
+    final api = _ScriptApi(okStream);
+    final c = await make(api, listenClient: listenClient);
+
+    await evaluate(c);
+
+    expect(st(c).phase, RetellReviewEvaluationPhase.failed);
+    expect(st(c).errorCode, 'transcription_quota_exceeded');
+    expect(api.callCount, 0);
+    expect(preparer.callCount, 0);
+    expect(divergenceContexts, ['listenRepeat']);
+    expect(trialUsage.consumed, isEmpty);
+  });
+
+  test('云端识别未登录 → auth_required，不发请求', () async {
+    final listenClient = FakeListenRepeatTranscriptionClient(
+      transcript: 'I practiced today.',
+    );
+    final api = _ScriptApi(okStream);
+    final c = await make(api, listenClient: listenClient, hasSession: false);
+
+    await evaluate(c);
+
+    expect(st(c).errorCode, 'auth_required');
+    expect(listenClient.calls, 0);
+    expect(api.callCount, 0);
   });
 }

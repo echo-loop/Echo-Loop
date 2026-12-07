@@ -32,7 +32,6 @@ import 'tables/saved_sense_groups.dart';
 import 'tables/learned_word_forms.dart';
 import 'tables/daily_study_records.dart';
 import 'tables/daily_stage_study_records.dart';
-import 'tables/tts_cache.dart';
 import 'tables/dictionary_cache.dart';
 import 'tables/lookup_histories.dart';
 import 'tables/memory_schedules.dart';
@@ -54,7 +53,6 @@ import 'daos/learned_word_form_dao.dart';
 import 'daos/daily_study_record_dao.dart';
 import 'daos/daily_stage_study_record_dao.dart';
 import 'daos/study_statistics_dao.dart';
-import 'daos/tts_cache_dao.dart';
 import 'daos/dictionary_cache_dao.dart';
 import 'daos/lookup_history_dao.dart';
 import 'daos/memory_schedule_dao.dart';
@@ -63,11 +61,7 @@ import 'daos/video_subtitle_mask_dao.dart';
 
 part 'app_database.g.dart';
 
-/// Echo Loop 应用数据库
-/// 包含 14 张表：audio_items, collections, collection_audio_items, bookmarks,
-/// playback_states, learning_progresses, stage_completions, tags, audio_item_tags,
-/// sentence_ai_cache, saved_words, learned_word_forms, daily_study_records,
-/// daily_stage_study_records
+/// Echo Loop 应用数据库。
 @DriftDatabase(
   tables: [
     AudioItems,
@@ -85,7 +79,6 @@ part 'app_database.g.dart';
     LearnedWordForms,
     DailyStudyRecords,
     DailyStageStudyRecords,
-    TtsCache,
     DictionaryCache,
     LookupHistories,
     MemorySchedules,
@@ -108,7 +101,6 @@ part 'app_database.g.dart';
     DailyStudyRecordDao,
     DailyStageStudyRecordDao,
     StudyStatisticsDao,
-    TtsCacheDao,
     DictionaryCacheDao,
     LookupHistoryDao,
     MemoryScheduleDao,
@@ -120,7 +112,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 71;
+  static const currentSchemaVersion = 72;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -375,34 +367,6 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(memorySchedules);
           await m.createTable(memoryReviewEvents);
           await _createMemorySchedulerIndexes();
-        }
-        // v43→v44：tts_cache 新增 text 列（原始文本，便于调试）。
-        // TTS 仍在开发阶段、缓存可丢弃，直接重建表即可（无需保留旧数据）。
-        if (from >= 43 && from < 44) {
-          await m.deleteTable('tts_cache');
-          await m.createTable(ttsCache);
-          await customStatement('''
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_tts_cache_key
-            ON tts_cache(cache_key)
-          ''');
-          await customStatement('''
-            CREATE INDEX IF NOT EXISTS idx_tts_cache_lru
-            ON tts_cache(last_accessed_at)
-            WHERE is_pinned = 0
-          ''');
-        }
-        // v42→v43：新增 tts_cache 表（TTS 合成结果缓存索引）。
-        if (from < 43) {
-          await m.createTable(ttsCache);
-          await customStatement('''
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_tts_cache_key
-            ON tts_cache(cache_key)
-          ''');
-          await customStatement('''
-            CREATE INDEX IF NOT EXISTS idx_tts_cache_lru
-            ON tts_cache(last_accessed_at)
-            WHERE is_pinned = 0
-          ''');
         }
         // v40→v41：audio_items 新增转码前原始音频 SHA，用作 AI 转录缓存 key。
         if (from < 41) {
@@ -984,6 +948,10 @@ class AppDatabase extends _$AppDatabase {
             WHERE deleted_at IS NULL
           ''');
           await _createFavoriteReviewIndexes();
+        }
+        // v71→v72：删除已停用的 TTS 合成缓存索引表。
+        if (from < 72) {
+          await customStatement('DROP TABLE IF EXISTS tts_cache');
         }
       },
     );
@@ -1613,17 +1581,6 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('''
       CREATE INDEX IF NOT EXISTS idx_learned_word_forms_first_learned_at
       ON learned_word_forms(first_learned_at DESC)
-    ''');
-
-    // TTS 缓存按 key 唯一查找 + 按 LRU 淘汰
-    await customStatement('''
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_tts_cache_key
-      ON tts_cache(cache_key)
-    ''');
-    await customStatement('''
-      CREATE INDEX IF NOT EXISTS idx_tts_cache_lru
-      ON tts_cache(last_accessed_at)
-      WHERE is_pinned = 0
     ''');
 
     // 社区合集 remoteId 唯一（防并发 enroll 重复）

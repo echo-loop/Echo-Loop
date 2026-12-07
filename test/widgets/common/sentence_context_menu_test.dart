@@ -8,6 +8,7 @@ import 'package:echo_loop/models/retell_settings.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/widgets/common/masked_sentence_tile.dart';
 import 'package:echo_loop/widgets/common/paragraph_sentence_list_card.dart';
+import 'package:echo_loop/widgets/common/sentence_context_menu.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -90,6 +91,34 @@ void main() {
     expect(bookmarked, 0);
     await tester.tap(_body(0));
     expect(played, [0]);
+  });
+
+  testWidgets('隐藏 AI 讲解项时菜单只显示复制和收藏', (tester) async {
+    await tester.pumpWidget(
+      createTestApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              showSentenceContextMenu(
+                context: context,
+                position: const Offset(100, 100),
+                isBookmarked: false,
+                canToggleBookmark: true,
+                canExplain: false,
+                includeExplain: false,
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(_action('copy'), findsOneWidget);
+    expect(_action('toggleBookmark'), findsOneWidget);
+    expect(_action('explain'), findsNothing);
   });
 
   testWidgets('桌面右键打开同一菜单且不触发播放', (tester) async {

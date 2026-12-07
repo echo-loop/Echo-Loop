@@ -12,7 +12,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -35,15 +34,12 @@ import '../services/app_logger.dart';
 import '../features/media_trim/media_trim_exporter.dart';
 import '../features/media_trim/media_trim_processor.dart';
 import '../features/media_trim/media_trim_repository.dart';
-import '../services/asr/asr_model_manager.dart';
 import '../services/background_audio_handler.dart';
 import '../services/bundled_example_installer.dart';
 import '../services/network_permission_trigger.dart';
-import '../services/speech_practice_platform.dart';
 import '../services/startup_trace.dart';
 import '../services/runtime_endpoint_router.dart';
 import '../services/temp_cleanup_service.dart';
-import '../services/tts/tts_cache_store.dart';
 import '../utils/app_data_dir.dart';
 
 /// 本次启动的可降级问题；不包含本地数据致命错误。
@@ -443,36 +439,6 @@ class DefaultStartupBootstrapper implements StartupBootstrapper {
     unawaited(cleanupStalePdfExportTemp());
     unawaited(cleanupStaleBaiduNetdiskTemp());
     unawaited(cleanupCommunityDownloadTmp());
-    Future<void>.delayed(const Duration(seconds: 8), () async {
-      final cache = TtsCacheStore(
-        resolveDao: () => _database.ttsCacheDao,
-        resolveCacheDir: getApplicationCacheDirectory,
-      );
-      await cache.cleanup();
-    });
-    if (!kIsWeb) unawaited(_logRecommendedAsrModel());
-  }
-
-  Future<void> _logRecommendedAsrModel() async {
-    try {
-      final platform = SpeechPracticePlatform.instance;
-      final ramBytes = platform.isSupported
-          ? await _trace(
-              'offline_asr_device_ram_read',
-              platform.getDeviceRamBytes,
-            )
-          : 0;
-      final manager = AsrModelManager();
-      final recommendedModel = manager.recommendModel(ramBytes: ramBytes);
-      manager.dispose();
-      AppLogger.log('App', 'ASR recommended model=${recommendedModel.id}');
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'Startup',
-        'offline_asr_recommendation_failed error=$error',
-      );
-      AppLogger.log('Startup', stackTrace.toString());
-    }
   }
 
   Future<T> _trace<T>(String step, Future<T> Function() operation) {

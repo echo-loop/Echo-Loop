@@ -178,6 +178,9 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
   /// 用户点击工具栏按钮（意群/翻译/解析）时触发，通知外部切换到手动模式
   final VoidCallback? onToolbarButtonTapped;
 
+  /// 桌面端右键时请求句子菜单。
+  final ValueChanged<Offset>? onContextMenuRequested;
+
   /// 新手引导步骤：指向句子文本区域（点词查词典、长按复制）
   final GuideStep? sentenceGuideStep;
 
@@ -221,6 +224,7 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
     this.showToolbar = true,
     this.onToolbarStateChanged,
     this.onToolbarButtonTapped,
+    this.onContextMenuRequested,
     this.savedGroupTexts = const {},
     this.onTapGroupWithRect,
     this.sentenceGuideStep,
@@ -1017,6 +1021,7 @@ class SentenceAnnotationCardState
                 sentenceEndMs: widget.sentenceEndMs,
               ),
               onBeforeLookup: () => widget.onToolbarButtonTapped?.call(),
+              onContextMenuRequested: widget.onContextMenuRequested,
             ),
     );
 
@@ -1370,7 +1375,12 @@ class _AnalysisContent extends StatelessWidget {
       if (m.start > last) {
         spans.add(TextSpan(text: text.substring(last, m.start)));
       }
-      spans.add(TextSpan(text: m.group(1), style: TextStyle(color: cs.primary)));
+      spans.add(
+        TextSpan(
+          text: m.group(1),
+          style: TextStyle(color: cs.primary),
+        ),
+      );
       last = m.end;
     }
     if (last < text.length) {

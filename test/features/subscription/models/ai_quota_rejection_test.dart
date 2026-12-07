@@ -52,4 +52,49 @@ void main() {
       isNull,
     );
   });
+
+  test('付费套餐额度用尽保留套餐与重置时间', () {
+    final rejection = AiQuotaRejection.fromResponseData({
+      'code': 'quota_exceeded',
+      'quota': {
+        'plan': 'premium',
+        'limit': 100,
+        'resetAt': '2026-12-31T00:00:00Z',
+      },
+    });
+
+    expect(rejection.plan, 'premium');
+    expect(rejection.isPaidPlan, isTrue);
+    expect(rejection.reason, AiQuotaRejectionReason.exhausted);
+    expect(rejection.resetAt, DateTime.utc(2026, 12, 31));
+  });
+
+  test('paid_required 即使没有 quota 对象也表示需要订阅', () {
+    final rejection = AiQuotaRejection.fromResponseData({
+      'code': 'paid_required',
+    });
+
+    expect(rejection.plan, 'free');
+    expect(rejection.isPaidPlan, isFalse);
+    expect(rejection.reason, AiQuotaRejectionReason.unsupportedForFreePlan);
+  });
+
+  test('feature_disabled 表示功能禁用，不应解释为免费版不支持', () {
+    final rejection = AiQuotaRejection.fromResponseData({
+      'code': 'feature_disabled',
+      'quota': {'plan': 'paid', 'limit': 0, 'used': 0},
+    });
+
+    expect(rejection.reason, AiQuotaRejectionReason.featureDisabled);
+    expect(rejection.isPaidPlan, isTrue);
+  });
+
+  test('旧式付费 plan limit=0 也按功能禁用解析', () {
+    final rejection = AiQuotaRejection.fromResponseData({
+      'code': 'quota_exceeded',
+      'quota': {'plan': 'paid', 'limit': 0, 'used': 0},
+    });
+
+    expect(rejection.reason, AiQuotaRejectionReason.featureDisabled);
+  });
 }

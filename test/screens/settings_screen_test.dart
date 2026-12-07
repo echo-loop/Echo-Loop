@@ -17,8 +17,6 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:echo_loop/providers/app_update_provider.dart';
 import 'package:echo_loop/providers/developer_options_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
-import 'package:echo_loop/providers/tts/tts_settings_provider.dart';
 import 'package:echo_loop/screens/settings_screen.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
@@ -32,7 +30,6 @@ import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/package_info_provider.dart';
-import 'package:echo_loop/services/tts/tts_engine.dart';
 import 'package:echo_loop/theme/app_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -94,32 +91,17 @@ void main() {
   List<Override> buildOverrides({
     AppSettingsState settings = const AppSettingsState(),
     bool showDeveloperOptions = true,
-    bool showOfflineAsrSection = false,
-    OfflineAsrSettingsState? offlineAsrState,
-    TtsSettings ttsSettings = const TtsSettings(),
     PackageInfo? packageInfo,
     bool isChinaUser = false,
     StateProvider<bool>? simulatedChinaUserProvider,
     // 测试宿主（macOS/无 key）默认不支持订阅，这里默认置 true 以覆盖订阅入口 UI。
     bool subscriptionAvailable = true,
   }) {
-    const recommendedModel = AsrModelInfo(
-      id: 'whisper-base-en-int8',
-      displayName: 'Whisper Base.en',
-      type: AsrModelType.whisper,
-    );
     return [
       ...learningSettingsOverrides(prefs: prefs),
       appSettingsProvider.overrideWith(() => TestAppSettings(settings)),
-      initialTtsSettingsProvider.overrideWithValue(ttsSettings),
       showDeveloperOptionsProvider.overrideWith(
         () => _TestDeveloperOptions(showDeveloperOptions),
-      ),
-      showOfflineAsrSectionProvider.overrideWithValue(showOfflineAsrSection),
-      recommendedAsrModelProvider.overrideWithValue(recommendedModel),
-      initialOfflineAsrSettingsStateProvider.overrideWithValue(
-        offlineAsrState ??
-            OfflineAsrSettingsState(recommendedModel: recommendedModel),
       ),
       audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
       collectionListProvider.overrideWith(() => TestCollectionList()),
@@ -215,14 +197,20 @@ void main() {
         expect(find.text('Follow System'), findsAtLeast(1));
       });
 
+      testWidgets('设置页不再显示语音识别入口', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Speech Recognition'), findsNothing);
+      });
+
       testWidgets('普通设置项使用 SVG 图标替代 emoji', (tester) async {
         await tester.pumpWidget(
           createTestScreen(
             const SettingsScreen(),
-            overrides: buildOverrides(
-              showDeveloperOptions: false,
-              showOfflineAsrSection: true,
-            ),
+            overrides: buildOverrides(showDeveloperOptions: false),
           ),
         );
         await tester.pumpAndSettle();
@@ -234,8 +222,6 @@ void main() {
         expect(findSvgAsset('assets/icon/speak.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/bell.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/book-shelf.svg'), findsOneWidget);
-        expect(findSvgAsset('assets/icon/microphone.svg'), findsOneWidget);
-        expect(findSvgAsset('assets/icon/speaker.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/play-pause.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/locale-1.svg'), findsOneWidget);
 
@@ -281,10 +267,7 @@ void main() {
         await tester.pumpWidget(
           createTestScreen(
             Theme(data: AppTheme.dark(), child: const SettingsScreen()),
-            overrides: buildOverrides(
-              showDeveloperOptions: false,
-              showOfflineAsrSection: true,
-            ),
+            overrides: buildOverrides(showDeveloperOptions: false),
           ),
         );
         await tester.pumpAndSettle();
@@ -298,7 +281,6 @@ void main() {
         const visibleAssets = [
           'assets/icon/account-1.svg',
           'assets/icon/speak.svg',
-          'assets/icon/microphone.svg',
           'assets/icon/play-pause.svg',
           'assets/icon/refresh.svg',
           'assets/icon/lock.svg',
@@ -652,45 +634,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Appearance & Sound'), findsOneWidget);
-      });
-
-      testWidgets('Speech Recognition 入口仅在开关启用时显示', (tester) async {
-        await tester.pumpWidget(
-          createTestScreen(
-            const SettingsScreen(),
-            overrides: buildOverrides(showOfflineAsrSection: true),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Learning'), findsOneWidget);
-        expect(find.text('Speech Recognition'), findsOneWidget);
-      });
-
-      testWidgets('语音合成入口显示默认 Edge 在线引擎，不显示口音', (tester) async {
-        await tester.pumpWidget(
-          createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Text-to-Speech'), findsOneWidget);
-        expect(find.text('Edge TTS'), findsOneWidget);
-        expect(find.text('American'), findsNothing);
-      });
-
-      testWidgets('语音合成入口显示 Echo Loop 引擎', (tester) async {
-        await tester.pumpWidget(
-          createTestScreen(
-            const SettingsScreen(),
-            overrides: buildOverrides(
-              ttsSettings: const TtsSettings(engine: TtsEngineKind.kokoro),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Text-to-Speech'), findsOneWidget);
-        expect(find.text('Echo Loop AI'), findsOneWidget);
       });
 
       testWidgets('开发者选项关闭时不显示开发者分组', (tester) async {

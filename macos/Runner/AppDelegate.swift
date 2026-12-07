@@ -4,12 +4,9 @@ import CoreAudio
 import Darwin
 import FlutterMacOS
 import NaturalLanguage
-import Speech
 
 enum SpeechPracticeMacError: String {
   case permissionDenied
-  case notAvailable
-  case noSpeech
   case invalidArguments
   case recordingFailed
 }
@@ -25,22 +22,16 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
 
   // 引擎级资源（页面常驻，warmup 创建，shutdown 释放）
   private var audioEngine: AVAudioEngine?
-  private var cachedRecognizer: SFSpeechRecognizer?
   private var configChangeObserver: NSObjectProtocol?
   private var configChangeRestartWorkItem: DispatchWorkItem?
   private var warmupPendingResult: FlutterResult?
   private var warmupTimeoutWorkItem: DispatchWorkItem?
   private var isEngineRunning = false
   private var isRecording = false
-
-  /// 是否启用平台语音识别（默认 false，纯录音 + VAD）。
-  /// Dart 层通过 `setRecognitionEnabled` 在 warmup 前设置。
-  private var recognitionEnabled = false
+  private var streamAudioEnabled = false
 
   // 句子级资源（每次录音创建/释放）
   private var audioFile: AVAudioFile?
-  private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
-  private var recognitionTask: SFSpeechRecognitionTask?
   private var currentFileURL: URL?
   private var currentPromptId: String?
   private var hasDetectedSpeech = false
@@ -51,7 +42,6 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
   private var recordedDurationMs = 0.0
   private var firstDetectedSpeechMs: Double?
   private var lastDetectedSpeechMs: Double?
-  private var sessionGeneration: Int = 0
 
   init(binaryMessenger: FlutterBinaryMessenger) {
     methodChannel = FlutterMethodChannel(
@@ -82,11 +72,9 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     case "getPermissionStatus":
       result(permissionMap())
     case "requestPermissions":
-      let args = call.arguments as? [String: Any]
-      let onlyMic = (args?["onlyMic"] as? Bool) ?? false
-      requestPermissions(onlyMic: onlyMic, result: result)
+      requestPermissions(result: result)
     case "warmup":
-      warmup(call.arguments as? [String: Any], result: result)
+      warmup(result: result)
     case "startSession":
       startSession(call.arguments as? [String: Any], result: result)
     case "stopSession":
@@ -99,10 +87,6 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
       deleteRecording(call.arguments as? [String: Any], result: result)
     case "getDeviceInfo":
       result(["ramBytes": ProcessInfo.processInfo.physicalMemory])
-    case "setRecognitionEnabled":
-      let args = call.arguments as? [String: Any]
-      recognitionEnabled = (args?["enabled"] as? Bool) ?? false
-      result([:])
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -110,8 +94,7 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
 
   private func permissionMap() -> [String: String] {
     [
-      "microphoneStatus": microphonePermissionStatus(),
-      "speechStatus": speechPermissionStatus()
+      "microphoneStatus": microphonePermissionStatus()
     ]
   }
 
@@ -130,39 +113,12 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     }
   }
 
-  private func speechPermissionStatus() -> String {
-    switch SFSpeechRecognizer.authorizationStatus() {
-    case .authorized:
-      return "granted"
-    case .denied:
-      return "denied"
-    case .restricted:
-      return "restricted"
-    case .notDetermined:
-      return "notDetermined"
-    @unknown default:
-      return "denied"
-    }
-  }
-
-  /// 依次请求麦克风权限和语音识别权限（先麦克风，更符合用户直觉）。
-  ///
-  /// `onlyMic=true` 时只请求麦克风，不触发 SFSpeechRecognizer 系统弹窗——
-  /// 用户关闭 ASR / 选择 Echo Loop 离线后端时不需要平台语音识别权限，
-  /// 遵循 App Store 5.1.1 数据最小化原则。
-  private func requestPermissions(onlyMic: Bool, result: @escaping FlutterResult) {
+  /// 只请求录音所需的麦克风权限。
+  private func requestPermissions(result: @escaping FlutterResult) {
     AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
       guard let self = self else { return }
-      if onlyMic {
-        DispatchQueue.main.async {
-          result(self.permissionMap())
-        }
-        return
-      }
-      SFSpeechRecognizer.requestAuthorization { _ in
-        DispatchQueue.main.async {
-          result(self.permissionMap())
-        }
+      DispatchQueue.main.async {
+        result(self.permissionMap())
       }
     }
   }
@@ -172,26 +128,21 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
   /// 检测到蓝牙输出设备时，会等待 BT 完成 A2DP→HFP 模式切换并重启引擎后
   /// 才返回成功，确保后续 startSession 在引擎稳定状态下执行。
   /// 非蓝牙设备立即返回。
-  private func warmup(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+  private func warmup(result: @escaping FlutterResult) {
     let micStatus = microphonePermissionStatus()
 
-    // 纯录音模式只需要麦克风权限；识别模式还需要语音识别权限。
-    let needsSpeech = recognitionEnabled
-    let speechStatus = needsSpeech ? speechPermissionStatus() : "granted"
-
-    // notDetermined 时自动请求权限，请求完成后重新进入 warmup。
-    // 纯录音模式不请求 SFSpeechRecognizer，避免无意义弹窗（onlyMic=true）。
-    if micStatus == "notDetermined" || speechStatus == "notDetermined" {
-      requestPermissions(onlyMic: !needsSpeech) { [weak self] _ in
-        self?.warmup(arguments, result: result)
+    // notDetermined 时自动请求麦克风权限，请求完成后重新进入 warmup。
+    if micStatus == "notDetermined" {
+      requestPermissions { [weak self] _ in
+        self?.warmup(result: result)
       }
       return
     }
 
-    guard micStatus == "granted", speechStatus == "granted" else {
+    guard micStatus == "granted" else {
       result(FlutterError(
         code: SpeechPracticeMacError.permissionDenied.rawValue,
-        message: "Microphone or speech permission denied",
+        message: "Microphone permission denied",
         details: nil
       ))
       return
@@ -218,11 +169,6 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     // 标记不一致时修正。
     if isEngineRunning {
       cleanupEngine()
-    }
-
-    let localeIdentifier = (arguments?["locale"] as? String) ?? "en-US"
-    if recognitionEnabled {
-      cachedRecognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier))
     }
 
     do {
@@ -366,12 +312,13 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
           code: SpeechPracticeMacError.recordingFailed.rawValue,
           message: "Failed to restart engine after configuration change: \(error.localizedDescription)"
         )
-        cleanupSentenceState(cancelRecognition: true)
+        cleanupSentenceState()
       }
     }
   }
 
   private func startSession(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+    streamAudioEnabled = arguments?["streamAudio"] as? Bool == true
     guard
       let promptId = arguments?["promptId"] as? String,
       !promptId.isEmpty
@@ -384,16 +331,14 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
       return
     }
 
-    let localeIdentifier = (arguments?["locale"] as? String) ?? "en-US"
-
     // 引擎已常驻且实际运行中：轻量启动，只创建句子级资源。
     // 额外检查 engine.isRunning 防止 IO 配置变更导致引擎已被系统 stop
     // 但 isEngineRunning 标记尚未同步的情况。
     if isEngineRunning, let engine = audioEngine, engine.isRunning {
       do {
-        try startSessionLightweight(engine: engine, promptId: promptId, locale: localeIdentifier, result: result)
+        try startSessionLightweight(engine: engine, promptId: promptId, result: result)
       } catch {
-        cleanupSentenceState(cancelRecognition: true)
+        cleanupSentenceState()
         result(FlutterError(
           code: SpeechPracticeMacError.recordingFailed.rawValue,
           message: "Failed to start lightweight session",
@@ -409,15 +354,12 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     }
 
     // 引擎未就绪：回退到完整初始化。
-    startSessionFull(promptId: promptId, locale: localeIdentifier, result: result)
+    startSessionFull(promptId: promptId, result: result)
   }
 
-  /// 轻量启动：engine 已 running，只建句子级资源。
-  ///
-  /// `recognitionEnabled=true` 时创建 recognitionTask + audioFile。
-  /// `recognitionEnabled=false` 时只创建 audioFile（纯录音 + VAD）。
-  private func startSessionLightweight(engine: AVAudioEngine, promptId: String, locale: String, result: @escaping FlutterResult) throws {
-    cleanupSentenceState(cancelRecognition: true)
+  /// 轻量启动：engine 已 running，只建句子级录音资源。
+  private func startSessionLightweight(engine: AVAudioEngine, promptId: String, result: @escaping FlutterResult) throws {
+    cleanupSentenceState()
 
     let fileName = sanitizedFileName(promptId)
     let fileURL = URL(fileURLWithPath: NSTemporaryDirectory())
@@ -426,78 +368,33 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     let inputFormat = engine.inputNode.outputFormat(forBus: 0)
     let file = try AVAudioFile(forWriting: fileURL, settings: inputFormat.settings)
 
-    var request: SFSpeechAudioBufferRecognitionRequest?
-
-    if recognitionEnabled {
-      let recognizer = cachedRecognizer ?? SFSpeechRecognizer(locale: Locale(identifier: locale))
-      guard let recognizer, recognizer.isAvailable else {
-        result(FlutterError(
-          code: SpeechPracticeMacError.notAvailable.rawValue,
-          message: "Speech recognizer unavailable",
-          details: nil
-        ))
-        return
-      }
-
-      let req = SFSpeechAudioBufferRecognitionRequest()
-      req.shouldReportPartialResults = true
-      request = req
-    }
-
-    // 必须先 resetSentenceState（递增 generation），再创建 recognitionTask（capture generation）
-    resetSentenceState(promptId: promptId, fileURL: fileURL, audioFile: file, request: request)
-
-    if recognitionEnabled, let req = request {
-      let recognizer = cachedRecognizer ?? SFSpeechRecognizer(locale: Locale(identifier: locale))
-      let generation = sessionGeneration
-      recognitionTask = recognizer!.recognitionTask(with: req) { [weak self] recognitionResult, error in
-        guard let self, self.sessionGeneration == generation else { return }
-        self.handleRecognitionCallback(recognitionResult: recognitionResult, error: error)
-      }
-    }
+    resetSentenceState(promptId: promptId, fileURL: fileURL, audioFile: file)
 
     isRecording = true
     result(["filePath": fileURL.path])
   }
 
   /// 完整初始化：warmup 未完成时的回退路径。
-  ///
-  /// 如果权限尚未请求（notDetermined），会自动触发系统权限弹窗。
-  private func startSessionFull(promptId: String, locale: String, result: @escaping FlutterResult) {
+  private func startSessionFull(promptId: String, result: @escaping FlutterResult) {
     let micStatus = microphonePermissionStatus()
-    let speechStatus = speechPermissionStatus()
 
-    if micStatus == "notDetermined" || speechStatus == "notDetermined" {
-      requestPermissions(onlyMic: !recognitionEnabled) { [weak self] _ in
-        self?.startSessionFull(promptId: promptId, locale: locale, result: result)
+    if micStatus == "notDetermined" {
+      requestPermissions { [weak self] _ in
+        self?.startSessionFull(promptId: promptId, result: result)
       }
       return
     }
 
-    guard micStatus == "granted", speechStatus == "granted" else {
+    guard micStatus == "granted" else {
       result(FlutterError(
         code: SpeechPracticeMacError.permissionDenied.rawValue,
-        message: "Microphone or speech permission denied",
+        message: "Microphone permission denied",
         details: nil
       ))
       return
     }
 
-    if recognitionEnabled {
-      guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)),
-            recognizer.isAvailable
-      else {
-        result(FlutterError(
-          code: SpeechPracticeMacError.notAvailable.rawValue,
-          message: "Speech recognizer unavailable",
-          details: nil
-        ))
-        return
-      }
-      cachedRecognizer = recognizer
-    }
-
-    cleanupSentenceState(cancelRecognition: true)
+    cleanupSentenceState()
     cleanupEngine()
 
     let fileName = sanitizedFileName(promptId)
@@ -509,27 +406,10 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
       let inputNode = engine.inputNode
       let inputFormat = inputNode.outputFormat(forBus: 0)
 
-      var request: SFSpeechAudioBufferRecognitionRequest?
-
       let file = try AVAudioFile(forWriting: fileURL, settings: inputFormat.settings)
 
-      if recognitionEnabled, cachedRecognizer != nil {
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true
-        request = req
-      }
-
-      // 必须先 resetSentenceState（递增 generation），再创建 recognitionTask
-      resetSentenceState(promptId: promptId, fileURL: fileURL, audioFile: file, request: request)
+      resetSentenceState(promptId: promptId, fileURL: fileURL, audioFile: file)
       audioEngine = engine
-
-      if recognitionEnabled, let recognizer = cachedRecognizer, let req = request {
-        let generation = sessionGeneration
-        recognitionTask = recognizer.recognitionTask(with: req) { [weak self] recognitionResult, error in
-          guard let self, self.sessionGeneration == generation else { return }
-          self.handleRecognitionCallback(recognitionResult: recognitionResult, error: error)
-        }
-      }
 
       installInputTap(on: engine)
 
@@ -549,7 +429,7 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
 
       result(["filePath": fileURL.path])
     } catch {
-      cleanupSentenceState(cancelRecognition: true)
+      cleanupSentenceState()
       cleanupEngine()
       result(FlutterError(
         code: SpeechPracticeMacError.recordingFailed.rawValue,
@@ -560,8 +440,8 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
   }
 
   private func stopSession(result: @escaping FlutterResult) {
+    streamAudioEnabled = false
     isRecording = false
-    recognitionRequest?.endAudio()
     audioFile = nil
     if let fileURL = currentFileURL {
       trimRecordingIfNeeded(fileURL: fileURL)
@@ -571,8 +451,8 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
       "diagnostics": vadThreshold.describe(),
     ])
 
-    // 纯录音模式（无 ASR）：手动发空 finalTranscriptReady，与 Android 行为对齐。
-    if !recognitionEnabled, let promptId = currentPromptId {
+    // 与 Android 对齐：录音结束时发送空转写完成事件，转写由云端链路负责。
+    if let promptId = currentPromptId {
       emitEvent([
         "type": "finalTranscriptReady",
         "promptId": promptId,
@@ -582,15 +462,16 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
   }
 
   private func cancelSession(result: @escaping FlutterResult) {
+    streamAudioEnabled = false
     isRecording = false
-    cleanupSentenceState(cancelRecognition: true)
+    cleanupSentenceState()
     result([:])
   }
 
   /// 彻底释放硬件资源，页面退出时调用。
   private func shutdown(result: @escaping FlutterResult) {
     isRecording = false
-    cleanupSentenceState(cancelRecognition: true)
+    cleanupSentenceState()
     cleanupEngine()
     result([:])
   }
@@ -611,47 +492,6 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     result([:])
   }
 
-  private func handleRecognitionCallback(
-    recognitionResult: SFSpeechRecognitionResult?,
-    error: Error?
-  ) {
-    guard let promptId = currentPromptId else { return }
-
-    if let error {
-      emitEvent([
-        "type": "error",
-        "promptId": promptId,
-        "errorCode": SpeechPracticeMacError.noSpeech.rawValue,
-        "errorMessage": error.localizedDescription
-      ])
-      isRecording = false
-      cleanupSentenceState(cancelRecognition: true)
-      return
-    }
-
-    guard let recognitionResult else {
-      return
-    }
-
-    let transcript = recognitionResult.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
-    if recognitionResult.isFinal {
-      // isFinal 时无论 transcript 是否为空都必须发送，否则 Dart 端 completer 永远收不到完成事件
-      emitEvent([
-        "type": "finalTranscriptReady",
-        "promptId": promptId,
-        "transcript": transcript
-      ])
-      isRecording = false
-      cleanupSentenceState(cancelRecognition: false)
-    } else if !transcript.isEmpty {
-      emitEvent([
-        "type": "partialTranscriptUpdated",
-        "promptId": promptId,
-        "transcript": transcript
-      ])
-    }
-  }
-
   private func emitError(code: String, message: String) {
     guard let promptId = currentPromptId else { return }
     emitEvent([
@@ -670,6 +510,9 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
 
   private func handleVoiceActivity(buffer: AVAudioPCMBuffer) {
     guard let promptId = currentPromptId else { return }
+    if streamAudioEnabled {
+      emitRealtimeAudio(buffer: buffer, promptId: promptId)
+    }
     let bufferDurationMs = (Double(buffer.frameLength) / buffer.format.sampleRate) * 1000
     let bufferStartMs = recordedDurationMs
     let bufferEndMs = bufferStartMs + bufferDurationMs
@@ -714,6 +557,42 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
         "silenceMs": silenceMs
       ])
     }
+  }
+
+  /// 将麦克风 tap 的浮点 PCM 转为服务端要求的 16 kHz mono PCM S16LE。
+  private func emitRealtimeAudio(buffer: AVAudioPCMBuffer, promptId: String) {
+    guard let channels = buffer.floatChannelData else { return }
+    let inputRate = buffer.format.sampleRate
+    let inputFrames = Int(buffer.frameLength)
+    guard inputRate > 0, inputFrames > 0 else { return }
+    let channelCount = Int(buffer.format.channelCount)
+    let outputFrames = max(1, Int((Double(inputFrames) * 16000 / inputRate).rounded()))
+    var bytes = Data(capacity: outputFrames * 2)
+    for outputIndex in 0..<outputFrames {
+      let inputStart = min(inputFrames - 1, Int(Double(outputIndex) * inputRate / 16000))
+      let inputEnd = min(
+        inputFrames,
+        max(inputStart + 1, Int(Double(outputIndex + 1) * inputRate / 16000))
+      )
+      var sample = 0.0
+      var sampleCount = 0
+      for inputIndex in inputStart..<inputEnd {
+        for channel in 0..<channelCount {
+          sample += Double(channels[channel][inputIndex])
+          sampleCount += 1
+        }
+      }
+      sample /= Double(sampleCount)
+      let value = Int16(max(-1, min(1, sample)) * Double(Int16.max))
+      let littleEndian = value.littleEndian
+      bytes.append(UInt8(truncatingIfNeeded: littleEndian))
+      bytes.append(UInt8(truncatingIfNeeded: littleEndian >> 8))
+    }
+    emitEvent([
+      "type": "realtimeAudioChunk",
+      "promptId": promptId,
+      "audioChunk": FlutterStandardTypedData(bytes: bytes),
+    ])
   }
 
   /// 有声判定：buffer 原始 RMS 与自适应门槛比较（见 `AdaptiveVadThreshold`）。
@@ -884,17 +763,9 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     return buffer
   }
 
-  /// 句子级清理：释放 recognitionTask/request/file/VAD 状态，不动 engine。
-  private func cleanupSentenceState(cancelRecognition: Bool) {
+  /// 句子级清理录音文件和 VAD 状态，不动 engine。
+  private func cleanupSentenceState() {
     audioFile = nil
-
-    recognitionRequest?.endAudio()
-    recognitionRequest = nil
-
-    if cancelRecognition {
-      recognitionTask?.cancel()
-    }
-    recognitionTask = nil
     currentPromptId = nil
     hasDetectedSpeech = false
     silenceStartAt = nil
@@ -929,14 +800,12 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
       engine.stop()
     }
     audioEngine = nil
-    cachedRecognizer = nil
     isEngineRunning = false
     isRecording = false
   }
 
   /// 重置句子级状态变量。
-  private func resetSentenceState(promptId: String, fileURL: URL, audioFile: AVAudioFile, request: SFSpeechAudioBufferRecognitionRequest?) {
-    sessionGeneration += 1
+  private func resetSentenceState(promptId: String, fileURL: URL, audioFile: AVAudioFile) {
     currentPromptId = promptId
     currentFileURL = fileURL
     hasDetectedSpeech = false
@@ -947,17 +816,15 @@ final class MacSpeechPracticeHandler: NSObject, FlutterStreamHandler {
     lastDetectedSpeechMs = nil
     vadThreshold.reset()
     self.audioFile = audioFile
-    recognitionRequest = request
   }
 
-  /// 在 inputNode 上安装音频 tap，统一处理录音数据写入和语音识别。
+  /// 在 inputNode 上安装音频 tap，处理录音数据写入和语音活动检测。
   private func installInputTap(on engine: AVAudioEngine) {
     let inputNode = engine.inputNode
     let inputFormat = inputNode.outputFormat(forBus: 0)
     inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
       guard let self, self.isRecording else { return }
       self.handleVoiceActivity(buffer: buffer)
-      self.recognitionRequest?.append(buffer)
       do {
         let playbackBuffer = self.makeAmplifiedBuffer(from: buffer, gain: 2.2)
         try self.audioFile?.write(from: playbackBuffer)

@@ -32,6 +32,7 @@ class WavRecorder {
 
     /** 每个 buffer 的回调（RMS, 帧数），在 IO 线程上调用。 */
     var onBuffer: ((Float, Int) -> Unit)? = null
+    var onPcmChunk: ((ByteArray) -> Unit)? = null
 
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
@@ -253,6 +254,7 @@ class WavRecorder {
         wavFile = null
         currentFilePath = null
         onBuffer = null
+        onPcmChunk = null
     }
 
     /** 计算 16bit PCM buffer 的 RMS（归一化到 0.0~1.0）。 */
@@ -280,6 +282,7 @@ class WavRecorder {
         try {
             raf.write(byteBuffer)
             totalDataBytes += byteBuffer.size
+            onPcmChunk?.invoke(byteBuffer)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to write WAV data", e)
         }

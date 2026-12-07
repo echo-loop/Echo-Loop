@@ -50,6 +50,7 @@
 - 7.38 Riverpod 3 暂停无监听 StreamProvider：启动会话永久挂起，登录后仍提示未登录
 - 7.41 百度网盘批量导入：下载时才取 dlink，切后台后队列无法接力下一个文件
 - 7.63 同一版本备份恢复提示「请先更新应用」：迁移版本常量落后于迁移链末尾
+- 7.64 CocoaPods 下载 ONNX Runtime 失败：改用 SPM 运行本地 Silero VAD
 
 ---
 
@@ -853,3 +854,12 @@
 - 规则：新增升级迁移时必须同步更新 `currentAppUpdateMigrationVersion`。备份测试使用的是迁移链真实末尾版本，而不是常量本身，否则测试会和被测代码一起错误。版本一致性由 `test/services/app_update_migration_test.dart` 断言，恢复链路由 `test/services/backup/backup_service_test.dart` 的「同一应用导出的迁移进度可直接恢复」覆盖。
 - 相关代码：`lib/services/app_update_migration.dart`、`lib/services/backup/backup_service.dart`（`_validateAppUpdateMigrationVersion`、`_runRestoredAppUpdateMigrations`）。
 - 记录时间：2026-11-19。
+
+### 7.64 CocoaPods 下载 ONNX Runtime 失败，改用 SPM 运行本地 Silero VAD
+
+- 现象：首次接入 `vad` 时，CocoaPods 拉取 ONNX Runtime 1.22.0 失败，下载域名证书主机名不匹配，阻断 Apple 平台构建。
+- 根因：`vad` 将录音管理与 ONNX Runtime 原生依赖打包在一起，并通过 CocoaPods 依赖微软下载服务；项目本身已有录音、缓存和 ASR 流程，不需要其录音层。
+- 解法：移除 `vad` 与项目本地 ONNX Runtime CocoaPods 归档，改为 `flutter_onnxruntime` + 项目内 Silero VAD v6.3 模型。iOS/macOS 由插件 Swift Package Manager 集成，模型从 app assets 加载。启用 Flutter SPM 支持，最低部署版本需满足 iOS 16 / macOS 14。保留官方模型 MIT License；模型 SHA-256 为 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`。不关闭 TLS 验证、不改 Pub cache、不再打包第二份 ONNX Runtime。
+- 验证：Android 真机运行 64 帧推理及 reset 后概率复现通过；2 个 intra-op 线程平均 12.6 ms、p95 17.5 ms；实时 ASR transport integration test 6 项通过。macOS/iOS SPM 构建尚未完成：Xcode package resolver 在 macOS Keychain `SecItemCopyMatching` 等待，终止后可重试；当前没有连接 iPhone。
+- 相关代码：`lib/services/silero_vad_model.dart`、`lib/services/speech_vad_pipeline.dart`、`assets/models/`、`ios/Podfile`、`macos/Podfile`。
+- 记录时间：2026-12-06。

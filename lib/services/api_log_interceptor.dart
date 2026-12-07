@@ -178,6 +178,7 @@ class ApiLogInterceptor extends Interceptor {
         normalized == 'state' ||
         normalized == 'dlink' ||
         normalized == 'token' ||
+        normalized == 'audiobase64' ||
         normalized.contains('userid') ||
         normalized.contains('appuserid') ||
         normalized.contains('uploadurl') ||

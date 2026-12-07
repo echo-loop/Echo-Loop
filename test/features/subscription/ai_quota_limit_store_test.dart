@@ -45,18 +45,19 @@ void main() {
     expect(store.activeResetAt(userId, feature, now: now), isNull);
   });
 
-  test('有效 reset 同时保留免费版不支持原因', () async {
+  test('有效 reset 同时保留套餐和拒绝原因', () async {
     await store.recordResetAt(
       userId,
       feature,
       now.add(const Duration(days: 1)),
-      reason: AiQuotaRejectionReason.unsupportedForFreePlan,
+      reason: AiQuotaRejectionReason.exhausted,
+      plan: 'premium',
     );
 
-    expect(
-      store.activeRejection(userId, feature, now: now)?.reason,
-      AiQuotaRejectionReason.unsupportedForFreePlan,
-    );
+    final rejection = store.activeRejection(userId, feature, now: now);
+    expect(rejection?.reason, AiQuotaRejectionReason.exhausted);
+    expect(rejection?.plan, 'premium');
+    expect(rejection?.isPaidPlan, isTrue);
   });
 
   test('clearAllResets 清除所有功能 reset，但保留提醒节流时间', () async {
@@ -73,6 +74,32 @@ void main() {
 
     expect(store.activeResetAt(userId, feature, now: now), isNull);
     expect(store.shouldShowReminder(userId, feature, now: now), isFalse);
+  });
+
+  test('会员生效后清除免费套餐限制，但保留付费套餐 reset', () async {
+    await store.recordResetAt(
+      userId,
+      PremiumFeature.aiTranslation,
+      now.add(const Duration(days: 1)),
+      plan: 'free',
+    );
+    await store.recordResetAt(
+      userId,
+      PremiumFeature.aiAnalysis,
+      now.add(const Duration(days: 1)),
+      plan: 'premium',
+    );
+
+    await store.clearFreePlanResets(userId);
+
+    expect(
+      store.activeResetAt(userId, PremiumFeature.aiTranslation, now: now),
+      isNull,
+    );
+    expect(
+      store.activeResetAt(userId, PremiumFeature.aiAnalysis, now: now),
+      now.add(const Duration(days: 1)),
+    );
   });
 
   test('quota 提醒两周内不重复展示，超过两周后允许展示', () async {

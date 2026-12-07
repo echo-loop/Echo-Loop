@@ -42,7 +42,7 @@ final class SubscriptionControllerProvider
 }
 
 String _$subscriptionControllerHash() =>
-    r'bb6fd108bed6e826febd0d2b0fb57363f4b0d474';
+    r'0a8c21616c414b303d89cba6fa1e903539705fb8';
 
 abstract class _$SubscriptionController extends $Notifier<EntitlementState> {
   EntitlementState build();

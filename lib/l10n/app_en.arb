@@ -7,7 +7,7 @@
   "playbackFailedMessage": "Please try again later.",
   "@@locale": "en",
   "premiumTitle": "Echo Loop Premium",
-  "premiumTagline": "Unlimited AI to power your learning",
+  "premiumTagline": "AI tools to support your learning",
   "aiQuotaExceededGenericTitle": "This month's free AI quota is used up",
   "aiQuotaExceededTitle": "This month's free {feature} quota is used up",
   "@aiQuotaExceededTitle": {
@@ -22,7 +22,13 @@
   "aiQuotaFeatureTranscription": "AI subtitle transcription",
   "aiQuotaFeatureChat": "AI assistant",
   "aiQuotaFeatureRetellReview": "AI retell review",
-  "aiQuotaExceededMessage": "Upgrade to Premium for unlimited AI quota and AI features.",
+  "aiQuotaExceededMessage": "Upgrade to continue using this AI feature.",
+  "aiQuotaPaidGenericTitle": "High AI usage this period",
+  "aiQuotaPaidTitle": "High usage of {feature} this period",
+  "@aiQuotaPaidTitle": { "placeholders": { "feature": { "type": "String" } } },
+  "aiQuotaPaidMessage": "Your plan's AI usage has exceeded this period's limit. Please try again later.",
+  "aiQuotaPaidResetMessage": "Your plan's AI usage has exceeded this period's limit. It resets on {resetDate}.",
+  "@aiQuotaPaidResetMessage": { "placeholders": { "resetDate": { "type": "String" } } },
   "aiQuotaUnsupportedGenericTitle": "The free plan doesn't support this AI feature",
   "aiQuotaUnsupportedTitle": "The free plan doesn't support {feature}",
   "@aiQuotaUnsupportedTitle": {
@@ -31,6 +37,8 @@
     }
   },
   "aiQuotaUnsupportedMessage": "Upgrade to unlock this feature and more AI features.",
+  "aiQuotaFeatureDisabledTitle": "This AI feature is currently disabled",
+  "aiQuotaFeatureDisabledMessage": "This feature is temporarily unavailable.",
   "aiQuotaExceededCta": "Upgrade to Premium",
   "aiQuotaExceededDismiss": "Got it",
   "aiQuotaExceededSubscribe": "Upgrade Now",
@@ -39,14 +47,14 @@
   "premiumEntryBadgeActive": "Premium",
   "premiumEntryBadgeUpgrade": "Upgrade",
   "premiumActive": "You're already on the Premium plan.",
-  "premiumBenefitTranslation": "Unlimited AI translations",
-  "premiumBenefitAnalysis": "Unlimited AI sentence analysis",
-  "premiumBenefitWordAnalysis": "Unlimited AI word and phrase explanations",
-  "premiumBenefitTranscription": "More AI subtitle transcriptions",
-  "premiumBenefitAiAssistant": "Unlimited AI assistant chats",
+  "premiumBenefitTranslation": "AI translations",
+  "premiumBenefitAnalysis": "AI sentence analysis",
+  "premiumBenefitWordAnalysis": "AI word and phrase explanations",
+  "premiumBenefitTranscription": "AI subtitle transcription",
+  "premiumBenefitAiAssistant": "AI assistant chats",
   "premiumBenefitPrioritySupport": "Priority support",
-  "premiumBenefitSenseGroups": "Unlimited AI sentence chunking",
-  "premiumBenefitRetellReview": "Unlimited AI retell reviews",
+  "premiumBenefitSenseGroups": "AI sentence chunking",
+  "premiumBenefitRetellReview": "AI retell reviews",
   "premiumSubscribe": "Subscribe",
   "premiumBuyOneYear": "Buy one year",
   "premiumStartTrial": "Start {days}-day free trial",
@@ -912,47 +920,6 @@
   "exitReviewDifficultPracticeTitle": "Exit Practice?",
   "exitReviewDifficultPracticeConfirmMessage": "Your progress will be saved and you can continue next time.",
 
-  "speechRecognition": "Speech Recognition",
-  "speechRecognitionNotConfigured": "Not configured",
-  "speechRecognitionEnabled": "Enabled",
-  "speechRecognitionDisabled": "Disabled",
-  "speechRecognitionDescription": "Speech recognition powers practice ratings and future local transcription. Choose the model that fits your device.",
-  "asrEngine": "Speech Engine",
-  "asrBackendPlatform": "Apple AI",
-  "asrBackendPlatformDescription": "Use the built-in system speech recognition.No download needed",
-  "asrBackendOffline": "Echo Loop AI",
-  "asrBackendOfflineDescription": "Use the app's AI model. It works offline after downloading",
-  "asrModelFastDescription": "Fastest. Best for low-end devices.",
-  "asrModelBalancedDescription": "Balanced accuracy and speed.",
-  "asrModelAccurateDescription": "More accurate, but larger and slower.",
-  "localSpeechRecognition": "Local Speech Recognition",
-  "speechModelSize": "Model size: ~{size}",
-  "@speechModelSize": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "speechModelApproxSize": "~{size}",
-  "@speechModelApproxSize": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "speechModelReady": "Ready · {size}",
-  "@speechModelReady": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "speechModelStatusReady": "Ready",
-  "speechModelStatusNeedsDownload": "Download",
-  "speechModelDownloading": "Downloading... {progress}",
-  "@speechModelDownloading": {
-    "placeholders": {
-      "progress": { "type": "String" }
-    }
-  },
-  "speechModelDownloadFailed": "Download failed. Tap to retry.",
   "downloadErrorStorage": "Not enough storage. Free up space and retry.",
   "downloadErrorNetwork": "Network error. Check your connection and retry.",
   "downloadErrorCorrupted": "Downloaded file verification failed. Please retry.",
@@ -970,39 +937,8 @@
       "size": { "type": "String" }
     }
   },
-  "speechRecognitionRequiredMessage": "Speech recognition is used to automatically evaluate your pronunciation and retelling. A model download is required before starting.",
-  "asrModelDownloadRequiredTitle": "Speech Recognition Model Required",
-  "asrModelDownloadEstimate": "Estimated download: ~{size}",
-  "@asrModelDownloadEstimate": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "asrModelDownloadSettingsHint": "You can also choose another speech recognition model in Settings.",
-  "asrModelDownloadingTitle": "Downloading Speech Recognition Model",
-  "asrModelDownloadingMessage": "Estimated download: ~{size}",
-  "@asrModelDownloadingMessage": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "asrModelDownloadProgress": "{progress} complete",
-  "@asrModelDownloadProgress": {
-    "placeholders": {
-      "progress": { "type": "String" }
-    }
-  },
-  "asrModelDownloadFailedTitle": "Speech Recognition Model Download Failed",
-  "asrModelDownloadFailedMessage": "The download did not finish. Estimated download: ~{size}",
-  "@asrModelDownloadFailedMessage": {
-    "placeholders": {
-      "size": { "type": "String" }
-    }
-  },
-  "asrDownloadModel": "Download model",
-  "later": "Later",
-  "speechRecognitionNotEnabled": "Voice recognition not enabled. Enable in Settings.",
   "retryDownload": "Retry",
+  "later": "Later",
 
   "developer": "Developer",
   "developerOptionsEnabled": "Developer options enabled",
@@ -1018,19 +954,6 @@
   "localUpload": "Local Upload",
   "aiTranscription": "Cloud Transcription",
   "aiTranscriptionSubtitle": "Higher accuracy, needs network + sign-in",
-  "offlineTranscription": "On-Device Transcription",
-  "offlineTranscriptionSubtitle": "Offline, private, no sign-in",
-  "transcriptionModelTier": "Recognition model",
-  "localTranscriptionDecoding": "Decoding audio...",
-  "localTranscriptionForegroundHint": "Keep the app open and on-screen until it finishes — transcription pauses if you switch apps or lock the screen.",
-  "localTranscriptionProgressPercent": "{percent}% done",
-  "@localTranscriptionProgressPercent": {
-    "placeholders": { "percent": { "type": "int" } }
-  },
-  "localTranscriptionModelRequiredMessage": "On-device transcription requires downloading the {modelName} speech model once (offline afterwards).",
-  "@localTranscriptionModelRequiredMessage": {
-    "placeholders": { "modelName": { "type": "String" } }
-  },
   "deleteSubtitle": "Delete Subtitles",
   "startTranscription": "Start Transcription",
   "alreadyTranscribedWithOption": "Already transcribed with this option",
@@ -1039,6 +962,7 @@
   "transcriptionProcessing": "Transcribing...",
   "transcriptionComplete": "Complete!",
   "transcriptionFailed": "Transcription failed",
+  "realtimeAsrUnavailable": "Real-time transcription could not connect. Please try again.",
   "transcriptionErrorConnection": "Unable to connect to server",
   "transcriptionErrorTimeout": "Request timed out, please retry",
   "transcriptionErrorServer": "Please check the audio and try again later",
@@ -1591,6 +1515,10 @@
   "senseGroupLoadFailed": "Chunking failed, please retry",
   "senseGroupSignInRequiredTitle": "Sign in to use AI features",
   "senseGroupSignInRequiredMessage": "Please sign in before using AI features.",
+  "pronunciationSignInRequiredTitle": "Sign in to play audio",
+  "pronunciationSignInRequiredMessage": "Please sign in to play word or sentence audio.",
+  "lookupSignInRequiredTitle": "Sign in to look up words",
+  "lookupSignInRequiredMessage": "Dictionary lookup requires an account. Please sign in first.",
   "senseGroupSyntheticTimingNoticeTitle": "Timing may be inaccurate",
   "senseGroupSyntheticTimingNoticeMessage": "Playback timing for this chunk is estimated from your uploaded subtitles and may be inaccurate.",
   "transcriptionSignInRequiredTitle": "Sign in to use AI transcription",
@@ -1874,7 +1802,6 @@
   "onboardingPermissionsHint": "To ensure the best experience, we'll request these permissions",
   "onboardingPermissionsNotification": "Notifications",
   "onboardingPermissionsMicrophone": "Microphone",
-  "onboardingPermissionsSpeech": "Speech recognition",
   "playbackSection": "Playback",
   "playbackSettings": "Playback Settings",
   "learningSection": "Learning",
@@ -1974,8 +1901,6 @@
   "speechPermDialogTitleRestricted": "Device Restricted",
   "speechPermItemMic": "Microphone",
   "speechPermItemMicDesc": "Record your speech for pronunciation evaluation",
-  "speechPermItemSpeech": "Speech Recognition",
-  "speechPermItemSpeechDesc": "Detect mispronounced words",
   "speechPermStatusPending": "Not granted",
   "speechPermStatusDenied": "Denied",
   "speechPermDeniedHint": "You once denied access. Please enable it in System Settings.",
@@ -2172,58 +2097,15 @@
   "podcastEnclosureUrl": "Audio URL",
   "soundEffects": "Sound Effects",
   "soundSettings": "Sound",
-  "ttsSettings": "Text-to-Speech",
-  "ttsSettingsDescription": "Choose the speech engine and accent used when reading words and example sentences aloud.",
-  "ttsEngine": "Speech Engine",
-  "ttsEnginePlatform": "System Speech",
-  "ttsEnginePlatformApple": "Apple AI",
-  "ttsEnginePlatformDescription": "Built into your device. Fast, no download required, average quality.",
-  "ttsEngineEchoLoop": "Echo Loop AI (Advanced)",
-  "ttsEngineEchoLoopDescription": "Best sound quality. Needs a model download; recommended for high-performance devices.",
-  "ttsEnginePiper": "Echo Loop AI (Balanced)",
-  "ttsEnginePiperDescription": "Natural, smooth sound. Needs a model download; recommended for mid-range devices.",
-  "ttsEngineEdge": "Edge TTS",
-  "ttsEngineEdgeDescription": "Uses Microsoft Neural voices for natural speech. Requires an internet connection.",
   "edgeTtsUnavailableTitle": "Edge Online Voice unavailable",
   "edgeTtsUnavailableNetworkMessage": "You're offline. Edge Online Voice needs an internet connection. Check your network and try again, or choose another speech engine in Settings.",
   "edgeTtsUnavailableServiceMessage": "Edge Online Voice is temporarily unavailable. You can choose another speech engine in Settings.",
   "edgeTtsUnavailableDismiss": "OK",
-  "ttsModel": "Model",
-  "ttsModelHighQuality": "High quality",
-  "ttsModelHighQualityDescription": "Best sound at acceptable speed. About 300 MB.",
-  "ttsModelLite": "Lightweight",
-  "ttsModelLiteDescription": "Small and memory-friendly for low-end devices, but slower. About 100 MB.",
-  "ttsModelRecommended": "Recommended",
-  "ttsModelNotDownloaded": "Not downloaded",
-  "ttsModelDownloadRequiredTitle": "Speech Synthesis Model Required",
-  "ttsModelDownloadIntro": "This voice needs a one-time model download.",
-  "ttsModelDownloadEstimate": "Estimated download: ~{size}",
-  "ttsModelDownloadSettingsHint": "You can also choose another speech model in Settings.",
-  "ttsModelDownloadingTitle": "Downloading Speech Synthesis Model",
-  "ttsModelDownloadingMessage": "Estimated download: ~{size}",
-  "ttsModelDownloadProgress": "{progress} complete",
-  "ttsModelDownloadFailedTitle": "Speech Synthesis Model Download Failed",
-  "ttsModelDownloadFailedMessage": "The download did not finish. Estimated download: ~{size}",
-  "ttsDownloadModel": "Download model",
-  "ttsAccent": "Accent",
-  "ttsAccentUs": "American",
-  "ttsAccentUk": "British",
-  "ttsAccentHint": "(Some devices don't distinguish American from British)",
-  "ttsVoice": "Voice",
-  "ttsVoiceFemale": "Female",
-  "ttsVoiceMale": "Male",
-  "ttsDeleteModel": "Delete model",
-  "ttsDeleteModelConfirm": "Delete the Echo Loop voice model? You can re-download it anytime.",
-  "ttsCancelDownload": "Cancel",
-  "ttsDownloadedModelsTitle": "Downloaded Echo Loop models",
-  "ttsDownloadedModelsDesc": "Not in use · {size}",
   "@ttsDownloadedModelsDesc": {
     "placeholders": {
       "size": { "type": "String" }
     }
   },
-  "asrDeleteAllModelsConfirm": "Delete all downloaded Echo Loop speech recognition models? You can re-download them anytime.",
-  "asrDownloadedModelsTitle": "Downloaded speech recognition models",
   "asrDownloadedModelsDesc": "Not in use · {size}",
   "@asrDownloadedModelsDesc": {
     "placeholders": {
@@ -2405,7 +2287,7 @@
       "percent": {"type": "String"}
     }
   },
-  "usageUnlimited": "Unlimited",
+  "usageUnlimited": "Per plan",
   "usageLoadFailed": "Couldn't load usage. Tap to retry.",
   "usageFeatureDictionary": "AI Lookup",
   "usageFeatureTranslate": "AI Translation",
@@ -2587,5 +2469,11 @@
   "mediaTrimFailureCancelled": "Saving cancelled",
   "mediaTrimFailureUnexpected": "Something went wrong. Please try again.",
   "audioMenuExport": "Export",
-  "audioMenuMoreActions": "More actions"
+  "audioMenuMoreActions": "More actions",
+  "listenAndRepeatRecognitionQuotaExceeded": "Cloud recognition quota used up. Recording saved.",
+  "listenAndRepeatRecognitionAuthRequired": "Sign in to use cloud recognition. Recording saved.",
+  "listenAndRepeatSignInRequiredTitle": "Sign in to use cloud recognition",
+  "listenAndRepeatSignInRequiredMessage": "Shadowing and retelling scores use cloud recognition. Sign in to get your score.",
+  "aiQuotaFeatureListenRepeat": "Cloud recognition",
+  "usageFeatureListenRepeat": "Cloud recognition"
 }

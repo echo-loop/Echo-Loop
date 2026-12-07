@@ -5,22 +5,23 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:universal_io/io.dart';
 
 import '../features/auth/providers/auth_providers.dart';
 import '../features/subscription/models/ai_quota_rejection.dart';
 import '../features/subscription/models/premium_feature.dart';
+import '../features/subscription/providers/ai_quota_limit_provider.dart';
 import '../features/subscription/providers/ai_trial_usage_provider.dart';
 import '../features/subscription/providers/feature_access_provider.dart';
 import '../features/subscription/providers/subscription_controller.dart';
+import '../features/subscription/providers/subscription_identity.dart';
 import '../models/retell_review_evaluation.dart';
 import '../models/retell_review_sample.dart';
 import '../services/app_logger.dart';
+import '../services/listen_repeat_rating_transcriber.dart';
+import '../services/listen_repeat_transcription_client.dart';
 import '../services/retell_review_audio_preparer.dart';
 import '../services/sentence_ai_api_client.dart';
 import '../services/runtime_endpoint_router.dart';
-
-const _maxReviewAudioBytes = 2 * 1024 * 1024;
 
 /// 评估请求阶段。
 enum RetellReviewEvaluationPhase { idle, loading, streaming, completed, failed }
@@ -29,13 +30,15 @@ enum RetellReviewEvaluationPhase { idle, loading, streaming, completed, failed }
 ///
 /// [errorCode] 取值：`auth_required`（未登录 / 后端 401）、`quota_exceeded`
 /// （本地闸门未过 / 后端 402）、`audio_preparation_failed`、`audio_too_large`、
-/// `stream_failed`、`request_failed`。文案与出路见 `retell_review_sheet.dart`。
+/// `stream_failed`、`request_failed`、`transcription_quota_exceeded`（云端转录额度，后端 402）。
+/// 文案与出路见 `retell_review_sheet.dart`。
 class RetellReviewEvaluationState {
   final String? attemptKey;
   final RetellReviewEvaluationPhase phase;
   final RetellReviewEvaluation? evaluation;
   final String? errorCode;
   final AiQuotaRejectionReason quotaReason;
+  final AiQuotaRejection? quotaRejection;
 
   const RetellReviewEvaluationState({
     this.attemptKey,
@@ -43,6 +46,7 @@ class RetellReviewEvaluationState {
     this.evaluation,
     this.errorCode,
     this.quotaReason = AiQuotaRejectionReason.exhausted,
+    this.quotaRejection,
   });
 
   bool get hasCachedResult =>
@@ -104,13 +108,34 @@ class RetellReviewEvaluationController
 
     // 闸门与 AI 转录 / 对话同一套，且必须早于音频转码与 2MB 上传：撞墙时既不烧
     // 本地转码算力，也不占上行带宽。额度的唯一权威仍是后端 402。
-    final accessToken = ref
-        .read(supabaseSessionProvider)
-        .value
-        ?.accessToken;
+    final accessToken = ref.read(supabaseSessionProvider).value?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       AppLogger.log('RetellReview', '评估需要登录态，未取到 access token');
       _failFast(attemptKey, 'auth_required');
+      return;
+    }
+    final userId = ref.read(subscriptionIdentityProvider).userId;
+    final quotaStore = ref.read(aiQuotaLimitStoreProvider);
+    AiQuotaRejection? activeQuotaRejection;
+    if (userId != null) {
+      await quotaStore.clearExpiredResets(userId);
+      activeQuotaRejection = quotaStore.activeRejection(
+        userId,
+        PremiumFeature.aiRetellReview,
+      );
+      if (ref.read(subscriptionControllerProvider).isActive &&
+          activeQuotaRejection?.isPaidPlan != true) {
+        await quotaStore.clearReset(userId, PremiumFeature.aiRetellReview);
+        activeQuotaRejection = null;
+      }
+    }
+    if (activeQuotaRejection != null) {
+      _failFast(
+        attemptKey,
+        'quota_exceeded',
+        quotaReason: activeQuotaRejection.reason,
+        quotaRejection: activeQuotaRejection,
+      );
       return;
     }
     if (!ref.read(featureAccessProvider(PremiumFeature.aiRetellReview))) {
@@ -128,35 +153,38 @@ class RetellReviewEvaluationController
       phase: RetellReviewEvaluationPhase.loading,
     );
 
-    File? preparedFile;
+    // 复用录音评级已发起或已完成的云端转录，不重复上传音频或转录。
+    final transcriptCache = ref.read(listenRepeatRatingTranscriberProvider);
     try {
-      final source = File(recordingPath);
-      preparedFile = await ref
-          .read(retellReviewAudioPreparerProvider)
-          .prepare(source);
+      final transcript = await transcriptCache.transcribe(
+        recordingPath,
+        originalText: originalText,
+      );
       if (!_isCurrent(generation, attemptKey)) return;
-      if (await preparedFile.length() > _maxReviewAudioBytes) {
-        throw const RetellReviewAudioTooLargeException();
-      }
+      final frames = ref
+          .read(sentenceAiApiClientProvider)
+          .evaluateReviewTranscriptStream(
+            transcript: transcript,
+            originalText: originalText,
+            targetLanguage: targetLanguage,
+            accessToken: accessToken,
+            cancelToken: cancelToken,
+          );
+      if (!_isCurrent(generation, attemptKey)) return;
 
       var receivedFinalFrame = false;
-      await for (final frame
-          in ref
-              .read(sentenceAiApiClientProvider)
-              .evaluateReviewStream(
-                audioFile: preparedFile,
-                originalText: originalText,
-                targetLanguage: targetLanguage,
-                accessToken: accessToken,
-                cancelToken: cancelToken,
-              )) {
+      await for (final frame in frames) {
         if (!_isCurrent(generation, attemptKey)) return;
+        final basicRating = transcriptCache.cachedBasicRating(recordingPath);
+        final evaluation = basicRating == null
+            ? frame.evaluation
+            : frame.evaluation.withRating(basicRating.reviewRating);
         state = RetellReviewEvaluationState(
           attemptKey: attemptKey,
           phase: frame.isFinal
               ? RetellReviewEvaluationPhase.completed
               : RetellReviewEvaluationPhase.streaming,
-          evaluation: frame.evaluation,
+          evaluation: evaluation,
         );
         receivedFinalFrame = frame.isFinal;
       }
@@ -164,28 +192,58 @@ class RetellReviewEvaluationController
         throw const RetellReviewStreamException();
       }
       _consumeTrial();
-    } on RetellReviewAudioPreparationException {
-      _setFailure(generation, attemptKey, 'audio_preparation_failed');
-    } on RetellReviewAudioTooLargeException {
-      _setFailure(generation, attemptKey, 'audio_too_large');
     } on RetellReviewStreamException {
       _setFailure(generation, attemptKey, 'stream_failed');
+    } on ListenRepeatTranscriptionException catch (error) {
+      _setFailure(
+        generation,
+        attemptKey,
+        _reviewErrorForTranscription(error.failure),
+        quotaReason:
+            error.quotaRejection?.reason ?? AiQuotaRejectionReason.exhausted,
+        quotaRejection: error.quotaRejection,
+      );
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) return;
       switch (error.response?.statusCode) {
         case 401:
           _setFailure(generation, attemptKey, 'auth_required');
         case 402:
-          // E7：后端权威裁决为「无额度」，回源对账收敛本地权益分歧。
-          ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
-          final rejection = AiQuotaRejection.fromResponseData(
-            error.response?.data,
-          );
+          final responseData = error.response?.data;
+          final responseCode = responseData is Map
+              ? responseData['code']
+              : null;
+          // 只有实际触顶才需要回源对账；套餐门禁与功能禁用是配置结果。
+          if (responseCode == 'quota_exceeded') {
+            ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
+          }
+          final rejection = AiQuotaRejection.fromResponseData(responseData);
+          if (responseCode == 'quota_exceeded' && rejection.resetAt != null) {
+            final userId = ref.read(subscriptionIdentityProvider).userId;
+            if (userId != null) {
+              try {
+                await ref
+                    .read(aiQuotaLimitStoreProvider)
+                    .recordResetAt(
+                      userId,
+                      PremiumFeature.aiRetellReview,
+                      rejection.resetAt!,
+                      reason: rejection.reason,
+                      plan: rejection.plan,
+                    );
+              } on Object catch (cacheError) {
+                AppLogger.log('RetellReview', '额度重置时间缓存失败: $cacheError');
+              }
+            }
+          }
           _setFailure(
             generation,
             attemptKey,
-            'quota_exceeded',
+            responseCode == 'feature_disabled'
+                ? 'feature_disabled'
+                : 'quota_exceeded',
             quotaReason: rejection.reason,
+            quotaRejection: rejection,
           );
         default:
           _setFailure(generation, attemptKey, 'request_failed');
@@ -198,15 +256,22 @@ class RetellReviewEvaluationController
       );
       _setFailure(generation, attemptKey, 'request_failed');
     } finally {
-      if (preparedFile != null) {
-        try {
-          if (await preparedFile.exists()) await preparedFile.delete();
-        } catch (error) {
-          AppLogger.log('RetellReview', '临时评估音频清理失败: $error');
-        }
-      }
       if (identical(_cancelToken, cancelToken)) _cancelToken = null;
     }
+  }
+
+  /// 云端转录失败映射为评估错误码。额度与登录各有出路，其余统一为请求失败。
+  String _reviewErrorForTranscription(
+    ListenRepeatTranscriptionFailure failure,
+  ) {
+    return switch (failure) {
+      ListenRepeatTranscriptionFailure.authRequired => 'auth_required',
+      ListenRepeatTranscriptionFailure.quotaExceeded =>
+        'transcription_quota_exceeded',
+      ListenRepeatTranscriptionFailure.audioTooLarge => 'audio_too_large',
+      ListenRepeatTranscriptionFailure.noSpeech ||
+      ListenRepeatTranscriptionFailure.unavailable => 'request_failed',
+    };
   }
 
   /// 用调试假数据填充结果，不发请求（见 [retellReviewSampleEnabled]）。
@@ -232,13 +297,20 @@ class RetellReviewEvaluationController
   ///
   /// 与 [_setFailure] 的区别是此处还没有 generation 可校验；自增 `_generation`
   /// 保证上一轮的异步回调不会把结果写回来。
-  void _failFast(String attemptKey, String errorCode) {
+  void _failFast(
+    String attemptKey,
+    String errorCode, {
+    AiQuotaRejectionReason quotaReason = AiQuotaRejectionReason.exhausted,
+    AiQuotaRejection? quotaRejection,
+  }) {
     _generation += 1;
     _cancelActiveRequest();
     state = RetellReviewEvaluationState(
       attemptKey: attemptKey,
       phase: RetellReviewEvaluationPhase.failed,
       errorCode: errorCode,
+      quotaReason: quotaReason,
+      quotaRejection: quotaRejection,
     );
   }
 
@@ -255,6 +327,7 @@ class RetellReviewEvaluationController
     String attemptKey,
     String errorCode, {
     AiQuotaRejectionReason quotaReason = AiQuotaRejectionReason.exhausted,
+    AiQuotaRejection? quotaRejection,
   }) {
     if (!_isCurrent(generation, attemptKey)) return;
     state = RetellReviewEvaluationState(
@@ -262,6 +335,7 @@ class RetellReviewEvaluationController
       phase: RetellReviewEvaluationPhase.failed,
       errorCode: errorCode,
       quotaReason: quotaReason,
+      quotaRejection: quotaRejection,
     );
   }
 

@@ -27,8 +27,6 @@ import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/asr_model_installation_gate.dart';
-import 'package:echo_loop/providers/asr_model_installation_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/intensive_listen_prefs_provider.dart';
 import 'package:echo_loop/models/sentence.dart';
@@ -78,8 +76,7 @@ class _ReadySpeechPermissionService implements SpeechPermissionService {
       );
 
   @override
-  Future<SpeechPracticePermissionState> request({required bool onlyMic}) =>
-      getStatus();
+  Future<SpeechPracticePermissionState> request() => getStatus();
 
   @override
   Future<void> openAppSettings() async {}
@@ -1730,9 +1727,6 @@ void main() {
             retellRatingEnabled: false,
             videoSentences: isVideo ? createTestSentences() : null,
             extraOverrides: [
-              asrModelInstallationGateProvider.overrideWithValue(
-                AsrModelInstallationGate(({required shouldCommit}) async {}),
-              ),
               speechPermissionServiceProvider.overrideWithValue(
                 const _ReadySpeechPermissionService(),
               ),
@@ -2292,9 +2286,6 @@ void main() {
             progressState: progressState,
             extraOverrides: [
               bookmarkDaoProvider.overrideWithValue(_EmptyBookmarkDao()),
-              asrModelInstallationGateProvider.overrideWithValue(
-                AsrModelInstallationGate(({required shouldCommit}) async {}),
-              ),
               speechPermissionServiceProvider.overrideWithValue(
                 const _ReadySpeechPermissionService(),
               ),

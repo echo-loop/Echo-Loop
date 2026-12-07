@@ -10,7 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 例句行内含发音按钮（消费 ttsControllerProvider），需 ProviderScope 包裹。
+// 例句行内含发音按钮，需 ProviderScope 包裹。
 Widget _wrap(Widget child, {Locale locale = const Locale('en')}) =>
     ProviderScope(
       child: MaterialApp(

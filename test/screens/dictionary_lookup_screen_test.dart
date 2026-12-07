@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/providers/dictionary/dictionary_registry.dart';
 import 'package:echo_loop/services/dictionary_service.dart';
 import 'package:drift/native.dart';
@@ -14,7 +15,6 @@ import 'package:echo_loop/providers/dictionary/wordlist_provider.dart';
 import 'package:echo_loop/models/dictionary/dictionary_entry.dart';
 import 'package:echo_loop/models/dictionary/dictionary_lookup_result.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
-import 'package:echo_loop/providers/tts/tts_controller_provider.dart';
 import 'package:echo_loop/providers/saved_sense_group_provider.dart';
 import 'package:echo_loop/providers/saved_word_provider.dart';
 import 'package:echo_loop/screens/dictionary_lookup_screen.dart';
@@ -49,18 +49,8 @@ class _AiResultLookupController extends DictionaryLookupController {
   }
 }
 
-/// 记录 TTS 增量预热的文本，替代真实合成。
+/// 记录例句 CDN 预热文本，替代真实网络与音频操作。
 final List<String> _prewarmedExamples = [];
-
-class _RecordingTtsController extends TtsController {
-  @override
-  Future<void> prewarmTextsIncremental(
-    List<String> texts, {
-    required Object owner,
-  }) async {
-    _prewarmedExamples.addAll(texts);
-  }
-}
 
 MultiWordDictionaryEntry _multiEntry() => MultiWordDictionaryEntry(
   originalExpression: 'machine learning',
@@ -109,6 +99,19 @@ final List<String> _prewarmedWords = [];
 final List<String> _spokenWords = [];
 
 class _RecordingTextPlayback extends TextPlaybackController {
+  @override
+  Future<void> prewarmText(String text, {required Object owner}) async {
+    _prewarmedWords.add(text);
+  }
+
+  @override
+  Future<void> prewarmTexts(
+    Iterable<String> texts, {
+    required Object owner,
+  }) async {
+    _prewarmedExamples.addAll(texts);
+  }
+
   @override
   Future<void> prewarmWord(String word, {required Object owner}) async {
     _prewarmedWords.add(word);
@@ -177,13 +180,14 @@ Widget _buildScreen({
   DictionaryLookupController Function()? lookupController,
   bool useRealLookup = false,
   DictionaryService? dictionaryService,
-  TtsController Function()? ttsController,
   AppDatabase? database,
+  bool authenticated = true,
 }) {
   return createTestScreen(
     const DictionaryLookupScreen(),
     overrides: [
       sharedPreferencesProvider.overrideWithValue(_sharedPreferences),
+      isAuthenticatedProvider.overrideWithValue(authenticated),
       wordlistProvider.overrideWith(
         wordlist ??
             (ref) async => WordlistIndex(const [
@@ -196,13 +200,11 @@ Widget _buildScreen({
       ),
       lookupHistoryProvider.overrideWith((ref) => Stream.value(history)),
       if (!useRealLookup)
-        dictionaryLookupControllerProvider.overrideWith(
-          lookupController ?? _SilentLookupController.new,
+        dictionaryLookupControllerProvider.overrideWith2(
+          (_) => lookupController?.call() ?? _SilentLookupController(),
         ),
       if (dictionaryService != null)
         dictionaryServiceProvider.overrideWithValue(dictionaryService),
-      if (ttsController != null)
-        ttsControllerProvider.overrideWith(ttsController),
       if (database != null) appDatabaseProvider.overrideWithValue(database),
       savedWordTextsProvider.overrideWith(_EmptySavedWordTexts.new),
       savedSenseGroupTextsProvider.overrideWith(_EmptySavedSenseGroupTexts.new),
@@ -236,6 +238,18 @@ void main() {
 
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.focusNode?.hasFocus ?? false, isTrue);
+    });
+
+    testWidgets('未登录时提交查词会要求登录且不打开查询详情', (tester) async {
+      await tester.pumpWidget(_buildScreen(authenticated: false));
+      await _settle(tester);
+
+      await _typeQuery(tester, 'hello');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await _settle(tester);
+
+      expect(find.text('Sign in to look up words'), findsOneWidget);
+      expect(find.byType(LookupDetailView), findsNothing);
     });
 
     testWidgets('空输入时显示最近查询，点击整行进入词典详情', (tester) async {
@@ -335,10 +349,7 @@ void main() {
     testWidgets('AI 词组结果的例句到达后立即后台预热发音', (tester) async {
       _prewarmedExamples.clear();
       await tester.pumpWidget(
-        _buildScreen(
-          lookupController: _AiResultLookupController.new,
-          ttsController: _RecordingTtsController.new,
-        ),
+        _buildScreen(lookupController: _AiResultLookupController.new),
       );
       await _settle(tester);
 

@@ -260,7 +260,7 @@ void reviewSubStageTests() {
         learningSessionProvider.notifier,
       ) as TestLearningSession;
       await session.enterReviewDifficultPracticeMode(
-        'test-audio-1',
+        createTestAudioItem(),
         createTestSentences(),
       );
 
@@ -318,7 +318,7 @@ void reviewSubStageTests() {
         learningSessionProvider.notifier,
       ) as TestLearningSession;
       await session.enterReviewDifficultPracticeMode(
-        'test-audio-1',
+        createTestAudioItem(),
         createTestSentences(),
       );
 

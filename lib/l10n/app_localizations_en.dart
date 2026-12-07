@@ -32,7 +32,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumTitle => 'Echo Loop Premium';
 
   @override
-  String get premiumTagline => 'Unlimited AI to power your learning';
+  String get premiumTagline => 'AI tools to support your learning';
 
   @override
   String get aiQuotaExceededGenericTitle =>
@@ -66,7 +66,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiQuotaExceededMessage =>
-      'Upgrade to Premium for unlimited AI quota and AI features.';
+      'Upgrade to continue using this AI feature.';
+
+  @override
+  String get aiQuotaPaidGenericTitle => 'High AI usage this period';
+
+  @override
+  String aiQuotaPaidTitle(String feature) {
+    return 'High usage of $feature this period';
+  }
+
+  @override
+  String get aiQuotaPaidMessage =>
+      'Your plan\'s AI usage has exceeded this period\'s limit. Please try again later.';
+
+  @override
+  String aiQuotaPaidResetMessage(String resetDate) {
+    return 'Your plan\'s AI usage has exceeded this period\'s limit. It resets on $resetDate.';
+  }
 
   @override
   String get aiQuotaUnsupportedGenericTitle =>
@@ -80,6 +97,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiQuotaUnsupportedMessage =>
       'Upgrade to unlock this feature and more AI features.';
+
+  @override
+  String get aiQuotaFeatureDisabledTitle =>
+      'This AI feature is currently disabled';
+
+  @override
+  String get aiQuotaFeatureDisabledMessage =>
+      'This feature is temporarily unavailable.';
 
   @override
   String get aiQuotaExceededCta => 'Upgrade to Premium';
@@ -107,29 +132,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumActive => 'You\'re already on the Premium plan.';
 
   @override
-  String get premiumBenefitTranslation => 'Unlimited AI translations';
+  String get premiumBenefitTranslation => 'AI translations';
 
   @override
-  String get premiumBenefitAnalysis => 'Unlimited AI sentence analysis';
+  String get premiumBenefitAnalysis => 'AI sentence analysis';
 
   @override
-  String get premiumBenefitWordAnalysis =>
-      'Unlimited AI word and phrase explanations';
+  String get premiumBenefitWordAnalysis => 'AI word and phrase explanations';
 
   @override
-  String get premiumBenefitTranscription => 'More AI subtitle transcriptions';
+  String get premiumBenefitTranscription => 'AI subtitle transcription';
 
   @override
-  String get premiumBenefitAiAssistant => 'Unlimited AI assistant chats';
+  String get premiumBenefitAiAssistant => 'AI assistant chats';
 
   @override
   String get premiumBenefitPrioritySupport => 'Priority support';
 
   @override
-  String get premiumBenefitSenseGroups => 'Unlimited AI sentence chunking';
+  String get premiumBenefitSenseGroups => 'AI sentence chunking';
 
   @override
-  String get premiumBenefitRetellReview => 'Unlimited AI retell reviews';
+  String get premiumBenefitRetellReview => 'AI retell reviews';
 
   @override
   String get premiumSubscribe => 'Subscribe';
@@ -1786,81 +1810,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your progress will be saved and you can continue next time.';
 
   @override
-  String get speechRecognition => 'Speech Recognition';
-
-  @override
-  String get speechRecognitionNotConfigured => 'Not configured';
-
-  @override
-  String get speechRecognitionEnabled => 'Enabled';
-
-  @override
-  String get speechRecognitionDisabled => 'Disabled';
-
-  @override
-  String get speechRecognitionDescription =>
-      'Speech recognition powers practice ratings and future local transcription. Choose the model that fits your device.';
-
-  @override
-  String get asrEngine => 'Speech Engine';
-
-  @override
-  String get asrBackendPlatform => 'Apple AI';
-
-  @override
-  String get asrBackendPlatformDescription =>
-      'Use the built-in system speech recognition.No download needed';
-
-  @override
-  String get asrBackendOffline => 'Echo Loop AI';
-
-  @override
-  String get asrBackendOfflineDescription =>
-      'Use the app\'s AI model. It works offline after downloading';
-
-  @override
-  String get asrModelFastDescription => 'Fastest. Best for low-end devices.';
-
-  @override
-  String get asrModelBalancedDescription => 'Balanced accuracy and speed.';
-
-  @override
-  String get asrModelAccurateDescription =>
-      'More accurate, but larger and slower.';
-
-  @override
-  String get localSpeechRecognition => 'Local Speech Recognition';
-
-  @override
-  String speechModelSize(String size) {
-    return 'Model size: ~$size';
-  }
-
-  @override
-  String speechModelApproxSize(String size) {
-    return '~$size';
-  }
-
-  @override
-  String speechModelReady(String size) {
-    return 'Ready · $size';
-  }
-
-  @override
-  String get speechModelStatusReady => 'Ready';
-
-  @override
-  String get speechModelStatusNeedsDownload => 'Download';
-
-  @override
-  String speechModelDownloading(String progress) {
-    return 'Downloading... $progress';
-  }
-
-  @override
-  String get speechModelDownloadFailed => 'Download failed. Tap to retry.';
-
-  @override
   String get downloadErrorStorage =>
       'Not enough storage. Free up space and retry.';
 
@@ -1889,56 +1838,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get speechRecognitionRequiredMessage =>
-      'Speech recognition is used to automatically evaluate your pronunciation and retelling. A model download is required before starting.';
-
-  @override
-  String get asrModelDownloadRequiredTitle =>
-      'Speech Recognition Model Required';
-
-  @override
-  String asrModelDownloadEstimate(String size) {
-    return 'Estimated download: ~$size';
-  }
-
-  @override
-  String get asrModelDownloadSettingsHint =>
-      'You can also choose another speech recognition model in Settings.';
-
-  @override
-  String get asrModelDownloadingTitle => 'Downloading Speech Recognition Model';
-
-  @override
-  String asrModelDownloadingMessage(String size) {
-    return 'Estimated download: ~$size';
-  }
-
-  @override
-  String asrModelDownloadProgress(String progress) {
-    return '$progress complete';
-  }
-
-  @override
-  String get asrModelDownloadFailedTitle =>
-      'Speech Recognition Model Download Failed';
-
-  @override
-  String asrModelDownloadFailedMessage(String size) {
-    return 'The download did not finish. Estimated download: ~$size';
-  }
-
-  @override
-  String get asrDownloadModel => 'Download model';
+  String get retryDownload => 'Retry';
 
   @override
   String get later => 'Later';
-
-  @override
-  String get speechRecognitionNotEnabled =>
-      'Voice recognition not enabled. Enable in Settings.';
-
-  @override
-  String get retryDownload => 'Retry';
 
   @override
   String get developer => 'Developer';
@@ -1981,32 +1884,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Higher accuracy, needs network + sign-in';
 
   @override
-  String get offlineTranscription => 'On-Device Transcription';
-
-  @override
-  String get offlineTranscriptionSubtitle => 'Offline, private, no sign-in';
-
-  @override
-  String get transcriptionModelTier => 'Recognition model';
-
-  @override
-  String get localTranscriptionDecoding => 'Decoding audio...';
-
-  @override
-  String get localTranscriptionForegroundHint =>
-      'Keep the app open and on-screen until it finishes — transcription pauses if you switch apps or lock the screen.';
-
-  @override
-  String localTranscriptionProgressPercent(int percent) {
-    return '$percent% done';
-  }
-
-  @override
-  String localTranscriptionModelRequiredMessage(String modelName) {
-    return 'On-device transcription requires downloading the $modelName speech model once (offline afterwards).';
-  }
-
-  @override
   String get deleteSubtitle => 'Delete Subtitles';
 
   @override
@@ -2030,6 +1907,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transcriptionFailed => 'Transcription failed';
+
+  @override
+  String get realtimeAsrUnavailable =>
+      'Real-time transcription could not connect. Please try again.';
 
   @override
   String get transcriptionErrorConnection => 'Unable to connect to server';
@@ -3175,6 +3056,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Please sign in before using AI features.';
 
   @override
+  String get pronunciationSignInRequiredTitle => 'Sign in to play audio';
+
+  @override
+  String get pronunciationSignInRequiredMessage =>
+      'Please sign in to play word or sentence audio.';
+
+  @override
+  String get lookupSignInRequiredTitle => 'Sign in to look up words';
+
+  @override
+  String get lookupSignInRequiredMessage =>
+      'Dictionary lookup requires an account. Please sign in first.';
+
+  @override
   String get senseGroupSyntheticTimingNoticeTitle => 'Timing may be inaccurate';
 
   @override
@@ -3833,9 +3728,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingPermissionsMicrophone => 'Microphone';
 
   @override
-  String get onboardingPermissionsSpeech => 'Speech recognition';
-
-  @override
   String get playbackSection => 'Playback';
 
   @override
@@ -4064,12 +3956,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get speechPermItemMicDesc =>
       'Record your speech for pronunciation evaluation';
-
-  @override
-  String get speechPermItemSpeech => 'Speech Recognition';
-
-  @override
-  String get speechPermItemSpeechDesc => 'Detect mispronounced words';
 
   @override
   String get speechPermStatusPending => 'Not granted';
@@ -4609,47 +4495,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get soundSettings => 'Sound';
 
   @override
-  String get ttsSettings => 'Text-to-Speech';
-
-  @override
-  String get ttsSettingsDescription =>
-      'Choose the speech engine and accent used when reading words and example sentences aloud.';
-
-  @override
-  String get ttsEngine => 'Speech Engine';
-
-  @override
-  String get ttsEnginePlatform => 'System Speech';
-
-  @override
-  String get ttsEnginePlatformApple => 'Apple AI';
-
-  @override
-  String get ttsEnginePlatformDescription =>
-      'Built into your device. Fast, no download required, average quality.';
-
-  @override
-  String get ttsEngineEchoLoop => 'Echo Loop AI (Advanced)';
-
-  @override
-  String get ttsEngineEchoLoopDescription =>
-      'Best sound quality. Needs a model download; recommended for high-performance devices.';
-
-  @override
-  String get ttsEnginePiper => 'Echo Loop AI (Balanced)';
-
-  @override
-  String get ttsEnginePiperDescription =>
-      'Natural, smooth sound. Needs a model download; recommended for mid-range devices.';
-
-  @override
-  String get ttsEngineEdge => 'Edge TTS';
-
-  @override
-  String get ttsEngineEdgeDescription =>
-      'Uses Microsoft Neural voices for natural speech. Requires an internet connection.';
-
-  @override
   String get edgeTtsUnavailableTitle => 'Edge Online Voice unavailable';
 
   @override
@@ -4662,117 +4507,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edgeTtsUnavailableDismiss => 'OK';
-
-  @override
-  String get ttsModel => 'Model';
-
-  @override
-  String get ttsModelHighQuality => 'High quality';
-
-  @override
-  String get ttsModelHighQualityDescription =>
-      'Best sound at acceptable speed. About 300 MB.';
-
-  @override
-  String get ttsModelLite => 'Lightweight';
-
-  @override
-  String get ttsModelLiteDescription =>
-      'Small and memory-friendly for low-end devices, but slower. About 100 MB.';
-
-  @override
-  String get ttsModelRecommended => 'Recommended';
-
-  @override
-  String get ttsModelNotDownloaded => 'Not downloaded';
-
-  @override
-  String get ttsModelDownloadRequiredTitle => 'Speech Synthesis Model Required';
-
-  @override
-  String get ttsModelDownloadIntro =>
-      'This voice needs a one-time model download.';
-
-  @override
-  String ttsModelDownloadEstimate(Object size) {
-    return 'Estimated download: ~$size';
-  }
-
-  @override
-  String get ttsModelDownloadSettingsHint =>
-      'You can also choose another speech model in Settings.';
-
-  @override
-  String get ttsModelDownloadingTitle => 'Downloading Speech Synthesis Model';
-
-  @override
-  String ttsModelDownloadingMessage(Object size) {
-    return 'Estimated download: ~$size';
-  }
-
-  @override
-  String ttsModelDownloadProgress(Object progress) {
-    return '$progress complete';
-  }
-
-  @override
-  String get ttsModelDownloadFailedTitle =>
-      'Speech Synthesis Model Download Failed';
-
-  @override
-  String ttsModelDownloadFailedMessage(Object size) {
-    return 'The download did not finish. Estimated download: ~$size';
-  }
-
-  @override
-  String get ttsDownloadModel => 'Download model';
-
-  @override
-  String get ttsAccent => 'Accent';
-
-  @override
-  String get ttsAccentUs => 'American';
-
-  @override
-  String get ttsAccentUk => 'British';
-
-  @override
-  String get ttsAccentHint =>
-      '(Some devices don\'t distinguish American from British)';
-
-  @override
-  String get ttsVoice => 'Voice';
-
-  @override
-  String get ttsVoiceFemale => 'Female';
-
-  @override
-  String get ttsVoiceMale => 'Male';
-
-  @override
-  String get ttsDeleteModel => 'Delete model';
-
-  @override
-  String get ttsDeleteModelConfirm =>
-      'Delete the Echo Loop voice model? You can re-download it anytime.';
-
-  @override
-  String get ttsCancelDownload => 'Cancel';
-
-  @override
-  String get ttsDownloadedModelsTitle => 'Downloaded Echo Loop models';
-
-  @override
-  String ttsDownloadedModelsDesc(String size) {
-    return 'Not in use · $size';
-  }
-
-  @override
-  String get asrDeleteAllModelsConfirm =>
-      'Delete all downloaded Echo Loop speech recognition models? You can re-download them anytime.';
-
-  @override
-  String get asrDownloadedModelsTitle => 'Downloaded speech recognition models';
 
   @override
   String asrDownloadedModelsDesc(String size) {
@@ -5225,7 +4959,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageUnlimited => 'Unlimited';
+  String get usageUnlimited => 'Per plan';
 
   @override
   String get usageLoadFailed => 'Couldn\'t load usage. Tap to retry.';
@@ -5622,4 +5356,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioMenuMoreActions => 'More actions';
+
+  @override
+  String get listenAndRepeatRecognitionQuotaExceeded =>
+      'Cloud recognition quota used up. Recording saved.';
+
+  @override
+  String get listenAndRepeatRecognitionAuthRequired =>
+      'Sign in to use cloud recognition. Recording saved.';
+
+  @override
+  String get listenAndRepeatSignInRequiredTitle =>
+      'Sign in to use cloud recognition';
+
+  @override
+  String get listenAndRepeatSignInRequiredMessage =>
+      'Shadowing and retelling scores use cloud recognition. Sign in to get your score.';
+
+  @override
+  String get aiQuotaFeatureListenRepeat => 'Cloud recognition';
+
+  @override
+  String get usageFeatureListenRepeat => 'Cloud recognition';
 }

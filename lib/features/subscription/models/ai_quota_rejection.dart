@@ -8,6 +8,9 @@ enum AiQuotaRejectionReason {
 
   /// 后端通过 `quota.limit == 0` 表示免费版不开放该功能。
   unsupportedForFreePlan,
+
+  /// 后端通过 `feature_disabled` 表示功能对所有套餐关闭。
+  featureDisabled,
 }
 
 /// 后端 402 配额响应中与客户端提示相关的信息。
@@ -15,29 +18,66 @@ class AiQuotaRejection {
   const AiQuotaRejection({
     this.reason = AiQuotaRejectionReason.exhausted,
     this.resetAt,
+    this.plan,
   });
 
   final AiQuotaRejectionReason reason;
   final DateTime? resetAt;
+  final String? plan;
+
+  /// 后端套餐已知且不是免费套餐时，不展示升级入口。
+  bool get isPaidPlan =>
+      plan != null && plan!.trim().isNotEmpty && !_isFreePlan;
+
+  bool get _isFreePlan => switch (plan?.trim().toLowerCase()) {
+    'free' || 'free_plan' || 'free-plan' => true,
+    _ => false,
+  };
 
   /// 解析 402 `quota_exceeded` 响应。
   ///
-  /// 只有明确返回 `code == quota_exceeded` 且数值型 `limit == 0` 时，
-  /// 才判定为免费版不支持；其余响应保持既有的额度用尽语义。
+  /// 套餐由 `quota.plan` 决定；保留 `paid_required` 与 `limit == 0` 兼容旧响应。
   factory AiQuotaRejection.fromResponseData(Object? data) {
     if (data is! Map) return const AiQuotaRejection();
+    final code = data['code'];
     final quota = data['quota'];
-    if (quota is! Map) return const AiQuotaRejection();
-
-    final rawLimit = quota['limit'];
-    final reason =
-        data['code'] == 'quota_exceeded' && rawLimit is num && rawLimit == 0
-        ? AiQuotaRejectionReason.unsupportedForFreePlan
-        : AiQuotaRejectionReason.exhausted;
-    final rawResetAt = quota['resetAt'];
+    final rawPlan = quota is Map ? quota['plan'] : null;
+    final plan = rawPlan is String && rawPlan.trim().isNotEmpty
+        ? rawPlan.trim()
+        : null;
+    final rawLimit = quota is Map ? quota['limit'] : null;
+    final rawResetAt = quota is Map ? quota['resetAt'] : null;
     final resetAt = rawResetAt is String && rawResetAt.isNotEmpty
         ? DateTime.tryParse(rawResetAt)?.toUtc()
         : null;
-    return AiQuotaRejection(reason: reason, resetAt: resetAt);
+    if (code == 'paid_required') {
+      return AiQuotaRejection(
+        reason: AiQuotaRejectionReason.unsupportedForFreePlan,
+        resetAt: resetAt,
+        plan: plan ?? 'free',
+      );
+    }
+    if (code == 'feature_disabled' ||
+        (code == 'quota_exceeded' &&
+            rawLimit is num &&
+            rawLimit == 0 &&
+            plan != null &&
+            !_isFreePlanName(plan))) {
+      return AiQuotaRejection(
+        reason: AiQuotaRejectionReason.featureDisabled,
+        resetAt: resetAt,
+        plan: plan,
+      );
+    }
+    final reason = code == 'quota_exceeded' && rawLimit is num && rawLimit == 0
+        ? AiQuotaRejectionReason.unsupportedForFreePlan
+        : AiQuotaRejectionReason.exhausted;
+    return AiQuotaRejection(reason: reason, resetAt: resetAt, plan: plan);
   }
+
+  static bool _isFreePlanName(String plan) =>
+      switch (plan.trim().toLowerCase()) {
+        'free' || 'free_plan' || 'free-plan' => true,
+        _ => false,
+      };
 }

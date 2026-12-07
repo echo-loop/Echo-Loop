@@ -1,13 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/learning_settings_provider.dart';
-import '../providers/tts/tts_settings_provider.dart';
 import 'app_logger.dart';
-import 'asr/asr_model_manager.dart';
-import 'resource_install_manifest.dart';
 import 'storage_migration_service.dart';
 
 /// SharedPreferences 中记录应用升级迁移链进度的 key。
@@ -17,39 +15,75 @@ const appUpdateMigrationVersionKey = 'app_update_migration_version';
 ///
 /// 备份会记录该进度，恢复时若备份进度超过此值会被判定为更新版本的备份而拒绝；
 /// 新增迁移时若忘记同步此常量，同一应用生成的备份也会无法恢复。
-const currentAppUpdateMigrationVersion = 12;
+const currentAppUpdateMigrationVersion = 15;
 
-/// 删除已废弃的 TTS 模型下载状态缓存；模型状态现在以安装清单和文件校验为准。
-Future<void> removeLegacyTtsModelDownloadFlags(SharedPreferences prefs) async {
-  final legacyKeys = prefs.getKeys().where(
-    (key) =>
-        key.startsWith('kokoro_model_downloaded_') ||
-        key.startsWith('piper_model_downloaded_'),
-  );
-  for (final key in legacyKeys) {
+/// 删除已废弃的离线 ASR 模型文件和本地选择状态。
+Future<void> removeOfflineAsrModels(
+  SharedPreferences prefs, {
+  Directory? modelsDirectory,
+}) async {
+  if (!kIsWeb) {
+    final directory =
+        modelsDirectory ??
+        Directory(
+          '${(await getApplicationSupportDirectory()).path}/asr-models',
+        );
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  }
+  final keys = prefs
+      .getKeys()
+      .where(
+        (key) =>
+            key.startsWith('offline_asr_') ||
+            key == 'local_transcription_model_id' ||
+            key == 'cloud_asr_enabled',
+      )
+      .toList();
+  for (final key in keys) {
     await prefs.remove(key);
   }
 }
 
-/// 将旧版逐文件 ASR 缓存升级为 install.json；无效缓存不会被误标记为可用。
-Future<void> migrateLegacyAsrModelInstallLayout(SharedPreferences prefs) async {
-  final manager = AsrModelManager();
-  try {
-    for (final resourceId in asrModelResourceCatalog.keys) {
-      if (await manager.readInstallManifest(resourceId) != null) continue;
-      if (!await manager.validateLegacyModelFiles(resourceId)) continue;
-      await writeResourceInstallManifest(
-        Directory(await manager.modelDir(resourceId)),
-        resourceId: resourceId,
-        installAt: DateTime.now(),
-      );
+/// 删除本地 TTS 模型、合成预览缓存及旧的引擎设置。
+Future<void> removeOfflineTtsModels(
+  SharedPreferences prefs, {
+  Directory? supportDirectory,
+  Directory? documentsDirectory,
+  Directory? cacheDirectory,
+}) async {
+  if (!kIsWeb) {
+    final support = supportDirectory ?? await getApplicationSupportDirectory();
+    final modelsDirectory = Directory('${support.path}/tts-models');
+    if (await modelsDirectory.exists()) {
+      await modelsDirectory.delete(recursive: true);
     }
-  } finally {
-    manager.dispose();
+    final documents =
+        documentsDirectory ?? await getApplicationDocumentsDirectory();
+    final legacyModelsDirectory = Directory('${documents.path}/tts-models');
+    if (await legacyModelsDirectory.exists()) {
+      await legacyModelsDirectory.delete(recursive: true);
+    }
+    final cache = cacheDirectory ?? await getApplicationCacheDirectory();
+    final synthesisCache = Directory('${cache.path}/tts_cache');
+    if (await synthesisCache.exists()) {
+      await synthesisCache.delete(recursive: true);
+    }
   }
+
   final keys = prefs
       .getKeys()
-      .where((key) => key.startsWith('offline_asr_downloaded_'))
+      .where(
+        (key) =>
+            key == 'tts_engine' ||
+            key == 'tts_accent' ||
+            key.startsWith('tts_kokoro_') ||
+            key.startsWith('tts_piper_') ||
+            key.startsWith('tts_edge_voice_') ||
+            key.startsWith('kokoro_model_downloaded_') ||
+            key.startsWith('piper_model_downloaded_'),
+      )
       .toList();
   for (final key in keys) {
     await prefs.remove(key);
@@ -57,11 +91,10 @@ Future<void> migrateLegacyAsrModelInstallLayout(SharedPreferences prefs) async {
 }
 
 typedef AppUpdateMigrationAction = Future<void> Function();
-typedef AppUpdateMigrationRunnerCallback =
-    Future<void> Function(
-      AppUpdateMigration migration,
-      AppUpdateMigrationAction action,
-    );
+typedef AppUpdateMigrationRunnerCallback = Future<void> Function(
+  AppUpdateMigration migration,
+  AppUpdateMigrationAction action,
+);
 
 /// 单个应用升级迁移步骤，version 表示执行完成后的目标版本。
 class AppUpdateMigration {
@@ -85,10 +118,11 @@ class AppUpdateMigrationRunner {
     required SharedPreferences prefs,
     required List<AppUpdateMigration> migrations,
     this.onMigration,
-  }) : _prefs = prefs,
-       _migrations = List.unmodifiable(migrations);
+  }) : _migrations = List.unmodifiable(migrations) {
+    _prefs = prefs;
+  }
 
-  final SharedPreferences _prefs;
+  late final SharedPreferences _prefs;
   final List<AppUpdateMigration> _migrations;
   final AppUpdateMigrationRunnerCallback? onMigration;
 
@@ -183,7 +217,9 @@ class AppUpdateMigrationRunner {
 /// 构造当前应用的全部升级迁移步骤。
 List<AppUpdateMigration> buildAppUpdateMigrations(
   SharedPreferences prefs, {
-  required bool isAndroid,
+  Directory? ttsSupportDirectory,
+  Directory? ttsDocumentsDirectory,
+  Directory? ttsCacheDirectory,
 }) {
   return [
     AppUpdateMigration(
@@ -204,22 +240,17 @@ List<AppUpdateMigration> buildAppUpdateMigrations(
     AppUpdateMigration(
       version: 4,
       name: 'legacy_tts_settings_migration',
-      action: () => migrateLegacyEchoLoopTtsPreference(prefs),
+      action: () async {},
     ),
     AppUpdateMigration(
       version: 5,
       name: 'android_tts_settings_migration',
-      action: isAndroid
-          ? () => migrateAndroidPlatformTtsPreference(prefs)
-          : () async {},
+      action: () async {},
     ),
     AppUpdateMigration(
       version: 6,
       name: 'tts_model_install_layout_migration',
-      action: () async {
-        await migrateTtsModelInstallLayout();
-        await removeLegacyTtsModelDownloadFlags(prefs);
-      },
+      action: () async {},
     ),
     // 旧离线词典布局迁移已由 v12 的整体删除取代；保留版本位以维持迁移链连续。
     AppUpdateMigration(
@@ -235,13 +266,13 @@ List<AppUpdateMigration> buildAppUpdateMigrations(
     ),
     AppUpdateMigration(
       version: 9,
-      name: 'asr_model_install_layout_migration',
-      action: () => migrateLegacyAsrModelInstallLayout(prefs),
+      name: 'remove_legacy_offline_asr_models',
+      action: () => removeOfflineAsrModels(prefs),
     ),
     AppUpdateMigration(
       version: 10,
       name: 'edge_tts_default_engine_migration',
-      action: () => migrateDefaultTtsEngineToEdge(prefs),
+      action: () async {},
     ),
     AppUpdateMigration(
       version: 11,
@@ -252,6 +283,26 @@ List<AppUpdateMigration> buildAppUpdateMigrations(
       version: 12,
       name: 'remove_offline_dictionary_library',
       action: removeOfflineDictionaryLibrary,
+    ),
+    AppUpdateMigration(
+      version: 13,
+      name: 'remove_offline_asr_models',
+      action: () => removeOfflineAsrModels(prefs),
+    ),
+    AppUpdateMigration(
+      version: 14,
+      name: 'disable_offline_tts_engine_preference',
+      action: () async {},
+    ),
+    AppUpdateMigration(
+      version: 15,
+      name: 'remove_tts_settings_and_local_models',
+      action: () => removeOfflineTtsModels(
+        prefs,
+        supportDirectory: ttsSupportDirectory,
+        documentsDirectory: ttsDocumentsDirectory,
+        cacheDirectory: ttsCacheDirectory,
+      ),
     ),
     // 新增迁移时必须：
     // 1. version 取末尾版本 + 1，不能跳号（运行时校验会拒绝断档）；
@@ -266,10 +317,9 @@ Future<int> runAppUpdateMigrations(
   SharedPreferences prefs, {
   AppUpdateMigrationRunnerCallback? onMigration,
 }) async {
-  final isAndroid = !kIsWeb && Platform.isAndroid;
   final runner = AppUpdateMigrationRunner(
     prefs: prefs,
-    migrations: buildAppUpdateMigrations(prefs, isAndroid: isAndroid),
+    migrations: buildAppUpdateMigrations(prefs),
     onMigration: onMigration,
   );
   return runner.migrate();

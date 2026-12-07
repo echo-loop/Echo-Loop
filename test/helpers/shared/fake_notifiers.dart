@@ -37,10 +37,6 @@ export 'package:echo_loop/providers/learning_session/retell_player_provider.dart
     show RetellPlayerState;
 export 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart'
     show ReviewDifficultPracticeState;
-export 'package:echo_loop/providers/offline_asr_settings_provider.dart'
-    show OfflineAsrSettingsState, AsrBackend;
-export 'package:echo_loop/services/asr/offline_asr_engine.dart'
-    show AsrModelInfo, AsrModelType;
 export 'package:echo_loop/database/app_database.dart' show SavedWord;
 import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/models/audio_engine_state.dart';
@@ -73,12 +69,10 @@ import 'package:echo_loop/providers/learning_session/learning_session_provider.d
 import 'package:echo_loop/providers/learning_session/retell_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
 import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
 import 'package:echo_loop/providers/repeat_flow/repeat_flow_engine.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/tag_provider.dart';
 import 'package:echo_loop/providers/time_provider.dart';
-import 'package:echo_loop/services/asr/offline_asr_engine.dart';
 import 'package:echo_loop/services/study_time_service.dart';
 
 // ========== FakeAppSettings ==========
@@ -1342,8 +1336,8 @@ class FakeIntensiveListenPlayer extends IntensiveListenPlayer {
   }
 
   @override
-  void toggleDifficultSentence() {
-    final idx = state.currentSentenceIndex;
+  void toggleDifficultSentence({int? sentenceIndex}) {
+    final idx = sentenceIndex ?? state.currentSentenceIndex;
     final newSet = Set<int>.from(state.difficultSentences);
     if (newSet.contains(idx)) {
       newSet.remove(idx);
@@ -2229,48 +2223,6 @@ class FakeDailyStudyTime extends DailyStudyTime {
 
   @override
   Future<void> refresh() async {}
-}
-
-// ========== FakeOfflineAsrSettings ==========
-
-/// 测试用 OfflineAsrSettings — 不执行模型下载/平台调用
-class FakeOfflineAsrSettings extends OfflineAsrSettingsNotifier {
-  final OfflineAsrSettingsState initialState;
-
-  FakeOfflineAsrSettings([OfflineAsrSettingsState? initialState])
-    : initialState =
-          initialState ??
-          OfflineAsrSettingsState(
-            enabled: true,
-            backend: AsrBackend.platform,
-            engineReady: false,
-            recommendedModel: const AsrModelInfo(
-              id: 'test-model',
-              displayName: 'Test Model',
-              type: AsrModelType.moonshine,
-            ),
-          );
-
-  @override
-  OfflineAsrSettingsState build() => initialState;
-
-  @override
-  Future<void> enable() async {
-    state = state.copyWith(enabled: true);
-  }
-
-  @override
-  Future<void> disable() async {
-    state = state.copyWith(enabled: false);
-  }
-
-  @override
-  Future<void> retryDownload([String? modelId]) async {}
-
-  @override
-  Future<void> loadEngine() async {
-    state = state.copyWith(engineReady: true);
-  }
 }
 
 // ========== FakeStudyTimeService ==========

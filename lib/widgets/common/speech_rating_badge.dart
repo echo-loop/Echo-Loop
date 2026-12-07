@@ -356,6 +356,10 @@ class _SpeechRatingBadgeState extends State<SpeechRatingBadge> {
         widget.l10n.listenAndRepeatRecognitionUnavailable,
       SpeechPracticeAttemptStatus.error =>
         widget.l10n.listenAndRepeatRecognitionError,
+      SpeechPracticeAttemptStatus.quotaExceeded =>
+        widget.l10n.listenAndRepeatRecognitionQuotaExceeded,
+      SpeechPracticeAttemptStatus.authRequired =>
+        widget.l10n.listenAndRepeatRecognitionAuthRequired,
       SpeechPracticeAttemptStatus.awaitingFinal ||
       SpeechPracticeAttemptStatus.passed ||
       SpeechPracticeAttemptStatus.belowThreshold ||
@@ -372,6 +376,8 @@ class _SpeechRatingBadgeState extends State<SpeechRatingBadge> {
       SpeechPracticeAttemptStatus.noEnglishDetected ||
       SpeechPracticeAttemptStatus.permissionDenied ||
       SpeechPracticeAttemptStatus.unavailable ||
+      SpeechPracticeAttemptStatus.quotaExceeded ||
+      SpeechPracticeAttemptStatus.authRequired ||
       SpeechPracticeAttemptStatus.error => theme.colorScheme.error,
       _ => theme.colorScheme.onSurface,
     };

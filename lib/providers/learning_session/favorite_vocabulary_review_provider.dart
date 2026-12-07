@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../database/providers.dart';
+import '../../features/auth/providers/auth_providers.dart';
 import '../../features/memory_scheduler/domain/memory_rating.dart';
 import '../../features/memory_scheduler/domain/memory_scheduler_results.dart';
 import '../../features/memory_scheduler/providers/memory_scheduler_providers.dart';
@@ -33,7 +34,6 @@ import '../favorite_review_settings_provider.dart';
 import '../favorite_vocabulary_lifecycle_provider.dart';
 import '../pronunciation/pronunciation_providers.dart';
 import '../short_audio_player_provider.dart';
-import '../tts/tts_controller_provider.dart';
 import 'favorite_vocabulary_deck_source.dart';
 import '../../services/pronunciation/source_sentence_player.dart';
 
@@ -373,6 +373,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
 
   /// 按收藏词汇列表同一契约播放来源句：原音区间优先，失败才回退 TTS。
   Future<void> playSourceSentence() async {
+    if (!ref.read(isAuthenticatedProvider)) return;
     final card = state.currentCard;
     final sentenceText = card?.sentenceText;
     if (card == null ||
@@ -390,7 +391,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
       audioClipPlayer: ref.read(shortAudioPlayerProvider),
       isPlaybackCurrent: () => _isCurrent(generation + 1, card),
       speak: (text, key) => ref
-          .read(ttsControllerProvider.notifier)
+          .read(textPlaybackProvider.notifier)
           .speakWithResult(text, key: key),
     );
     try {
@@ -564,7 +565,6 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     if (_hasSourcePlayback) {
       _hasSourcePlayback = false;
       await ref.read(shortAudioPlayerProvider).stop();
-      await ref.read(ttsControllerProvider.notifier).stop();
     }
   }
 

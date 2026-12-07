@@ -9,6 +9,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../services/app_logger.dart';
 
 import '../database/daos/sentence_ai_cache_dao.dart';
@@ -43,6 +44,7 @@ class AiFeatureQuotaExceededException implements Exception {
     this.feature,
     this.resetAt,
     this.reason = AiQuotaRejectionReason.exhausted,
+    this.rejection,
   });
 
   /// 被后端或本地 quota reset 阻断的功能。
@@ -53,6 +55,7 @@ class AiFeatureQuotaExceededException implements Exception {
 
   /// 本次请求是额度用尽，还是免费版未开放该功能。
   final AiQuotaRejectionReason reason;
+  final AiQuotaRejection? rejection;
 
   @override
   String toString() =>
@@ -958,9 +961,20 @@ class SentenceAiNotifier {
     }
     if (statusCode != 402) return null;
     final data = error.response?.data;
-    if (data is Map && data['code'] != 'quota_exceeded') return null;
-    // E7：后端权威裁决为「无额度」；本地若仍 premium 由订阅层收敛分歧。
-    _onBackendQuotaRejected?.call(feature);
+    if (data is Map &&
+        !const {
+          'quota_exceeded',
+          'paid_required',
+          'feature_disabled',
+        }.contains(data['code'])) {
+      return null;
+    }
+    // 只有实际触顶才做 E7 权益分歧收敛；paid_required / feature_disabled
+    // 是套餐门禁配置，不代表本地订阅状态过期。
+    if (data is! Map || data['code'] == 'quota_exceeded') {
+      // 兼容旧后端未返回 code 的 402，按历史额度触顶语义处理。
+      _onBackendQuotaRejected?.call(feature);
+    }
     final rejection = AiQuotaRejection.fromResponseData(data);
     if (rejection.resetAt != null) {
       await _onQuotaExceeded?.call(feature, rejection);
@@ -969,6 +983,7 @@ class SentenceAiNotifier {
       feature: feature,
       resetAt: rejection.resetAt,
       reason: rejection.reason,
+      rejection: rejection,
     );
   }
 }
@@ -989,7 +1004,7 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
         throw AiFeatureQuotaExceededException(feature: feature);
       }
     },
-    // 消耗一次免费试用；会员无限不计数。
+    // 消耗一次免费试用；会员请求不消耗本地试用次数。
     onConsumeTrial: (feature) {
       if (ref.read(subscriptionControllerProvider).isActive) return;
       ref.read(aiTrialUsageProvider.notifier).consume(feature);
@@ -998,18 +1013,20 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
       final userId = ref.read(subscriptionIdentityProvider).userId;
       if (userId == null) return;
       final store = ref.read(aiQuotaLimitStoreProvider);
-      if (ref.read(subscriptionControllerProvider).isActive) {
-        await store.clearAllResets(userId);
-        return;
-      }
       await store.clearExpiredResets(userId);
       if (!respectLocalQuotaReset) return;
       final rejection = store.activeRejection(userId, feature);
+      if (ref.read(subscriptionControllerProvider).isActive &&
+          rejection?.isPaidPlan != true) {
+        await store.clearReset(userId, feature);
+        return;
+      }
       if (rejection != null) {
         throw AiFeatureQuotaExceededException(
           feature: feature,
           resetAt: rejection.resetAt,
           reason: rejection.reason,
+          rejection: rejection,
         );
       }
     },
@@ -1019,7 +1036,13 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
       if (userId == null || resetAt == null) return;
       await ref
           .read(aiQuotaLimitStoreProvider)
-          .recordResetAt(userId, feature, resetAt, reason: rejection.reason);
+          .recordResetAt(
+            userId,
+            feature,
+            resetAt,
+            reason: rejection.reason,
+            plan: rejection.plan,
+          );
     },
     // E7：后端 402 与本地 premium 分歧时回源对账（handler 内部判 isActive）。
     onBackendQuotaRejected: (feature) => ref.read(

@@ -9,13 +9,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider, Ref;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
+
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
 import '../utils/app_data_dir.dart';
+
 import 'package:universal_io/io.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import '../database/providers.dart';
 import '../features/audio_import/audio_finalization_service.dart';
 import '../features/audio_import/audio_transcode_service.dart';
@@ -128,9 +131,11 @@ class TranscriptionEmptyResult extends TranscriptionTaskState {
 class TranscriptionQuotaExceeded extends TranscriptionTaskState {
   const TranscriptionQuotaExceeded({
     this.reason = AiQuotaRejectionReason.exhausted,
+    this.rejection,
   });
 
   final AiQuotaRejectionReason reason;
+  final AiQuotaRejection? rejection;
 }
 
 // ─── Provider ──────────────────────────────────────────────
@@ -361,12 +366,19 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
       );
       // 后端本月免费额度用尽 → 交由 UI 引导订阅（区别于普通失败的重试提示）。
       if (e.response?.statusCode == 402) {
-        // E7：后端 402 与本地 premium 分歧时回源对账（handler 内部判 isActive）。
-        ref.read(entitlementQuotaDivergenceHandlerProvider)('transcription');
-        final rejection = AiQuotaRejection.fromResponseData(e.response?.data);
+        final responseData = e.response?.data;
+        final responseCode = responseData is Map ? responseData['code'] : null;
+        // 只有实际触顶才需要对账；套餐门禁和功能禁用不是权益分歧。
+        if (responseCode == null || responseCode == 'quota_exceeded') {
+          ref.read(entitlementQuotaDivergenceHandlerProvider)('transcription');
+        }
+        final rejection = AiQuotaRejection.fromResponseData(responseData);
         _updateState(
           audioId,
-          TranscriptionQuotaExceeded(reason: rejection.reason),
+          TranscriptionQuotaExceeded(
+            reason: rejection.reason,
+            rejection: rejection,
+          ),
         );
         return;
       }

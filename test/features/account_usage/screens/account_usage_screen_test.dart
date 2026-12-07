@@ -57,8 +57,8 @@ void main() {
     expect(find.text('13%'), findsOneWidget);
     expect(find.text('100%'), findsNWidgets(1));
     expect(find.textContaining('125'), findsNothing);
-    // 不限量只显示文字，不画进度条：有额度的 3 项各一条。
-    expect(find.text('Unlimited'), findsOneWidget);
+    // 按套餐提供的功能只显示说明文字，不画进度条。
+    expect(find.text('Per plan'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNWidgets(3));
   });
 

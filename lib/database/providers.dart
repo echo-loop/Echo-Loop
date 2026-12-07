@@ -21,7 +21,6 @@ import 'daos/learned_word_form_dao.dart';
 import 'daos/daily_study_record_dao.dart';
 import 'daos/daily_stage_study_record_dao.dart';
 import 'daos/study_statistics_dao.dart';
-import 'daos/tts_cache_dao.dart';
 import 'daos/memory_schedule_dao.dart';
 import 'daos/favorite_review_dao.dart';
 import '../services/study_time_service.dart';
@@ -228,11 +227,6 @@ final dailyStageStudyRecordDaoProvider = Provider<DailyStageStudyRecordDao>((
 final bookmarkListProvider = StreamProvider<List<BookmarkWithAudio>>((ref) {
   final dao = ref.watch(bookmarkDaoProvider);
   return dao.watchAllWithAudioName();
-});
-
-/// TtsCache DAO Provider
-final ttsCacheDaoProvider = Provider<TtsCacheDao>((ref) {
-  return ref.watch(appDatabaseProvider).ttsCacheDao;
 });
 
 /// MemoryScheduler DAO Provider。

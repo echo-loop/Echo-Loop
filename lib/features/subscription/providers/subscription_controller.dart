@@ -709,6 +709,11 @@ class SubscriptionController extends _$SubscriptionController {
     }
     // 登录 / 切换用户：绑定购买身份后重对账。
     final generation = _generation;
+    await Future<void>.microtask(() {
+      if (generation == _generation) {
+        _setEntitlementState(const EntitlementState.unknown());
+      }
+    });
     bool bound;
     try {
       bound = await _purchases.ensureIdentified(nextUserId);

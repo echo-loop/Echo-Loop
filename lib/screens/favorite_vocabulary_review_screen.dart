@@ -21,7 +21,6 @@ import '../providers/favorite_review_settings_provider.dart';
 import '../providers/dictionary/lookup_controller.dart';
 import '../providers/dictionary/dictionary_registry.dart';
 import '../providers/pronunciation/pronunciation_providers.dart';
-import '../providers/tts/tts_controller_provider.dart';
 import '../models/dictionary/dictionary_entry.dart';
 import '../models/dictionary/dictionary_lookup_result.dart';
 import '../models/dictionary/dict_speakable_texts.dart';
@@ -77,13 +76,12 @@ class _FavoriteVocabularyReviewScreenState
   String? _aiLookupWord;
 
   /// 页面级 TTS 控制器，dispose 时直接取消本页的预热，不再依赖 ref。
-  late final TtsController _ttsController;
+  TextPlaybackController? _textPlaybackController;
 
   @override
   void initState() {
     super.initState();
     _review = ref.read(favoriteVocabularyReviewProvider.notifier);
-    _ttsController = ref.read(ttsControllerProvider.notifier);
     // 只有显式完成摘要才代表本次复习正常结束，中途退出不记为任务完成。
     ref.listenManual(
       favoriteVocabularyReviewProvider.select(
@@ -110,11 +108,6 @@ class _FavoriteVocabularyReviewScreenState
       ),
       (_, _) => _syncReviewPrewarms(),
     );
-    ref.listenManual(
-      ttsControllerProvider.select((state) => state.configurationVersion),
-      // TTS 配置落定或变化后，TTS 层已清空本页的去重记录，需按新配置重新提交。
-      (_, _) => _syncReviewPrewarms(),
-    );
     _syncReviewPrewarms();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -139,7 +132,7 @@ class _FavoriteVocabularyReviewScreenState
 
   /// 单词发音预热覆盖当前卡与后续卡，与「自动显示 AI 查词」无关。
   ///
-  /// 重复调用安全：已提交的文本由 TtsController 按所有者去重，不会重复合成。
+  /// 重复调用安全：已提交的文本由文本音频控制器按所有者去重，不会重复合成。
   /// 只在页面内预热，离开页面时由 [dispose] 统一取消。
   void _syncWordAudioPrewarms() {
     final state = ref.read(favoriteVocabularyReviewProvider);
@@ -150,14 +143,15 @@ class _FavoriteVocabularyReviewScreenState
       for (final card in state.upcomingCards) card.displayText,
     };
     final playback = ref.read(textPlaybackProvider.notifier);
+    _textPlaybackController = playback;
     for (final word in words) {
-      unawaited(playback.prewarmWord(word, owner: this));
+      unawaited(playback.prewarmText(word, owner: this));
     }
   }
 
   /// 卡片变化时结束上一张的预热，并为新卡创建所有者。
   ///
-  /// 取消上一张的例句 TTS 预热与 AI 查词订阅；翻面不改变卡片，因此翻面不会取消预热。
+  /// 取消上一张的例句 CDN 预热与 AI 查词订阅；翻面不改变卡片，因此翻面不会取消预热。
   void _syncCardPrewarmOwner(FlashcardItem? card) {
     final key = card?.dbKey;
     if (key == _cardPrewarmKey) return;
@@ -187,10 +181,22 @@ class _FavoriteVocabularyReviewScreenState
       preferredSourceId: AiDictionarySource.sourceId,
     );
     _aiLookupSubscription = ref.listenManual(provider, (_, next) {
-      _prewarmLoadedAiLookup(context, ref, owner, next);
+      _prewarmLoadedAiLookup(
+        context,
+        ref,
+        owner,
+        next,
+        onPlaybackReady: (playback) => _textPlaybackController = playback,
+      );
     });
     // listenManual 不回放已完成的结果（如来自缓存），需主动处理当前值。
-    _prewarmLoadedAiLookup(context, ref, owner, ref.read(provider));
+    _prewarmLoadedAiLookup(
+      context,
+      ref,
+      owner,
+      ref.read(provider),
+      onPlaybackReady: (playback) => _textPlaybackController = playback,
+    );
   }
 
   void _closeAiLookupSubscription() {
@@ -199,19 +205,19 @@ class _FavoriteVocabularyReviewScreenState
     _aiLookupWord = null;
   }
 
-  /// 离开复习页时停止全部后台预热：单词窗口与当前卡的例句 TTS，以及当前卡的 AI 查词。
+  /// 离开复习页时停止全部后台预热：单词窗口与当前卡的句子 CDN，以及当前卡的 AI 查词。
   /// 不影响正在播放的音频。
   void _stopPrewarms() {
-    _ttsController.cancelTextsPrewarm(owner: this);
+    _textPlaybackController?.cancelTextPrewarm(owner: this);
     _cancelCardPrewarms();
   }
 
-  /// 结束当前卡的全部预热：取消例句 TTS 并关闭 AI 查词订阅。
+  /// 结束当前卡的全部预热：取消句子 CDN 预热并关闭 AI 查词订阅。
   void _cancelCardPrewarms() {
     _closeAiLookupSubscription();
     final owner = _cardPrewarmOwner;
     if (owner != null) {
-      _ttsController.cancelTextsPrewarm(owner: owner);
+      _textPlaybackController?.cancelTextPrewarm(owner: owner);
     }
     _cardPrewarmOwner = null;
     _cardPrewarmKey = null;
@@ -693,27 +699,28 @@ class _DefinitionText extends StatelessWidget {
   }
 }
 
-/// AI 查词结果加载成功后预热其中的发音：标题走 CDN 优先，例句进入 TTS 后台预热。
+/// AI 查词结果加载成功后预热标题与例句，按实际播放路由生成并缓存缺失音频。
 ///
 /// 在下一帧提交，避免在 build 或 provider 通知期间修改 TTS 状态；页面已销毁时跳过，
-/// 保证离开页面后不再产生新的预热。同一结果可重复调用，文本去重由 TtsController 按 [owner] 处理。
+/// 保证离开页面后不再产生新的预热。同一结果可重复调用，文本去重由文本音频控制器按 [owner] 处理。
 void _prewarmLoadedAiLookup(
   BuildContext context,
   WidgetRef ref,
   Object owner,
-  DictionaryLookupState lookup,
-) {
+  DictionaryLookupState lookup, {
+  void Function(TextPlaybackController playback)? onPlaybackReady,
+}) {
   final current = lookup.current;
   if (current is! LookupLoaded) return;
   final result = current.result;
   final texts = dictionaryPrewarmTexts(result);
   final playback = ref.read(textPlaybackProvider.notifier);
-  final tts = ref.read(ttsControllerProvider.notifier);
+  onPlaybackReady?.call(playback);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!context.mounted) return;
-    unawaited(playback.prewarmWord(result.headword, owner: owner));
+    unawaited(playback.prewarmText(result.headword, owner: owner));
     if (texts.isEmpty) return;
-    unawaited(tts.prewarmTextsIncremental(texts, owner: owner));
+    unawaited(playback.prewarmTexts(texts, owner: owner));
   });
 }
 
@@ -787,9 +794,38 @@ class _VocabularyBackState extends ConsumerState<_VocabularyBack> {
   }
 
   Future<void> _toggleSourcePlayback() async {
+    final l10n = AppLocalizations.of(context);
+    if (l10n != null &&
+        !await ensureSignedInForAction(
+          context: context,
+          ref: ref,
+          title: l10n.pronunciationSignInRequiredTitle,
+          message: l10n.pronunciationSignInRequiredMessage,
+        )) {
+      return;
+    }
     await ref
         .read(favoriteVocabularyReviewProvider.notifier)
         .toggleSourcePlayback();
+    if (!mounted ||
+        ref.read(favoriteVocabularyReviewProvider).mediaError !=
+            'audio_unavailable') {
+      return;
+    }
+    if (l10n == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.playbackFailedTitle),
+        content: Text(l10n.playbackFailedMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      ),
+    );
   }
 
   /// 显式登录按钮直接打开登录页；认证完成后当前 AI 查词会自动续跑。

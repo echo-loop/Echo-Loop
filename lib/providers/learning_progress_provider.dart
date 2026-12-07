@@ -118,14 +118,48 @@ class LearningProgressNotifier extends _$LearningProgressNotifier {
   /// 无死循环风险。
   Future<void> _autoSkipRetellIfEnabled(String audioItemId) async {
     final settings = ref.read(learningSettingsProvider);
-    if (!settings.autoSkipRetell) return;
+    final current = state.progressMap[audioItemId];
+    if (!settings.autoSkipRetell) {
+      if (current != null && isRetellSubStage(current.currentSubStage)) {
+        AppLogger.log(
+          'LearningProgress',
+          '自动跳过复述未执行 audio=$audioItemId reason=setting_disabled '
+              'stage=${current.currentStage.key} '
+              'subStage=${current.currentSubStage.key}',
+        );
+      }
+      return;
+    }
     var safety = 0;
     while (safety++ < 100) {
       final p = state.progressMap[audioItemId];
       if (p == null || p.isCompleted) return;
       if (!isRetellSubStage(p.currentSubStage)) return;
+      final from = '${p.currentStage.key}:${p.currentSubStage.key}';
       final ok = await _doSkipCore(audioItemId, source: 'auto');
-      if (!ok) return; // 早返回（如已 completed 该 key、review 锁等）
+      if (!ok) {
+        final locked = p.isReviewLockedAt(ref.read(nowProvider)());
+        final key = '${p.currentStage.key}:${p.currentSubStage.key}';
+        final completed =
+            state.completionsByAudio[audioItemId]?.contains(key) ?? false;
+        AppLogger.log(
+          'LearningProgress',
+          '自动跳过复述被拦截 audio=$audioItemId stage=${p.currentStage.key} '
+              'subStage=${p.currentSubStage.key} reviewLocked=$locked '
+              'canSkip=${p.canSkipCurrentSubStage} completedKey=$completed '
+              'skippedKey=${p.skippedSubStageKeys.contains(key)}',
+        );
+        return;
+      }
+      final updated = state.progressMap[audioItemId];
+      final to = updated == null
+          ? 'unknown'
+          : '${updated.currentStage.key}:${updated.currentSubStage.key}';
+      AppLogger.log(
+        'LearningProgress',
+        '自动跳过复述推进 audio=$audioItemId from=$from to=$to '
+            'completed=${updated?.isCompleted ?? false}',
+      );
     }
     AppLogger.log(
       'LearningProgress',

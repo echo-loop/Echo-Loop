@@ -46,12 +46,14 @@ class AiQuotaLimitStore {
     final resetAt = activeResetAt(userId, feature, now: now);
     if (resetAt == null) return null;
     final rawReason = _entry(userId, feature)['reason'];
+    final rawPlan = _entry(userId, feature)['plan'];
     final reason = AiQuotaRejectionReason.values
         .where((value) => value.name == rawReason)
         .firstOrNull;
     return AiQuotaRejection(
       reason: reason ?? AiQuotaRejectionReason.exhausted,
       resetAt: resetAt,
+      plan: rawPlan is String ? rawPlan : null,
     );
   }
 
@@ -66,12 +68,18 @@ class AiQuotaLimitStore {
     PremiumFeature feature,
     DateTime resetAt, {
     AiQuotaRejectionReason reason = AiQuotaRejectionReason.exhausted,
+    String? plan,
   }) async {
     final all = _readAll();
     final user = Map<String, dynamic>.from(all[userId] as Map? ?? {});
     final entry = Map<String, dynamic>.from(user[feature.name] as Map? ?? {});
     entry['resetAt'] = resetAt.toUtc().toIso8601String();
     entry['reason'] = reason.name;
+    if (plan == null) {
+      entry.remove('plan');
+    } else {
+      entry['plan'] = plan;
+    }
     user[feature.name] = entry;
     all[userId] = user;
     await _writeAll(all);
@@ -85,7 +93,8 @@ class AiQuotaLimitStore {
     if (!entry.containsKey('resetAt')) return;
     entry
       ..remove('resetAt')
-      ..remove('reason');
+      ..remove('reason')
+      ..remove('plan');
     user[feature.name] = entry;
     all[userId] = user;
     await _writeAll(all);
@@ -107,7 +116,8 @@ class AiQuotaLimitStore {
       if (resetAt != null && !resetAt.isAfter(current)) {
         entry
           ..remove('resetAt')
-          ..remove('reason');
+          ..remove('reason')
+          ..remove('plan');
         user[feature.name] = entry;
         changed = true;
       }
@@ -129,10 +139,38 @@ class AiQuotaLimitStore {
       if (rawEntry is! Map) continue;
       final entry = Map<String, dynamic>.from(rawEntry);
       if (entry.remove('resetAt') != null) {
-        entry.remove('reason');
+        entry
+          ..remove('reason')
+          ..remove('plan');
         user[feature.name] = entry;
         changed = true;
       }
+    }
+    if (!changed) return;
+    all[userId] = user;
+    await _writeAll(all);
+  }
+
+  /// 会员生效时清除免费套餐与旧版未标套餐的额度限制，保留付费套餐额度。
+  Future<void> clearFreePlanResets(String userId) async {
+    final all = _readAll();
+    final rawUser = all[userId];
+    if (rawUser is! Map) return;
+    final user = Map<String, dynamic>.from(rawUser);
+    var changed = false;
+    for (final feature in PremiumFeature.values) {
+      final rawEntry = user[feature.name];
+      if (rawEntry is! Map) continue;
+      final entry = Map<String, dynamic>.from(rawEntry);
+      final plan = entry['plan'];
+      final rejection = AiQuotaRejection(plan: plan is String ? plan : null);
+      if (rejection.isPaidPlan || !entry.containsKey('resetAt')) continue;
+      entry
+        ..remove('resetAt')
+        ..remove('reason')
+        ..remove('plan');
+      user[feature.name] = entry;
+      changed = true;
     }
     if (!changed) return;
     all[userId] = user;

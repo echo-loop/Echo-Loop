@@ -34,6 +34,7 @@ import '../providers/audio_sentences_provider.dart';
 import '../providers/collection_provider.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
+import '../providers/learning_settings_provider.dart';
 import '../providers/time_provider.dart';
 import '../providers/learning_session/learning_session_provider.dart';
 import '../models/stage_settings_overrides.dart';
@@ -92,7 +93,7 @@ const _durationDebugLogTag = 'MediaDuration';
 /// 统一打开音频或视频盲听任务，避免首次学习与复习入口各自维护媒体分流。
 ///
 /// 自由练习的补做目标只在媒体加载成功后写入，加载失败和取消不会提前改变学习进度语义。
-Future<void> _openBlindListenPractice({
+Future<PracticeCompletionResult?> _openBlindListenPractice({
   required BuildContext context,
   required WidgetRef ref,
   required AudioItem audioItem,
@@ -107,8 +108,8 @@ Future<void> _openBlindListenPractice({
 }) async {
   final session = ref.read(learningSessionProvider.notifier);
   final route = AppRoutes.blindListenPlayer(collectionId, audioItem.id);
-  if (!context.mounted) return;
-  context.push(
+  if (!context.mounted) return null;
+  return context.push<PracticeCompletionResult>(
     route,
     extra: MediaLearningStartup(
       loadKey: loadKey,
@@ -134,7 +135,7 @@ Future<void> _openBlindListenPractice({
 }
 
 /// 通过统一媒体启动链路打开音频或视频复述任务。
-Future<void> _openRetellPractice({
+Future<PracticeCompletionResult?> _openRetellPractice({
   required BuildContext context,
   required WidgetRef ref,
   required AudioItem audioItem,
@@ -146,8 +147,8 @@ Future<void> _openRetellPractice({
   SubStageType? catchUpSubStage,
 }) async {
   final session = ref.read(learningSessionProvider.notifier);
-  if (!context.mounted) return;
-  await _pushPractice(
+  if (!context.mounted) return null;
+  return _pushPractice(
     context,
     AppRoutes.retellPlayer(collectionId, audioItem.id),
     extra: MediaLearningStartup(
@@ -166,12 +167,12 @@ Future<void> _openRetellPractice({
 }
 
 /// 推入练习页。评分提醒不在练习完成时触发，而由回到主页面时统一检查。
-Future<void> _pushPractice(
+Future<PracticeCompletionResult?> _pushPractice(
   BuildContext context,
   String route, {
   Object? extra,
 }) async {
-  await context.push<PracticeCompletionResult>(route, extra: extra);
+  return context.push<PracticeCompletionResult>(route, extra: extra);
 }
 
 /// 学习计划大阶段完成标记图标。
@@ -809,14 +810,42 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     }
   }
 
+  /// 玩家返回计划页后，由计划页读取最新进度并统一分发下一项。
+  Future<void> _resumeAfterPracticeContinue(
+    PracticeCompletionResult? result,
+  ) async {
+    AppLogger.log(
+      'LearningPlan',
+      '播放器返回计划页 audio=${widget.audioItemId} '
+          'result=${result?.name ?? 'null'}',
+    );
+    if (result != PracticeCompletionResult.continueNext || !mounted) return;
+
+    final progress = await ref
+        .read(learningProgressProvider.notifier)
+        .getLatestOrEnsureProgress(widget.audioItemId);
+    if (!mounted) return;
+
+    AppLogger.log(
+      'LearningPlan',
+      '继续动作返回计划页后检查下一项 audio=${widget.audioItemId} '
+          'stage=${progress.currentStage.key} '
+          'subStage=${progress.currentSubStage.key} '
+          'completed=${progress.isCompleted} '
+          'autoSkipRetell=${ref.read(learningSettingsProvider).autoSkipRetell}',
+    );
+    await _handleStartLearning(context, progress, source: 'continue_result');
+  }
+
   /// 处理"开始学习/继续学习"按钮点击。
   ///
   /// 首帧进入计划页时，进度可能仍在 [ensureProgress] 异步创建中；此时
   /// 必须等待并读取真实进度，不能把 null 误判为盲听入口。
   Future<void> _handleStartLearning(
     BuildContext context,
-    LearningProgress? progress,
-  ) async {
+    LearningProgress? progress, {
+    String source = 'user_action',
+  }) async {
     final effectiveProgress =
         progress ??
         await ref
@@ -824,8 +853,37 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
             .getLatestOrEnsureProgress(widget.audioItemId);
     if (!context.mounted) return;
 
+    AppLogger.log(
+      'LearningPlan',
+      '开始学习分发 audio=${widget.audioItemId} source=$source '
+          'stage=${effectiveProgress.currentStage.key} '
+          'subStage=${effectiveProgress.currentSubStage.key} '
+          'completed=${effectiveProgress.isCompleted}',
+    );
+
+    // 终态不再有待启动的学习步骤。特别是完成弹窗点击「继续」后，
+    // 自动跳过复述可能已把进度推进到 completed；该状态的 currentSubStage
+    // 只是存储兜底值，不能再按 blindListen 等待办步骤分发。
+    if (effectiveProgress.isCompleted) {
+      AppLogger.log(
+        'LearningPlan',
+        '拦截已完成进度的学习启动 audio=${widget.audioItemId} '
+            'source=$source subStage=${effectiveProgress.currentSubStage.key}',
+      );
+      return;
+    }
+
     final now = ref.read(nowProvider)();
-    if (effectiveProgress.isReviewLockedAt(now)) return;
+    if (effectiveProgress.isReviewLockedAt(now)) {
+      AppLogger.log(
+        'LearningPlan',
+        '拦截未到期复习 audio=${widget.audioItemId} source=$source '
+            'stage=${effectiveProgress.currentStage.key} '
+            'subStage=${effectiveProgress.currentSubStage.key} '
+            'nextReviewAt=${effectiveProgress.nextReviewAt?.toIso8601String()}',
+      );
+      return;
+    }
 
     if (effectiveProgress.currentStage.index >= LearningStage.review0.index &&
         effectiveProgress.currentStage.index <= LearningStage.review28.index) {
@@ -1075,7 +1133,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           sentences,
           targetDuration,
         );
-        await _openBlindListenPractice(
+        final result = await _openBlindListenPractice(
           context: context,
           ref: ref,
           audioItem: audioItem,
@@ -1085,6 +1143,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           stage: stage,
           loadKey: '${audioItem.id}:blind-listen:${stage.key}:planned',
         );
+        await _resumeAfterPracticeContinue(result);
       },
     );
   }
@@ -1152,7 +1211,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       widget.collectionId,
       widget.audioItemId,
     );
-    context.push(
+    final result = await context.push<PracticeCompletionResult>(
       route,
       extra: MediaLearningStartup(
         loadKey:
@@ -1171,6 +1230,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
             .cancelReviewDifficultPracticeEntry(),
       ),
     );
+    await _resumeAfterPracticeContinue(result);
   }
 
   /// 自动完成难句补练后，按新的 `currentSubStage` 自动进入下一个子步骤。
@@ -1244,7 +1304,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     if (isSummary) {
       // reviewRetellSummary：全文作为单个段落；停顿/速度已由复习简报落入偏好,
       // enterRetellMode 内部按槽位 resolve 出完整设置。
-      await _openRetellPractice(
+      final result = await _openRetellPractice(
         context: context,
         ref: ref,
         audioItem: audioItem,
@@ -1252,6 +1312,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         paragraphs: [sentences],
         loadKey: '${audioItem.id}:retell-summary:planned',
       );
+      await _resumeAfterPracticeContinue(result);
       return;
     }
 
@@ -1304,7 +1365,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
               sentences,
               targetDuration,
             );
-            await _openRetellPractice(
+            final result = await _openRetellPractice(
               context: context,
               ref: ref,
               audioItem: audioItem,
@@ -1312,6 +1373,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
               paragraphs: paragraphs,
               loadKey: '${audioItem.id}:retell-paragraph:planned',
             );
+            await _resumeAfterPracticeContinue(result);
           },
       // 按计划学习路径才显示「跳过」按钮；自由练习路径无此回调
       onSkip: () async {
@@ -1390,7 +1452,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           sentences,
           targetDuration,
         );
-        await _openBlindListenPractice(
+        final result = await _openBlindListenPractice(
           context: context,
           ref: ref,
           audioItem: audioItem,
@@ -1400,6 +1462,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           stage: stage,
           loadKey: '${audioItem.id}:blind-listen:planned',
         );
+        await _resumeAfterPracticeContinue(result);
       },
     );
   }
@@ -1462,7 +1525,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         final session = ref.read(learningSessionProvider.notifier);
         final resolved = prefs.resolve(slot, smartSpeed: 1.0);
         if (!context.mounted) return;
-        context.push(
+        final result = await context.push<PracticeCompletionResult>(
           AppRoutes.intensiveListenPlayer(
             widget.collectionId,
             widget.audioItemId,
@@ -1479,6 +1542,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
             showVideoLoading: audioItem.isVideo,
           ),
         );
+        await _resumeAfterPracticeContinue(result);
       },
       onSkip: _buildSkipCallback(),
     );
@@ -1601,7 +1665,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           );
           return;
         }
-        await _pushPractice(
+        final result = await _pushPractice(
           context,
           AppRoutes.listenAndRepeatPlayer(
             widget.collectionId,
@@ -1625,6 +1689,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                 .cancelEntry(),
           ),
         );
+        await _resumeAfterPracticeContinue(result);
       },
       onSkip: _buildSkipCallback(),
     );
@@ -1724,7 +1789,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
                   '${summarizeParagraphDurations(paragraphs, targetDuration)}',
             );
 
-            await _openRetellPractice(
+            final result = await _openRetellPractice(
               context: context,
               ref: ref,
               audioItem: audioItem,
@@ -1732,6 +1797,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
               paragraphs: paragraphs,
               loadKey: '${audioItem.id}:retell:planned',
             );
+            await _resumeAfterPracticeContinue(result);
           },
       // 按计划学习路径才显示「跳过」按钮；自由练习路径无此回调
       onSkip: () async {
@@ -1786,7 +1852,23 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       _autoStartTriggered = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _handleStartLearning(context, progress);
+        // 路由创建到首帧回调之间进度可能已推进（例如 autoSkipRetell），
+        // 因此从 Provider 读取最新值，避免用旧的 blindListen 断点重新开窗。
+        final latestProgress = ref
+            .read(learningProgressProvider)
+            .progressMap[widget.audioItemId];
+        AppLogger.log(
+          'LearningPlan',
+          '计划页路由自动启动 audio=${widget.audioItemId} '
+              'stage=${latestProgress?.currentStage.key ?? 'unknown'} '
+              'subStage=${latestProgress?.currentSubStage.key ?? 'unknown'} '
+              'completed=${latestProgress?.isCompleted ?? false}',
+        );
+        _handleStartLearning(
+          context,
+          latestProgress,
+          source: 'route_autoStart',
+        );
       });
     }
 
@@ -3015,7 +3097,7 @@ class _FirstStudySection extends ConsumerWidget {
     _startFreePlayRetellAsync(context, ref);
   }
 
-  /// 进入自由练习复述前先检查本地 ASR，避免步骤卡片直达绕过拦截。
+  /// 进入自由练习复述前先检查录音权限，避免步骤卡片直达绕过拦截。
   Future<void> _startFreePlayRetellAsync(
     BuildContext context,
     WidgetRef ref,

@@ -3,6 +3,7 @@ library;
 
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/models/dictionary/dictionary_entry.dart';
@@ -85,12 +86,12 @@ void main() {
     ai = _FixedSource('ai', AiDictResult(_aiEntry()));
   });
 
-
   Widget wrap({_FixedSource? aiSource, String word = 'run'}) {
     final aiSrc = aiSource ?? ai;
     return ProviderScope(
       overrides: dedupeOverrides([
         analyticsOverride(),
+        isAuthenticatedProvider.overrideWithValue(true),
         dictionaryServiceOverride(),
         sharedPreferencesProvider.overrideWithValue(prefs),
         dictionarySourcesProvider.overrideWithValue([local, aiSrc]),

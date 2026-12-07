@@ -45,7 +45,7 @@ final class DictionarySettingsNotifierProvider
 }
 
 String _$dictionarySettingsNotifierHash() =>
-    r'f0b7bb8c933cbd4fc63f9ac73953b47127beedf9';
+    r'49aa7a10a5e5b53cf40eb917ad254978cfb01a14';
 
 /// 词典设置 Notifier
 

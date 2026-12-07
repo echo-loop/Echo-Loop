@@ -1,6 +1,10 @@
 /// 跟读录音练习的数据模型。
 library;
 
+import 'dart:typed_data';
+
+import '../features/subscription/models/ai_quota_rejection.dart';
+
 /// 权限状态。
 enum SpeechPracticePermissionStatus {
   /// 尚未请求。
@@ -44,6 +48,12 @@ enum SpeechPracticeAttemptStatus {
 
   /// 其他错误。
   error,
+
+  /// 云端识别额度已用完（后端 402），录音已保存。
+  quotaExceeded,
+
+  /// 云端识别需要登录（后端 401），录音已保存。
+  authRequired,
 }
 
 extension SpeechPracticeAttemptStatusX on SpeechPracticeAttemptStatus {
@@ -55,7 +65,9 @@ extension SpeechPracticeAttemptStatusX on SpeechPracticeAttemptStatus {
       this == SpeechPracticeAttemptStatus.noEnglishDetected ||
       this == SpeechPracticeAttemptStatus.permissionDenied ||
       this == SpeechPracticeAttemptStatus.unavailable ||
-      this == SpeechPracticeAttemptStatus.error;
+      this == SpeechPracticeAttemptStatus.error ||
+      this == SpeechPracticeAttemptStatus.quotaExceeded ||
+      this == SpeechPracticeAttemptStatus.authRequired;
 }
 
 /// 原生事件类型。
@@ -71,6 +83,9 @@ enum SpeechPracticeEventType {
 
   /// 最终转录完成。
   finalTranscriptReady,
+
+  /// 实时 ASR 音频帧。
+  realtimeAudioChunk,
 
   /// 原生录音/识别错误。
   error,
@@ -136,6 +151,9 @@ class SpeechPracticeEvent {
   /// 开口后的连续静音时长。
   final Duration? silenceDuration;
 
+  /// 实时 ASR 音频帧，格式为 16 kHz mono PCM S16LE。
+  final Uint8List? audioChunk;
+
   const SpeechPracticeEvent({
     required this.type,
     required this.promptId,
@@ -143,6 +161,7 @@ class SpeechPracticeEvent {
     this.errorCode,
     this.errorMessage,
     this.silenceDuration,
+    this.audioChunk,
   });
 }
 
@@ -229,6 +248,7 @@ class SpeechPracticeAttempt {
 
   /// 当前尝试的错误文案。
   final String? errorMessage;
+  final AiQuotaRejection? quotaRejection;
 
   /// 是否已检测到用户开口。
   final bool hasDetectedSpeech;
@@ -248,6 +268,7 @@ class SpeechPracticeAttempt {
     this.transcriptSegments = const [],
     this.referenceSegments = const [],
     this.errorMessage,
+    this.quotaRejection,
     this.hasDetectedSpeech = false,
     this.silenceDuration = Duration.zero,
   });
@@ -265,7 +286,9 @@ class SpeechPracticeAttempt {
       status == SpeechPracticeAttemptStatus.noEnglishDetected ||
       status == SpeechPracticeAttemptStatus.permissionDenied ||
       status == SpeechPracticeAttemptStatus.unavailable ||
-      status == SpeechPracticeAttemptStatus.error;
+      status == SpeechPracticeAttemptStatus.error ||
+      status == SpeechPracticeAttemptStatus.quotaExceeded ||
+      status == SpeechPracticeAttemptStatus.authRequired;
 
   /// 是否属于“识别失败”。
   bool get isRecognitionFailure => status.isRecognitionFailure;
@@ -288,6 +311,8 @@ class SpeechPracticeAttempt {
     bool clearReferenceSegments = false,
     String? errorMessage,
     bool clearErrorMessage = false,
+    AiQuotaRejection? quotaRejection,
+    bool clearQuotaRejection = false,
     bool? hasDetectedSpeech,
     bool clearDetectedSpeech = false,
     Duration? silenceDuration,
@@ -316,6 +341,9 @@ class SpeechPracticeAttempt {
       errorMessage: clearErrorMessage
           ? null
           : (errorMessage ?? this.errorMessage),
+      quotaRejection: clearQuotaRejection
+          ? null
+          : (quotaRejection ?? this.quotaRejection),
       hasDetectedSpeech: clearDetectedSpeech
           ? false
           : (hasDetectedSpeech ?? this.hasDetectedSpeech),

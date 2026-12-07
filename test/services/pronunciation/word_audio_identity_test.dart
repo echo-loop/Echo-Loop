@@ -49,4 +49,11 @@ void main() {
       });
     }
   });
+
+  test('speak-word MP3 文件名支持短语且遵循后端文本哈希', () {
+    expect(
+      speakWordMp3FileName('Certain children are timid'),
+      'ec64e9f0535eeb0beb8231f66f51ad5a82b7c34ee1b3c1855f914faf028c127b.mp3',
+    );
+  });
 }

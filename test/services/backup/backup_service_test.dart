@@ -37,7 +37,7 @@ class _FakePathProvider extends PathProviderPlatform
 /// 应用启动迁移跑完后 SharedPreferences 中记录的真实迁移进度。
 Future<int> _latestAppUpdateMigrationVersion() async {
   final prefs = await SharedPreferences.getInstance();
-  return buildAppUpdateMigrations(prefs, isAndroid: false).last.version;
+  return buildAppUpdateMigrations(prefs).last.version;
 }
 
 void main() {

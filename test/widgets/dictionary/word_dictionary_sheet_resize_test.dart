@@ -6,6 +6,7 @@ library;
 
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/dictionary/dictionary_entry.dart';
 import 'package:echo_loop/models/dictionary/dictionary_lookup_result.dart';
@@ -87,7 +88,6 @@ void main() {
     ai = _FixedAiSource();
   });
 
-
   // linux 下 WebDictionaryView 走「在浏览器打开」降级，不渲染平台视图。
   // 必须在测试体内复位（invariant 校验早于 tearDown）。
   Future<void> withLinux(Future<void> Function() body) async {
@@ -101,6 +101,7 @@ void main() {
 
   List<Override> buildOverrides(String defaultId) => [
     analyticsOverride(),
+    isAuthenticatedProvider.overrideWithValue(true),
     dictionaryServiceOverride(),
     sharedPreferencesProvider.overrideWithValue(prefs),
     dictionarySourcesProvider.overrideWithValue([web, ai]),
@@ -156,9 +157,9 @@ void main() {
             child: Center(
               child: Builder(
                 builder: (context) => ElevatedButton(
-                  onPressed: () => DictionaryPanelHost.of(
-                    context,
-                  ).show(const DictionaryPanelQuery(word: 'run')),
+                  onPressed: () =>
+                      DictionaryPanelHost.of(context)
+                          .show(const DictionaryPanelQuery(word: 'run')),
                   child: const Text('open'),
                 ),
               ),

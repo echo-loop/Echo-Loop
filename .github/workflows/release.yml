@@ -32,7 +32,7 @@ jobs:
         platform: [ios, android]
         include:
           - platform: ios
-            runner: macos-latest
+            runner: xcode-27
           - platform: android
             runner: ubuntu-latest
 
@@ -52,11 +52,11 @@ jobs:
           cache: true
           cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
 
-      - name: Select latest Xcode (iOS only)
+      - name: Select Xcode 27.2 (iOS only)
         if: matrix.platform == 'ios'
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: '27.2'
 
       - name: Get dependencies
         run: flutter pub get

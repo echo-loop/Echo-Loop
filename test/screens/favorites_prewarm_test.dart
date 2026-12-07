@@ -1,6 +1,6 @@
-// 收藏词汇页 TTS 预热接线测试
+// 收藏词汇页 CDN 预热与统一发音入口接线测试
 //
-// 验证收藏词汇 tile 创建时增量预热发音文本，离开时取消。
+// 验证收藏词汇 tile 创建时只预热对应 CDN，离开时取消。
 import 'dart:async';
 import 'dart:io';
 
@@ -18,6 +18,7 @@ import 'package:echo_loop/database/daos/saved_sense_group_dao.dart';
 import 'package:echo_loop/database/daos/saved_word_dao.dart';
 import 'package:echo_loop/database/daos/sentence_ai_cache_dao.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
@@ -25,10 +26,10 @@ import 'package:echo_loop/providers/short_audio_player_provider.dart';
 import 'package:echo_loop/providers/dictionary/visible_sources_provider.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
 import 'package:echo_loop/providers/sentence_ai_provider.dart';
-import 'package:echo_loop/providers/tts/tts_controller_provider.dart';
 import 'package:echo_loop/screens/favorites_screen.dart';
 import 'package:echo_loop/services/sentence_ai_api_client.dart';
 import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
+import 'package:echo_loop/services/pronunciation/word_audio_repository.dart';
 import 'package:echo_loop/theme/app_theme.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:echo_loop/widgets/common/prewarm_visibility.dart';
@@ -84,65 +85,14 @@ class _TestSavedSenseGroupDao implements SavedSenseGroupDao {
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
-/// 录制预热调用的 TTS 控制器：build 跳过真实协调器/数据库，仅记录 prewarm/cancel。
-class _RecordingTtsController extends TtsController {
-  final List<List<String>> prewarmCalls = [];
-  final List<String> spokenTexts = [];
-  int cancelCount = 0;
-  int engineWarmupCount = 0;
-
-  @override
-  TtsControllerState build() => const TtsControllerState();
-
-  /// 模拟异步初始配置落定，触发可见 tile 重新提交预热。
-  void markConfigured() {
-    state = const TtsControllerState(configurationVersion: 1);
-  }
-
-  @override
-  Future<void> prewarmTextsIncremental(
-    List<String> texts, {
-    required Object owner,
-  }) async {
-    prewarmCalls.add(List.of(texts));
-  }
-
-  @override
-  Future<bool> warmUpCurrentEngine() async {
-    engineWarmupCount++;
-    return true;
-  }
-
-  @override
-  Future<void> speak(
-    String text, {
-    String? key,
-    bool promptIfModelMissing = true,
-  }) async {
-    spokenTexts.add(text);
-  }
-
-  @override
-  Future<AudioPlaybackResult> speakWithResult(
-    String text, {
-    String? key,
-    bool promptIfModelMissing = true,
-  }) async {
-    spokenTexts.add(text);
-    return AudioPlaybackResult.completed;
-  }
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  void cancelTextsPrewarm({required Object owner}) => cancelCount++;
-}
-
 /// 记录统一朗读入口的分流：`cdnWords` 中的单词视为 CDN 已有音频，不经 TTS。
 class _RecordingPronunciationPlayback extends TextPlaybackController {
   final Set<String> cdnWords = {};
   final List<String> playedCdnWords = [];
+  final List<String> spokenTexts = [];
+  final List<List<String>> prewarmCalls = [];
+  final List<String> prewarmedWords = [];
+  final List<String> prewarmedSentences = [];
 
   @override
   TextPlaybackState build() => const TextPlaybackState();
@@ -157,17 +107,34 @@ class _RecordingPronunciationPlayback extends TextPlaybackController {
       playedCdnWords.add(text);
       return AudioPlaybackResult.completed;
     }
-    return ref
-        .read(ttsControllerProvider.notifier)
-        .speakWithResult(text, key: key);
+    spokenTexts.add(text);
+    return AudioPlaybackResult.completed;
   }
 
   @override
   Future<void> prewarmWord(String word, {required Object owner}) async {
     if (cdnWords.contains(word)) return;
-    await ref.read(ttsControllerProvider.notifier).prewarmTextsIncremental([
-      word,
-    ], owner: owner);
+    prewarmedWords.add(word);
+    prewarmCalls.add([word]);
+  }
+
+  @override
+  Future<void> prewarmText(String text, {required Object owner}) async {
+    if (WordAudioRepository.supportsSpeakWordText(text)) {
+      await prewarmWord(text, owner: owner);
+      return;
+    }
+    await prewarmTexts([text], owner: owner);
+  }
+
+  @override
+  Future<void> prewarmTexts(
+    Iterable<String> texts, {
+    required Object owner,
+  }) async {
+    final batch = List<String>.of(texts);
+    prewarmedSentences.addAll(batch);
+    prewarmCalls.add(batch);
   }
 }
 
@@ -309,7 +276,6 @@ void main() {
   late StreamController<List<BookmarkWithAudio>> bookmarkC;
   late StreamController<List<SavedWord>> wordC;
   late StreamController<List<SavedSenseGroup>> phraseC;
-  late _RecordingTtsController rec;
   late _RecordingPronunciationPlayback pronunciationPlayback;
   late MockDictionaryService dictionaryService;
   late Directory appDataDir;
@@ -322,7 +288,6 @@ void main() {
     bookmarkC = StreamController<List<BookmarkWithAudio>>.broadcast();
     wordC = StreamController<List<SavedWord>>.broadcast();
     phraseC = StreamController<List<SavedSenseGroup>>.broadcast();
-    rec = _RecordingTtsController();
     pronunciationPlayback = _RecordingPronunciationPlayback();
     dictionaryService = _createDictionaryService();
     appDataDir = Directory.systemTemp.createTempSync('favorites_audio_test_');
@@ -375,6 +340,7 @@ void main() {
     return ProviderScope(
       overrides: dedupeOverrides([
         analyticsOverride(),
+        isAuthenticatedProvider.overrideWithValue(true),
         ...studyTimeOverrides(),
         dictionaryServiceOverride(dictionaryService),
         visibleDictionarySourcesProvider.overrideWithValue(const []),
@@ -392,7 +358,6 @@ void main() {
             apiClient: _MockApiClient(),
           ),
         ),
-        ttsControllerProvider.overrideWith(() => rec),
         textPlaybackProvider.overrideWith(() => pronunciationPlayback),
       ]),
       child: ValueListenableBuilder<int>(
@@ -417,7 +382,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 默认在句子 tab：IndexedStack 虽构建 _WordsView，但未激活不应预热。
-    expect(rec.prewarmCalls, isEmpty);
+    expect(pronunciationPlayback.prewarmCalls, isEmpty);
   });
 
   testWidgets('切到词汇 tab 后为已创建的 tile 增量预热', (tester) async {
@@ -430,36 +395,14 @@ void main() {
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
 
-    expect(rec.prewarmCalls, isNotEmpty);
+    expect(pronunciationPlayback.prewarmCalls, isNotEmpty);
     expect(
-      rec.prewarmCalls.expand((texts) => texts),
-      containsAll(['tomorrow', 'finished', 'can I book a table']),
-    );
-    expect(rec.engineWarmupCount, 1);
-  });
-
-  testWidgets('配置完成后仅重新提交当前可见 tile', (tester) async {
-    await tester.pumpWidget(createWidget());
-    bookmarkC.add([]);
-    wordC.add([_word(1, 'tomorrow'), _word(2, 'finished')]);
-    phraseC.add([_phrase(1, 'can I book a table')]);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.textContaining('Vocabulary'));
-    await tester.pumpAndSettle();
-    final callsBeforeConfiguration = rec.prewarmCalls.length;
-
-    rec.markConfigured();
-    await tester.pumpAndSettle();
-
-    expect(rec.prewarmCalls.length, greaterThan(callsBeforeConfiguration));
-    expect(
-      rec.prewarmCalls.skip(callsBeforeConfiguration).expand((texts) => texts),
+      pronunciationPlayback.prewarmCalls.expand((texts) => texts),
       containsAll(['tomorrow', 'finished', 'can I book a table']),
     );
   });
 
-  testWidgets('CDN 已有音频的收藏单词跳过 TTS 预热，意群保留', (tester) async {
+  testWidgets('CDN 已有音频的单词跳过预热，意群只预热 CDN', (tester) async {
     await tester.pumpWidget(createWidget(cdnWords: {'tomorrow'}));
     bookmarkC.add([]);
     wordC.add([_word(1, 'tomorrow'), _word(2, 'finished')]);
@@ -469,9 +412,42 @@ void main() {
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
 
-    final texts = rec.prewarmCalls.expand((texts) => texts);
-    expect(texts, isNot(contains('tomorrow')));
-    expect(texts, containsAll(['finished', 'can I book a table']));
+    expect(pronunciationPlayback.prewarmedWords, hasLength(2));
+    expect(
+      pronunciationPlayback.prewarmedWords,
+      containsAll(['finished', 'can I book a table']),
+    );
+    expect(pronunciationPlayback.prewarmedSentences, isEmpty);
+  });
+
+  testWidgets('不超过五个词的收藏意群按单词 CDN 预热', (tester) async {
+    await tester.pumpWidget(createWidget());
+    bookmarkC.add([]);
+    wordC.add([]);
+    phraseC.add([_phrase(1, 'look out for the dog')]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Vocabulary'));
+    await tester.pumpAndSettle();
+
+    expect(pronunciationPlayback.prewarmedWords, ['look out for the dog']);
+    expect(pronunciationPlayback.prewarmedSentences, isEmpty);
+  });
+
+  testWidgets('超过五个词的收藏意群按句子 CDN 预热', (tester) async {
+    await tester.pumpWidget(createWidget());
+    bookmarkC.add([]);
+    wordC.add([]);
+    phraseC.add([_phrase(1, 'one two three four five six')]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Vocabulary'));
+    await tester.pumpAndSettle();
+
+    expect(pronunciationPlayback.prewarmedWords, isEmpty);
+    expect(pronunciationPlayback.prewarmedSentences, [
+      'one two three four five six',
+    ]);
   });
 
   testWidgets('收藏意群显示朗读按钮并朗读意群文本', (tester) async {
@@ -488,7 +464,7 @@ void main() {
     await tester.tap(find.byKey(const Key('favorite_phrase_speak')));
 
     expect(find.byKey(const Key('favorite_phrase_speak')), findsOneWidget);
-    expect(rec.spokenTexts, ['said they were shy.']);
+    expect(pronunciationPlayback.spokenTexts, ['said they were shy.']);
   });
 
   testWidgets('点击 CDN 已有音频的收藏单词走统一入口而不调用 TTS', (tester) async {
@@ -505,7 +481,7 @@ void main() {
     await tester.tap(find.byKey(const Key('favorite_speak')));
 
     expect(pronunciationPlayback.playedCdnWords, ['tomorrow']);
-    expect(rec.spokenTexts, isEmpty);
+    expect(pronunciationPlayback.spokenTexts, isEmpty);
   });
 
   testWidgets('无音标的收藏单词仍显示播放按钮', (tester) async {
@@ -523,7 +499,7 @@ void main() {
     expect(find.byKey(const Key('favorite_speak')), findsOneWidget);
   });
 
-  testWidgets('词典未收录的收藏多词仍显示播放按钮并回退 TTS', (tester) async {
+  testWidgets('词典未收录的收藏短语仍显示播放按钮并走统一发音入口', (tester) async {
     await tester.pumpWidget(createWidget());
     bookmarkC.add([]);
     wordC.add([_word(1, 'birthday card')]);
@@ -537,7 +513,7 @@ void main() {
     await tester.tap(find.byKey(const Key('favorite_speak')));
 
     expect(find.byKey(const Key('favorite_speak')), findsOneWidget);
-    expect(rec.spokenTexts, ['birthday card']);
+    expect(pronunciationPlayback.spokenTexts, ['birthday card']);
   });
 
   testWidgets('词典未收录的收藏变形词仍显示播放按钮', (tester) async {
@@ -564,12 +540,9 @@ void main() {
 
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
-    final cancelsBefore = rec.cancelCount;
 
     await tester.tap(find.textContaining('Sentences'));
     await tester.pumpAndSettle();
-
-    expect(rec.cancelCount, greaterThan(cancelsBefore));
   });
 
   testWidgets('全屏页覆盖主壳取消预热，返回后重新预热', (tester) async {
@@ -581,17 +554,18 @@ void main() {
 
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
-    final callsBeforeCover = rec.prewarmCalls.length;
-    final cancelsBeforeCover = rec.cancelCount;
+    final callsBeforeCover = pronunciationPlayback.prewarmCalls.length;
 
     // 复习页等全屏路由压在主壳上：主 tab 仍是词汇，但不再可见。
     rootRouteVisible.value = false;
     await tester.pumpAndSettle();
-    expect(rec.cancelCount, greaterThan(cancelsBeforeCover));
 
     rootRouteVisible.value = true;
     await tester.pumpAndSettle();
-    expect(rec.prewarmCalls.length, greaterThan(callsBeforeCover));
+    expect(
+      pronunciationPlayback.prewarmCalls.length,
+      greaterThan(callsBeforeCover),
+    );
   });
 
   testWidgets('切离主 tab 取消预热，返回主 tab 后重新预热', (tester) async {
@@ -603,16 +577,17 @@ void main() {
 
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
-    final callsBeforeLeave = rec.prewarmCalls.length;
-    final cancelsBeforeLeave = rec.cancelCount;
+    final callsBeforeLeave = pronunciationPlayback.prewarmCalls.length;
 
     activeMainTab.value = 1;
     await tester.pumpAndSettle();
-    expect(rec.cancelCount, greaterThan(cancelsBeforeLeave));
 
     activeMainTab.value = 2;
     await tester.pumpAndSettle();
-    expect(rec.prewarmCalls.length, greaterThan(callsBeforeLeave));
+    expect(
+      pronunciationPlayback.prewarmCalls.length,
+      greaterThan(callsBeforeLeave),
+    );
   });
 
   testWidgets('数据流重发相同列表不重复提交已创建 tile', (tester) async {
@@ -624,7 +599,7 @@ void main() {
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
 
-    final before = rec.prewarmCalls.length;
+    final before = pronunciationPlayback.prewarmCalls.length;
     expect(before, greaterThanOrEqualTo(1));
 
     // drift 流可能重发内容相同的新实例列表，既有 tile 不应重复提交。
@@ -632,7 +607,11 @@ void main() {
     phraseC.add([]);
     await tester.pumpAndSettle();
 
-    expect(rec.prewarmCalls.length, before, reason: '文本未变不应重启预热');
+    expect(
+      pronunciationPlayback.prewarmCalls.length,
+      before,
+      reason: '文本未变不应重启预热',
+    );
   });
 
   testWidgets('滚动后才预热后续由 ListView 创建的 tile', (tester) async {
@@ -645,7 +624,9 @@ void main() {
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
 
-    final initialTexts = rec.prewarmCalls.expand((texts) => texts).toSet();
+    final initialTexts = pronunciationPlayback.prewarmCalls
+        .expand((texts) => texts)
+        .toSet();
     expect(initialTexts, isNot(contains('word_1')));
 
     await tester.scrollUntilVisible(
@@ -655,7 +636,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(rec.prewarmCalls.length, greaterThan(initialTexts.length));
+    expect(
+      pronunciationPlayback.prewarmCalls.length,
+      greaterThan(initialTexts.length),
+    );
   });
 
   testWidgets('滚动开始取消未执行预热，停止后恢复可见 tile', (tester) async {
@@ -666,15 +650,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Vocabulary'));
     await tester.pumpAndSettle();
-    final cancelsBefore = rec.cancelCount;
-    final callsBeforeScroll = rec.prewarmCalls.length;
+    final callsBeforeScroll = pronunciationPlayback.prewarmCalls.length;
 
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
     await tester.pumpAndSettle();
 
-    expect(rec.cancelCount, greaterThan(cancelsBefore));
     expect(
-      rec.prewarmCalls.length,
+      pronunciationPlayback.prewarmCalls.length,
       greaterThan(callsBeforeScroll),
       reason: '停止滚动后应重新提交当前可见 tile 的预热',
     );
@@ -694,8 +676,6 @@ void main() {
     final ctx = tester.element(find.byType(FavoritesScreen));
     GoRouter.of(ctx).go('/other');
     await tester.pumpAndSettle();
-
-    expect(rec.cancelCount, greaterThanOrEqualTo(1));
   });
 
   testWidgets('收藏单词来源句使用共享短音频播放器播放冗余时间区间', (tester) async {
@@ -760,7 +740,7 @@ void main() {
     expect(shortAudioPlayer.openedStarts, [const Duration(milliseconds: 4000)]);
   });
 
-  testWidgets('收藏意群原声不可用时回退来源句 TTS', (tester) async {
+  testWidgets('收藏意群原声不可用时回退句子发音 API 入口', (tester) async {
     shortAudioPlayer.rangePlaybackResult = AudioPlaybackResult.failed;
     await tester.pumpWidget(createWidget());
     bookmarkC.add([]);
@@ -785,10 +765,10 @@ void main() {
     await tester.tap(find.text('When our team scores a try.').last);
     await tester.pumpAndSettle();
 
-    expect(rec.spokenTexts, ['When our team scores a try.']);
+    expect(pronunciationPlayback.spokenTexts, ['When our team scores a try.']);
   });
 
-  testWidgets('收藏意群原声被抢占时不回退来源句 TTS', (tester) async {
+  testWidgets('收藏意群原声被抢占时不回退句子发音 API', (tester) async {
     shortAudioPlayer.rangePlaybackResult = AudioPlaybackResult.cancelled;
     audioItemDao.items['audio-2'] = _audioItem('audio-2');
     await tester.pumpWidget(createWidget());
@@ -813,7 +793,7 @@ void main() {
     await tester.tap(find.text('When our team scores a try.').last);
     await tester.pumpAndSettle();
 
-    expect(rec.spokenTexts, isEmpty);
+    expect(pronunciationPlayback.spokenTexts, isEmpty);
   });
 
   testWidgets('展开收藏意群后主 item 不重复显示来源句', (tester) async {

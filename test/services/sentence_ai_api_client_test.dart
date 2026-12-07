@@ -745,6 +745,136 @@ void main() {
     });
   });
 
+  group('evaluateReviewBasic', () {
+    test('上传原文与录音并解析基础评级', () async {
+      final requestOptions = RequestOptions(
+        path: '/api/v1/evaluate-review-basic',
+        method: 'POST',
+      );
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/evaluate-review-basic',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer((invocation) async {
+        final options = invocation.namedArguments[#options] as Options;
+        expect(options.headers?['Authorization'], 'Bearer access-token');
+        expect(options.receiveTimeout, const Duration(seconds: 60));
+        final form = invocation.namedArguments[#data] as FormData;
+        expect(
+          form.fields.map((field) => (field.key, field.value)),
+          containsAll([
+            ('originalText', 'Practice every day.'),
+            ('language', 'en'),
+          ]),
+        );
+        expect(form.files, hasLength(1));
+        return Response<Map<String, dynamic>>(
+          data: {'text': 'I practice every day.', 'rating': 'excellent'},
+          statusCode: 200,
+          requestOptions: requestOptions,
+        );
+      });
+
+      final result = await client.evaluateReviewBasic(
+        audioFile: File('test/fixtures/audio_transcode/silence.m4a'),
+        originalText: 'Practice every day.',
+        accessToken: 'access-token',
+      );
+
+      expect(result.transcript, 'I practice every day.');
+      expect(result.rating, RetellReviewBasicRating.excellent);
+    });
+
+    test('忽略未知评级或空转录响应', () async {
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/evaluate-review-basic',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => Response<Map<String, dynamic>>(
+          data: {'text': '', 'rating': 'unknown'},
+          statusCode: 200,
+          requestOptions: RequestOptions(path: '/api/v1/evaluate-review-basic'),
+        ),
+      );
+
+      await expectLater(
+        client.evaluateReviewBasic(
+          audioFile: File('test/fixtures/audio_transcode/silence.m4a'),
+          originalText: 'Practice every day.',
+          accessToken: 'access-token',
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('evaluateReviewBasicTranscript', () {
+    test('发送已有转录文本并解析基础评级', () async {
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/evaluate-review-basic-transcript',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer((invocation) async {
+        final options = invocation.namedArguments[#options] as Options;
+        expect(options.headers?['Authorization'], 'Bearer access-token');
+        expect(invocation.namedArguments[#data], {
+          'originalText': 'Practice every day.',
+          'transcript': 'I practice every day.',
+        });
+        return Response<Map<String, dynamic>>(
+          data: {'text': 'I practice every day.', 'rating': 'excellent'},
+          statusCode: 200,
+          requestOptions: RequestOptions(
+            path: '/api/v1/evaluate-review-basic-transcript',
+          ),
+        );
+      });
+
+      final result = await client.evaluateReviewBasicTranscript(
+        transcript: 'I practice every day.',
+        originalText: 'Practice every day.',
+        accessToken: 'access-token',
+      );
+
+      expect(result.transcript, 'I practice every day.');
+      expect(result.rating, RetellReviewBasicRating.excellent);
+    });
+
+    test('空转录或未知评级响应作为格式错误处理', () async {
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/evaluate-review-basic-transcript',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => Response<Map<String, dynamic>>(
+          data: {'text': ' ', 'rating': 'unknown'},
+          statusCode: 200,
+          requestOptions: RequestOptions(
+            path: '/api/v1/evaluate-review-basic-transcript',
+          ),
+        ),
+      );
+
+      await expectLater(
+        client.evaluateReviewBasicTranscript(
+          transcript: 'I practice every day.',
+          originalText: 'Practice every day.',
+          accessToken: 'access-token',
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
   group('evaluateReviewStream', () {
     Response<ResponseBody> bodyResponse(String body, {int status = 200}) {
       final bytes = Uint8List.fromList(utf8.encode(body));
@@ -925,6 +1055,79 @@ void main() {
         ),
       );
     });
+
+    test('转录接口只发 transcript / originalText / targetLanguage，不上传音频', () async {
+      final sent = <Object?>[];
+      when(
+        () => mockDio.post<ResponseBody>(
+          '/api/v1/stream/evaluate-review-transcript',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer((invocation) async {
+        sent.add(invocation.namedArguments[#data]);
+        return ndjsonResponse('${jsonEncode({'done': true})}\n');
+      });
+
+      await client
+          .evaluateReviewTranscriptStream(
+            transcript: 'I practiced today.',
+            originalText: 'Practice every day.',
+            targetLanguage: 'zh-CN',
+            accessToken: 'access-token',
+          )
+          .toList();
+
+      final form = sent.single as FormData;
+      expect(
+        form.fields.map((field) => (field.key, field.value)),
+        containsAll([
+          ('transcript', 'I practiced today.'),
+          ('originalText', 'Practice every day.'),
+          ('targetLanguage', 'zh-CN'),
+        ]),
+      );
+      expect(
+        form.fields.map((field) => field.key),
+        isNot(contains('language')),
+      );
+      expect(form.files, isEmpty);
+    });
+
+    test('转录接口返回 400 时透出状态码，由 controller 映射为请求失败', () async {
+      when(
+        () => mockDio.post<ResponseBody>(
+          '/api/v1/stream/evaluate-review-transcript',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer(
+        (_) async => bodyResponse(
+          jsonEncode({'error': 'bad', 'code': 'transcript_too_long'}),
+          status: 400,
+        ),
+      );
+
+      await expectLater(
+        client
+            .evaluateReviewTranscriptStream(
+              transcript: 'x',
+              originalText: 'Practice every day.',
+              targetLanguage: 'zh-CN',
+              accessToken: 'access-token',
+            )
+            .toList(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'statusCode',
+            400,
+          ),
+        ),
+      );
+    });
   });
 
   group('构造与销毁', () {
@@ -942,9 +1145,8 @@ void main() {
     });
 
     test('dispose 调用 Dio.close', () {
-      when(
-        () => mockDio.close(force: any(named: 'force')),
-      ).thenAnswer((_) async {});
+      when(() => mockDio.close(force: any(named: 'force')))
+          .thenAnswer((_) async {});
       client.dispose();
       verify(() => mockDio.close(force: false)).called(1);
     });

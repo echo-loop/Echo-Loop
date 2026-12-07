@@ -9,31 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/speech_practice_models.dart';
-import '../providers/asr_engine_provider.dart';
-import '../providers/offline_asr_settings_provider.dart';
 import 'app_logger.dart';
-import 'asr/offline_asr_backend.dart';
 
-/// 统一后端 provider。
-///
-/// 只负责选择后端实例，不调用副作用方法。
-/// recognition 模式由 [RecordingService.startRecording] 在 warmup 前设置。
-///
-/// - ASR 关闭 → 平台后端（纯录音）
-/// - Apple Speech → 平台后端（平台 ASR）
-/// - Echo Loop AI + 引擎就绪 → OfflineAsrBackend（离线转录）
-/// - Echo Loop AI + 引擎未就绪 → 平台后端（降级为纯录音）
-final speechPracticeBackendProvider = Provider<SpeechPracticeBackend>((ref) {
-  final s = ref.watch(offlineAsrSettingsProvider);
-  final platform = SpeechPracticePlatform.instance;
-
-  if (s.isOfflineReady) {
-    final engine = ref.read(offlineAsrEngineProvider);
-    return OfflineAsrBackend(platform: platform, engine: engine);
-  }
-
-  return platform;
-});
+/// 使用平台录音桥接，转录与评分由云端链路负责。
+final speechPracticeBackendProvider = Provider<SpeechPracticeBackend>(
+  (ref) => SpeechPracticePlatform.instance,
+);
 
 /// 平台桥接异常。
 class SpeechPracticePlatformException implements Exception {
@@ -54,29 +35,17 @@ abstract class SpeechPracticeBackend {
   /// 当前平台是否支持该能力。
   bool get isSupported;
 
-  /// 获取权限状态。
+  /// 获取麦克风权限状态。
   Future<SpeechPracticePermissionState> getPermissionStatus();
 
-  /// 请求权限。
-  ///
-  /// `onlyMic=true` 时只请求麦克风（关闭 ASR / Echo Loop 离线后端场景），
-  /// 不触发平台原生语音识别系统弹窗，遵循最小权限原则。
-  Future<SpeechPracticePermissionState> requestPermissions({
-    bool onlyMic = false,
-  });
+  /// 请求麦克风权限。
+  Future<SpeechPracticePermissionState> requestPermissions();
 
   /// 录音识别事件流。
   Stream<SpeechPracticeEvent> get events;
 
   /// 获取设备物理 RAM（字节数）。
   Future<int> getDeviceRamBytes();
-
-  /// 设置是否启用平台语音识别。
-  ///
-  /// `false`（默认）：纯录音 + VAD，stopSession 返回空 transcript。
-  /// `true`：录音 + 平台 ASR（iOS/macOS SFSpeechRecognizer）。
-  /// 必须在 [warmup] 之前调用。
-  Future<void> setRecognitionEnabled(bool enabled);
 
   /// 预热引擎：页面进入时调用，提前初始化 AVAudioEngine + tap。
   Future<void> warmup({String locale = 'en-US'});
@@ -85,6 +54,7 @@ abstract class SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   });
 
   /// 停止 live ASR 录音。
@@ -137,19 +107,17 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
     final result = await _invokeMap('getPermissionStatus');
     return SpeechPracticePermissionState(
       microphone: _parsePermissionStatus(result['microphoneStatus'] as String?),
-      speech: _parsePermissionStatus(result['speechStatus'] as String?),
+      speech: SpeechPracticePermissionStatus.granted,
     );
   }
 
   @override
-  Future<SpeechPracticePermissionState> requestPermissions({
-    bool onlyMic = false,
-  }) async {
+  Future<SpeechPracticePermissionState> requestPermissions() async {
     _ensureSupported();
-    final result = await _invokeMap('requestPermissions', {'onlyMic': onlyMic});
+    final result = await _invokeMap('requestPermissions');
     return SpeechPracticePermissionState(
       microphone: _parsePermissionStatus(result['microphoneStatus'] as String?),
-      speech: _parsePermissionStatus(result['speechStatus'] as String?),
+      speech: SpeechPracticePermissionStatus.granted,
     );
   }
 
@@ -177,17 +145,10 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
   }
 
   @override
-  Future<void> setRecognitionEnabled(bool enabled) async {
-    _ensureSupported();
-    AppLogger.log('SpeechPlatform', '● setRecognitionEnabled=$enabled');
-    await _invokeMap('setRecognitionEnabled', {'enabled': enabled});
-  }
-
-  @override
   Future<void> warmup({String locale = 'en-US'}) async {
     _ensureSupported();
     AppLogger.log('SpeechPlatform', '┌ warmup locale=$locale');
-    await _invokeMap('warmup', {'locale': locale});
+    await _invokeMap('warmup');
     AppLogger.log('SpeechPlatform', '└ warmup done');
   }
 
@@ -195,6 +156,7 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
   Future<String> startSession({
     required String promptId,
     String locale = 'en-US',
+    bool streamAudio = false,
   }) async {
     _ensureSupported();
     AppLogger.log(
@@ -204,6 +166,7 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
     final result = await _invokeMap('startSession', {
       'promptId': promptId,
       'locale': locale,
+      'streamAudio': streamAudio,
     });
     final filePath = result['filePath'] as String?;
     if (filePath == null || filePath.isEmpty) {
@@ -294,6 +257,7 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
       'speechStarted' => SpeechPracticeEventType.speechStarted,
       'silenceProgress' => SpeechPracticeEventType.silenceProgress,
       'finalTranscriptReady' => SpeechPracticeEventType.finalTranscriptReady,
+      'realtimeAudioChunk' => SpeechPracticeEventType.realtimeAudioChunk,
       _ => SpeechPracticeEventType.error,
     };
     return SpeechPracticeEvent(
@@ -307,6 +271,7 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
         final num ms => Duration(milliseconds: ms.round()),
         _ => null,
       },
+      audioChunk: event['audioChunk'] as Uint8List?,
     );
   }
 

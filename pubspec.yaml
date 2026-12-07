@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.49
+version: 1.1.0
 
 environment:
   sdk: ^3.13.0
@@ -47,6 +47,7 @@ dependencies:
   flutter_riverpod: ^3.4.3
   riverpod_annotation: ^4.0.7
   audio_session: ^0.2.2
+  web_socket_channel: ^3.0.3
   audio_service: ^0.18.18
   subtitle: ^0.2.0
   file_picker: ^10.3.3
@@ -60,9 +61,6 @@ dependencies:
   path_provider: ^2.1.1
   shared_preferences: ^2.2.2
   path: ^1.8.3
-  # sherpa-onnx 的 whisper segment 时间戳需读原生 result JSON（Pointer<Utf8>→String），
-  # 用 package:ffi 的 toDartString；ffi 本是 sherpa_onnx 传递依赖，此处显式声明直接使用。
-  ffi: ^2.1.0
   intl: ^0.20.2
   clock: ^1.1.1
   fsrs: 2.0.1
@@ -84,7 +82,6 @@ dependencies:
   cached_network_image: ^3.4.1
   sqlite3: ^3.8.0
   lemmatizerx: ^1.0.0
-  flutter_tts: ^4.2.0
   wakelock_plus: ^1.4.0
   url_launcher: ^6.3.1
   app_links: ^7.0.0
@@ -104,7 +101,6 @@ dependencies:
   gal: ^2.3.3
   table_calendar: ^3.2.0
   timeago: ^3.7.1
-  sherpa_onnx: ^1.13.4
   showcaseview: ^5.0.1
   # 认证：复用 fluency-frontend 的 Supabase 项目（auth.users 共享），
   # mobile 端走 native ID Token 流（Apple/Google）+ 邮箱密码。详见 docs / plan。
@@ -116,12 +112,12 @@ dependencies:
   # com.antonkarpenko.ffmpegkit.**，否则 R8 会裁掉仅由 JNI_OnLoad 注册的 native 方法
   # （AbiDetect.getNativeCpuAbi 等），导致插件注册整体失败、App 卡在启动 splash。
   ffmpeg_kit_flutter_new_min: 3.6.7
-  xml: ^6.5.0
+  xml: ^7.0.1
   # PDF 导出：Dart 端生成结构化 PDF（学习材料导出 PDF，见 lib/services/pdf_export/）。
-  # 注意：3.13.0 起要求 Dart >=3.12，当前 SDK 下固定解析到 3.12.0
+  # printing 5.15.1 要求 pdf ^3.13.0；该版本要求 Dart >=3.12。
   pdf: ^3.12.0
   # PDF 预览：PdfPreview 组件把 PDF 栅格化在 App 内展示（导出预览页），与 pdf 同作者
-  printing: ^5.14.2
+  printing: ^5.15.1
   purchases_flutter: ^10.3.0
   in_app_purchase: ^3.3.0
   charset_converter: ^2.4.0
@@ -136,6 +132,8 @@ dependencies:
   # 注意：其 lib/src/utils/edge_tts_utils.dart 为 LGPL-3.0-or-later（其余 MIT）。
   flutter_edge_tts: 0.0.3
   toastification: ^3.2.2
+  unorm_dart: ^0.3.3
+  flutter_onnxruntime: ^1.10.0
 
 dev_dependencies:
   flutter_test:
@@ -166,6 +164,8 @@ dev_dependencies:
 dependency_overrides:
   charset_converter:
     path: third_party/charset_converter
+  # printing 5.15.1 要求 xml 7；通知插件的 Windows 依赖仍声明 xml 6，当前使用的 API 兼容。
+  xml: ^7.0.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -180,6 +180,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/models/silero_vad_v6.onnx
     - assets/demo/
     # 只打包运行时真正用到的图标（封面图/登录页经 rootBundle 读取）。
     # 目录内其余文件（app-icon-1024-rounded 仅构建期生成 launcher icon、

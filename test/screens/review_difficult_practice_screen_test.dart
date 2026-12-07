@@ -92,8 +92,7 @@ class _ReadySpeechPermissionService implements SpeechPermissionService {
       );
 
   @override
-  Future<SpeechPracticePermissionState> request({required bool onlyMic}) =>
-      getStatus();
+  Future<SpeechPracticePermissionState> request() => getStatus();
 
   @override
   Future<void> openAppSettings() async {}

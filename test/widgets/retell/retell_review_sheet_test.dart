@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/models/retell_review_evaluation.dart';
 import 'package:echo_loop/providers/retell_review_evaluation_provider.dart';
 import 'package:echo_loop/services/audio_playback_service.dart';
@@ -22,8 +23,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:echo_loop/widgets/common/playback_controls.dart' show PlaybackToggleIcon, playbackCenterIconKey;
+import 'package:echo_loop/widgets/common/playback_controls.dart'
+    show PlaybackToggleIcon, playbackCenterIconKey;
 import 'package:flutter_riverpod/misc.dart';
+
 import '../../helpers/mock_providers.dart';
 
 /// 不触碰平台的播放替身：[play] 返回可控 Future，便于分别断言播放中与播放结束两态。
@@ -547,7 +550,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)));
+    await tester.tap(
+      find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+    );
     await tester.pump();
     expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
 
@@ -569,7 +574,10 @@ void main() {
 
     await tester.drag(find.byType(ListView), const Offset(0, 1200));
     await tester.pumpAndSettle();
-    expect(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)), findsOneWidget);
+    expect(
+      find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.stop_rounded), findsNothing);
   });
 
@@ -611,7 +619,9 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)));
+    await tester.tap(
+      find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+    );
     await tester.pump();
     expect(preview.isPlaying, isTrue);
 
@@ -661,7 +671,9 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)));
+    await tester.tap(
+      find.byKey(playbackCenterIconKey(PlaybackToggleIcon.play)),
+    );
     await tester.pump();
     expect(preview.isPlaying, isFalse);
 
@@ -853,6 +865,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(upgraded, 1);
+  });
+
+  testWidgets('付费套餐额度用尽不显示升级入口', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => showRetellReviewSheet(
+                context,
+                recordingPath: '/tmp/retell.m4a',
+                preview: preview,
+                onBeforePlayback: () async {},
+                onRetry: () async {},
+                onUpgrade: () async {},
+                onSignIn: () async {},
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        overrides: dedupeOverrides([
+          retellReviewEvaluationProvider.overrideWith(
+            () => _FixedReviewController(
+              RetellReviewEvaluationState(
+                attemptKey: 'retell:a1:0',
+                phase: RetellReviewEvaluationPhase.failed,
+                errorCode: 'quota_exceeded',
+                quotaRejection: AiQuotaRejection(
+                  plan: 'premium',
+                  resetAt: DateTime.utc(2026, 12, 31),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('High usage of AI retell review this period'),
+      findsOneWidget,
+    );
+    expect(find.text('Upgrade Now'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
   });
 
   testWidgets('未登录给登录入口而不是重试', (tester) async {

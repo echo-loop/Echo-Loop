@@ -51,7 +51,6 @@ import 'package:echo_loop/providers/learning_session/blind_listen_player_provide
 import 'package:echo_loop/providers/learning_session/intensive_listen_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/retell_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
 import 'package:echo_loop/providers/transcription_task_provider.dart';
 import 'package:echo_loop/router/app_router.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -262,8 +261,6 @@ Future<void> pumpFullApp(
         guideEnabledProvider.overrideWith(
           () => _DisabledGuideEnabledNotifier(),
         ),
-        // 隐藏 AI section，避免 ASR 相关 Provider 未实现导致 UnimplementedError
-        showOfflineAsrSectionProvider.overrideWithValue(false),
         appSettingsProvider.overrideWith(() => TestAppSettings()),
         audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
         collectionListProvider.overrideWith(() => TestCollectionList()),

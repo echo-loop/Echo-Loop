@@ -14,6 +14,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +94,9 @@ class SelectableSentenceText extends ConsumerStatefulWidget {
   /// 点词与词组松手时、面板 show 之前触发。
   final VoidCallback? onBeforeLookup;
 
+  /// 桌面端右键时请求句子菜单；触屏长按仍由文本选区处理。
+  final ValueChanged<Offset>? onContextMenuRequested;
+
   const SelectableSentenceText({
     super.key,
     required this.text,
@@ -100,6 +105,7 @@ class SelectableSentenceText extends ConsumerStatefulWidget {
     this.activeWordIndex,
     this.origin = const DictionaryLookupOrigin(),
     this.onBeforeLookup,
+    this.onContextMenuRequested,
   });
 
   @override
@@ -332,25 +338,45 @@ class _SelectableSentenceTextState
     final textStyle = baseStyle == null
         ? null
         : ref.watch(subtitleTextPrefsProvider).applyTo(baseStyle);
-    return PlatformTextSelectionStyle(
-      child: AppSelectableText(
-        key: _selectableKey,
-        text: _fullText,
-        style: textStyle,
-        wordRange: _wordRangeAt,
-        spanBuilder: (_) => _buildSpans(theme, savedMask),
-        actionsBuilder: _buildActions,
-        onBeforeSelectionCommitted: widget.onBeforeLookup,
-        onSelectionCommitted: _handleSelectionCommitted,
-        onSessionEnded: _handleSessionEnded,
-        // 操作条由页面级宿主渲染（层序：正文 → 屏障 → 操作条 → 面板）。
-        onShowToolbar: (request) => _host?.showSelectionToolbar(request),
-        // owner 由内核给出：组件卸载后（切句、退页）也要能收掉自己的操作条，
-        // 不能依赖 currentState。
-        onHideToolbar: (owner) => _host?.hideSelectionToolbar(owner),
+    return Listener(
+      onPointerDown: widget.onContextMenuRequested == null
+          ? null
+          : (event) {
+              if (!_supportsDesktopContextMenu ||
+                  event.kind != PointerDeviceKind.mouse ||
+                  event.buttons & kSecondaryMouseButton == 0) {
+                return;
+              }
+              _selectableKey.currentState?.endSession();
+              widget.onContextMenuRequested!(event.position);
+            },
+      child: PlatformTextSelectionStyle(
+        child: AppSelectableText(
+          key: _selectableKey,
+          text: _fullText,
+          style: textStyle,
+          wordRange: _wordRangeAt,
+          spanBuilder: (_) => _buildSpans(theme, savedMask),
+          actionsBuilder: _buildActions,
+          onBeforeSelectionCommitted: widget.onBeforeLookup,
+          onSelectionCommitted: _handleSelectionCommitted,
+          onSessionEnded: _handleSessionEnded,
+          // 操作条由页面级宿主渲染（层序：正文 → 屏障 → 操作条 → 面板）。
+          onShowToolbar: (request) => _host?.showSelectionToolbar(request),
+          // owner 由内核给出：组件卸载后（切句、退页）也要能收掉自己的操作条，
+          // 不能依赖 currentState。
+          onHideToolbar: (owner) => _host?.hideSelectionToolbar(owner),
+        ),
       ),
     );
   }
+
+  bool get _supportsDesktopContextMenu => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    _ => false,
+  };
 
   /// 逐 token 构建 span：评分片段染文字色，收藏命中加点状下划线。
   ///

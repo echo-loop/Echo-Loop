@@ -137,8 +137,3 @@ Before completing a code change:
 * If any issue or validation failure is found, diagnose the cause, fix it, and re-run the relevant checks. Repeat until all required checks pass.
 * In the final response, include a verification checklist showing the actual result of each required check, including guideline compliance, code quality, tests, formatting, linting, and type checking.
 * 更新 `TASKS.md`（勾选任务并记录完成时间），如里程碑状态变化，更新 `PLAN.md`
-
----
-
-## Troubleshooting（踩坑记录）
-踩坑记录统一记录在 docs/troubleshooting.md，本文件不再收录具体条目。

@@ -15,6 +15,7 @@ String aiQuotaFeatureName(AppLocalizations l10n, PremiumFeature feature) =>
       PremiumFeature.aiTranscription => l10n.aiQuotaFeatureTranscription,
       PremiumFeature.aiChat => l10n.aiQuotaFeatureChat,
       PremiumFeature.aiRetellReview => l10n.aiQuotaFeatureRetellReview,
+      PremiumFeature.aiListenRepeat => l10n.aiQuotaFeatureListenRepeat,
     };
 
 /// 返回明确说明 AI 功能且按月重置的额度用尽标题。
@@ -36,15 +37,26 @@ String aiQuotaTitleFor(
   if (reason == AiQuotaRejectionReason.exhausted) {
     return aiQuotaExceededTitleFor(l10n, feature);
   }
+  if (reason == AiQuotaRejectionReason.featureDisabled) {
+    return l10n.aiQuotaFeatureDisabledTitle;
+  }
   return feature == null
       ? l10n.aiQuotaUnsupportedGenericTitle
       : l10n.aiQuotaUnsupportedTitle(aiQuotaFeatureName(l10n, feature));
 }
 
+String aiQuotaPaidTitleFor(AppLocalizations l10n, PremiumFeature? feature) =>
+    feature == null
+    ? l10n.aiQuotaPaidGenericTitle
+    : l10n.aiQuotaPaidTitle(aiQuotaFeatureName(l10n, feature));
+
 /// 根据后端配额拒绝原因返回对应说明。
 String aiQuotaMessageFor(
   AppLocalizations l10n,
   AiQuotaRejectionReason reason,
-) => reason == AiQuotaRejectionReason.unsupportedForFreePlan
-    ? l10n.aiQuotaUnsupportedMessage
-    : l10n.aiQuotaExceededMessage;
+) => switch (reason) {
+  AiQuotaRejectionReason.exhausted => l10n.aiQuotaExceededMessage,
+  AiQuotaRejectionReason.unsupportedForFreePlan =>
+    l10n.aiQuotaUnsupportedMessage,
+  AiQuotaRejectionReason.featureDisabled => l10n.aiQuotaFeatureDisabledMessage,
+};

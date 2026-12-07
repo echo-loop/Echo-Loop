@@ -82,6 +82,10 @@ void main() {
         AppRoutes.learningPlan('col-1', 'audio-2'),
         '/collections/col-1/audio-2/plan',
       );
+      expect(
+        AppRoutes.learningPlan('col-1', 'audio-2', autoStart: true),
+        '/collections/col-1/audio-2/plan?autoStart=true',
+      );
     });
 
     test('player 构建正确路径', () {
@@ -93,6 +97,10 @@ void main() {
 
     test('独立音频学习路径可用于 Universal Links', () {
       expect(AppRoutes.audioLearningPlan('audio-2'), '/audio/audio-2/plan');
+      expect(
+        AppRoutes.audioLearningPlan('audio-2', autoStart: true),
+        '/audio/audio-2/plan?autoStart=true',
+      );
       expect(AppRoutes.audioPlayer('audio-2'), '/audio/audio-2/player');
       expect(
         AppRoutes.blindListenPlayer(null, 'audio-2'),

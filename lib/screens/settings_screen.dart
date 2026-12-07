@@ -14,8 +14,7 @@ import '../features/daily_goal_check_in/providers/daily_check_in_share_provider.
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:path_provider/path_provider.dart'
-    show getTemporaryDirectory, getApplicationCacheDirectory;
+import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import '../database/app_database.dart';
 import '../database/providers.dart';
@@ -23,10 +22,8 @@ import '../l10n/app_localizations.dart';
 import '../models/app_update_info.dart';
 import '../providers/app_update_provider.dart';
 import '../providers/developer_options_provider.dart';
-import '../providers/offline_asr_settings_provider.dart';
-import '../providers/tts/tts_settings_provider.dart';
-import '../services/tts/tts_engine.dart';
 import '../providers/package_info_provider.dart';
+import '../providers/pronunciation/pronunciation_providers.dart';
 import '../providers/reminder_settings_provider.dart';
 import '../providers/sentence_ai_provider.dart';
 import '../providers/settings_provider.dart';
@@ -53,7 +50,6 @@ import '../services/app_update_launcher.dart';
 import '../router/app_router.dart';
 import '../features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import '../services/app_network_image_cache.dart';
-import '../services/tts/tts_cache_store.dart';
 import '../services/orphan_file_cleanup_service.dart';
 import '../services/temp_cleanup_service.dart';
 import '../utils/file_size.dart';
@@ -65,11 +61,9 @@ import '../theme/app_theme.dart';
 import '../providers/dictionary/dictionary_registry.dart';
 import '../providers/dictionary/visible_sources_provider.dart';
 import '../widgets/dictionary/dict_source_presentation.dart';
-import 'asr_settings_screen.dart';
 import 'dictionary_settings_screen.dart';
 import 'display_settings_screen.dart';
 import 'toast_debug_screen.dart';
-import 'tts_settings_screen.dart';
 import 'learning_settings_screen.dart';
 import 'log_viewer_screen.dart';
 import 'playback_settings_screen.dart';
@@ -358,7 +352,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   ) {
     final reminderSettings = ref.watch(reminderSettingsProvider);
     final colorScheme = Theme.of(context).colorScheme;
-    final showAsr = ref.watch(showOfflineAsrSectionProvider);
     final settings = ref.watch(appSettingsProvider);
     final settingsController = ref.read(appSettingsProvider.notifier);
 
@@ -395,51 +388,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             MaterialPageRoute<void>(
               builder: (_) => const LearningSettingsScreen(),
             ),
-          ),
-        ),
-        if (showAsr)
-          ListTile(
-            leading: _settingsThemedSvgIcon(
-              context,
-              'assets/icon/microphone.svg',
-            ),
-            title: Text(l10n.speechRecognition),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  ref.watch(offlineAsrSettingsProvider).backend ==
-                          AsrBackend.platform
-                      ? l10n.asrBackendPlatform
-                      : l10n.asrBackendOffline,
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                const Icon(Icons.chevron_right),
-              ],
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AsrSettingsScreen(),
-              ),
-            ),
-          ),
-        ListTile(
-          leading: _settingsSvgIcon('assets/icon/speaker.svg'),
-          title: Text(l10n.ttsSettings),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _ttsEngineSummary(l10n, ref.watch(ttsSettingsProvider).engine),
-                style: TextStyle(color: colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const TtsSettingsScreen()),
           ),
         ),
         ListTile(
@@ -481,15 +429,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ],
     );
-  }
-
-  /// 设置首页仅展示当前语音引擎品牌，口音和音色留在语音合成详情页展示。
-  String _ttsEngineSummary(AppLocalizations l10n, TtsEngineKind engine) {
-    return switch (engine) {
-      TtsEngineKind.platform => platformSpeechEngineName(l10n),
-      TtsEngineKind.edge => l10n.ttsEngineEdge,
-      TtsEngineKind.kokoro || TtsEngineKind.piper => l10n.asrBackendOffline,
-    };
   }
 
   /// 构建存储管理区域
@@ -576,15 +515,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     final waveformResult = await cleanupAllWaveforms();
 
-    // 6. 清 TTS 合成音频缓存（可再生的 transient 磁盘缓存，含后台预热产物）
-    final ttsFreed = await _clearTtsCache(ref);
+    final wordAudioFreed = await _clearWordAudioCache(ref);
+    final sentenceAudioFreed = await _clearSentenceAudioCache(ref);
 
     final totalFreed =
         result.freedBytes +
         imageFreed +
         orphanResult.freedBytes +
         waveformResult.freedBytes +
-        ttsFreed;
+        wordAudioFreed +
+        sentenceAudioFreed;
 
     if (!context.mounted) return;
     final String message;
@@ -626,20 +566,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return freed;
   }
 
-  /// 清 TTS 合成音频缓存，返回释放字节数（best-effort）。
-  ///
-  /// TTS 缓存（`ApplicationCacheDirectory/tts_cache/`）是可再生的 transient 磁盘
-  /// 缓存——含发音按钮合成产物与语音合成设置页的后台预热产物，清掉后下次发音
-  /// 重新合成即可。仅清本 app 自建的 `tts_cache/` 子目录（删文件 + 删索引），
-  /// 不触碰系统 `Library/Caches` 根（见 §7.5）。
-  Future<int> _clearTtsCache(WidgetRef ref) async {
+  /// 清理句子发音的本地缓存文件。
+  Future<int> _clearSentenceAudioCache(WidgetRef ref) async {
     try {
-      final store = TtsCacheStore(
-        resolveDao: () => ref.read(ttsCacheDaoProvider),
-        resolveCacheDir: getApplicationCacheDirectory,
-      );
-      return await store.clearAll();
-    } catch (_) {
+      return await ref.read(sentenceAudioRepositoryProvider).clearLocalCache();
+    } on FileSystemException catch (error) {
+      AppLogger.log('Settings', '清理句子发音缓存失败: $error');
+      return 0;
+    }
+  }
+
+  /// 清理 CDN 单词音频及 speak-word API 音频的本地缓存。
+  Future<int> _clearWordAudioCache(WidgetRef ref) async {
+    try {
+      return await ref.read(wordAudioRepositoryProvider).clearLocalCache();
+    } on FileSystemException catch (error) {
+      AppLogger.log('Settings', '清理单词发音缓存失败: $error');
       return 0;
     }
   }
@@ -1398,9 +1340,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       title: Text(l10n.displaySettings),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const DisplaySettingsScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const DisplaySettingsScreen()),
       ),
     );
   }

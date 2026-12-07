@@ -9,13 +9,9 @@ import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
-import 'package:echo_loop/providers/asr_model_installation_gate.dart';
-import 'package:echo_loop/providers/asr_model_installation_provider.dart';
-import 'package:echo_loop/providers/offline_asr_settings_provider.dart';
-import 'package:echo_loop/services/asr/asr_model_manager.dart';
-import 'package:echo_loop/services/asr/offline_asr_engine.dart';
 import 'package:echo_loop/services/speech_permission_service.dart';
 import 'package:echo_loop/widgets/speech_permission_dialog.dart';
+
 import '../helpers/mock_providers.dart';
 
 /// 可控麦克风/语音识别权限的 fake 服务。
@@ -43,7 +39,7 @@ class _FakeService implements SpeechPermissionService {
   }
 
   @override
-  Future<SpeechPracticePermissionState> request({required bool onlyMic}) async {
+  Future<SpeechPracticePermissionState> request() async {
     requestCount += 1;
     current = afterRequest;
     return current;
@@ -60,38 +56,8 @@ const _denied = SpeechPracticePermissionStatus.denied;
 const _notDetermined = SpeechPracticePermissionStatus.notDetermined;
 const _restricted = SpeechPracticePermissionStatus.restricted;
 
-const AsrModelInfo _stubModel = AsrModelInfo(
-  id: 'whisper-tiny-en-int8',
-  displayName: 'Whisper Tiny.en',
-  type: AsrModelType.whisper,
-);
-
-OfflineAsrSettingsState _settings({
-  bool enabled = true,
-  AsrBackend backend = AsrBackend.platform,
-}) {
-  return OfflineAsrSettingsState(
-    enabled: enabled,
-    backend: backend,
-    downloadStatus: AsrModelDownloadStatus.downloaded,
-    downloadProgress: 1.0,
-    engineReady: true,
-    recommendedModel: _stubModel,
-  );
-}
-
-/// fake notifier — 只返回固定的初始状态。
-class _FakeOfflineAsrSettingsNotifier extends OfflineAsrSettingsNotifier {
-  _FakeOfflineAsrSettingsNotifier(this._initial);
-  final OfflineAsrSettingsState _initial;
-
-  @override
-  OfflineAsrSettingsState build() => _initial;
-}
-
 /// 包一层 MaterialApp + ProviderScope，把 fake settings + service 注入。
 Widget _wrap({
-  required OfflineAsrSettingsState asr,
   required _FakeService service,
   LearningSettings learning = const LearningSettings(),
   required Widget child,
@@ -99,13 +65,6 @@ Widget _wrap({
   return ProviderScope(
     overrides: dedupeOverrides([
       initialLearningSettingsProvider.overrideWithValue(learning),
-      recommendedAsrModelProvider.overrideWith((ref) => _stubModel),
-      offlineAsrSettingsProvider.overrideWith(
-        () => _FakeOfflineAsrSettingsNotifier(asr),
-      ),
-      asrModelInstallationGateProvider.overrideWithValue(
-        AsrModelInstallationGate(({required shouldCommit}) async {}),
-      ),
       speechPermissionServiceProvider.overrideWith((ref) => service),
     ]),
     child: MaterialApp(
@@ -161,7 +120,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -184,7 +142,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           learning: const LearningSettings(
             listenAndRepeatRatingEnabled: false,
@@ -200,7 +157,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('关闭跟读评分时进入跟读不检查 Whisper 模型', (tester) async {
+    testWidgets('关闭跟读评分时进入跟读只检查麦克风权限', (tester) async {
       final fake = _FakeService(
         current: const SpeechPracticePermissionState(
           microphone: _granted,
@@ -211,9 +168,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(
-            backend: AsrBackend.offline,
-          ).copyWith(downloadStatus: AsrModelDownloadStatus.downloading),
           service: fake,
           learning: const LearningSettings(
             listenAndRepeatRatingEnabled: false,
@@ -232,7 +186,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('关闭复述评分时进入复述不检查 Whisper 模型', (tester) async {
+    testWidgets('关闭复述评分时进入复述只检查麦克风权限', (tester) async {
       final fake = _FakeService(
         current: const SpeechPracticePermissionState(
           microphone: _granted,
@@ -243,9 +197,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(
-            backend: AsrBackend.offline,
-          ).copyWith(downloadStatus: AsrModelDownloadStatus.downloading),
           service: fake,
           learning: const LearningSettings(
             listenAndRepeatRatingEnabled: true,
@@ -264,7 +215,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('Echo Loop（offline backend）时仅检查 mic', (tester) async {
+    testWidgets('云端识别时仅检查 mic', (tester) async {
       final fake = _FakeService(
         current: const SpeechPracticePermissionState(
           microphone: _granted,
@@ -275,7 +226,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(backend: AsrBackend.offline),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -287,9 +237,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('platform backend + ASR 启用 → mic + speech 都需要 granted', (
-      tester,
-    ) async {
+    testWidgets('麦克风已授权时忽略语音识别权限状态', (tester) async {
       final fake = _FakeService(
         current: const SpeechPracticePermissionState(
           microphone: _granted,
@@ -300,7 +248,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -308,13 +255,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump();
 
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('Open Settings'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-      await tester.pump();
-
-      expect(result, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(result, isTrue);
     });
 
     testWidgets('notDetermined → 「授权」按钮触发 request', (tester) async {
@@ -332,7 +274,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -350,7 +291,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('notDetermined → 授权后仍缺 → 切换到「前往设置」对话框', (tester) async {
+    testWidgets('麦克风授权成功后不要求语音识别权限', (tester) async {
       final fake = _FakeService(
         current: const SpeechPracticePermissionState(
           microphone: _notDetermined,
@@ -365,7 +306,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -375,11 +315,8 @@ void main() {
       await tester.tap(find.text('Grant'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Open Settings'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-
-      expect(result, isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(result, isTrue);
     });
 
     testWidgets('restricted 状态展示「设备已限制」且只有关闭按钮', (tester) async {
@@ -393,7 +330,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -421,7 +357,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -455,7 +390,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),
@@ -483,7 +417,6 @@ void main() {
       bool? result;
       await tester.pumpWidget(
         _wrap(
-          asr: _settings(),
           service: fake,
           child: _Probe(onResult: (r) => result = r),
         ),

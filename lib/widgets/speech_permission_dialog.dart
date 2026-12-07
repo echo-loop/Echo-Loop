@@ -1,11 +1,6 @@
 /// 录音权限入口前置阻塞弹窗。
 ///
-/// 进入跟读类录音页面前，先确认麦克风（始终需要）和平台语音识别（仅当评分开启且
-/// backend == platform 时需要）权限就绪。权限不通过则阻塞进入。
-///
-/// 与本地 ASR 模型下载弹窗（`asr_download_prompt_dialog.dart`）解耦：
-/// 本文件只管系统授权；模型下载在权限通过后由
-/// [ensureAsrReadyBeforeSpeechPractice] 串接执行。
+/// 进入录音页面前确认麦克风权限。
 library;
 
 import 'dart:async';
@@ -16,19 +11,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/enums.dart';
 import '../l10n/app_localizations.dart';
 import '../models/speech_practice_models.dart';
-import '../providers/learning_settings_provider.dart';
-import '../providers/offline_asr_settings_provider.dart';
 import '../services/app_logger.dart';
 import '../services/speech_permission_service.dart';
-import 'asr_download_prompt_dialog.dart';
 
-/// 该 subStage 是否会进入需要录音的流程。
-///
-/// 与本地 ASR 模型的需求列表完全一致（复用 [requiresAsrBeforeEnteringSubStage]）。
-bool requiresMicForSubStage(SubStageType subStage) =>
-    requiresAsrBeforeEnteringSubStage(subStage);
+/// 判断学习子阶段是否会开始录音。
+bool requiresMicForSubStage(SubStageType subStage) => switch (subStage) {
+  SubStageType.listenAndRepeat ||
+  SubStageType.reviewDifficultPractice ||
+  SubStageType.retell ||
+  SubStageType.reviewRetellParagraph ||
+  SubStageType.reviewRetellSummary => true,
+  _ => false,
+};
 
-/// 在进入语音练习前确认录音权限 + ASR 模型就绪。
+/// 在进入语音练习前确认录音权限。
 ///
 /// 仅在目标 [subStage] 需要录音时执行检查；否则直接放行。
 ///
@@ -41,22 +37,18 @@ Future<bool> ensureSpeechReadyForSubStage(
   SubStageType subStage,
 ) async {
   if (!requiresMicForSubStage(subStage)) return true;
-  return _ensureSpeechReady(context, ref, subStage: subStage);
+  return _ensureSpeechReady(context, ref);
 }
 
 /// 调用方已确认会进入录音流程时使用的入口（如聚合页按钮）。
 ///
-/// 顺序：平台支持检查 → 权限弹窗 → ASR 模型下载弹窗。
+/// 顺序：平台支持检查 → 权限弹窗。
 Future<bool> ensureSpeechReadyForRecording(
   BuildContext context,
   WidgetRef ref,
 ) => _ensureSpeechReady(context, ref);
 
-Future<bool> _ensureSpeechReady(
-  BuildContext context,
-  WidgetRef ref, {
-  SubStageType? subStage,
-}) async {
+Future<bool> _ensureSpeechReady(BuildContext context, WidgetRef ref) async {
   AppLogger.log('SpeechPermGate', '┌ ensureSpeechReadyForRecording');
   final service = ref.read(speechPermissionServiceProvider);
   if (!service.isSupported) {
@@ -71,7 +63,7 @@ Future<bool> _ensureSpeechReady(
     return false;
   }
 
-  final permOk = await _ensurePermissions(context, ref, subStage: subStage);
+  final permOk = await _ensurePermissions(context, ref);
   if (!permOk || !context.mounted) {
     AppLogger.log(
       'SpeechPermGate',
@@ -80,37 +72,14 @@ Future<bool> _ensureSpeechReady(
     return false;
   }
 
-  AppLogger.log('SpeechPermGate', '│ perm ok → check asr model');
-  final asrOk = subStage == null
-      // ignore: use_build_context_synchronously
-      ? await _ensureAsrReadyForUnknownRecording(context, ref)
-      // ignore: use_build_context_synchronously
-      : await ensureAsrReadyForSubStage(context, ref, subStage);
-  AppLogger.log('SpeechPermGate', '└ asrOk=$asrOk');
-  return asrOk;
+  AppLogger.log('SpeechPermGate', '│ permissions ready');
+  AppLogger.log('SpeechPermGate', '└ permissionsReady=true');
+  return true;
 }
 
-Future<bool> _ensureAsrReadyForUnknownRecording(
-  BuildContext context,
-  WidgetRef ref,
-) async {
-  final learningSettings = ref.read(learningSettingsProvider);
-  final anyRatingEnabled =
-      learningSettings.listenAndRepeatRatingEnabled ||
-      learningSettings.retellRatingEnabled;
-  if (!anyRatingEnabled) return true;
-  return ensureAsrReadyBeforeSpeechPractice(context, ref);
-}
-
-/// 仅检查权限（mic + 可选 speech）。
-Future<bool> _ensurePermissions(
-  BuildContext context,
-  WidgetRef ref, {
-  SubStageType? subStage,
-}) async {
-  final needsSpeech = _needsPlatformSpeechPermission(ref, subStage: subStage);
+/// 仅检查麦克风权限。
+Future<bool> _ensurePermissions(BuildContext context, WidgetRef ref) async {
   final service = ref.read(speechPermissionServiceProvider);
-  AppLogger.log('SpeechPermGate', '│ needsSpeech=$needsSpeech');
 
   final SpeechPracticePermissionState initial;
   try {
@@ -121,67 +90,37 @@ Future<bool> _ensurePermissions(
   }
   if (!context.mounted) return false;
 
-  if (_isCovered(initial, needsSpeech: needsSpeech)) {
+  if (_isCovered(initial)) {
     AppLogger.log('SpeechPermGate', '│ already covered → true');
     return true;
   }
 
   AppLogger.log(
     'SpeechPermGate',
-    '│ not covered (mic=${initial.microphone.name} speech=${initial.speech.name}) → show dialog',
+    '│ not covered (mic=${initial.microphone.name}) → show dialog',
   );
   final result = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) =>
-        _PermissionGateDialog(initialStatus: initial, needsSpeech: needsSpeech),
+    builder: (ctx) => _PermissionGateDialog(initialStatus: initial),
   );
   AppLogger.log('SpeechPermGate', '│ dialog closed result=$result');
   return result ?? false;
 }
 
-/// 是否需要平台语音识别权限。
-bool _needsPlatformSpeechPermission(WidgetRef ref, {SubStageType? subStage}) {
-  final asrSettings = ref.read(offlineAsrSettingsProvider);
-  final learningSettings = ref.read(learningSettingsProvider);
-  final needsRating = subStage == null
-      ? learningSettings.listenAndRepeatRatingEnabled ||
-            learningSettings.retellRatingEnabled
-      : requiresAsrBeforeEnteringSubStage(
-          subStage,
-          listenAndRepeatRatingEnabled:
-              learningSettings.listenAndRepeatRatingEnabled,
-          retellRatingEnabled: learningSettings.retellRatingEnabled,
-        );
-  return needsRating && asrSettings.backend == AsrBackend.platform;
-}
-
 /// 当前权限是否已经覆盖所需项。
-bool _isCovered(
-  SpeechPracticePermissionState status, {
-  required bool needsSpeech,
-}) {
-  final micOk = status.microphone == SpeechPracticePermissionStatus.granted;
-  final speechOk =
-      !needsSpeech || status.speech == SpeechPracticePermissionStatus.granted;
-  return micOk && speechOk;
+bool _isCovered(SpeechPracticePermissionState status) {
+  return status.microphone == SpeechPracticePermissionStatus.granted;
 }
 
 /// 计算当前应展示的弹窗模式。
-_DialogMode _computeMode(
-  SpeechPracticePermissionState status, {
-  required bool needsSpeech,
-}) {
+_DialogMode _computeMode(SpeechPracticePermissionState status) {
   final micRestricted =
       status.microphone == SpeechPracticePermissionStatus.restricted;
-  final speechRestricted =
-      needsSpeech && status.speech == SpeechPracticePermissionStatus.restricted;
-  if (micRestricted || speechRestricted) return _DialogMode.restricted;
+  if (micRestricted) return _DialogMode.restricted;
 
   final micDenied = status.microphone == SpeechPracticePermissionStatus.denied;
-  final speechDenied =
-      needsSpeech && status.speech == SpeechPracticePermissionStatus.denied;
-  if (micDenied || speechDenied) return _DialogMode.denied;
+  if (micDenied) return _DialogMode.denied;
 
   return _DialogMode.request;
 }
@@ -201,12 +140,8 @@ enum _DialogMode {
 /// 权限引导弹窗。
 class _PermissionGateDialog extends ConsumerStatefulWidget {
   final SpeechPracticePermissionState initialStatus;
-  final bool needsSpeech;
 
-  const _PermissionGateDialog({
-    required this.initialStatus,
-    required this.needsSpeech,
-  });
+  const _PermissionGateDialog({required this.initialStatus});
 
   @override
   ConsumerState<_PermissionGateDialog> createState() =>
@@ -224,7 +159,7 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _status = widget.initialStatus;
-    _mode = _computeMode(_status, needsSpeech: widget.needsSpeech);
+    _mode = _computeMode(_status);
   }
 
   @override
@@ -246,13 +181,13 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
     try {
       final next = await ref.read(speechPermissionServiceProvider).getStatus();
       if (!mounted) return;
-      if (_isCovered(next, needsSpeech: widget.needsSpeech)) {
+      if (_isCovered(next)) {
         Navigator.of(context).pop(true);
         return;
       }
       setState(() {
         _status = next;
-        _mode = _computeMode(next, needsSpeech: widget.needsSpeech);
+        _mode = _computeMode(next);
       });
     } catch (_) {
       // 查询失败保持当前状态，不破坏 UI。
@@ -263,18 +198,16 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final after = await ref
-          .read(speechPermissionServiceProvider)
-          .request(onlyMic: !widget.needsSpeech);
+      final after = await ref.read(speechPermissionServiceProvider).request();
       if (!mounted) return;
-      if (_isCovered(after, needsSpeech: widget.needsSpeech)) {
+      if (_isCovered(after)) {
         Navigator.of(context).pop(true);
         return;
       }
       setState(() {
         _status = after;
         // request 之后仍未通过：要么用户拒绝（denied），要么 restricted。
-        _mode = _computeMode(after, needsSpeech: widget.needsSpeech);
+        _mode = _computeMode(after);
       });
     } catch (_) {
       if (!mounted) return;
@@ -335,17 +268,6 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
           theme: theme,
           l10n: l10n,
         ),
-        if (widget.needsSpeech) ...[
-          const SizedBox(height: 12),
-          _PermissionItem(
-            icon: Icons.record_voice_over_outlined,
-            name: l10n.speechPermItemSpeech,
-            desc: l10n.speechPermItemSpeechDesc,
-            status: _status.speech,
-            theme: theme,
-            l10n: l10n,
-          ),
-        ],
         if (_mode == _DialogMode.denied) ...[
           const SizedBox(height: 12),
           Container(

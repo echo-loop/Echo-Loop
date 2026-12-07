@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/config/regional_service_endpoints.dart';
 import 'package:echo_loop/services/pronunciation/word_audio_identity.dart';
+import 'package:echo_loop/services/pronunciation/speak_word_api_client.dart';
 import 'package:echo_loop/services/pronunciation/word_audio_repository.dart';
 import 'package:echo_loop/services/reliable_http_downloader.dart';
 import 'package:echo_loop/services/runtime_endpoint_router.dart';
@@ -69,6 +70,27 @@ void main() {
 
   tearDown(() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+  });
+
+  test('speak-word 允许 1–5 个词，不接受 6 词或超长文本', () {
+    expect(WordAudioRepository.supportsSpeakWordText('timid'), isTrue);
+    expect(
+      WordAudioRepository.supportsSpeakWordText('certain children are timid'),
+      isTrue,
+    );
+    expect(
+      WordAudioRepository.supportsSpeakWordText('one two three four five'),
+      isTrue,
+    );
+    expect(
+      WordAudioRepository.supportsSpeakWordText('one two three four five six'),
+      isFalse,
+    );
+    expect(WordAudioRepository.supportsSpeakWordText('a' * 101), isFalse);
+    expect(
+      WordAudioRepository.supportsSpeakWordText('hello${' ' * 100}'),
+      isFalse,
+    );
   });
 
   String cachePathFor(String word) =>
@@ -147,9 +169,87 @@ void main() {
     expect(downloader.requestedUris, hasLength(1));
   });
 
+  test('清理旧 M4A 与 speak-word MP3 缓存并重置 CDN 404 记录', () async {
+    downloader.failure = const ReliableDownloadException(
+      'not found',
+      kind: ReliableDownloadFailure.httpStatus,
+      statusCode: 404,
+    );
+    expect(await repository.resolve(_hello), isNull);
+    expect(downloader.requestedUris, hasLength(1));
+
+    final m4aPath = cachePathFor(_hello);
+    File(m4aPath)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([1, 2]);
+    final mp3Path = p.join(tempDir.path, 'speak_word', 'en-US', 'cached.mp3');
+    File(mp3Path)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([3, 4, 5]);
+
+    expect(await repository.clearLocalCache(), 5);
+    expect(File(m4aPath).existsSync(), isFalse);
+    expect(File(mp3Path).existsSync(), isFalse);
+
+    downloader.failure = null;
+    expect(await repository.resolve(_hello), m4aPath);
+    expect(downloader.requestedUris, hasLength(2));
+  });
+
   test('不合规的输入直接返回 null，不发起请求', () async {
     expect(await repository.resolve('two words'), isNull);
     expect(await repository.resolve('a1'), isNull);
     expect(downloader.requestedUris, isEmpty);
+  });
+
+  test('API 返回音频字节时立即写入本地缓存，后续直接读取本地文件', () async {
+    var apiCalls = 0;
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            apiCalls++;
+            expect(options.data, {'text': 'hello', 'locale': 'en-US'});
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                data: {'audioBase64': 'CQgH', 'locale': 'en-US'},
+              ),
+            );
+          },
+        ),
+      );
+    downloader.failure = const ReliableDownloadException(
+      'not found',
+      kind: ReliableDownloadFailure.httpStatus,
+      statusCode: 404,
+    );
+    repository = WordAudioRepository(
+      downloader: downloader,
+      resolveCacheDir: () async => tempDir,
+      endpointRouter: RuntimeEndpointRouter(
+        endpoints: const RegionalServiceEndpoints(
+          globalApiBaseUrl: '',
+          chinaApiBaseUrl: '',
+          globalStaticCdnBaseUrl: _cdn,
+          chinaStaticCdnBaseUrl: '',
+        ),
+      )..updateFromUserRegion(isChinaUser: false),
+      speakWordApi: SpeakWordApiClient(dio),
+    );
+
+    final first = await repository.resolveWithSpeakWordApi(
+      _hello,
+      locale: 'en-US',
+    );
+    final second = await repository.resolveWithSpeakWordApi(
+      _hello,
+      locale: 'en-US',
+    );
+
+    expect(first, isNotNull);
+    expect(second, first);
+    expect(File(first!).readAsBytesSync(), [9, 8, 7]);
+    expect(apiCalls, 1);
   });
 }

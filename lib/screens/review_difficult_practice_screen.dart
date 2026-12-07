@@ -19,9 +19,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../router/app_router.dart';
+
 import '../models/media_learning_startup.dart';
+import '../models/practice_completion_result.dart';
 import '../models/word_highlight_binding.dart';
+import '../widgets/common/cloud_recognition_guide.dart';
 import '../widgets/speech_permission_dialog.dart';
 import '../database/enums.dart';
 import '../features/chatbot/widgets/sentence_chat_button.dart';
@@ -420,6 +422,13 @@ class _ReviewDifficultPracticeScreenState
       return;
     }
 
+    AppLogger.log(
+      'ReviewDifficultPracticeScreen',
+      '完成弹窗选择 audio=${widget.audioItemId} '
+          'action=${result.action.name} stage=${stepCtx.stageName} '
+          'nextStep=${stepCtx.nextStepName ?? 'none'}',
+    );
+
     // 用户确认后：清除断点 + 标记完成
     try {
       await ref
@@ -446,39 +455,10 @@ class _ReviewDifficultPracticeScreenState
 
     if (result.action == StepCompleteAction.continueNext &&
         stepCtx.nextStepName != null) {
-      await _navigateBackToPlanAndAutoStart();
+      context.pop(PracticeCompletionResult.continueNext);
     } else {
-      context.pop();
+      context.pop(PracticeCompletionResult.completed);
     }
-  }
-
-  /// 返回学习计划页并自动启动下一个任务
-  ///
-  /// 先 go 回学习 Tab 清空导航栈，再 push 新的学习计划页（autoStart=true），
-  /// 效果等同于用户在学习列表点击"继续学习"。
-  Future<void> _navigateBackToPlanAndAutoStart() async {
-    if (!mounted) return;
-    final nextSubStage = ref
-        .read(learningProgressProvider)
-        .progressMap[widget.audioItemId]
-        ?.currentSubStage;
-    final canAutoStart = nextSubStage == null
-        ? true
-        : await ensureSpeechReadyForSubStage(context, ref, nextSubStage);
-    if (!mounted) return;
-
-    final route = widget.collectionId != null
-        ? AppRoutes.learningPlan(
-            widget.collectionId!,
-            widget.audioItemId,
-            autoStart: canAutoStart,
-          )
-        : AppRoutes.audioLearningPlan(
-            widget.audioItemId,
-            autoStart: canAutoStart,
-          );
-    GoRouter.of(context).go(AppRoutes.study);
-    GoRouter.of(context).push(route);
   }
 
   @override
@@ -531,6 +511,14 @@ class _ReviewDifficultPracticeScreenState
       ),
     );
     final turnState = ref.read(speechRecordingControllerProvider);
+    ref.listen(speechRecordingControllerProvider, (previous, next) {
+      guideCloudRecognitionFailure(
+        context,
+        ref,
+        previous?.currentAttempt,
+        next.currentAttempt,
+      );
+    });
 
     // 跟读模式下录音状态变化由 RepeatFlowEngine 内部处理，无需 Screen 层桥接。
     // 盲听模式下不涉及录音。

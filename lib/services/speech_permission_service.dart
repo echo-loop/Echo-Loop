@@ -20,14 +20,12 @@ abstract class SpeechPermissionService {
   /// 当前平台是否支持录音流程（Web / Linux 上 false）。
   bool get isSupported;
 
-  /// 读取麦克风 + 平台语音识别的当前权限状态。
+  /// 读取麦克风权限状态。
   Future<SpeechPracticePermissionState> getStatus();
 
   /// 请求权限。
   ///
-  /// - `onlyMic = true`：仅请求麦克风（用于关闭 ASR 或 Echo Loop 离线后端场景）。
-  /// - `onlyMic = false`：同时请求麦克风 + 语音识别（iOS 平台 ASR 场景）。
-  Future<SpeechPracticePermissionState> request({required bool onlyMic});
+  Future<SpeechPracticePermissionState> request();
 
   /// 跳转到本应用在系统设置中的"应用详情/隐私"页。
   Future<void> openAppSettings();
@@ -37,9 +35,8 @@ abstract class SpeechPermissionService {
 /// [SpeechPracticePlatform] 原生桥。
 ///
 /// 为何 macOS 单独处理：`permission_handler_apple` 包 pubspec 只声明 iOS 平台，
-/// macOS engine 不会注册其插件，所有方法调用都会抛 `MissingPluginException`。
-/// 仓库已有 `MacSpeechPracticeHandler` 直接调 `AVAudioSession` /
-/// `SFSpeechRecognizer`，权限读取/请求/状态映射逻辑完整，复用即可。
+/// macOS engine 不会注册其插件，所有方法调用都会抛 `MissingPluginException`；
+/// 因此复用录音平台桥接查询和请求麦克风权限。
 class PermissionHandlerSpeechPermissionService
     implements SpeechPermissionService {
   const PermissionHandlerSpeechPermissionService();
@@ -54,29 +51,25 @@ class PermissionHandlerSpeechPermissionService
       return _macStatus();
     }
     final mic = await _safeStatus(ph.Permission.microphone, 'microphone');
-    final speech = await _safeStatus(ph.Permission.speech, 'speech');
-    AppLogger.log(
-      'SpeechPerm',
-      '● getStatus: mic=${mic.name} speech=${speech.name}',
+    AppLogger.log('SpeechPerm', '● getStatus: mic=${mic.name}');
+    return SpeechPracticePermissionState(
+      microphone: mic,
+      speech: SpeechPracticePermissionStatus.granted,
     );
-    return SpeechPracticePermissionState(microphone: mic, speech: speech);
   }
 
   @override
-  Future<SpeechPracticePermissionState> request({required bool onlyMic}) async {
-    AppLogger.log('SpeechPerm', '┌ request onlyMic=$onlyMic');
+  Future<SpeechPracticePermissionState> request() async {
+    AppLogger.log('SpeechPerm', '┌ request microphone');
     if (Platform.isMacOS) {
-      return _macRequest(onlyMic: onlyMic);
+      return _macRequest();
     }
     final mic = await _safeRequest(ph.Permission.microphone, 'microphone');
-    final speech = onlyMic
-        ? SpeechPracticePermissionStatus.granted
-        : await _safeRequest(ph.Permission.speech, 'speech');
-    AppLogger.log(
-      'SpeechPerm',
-      '└ request done: mic=${mic.name} speech=${speech.name}',
+    AppLogger.log('SpeechPerm', '└ request done: mic=${mic.name}');
+    return SpeechPracticePermissionState(
+      microphone: mic,
+      speech: SpeechPracticePermissionStatus.granted,
     );
-    return SpeechPracticePermissionState(microphone: mic, speech: speech);
   }
 
   @override
@@ -109,7 +102,7 @@ class PermissionHandlerSpeechPermissionService
       final state = await SpeechPracticePlatform.instance.getPermissionStatus();
       AppLogger.log(
         'SpeechPerm',
-        '● macOS native getStatus: mic=${state.microphone.name} speech=${state.speech.name}',
+        '● macOS native getStatus: mic=${state.microphone.name}',
       );
       return state;
     } catch (e) {
@@ -123,16 +116,12 @@ class PermissionHandlerSpeechPermissionService
     }
   }
 
-  Future<SpeechPracticePermissionState> _macRequest({
-    required bool onlyMic,
-  }) async {
+  Future<SpeechPracticePermissionState> _macRequest() async {
     try {
-      final state = await SpeechPracticePlatform.instance.requestPermissions(
-        onlyMic: onlyMic,
-      );
+      final state = await SpeechPracticePlatform.instance.requestPermissions();
       AppLogger.log(
         'SpeechPerm',
-        '└ macOS native request: mic=${state.microphone.name} speech=${state.speech.name}',
+        '└ macOS native request: mic=${state.microphone.name}',
       );
       return state;
     } catch (e) {
@@ -140,7 +129,7 @@ class PermissionHandlerSpeechPermissionService
       // 请求失败视为 denied，dialog 切到「前往设置」入口让用户手动开启
       return const SpeechPracticePermissionState(
         microphone: SpeechPracticePermissionStatus.denied,
-        speech: SpeechPracticePermissionStatus.denied,
+        speech: SpeechPracticePermissionStatus.granted,
       );
     }
   }

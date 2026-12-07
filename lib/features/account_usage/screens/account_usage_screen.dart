@@ -105,6 +105,7 @@ class _UsageContent extends StatelessWidget {
       UsageFeature.transcription => l10n.usageFeatureTranscription,
       UsageFeature.chat => l10n.usageFeatureChat,
       UsageFeature.retellReview => l10n.usageFeatureRetellReview,
+      UsageFeature.listenRepeat => l10n.usageFeatureListenRepeat,
       UsageFeature.tts => l10n.usageFeatureTts,
     };
   }

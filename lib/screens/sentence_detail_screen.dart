@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 
 import '../analytics/analytics_providers.dart';
 import '../analytics/audio_event_params.dart';
@@ -37,6 +38,8 @@ import '../services/source_sentence_anchor.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/bookmark_toggle_row.dart';
 import '../widgets/common/practice_playback_footer.dart';
+import '../widgets/common/sentence_context_menu.dart';
+import '../widgets/common/text_context_menu.dart';
 import '../widgets/common/playback_controls.dart';
 import '../widgets/common/practice_media_presentation_host.dart';
 import '../widgets/common/practice_media_split_layout.dart';
@@ -117,6 +120,7 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
   Set<int> _bookmarkedIndices = const {};
   bool _bookmarkLoaded = false;
   bool _isTogglingBookmark = false;
+  bool _isSentenceContextMenuActive = false;
 
   /// 当前显示的句子来自整篇字幕（入口句已定位到当前字幕）。
   ///
@@ -295,14 +299,26 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
   }
 
   /// 切换当前句的收藏状态（防重入）
-  Future<void> _toggleBookmark() async {
-    if (_isTogglingBookmark || !_isTranscriptSentence) return;
+  Future<void> _toggleBookmark() => _toggleBookmarkFor(_currentSentence);
+
+  Future<void> _toggleBookmarkFor(
+    Sentence sentence, {
+    bool? expectedBookmarkState,
+  }) async {
+    final belongsToTranscript =
+        _sentences?.any((item) => item.index == sentence.index) ?? false;
+    if (_isTogglingBookmark || !_bookmarkLoaded || !belongsToTranscript) {
+      return;
+    }
     _isTogglingBookmark = true;
 
     try {
       final args = widget.args;
-      final sentence = _currentSentence;
       final isBookmarked = _bookmarkedIndices.contains(sentence.index);
+      if (expectedBookmarkState != null &&
+          isBookmarked != expectedBookmarkState) {
+        return;
+      }
       if (isBookmarked) {
         await ref
             .read(favoriteSentenceLifecycleProvider)
@@ -353,6 +369,65 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
       }
     } finally {
       _isTogglingBookmark = false;
+    }
+  }
+
+  /// 显示句子讲解正文的桌面右键菜单。
+  Future<void> _showSentenceContextMenu(
+    Sentence sentence,
+    Offset position,
+  ) async {
+    if (_isSentenceContextMenuActive || sentence.text.trim().isEmpty) return;
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    _isSentenceContextMenuActive = true;
+    final wasBookmarked = _bookmarkedIndices.contains(sentence.index);
+    final belongsToTranscript =
+        _sentences?.any((item) => item.index == sentence.index) ?? false;
+    SentenceContextAction? action;
+    try {
+      action = await showSentenceContextMenu(
+        context: context,
+        position: position,
+        isBookmarked: wasBookmarked,
+        canToggleBookmark: _bookmarkLoaded && belongsToTranscript,
+        canExplain: false,
+        includeExplain: false,
+      );
+      if (!mounted || action == null) return;
+      switch (action) {
+        case SentenceContextAction.copy:
+          await Clipboard.setData(ClipboardData(text: sentence.text));
+          if (mounted) TextContextMenu.showFeedback(context, l10n.copied);
+        case SentenceContextAction.toggleBookmark:
+          await _toggleBookmarkFor(
+            sentence,
+            expectedBookmarkState: wasBookmarked,
+          );
+          if (mounted) {
+            TextContextMenu.showFeedback(
+              context,
+              wasBookmarked ? l10n.sentenceMenuUnsaved : l10n.sentenceMenuSaved,
+            );
+          }
+        case SentenceContextAction.explain:
+          break;
+      }
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        'SentenceContextMenu',
+        '右键菜单操作失败 action=${action?.name} 句子索引=${sentence.index} '
+            '错误=$error\n$stackTrace',
+      );
+      if (mounted) {
+        TextContextMenu.showFeedback(
+          context,
+          l10n.sentenceMenuActionFailed,
+          icon: Icons.error_outline,
+        );
+      }
+    } finally {
+      _isSentenceContextMenuActive = false;
     }
   }
 
@@ -672,6 +747,8 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
       sentenceStartMs: sentence.startTime.inMilliseconds,
       sentenceEndMs: sentence.endTime.inMilliseconds,
       onStopMainPlayer: () => unawaited(_stopPlayback()),
+      onContextMenuRequested: (position) =>
+          unawaited(_showSentenceContextMenu(sentence, position)),
       senseGroupRangePlayback: _rangePlayback,
       enableGuide: isActive,
       isActiveSentence: isActive,

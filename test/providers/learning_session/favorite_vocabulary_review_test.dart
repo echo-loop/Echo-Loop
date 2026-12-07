@@ -8,6 +8,7 @@ import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/config/memory_profiles.dart';
 import 'package:echo_loop/providers/learning_session/favorite_vocabulary_review_provider.dart';
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_schedule.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_scheduler_commands.dart';
@@ -18,7 +19,6 @@ import 'package:echo_loop/models/favorite_review_settings.dart';
 import 'package:echo_loop/models/flashcard_item.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
 import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
-import 'package:echo_loop/providers/tts/tts_controller_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/database/app_database.dart'
@@ -57,41 +57,6 @@ class _FakeTextPlaybackController extends TextPlaybackController {
     stops++;
     pendingSpeak?.complete();
     pendingSpeak = null;
-  }
-}
-
-class _FakeTtsController extends TtsController {
-  bool holdSpeak = false;
-  AudioPlaybackResult result = AudioPlaybackResult.completed;
-  final spoken = <String>[];
-  final speakStarted = Completer<void>();
-  Completer<void>? pendingSpeak;
-
-  @override
-  TtsControllerState build() => const TtsControllerState();
-
-  @override
-  Future<AudioPlaybackResult> speakWithResult(
-    String text, {
-    String? key,
-    bool promptIfModelMissing = true,
-  }) async {
-    spoken.add(text);
-    state = TtsControllerState(speakingKey: key ?? text);
-    if (!speakStarted.isCompleted) speakStarted.complete();
-    if (holdSpeak) {
-      final pending = pendingSpeak ??= Completer<void>();
-      await pending.future;
-    }
-    state = const TtsControllerState();
-    return result;
-  }
-
-  @override
-  Future<void> stop() async {
-    pendingSpeak?.complete();
-    pendingSpeak = null;
-    state = const TtsControllerState();
   }
 }
 
@@ -213,19 +178,20 @@ void main() {
   late db.AppDatabase database;
   late ProviderContainer container;
   late _FakeTextPlaybackController fakePlayback;
-  late _FakeTtsController fakeTts;
 
   setUp(() {
     database = db.AppDatabase(
       NativeDatabase.memory(setup: configureAppDatabaseConnection),
     );
     fakePlayback = _FakeTextPlaybackController();
-    fakeTts = _FakeTtsController();
     container = ProviderContainer(
       overrides: dedupeOverrides([
         appDatabaseProvider.overrideWithValue(database),
+        isAuthenticatedProvider.overrideWithValue(true),
+        favoriteReviewSettingsProvider.overrideWith(
+          () => _TestFavoriteReviewSettings(false),
+        ),
         textPlaybackProvider.overrideWith(() => fakePlayback),
-        ttsControllerProvider.overrideWith(() => fakeTts),
       ]),
     );
   });
@@ -422,7 +388,7 @@ void main() {
         _word('w1', 'apple', sentenceText: 'I ate an apple.'),
       ], []);
       await notifier.revealBack();
-      fakeTts.result = AudioPlaybackResult.failed;
+      fakePlayback.result = AudioPlaybackResult.failed;
 
       await notifier.playSourceSentence();
 
@@ -451,7 +417,7 @@ void main() {
         _word('w1', 'apple', sentenceText: 'I ate an apple.'),
       ], []);
       await notifier.revealBack();
-      fakeTts.result = AudioPlaybackResult.cancelled;
+      fakePlayback.result = AudioPlaybackResult.cancelled;
 
       await notifier.playSourceSentence();
 
@@ -502,9 +468,9 @@ void main() {
     ], []);
     await notifier.revealBack();
 
-    fakeTts.holdSpeak = true;
+    fakePlayback.holdSpeak = true;
     final playback = notifier.toggleSourcePlayback();
-    await fakeTts.speakStarted.future;
+    await fakePlayback.speakStarted.future;
     expect(
       container.read(favoriteVocabularyReviewProvider).sourcePlaybackState,
       FavoriteVocabularyReviewPlaybackState.playing,
