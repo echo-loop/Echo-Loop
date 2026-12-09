@@ -188,7 +188,7 @@ void main() {
     expect(find.text('为了保证体验我们将请求以下权限'), findsOneWidget);
     expect(find.text('系统通知'), findsOneWidget);
     expect(find.text('录音'), findsOneWidget);
-    expect(find.text('语音识别'), findsOneWidget);
+    expect(find.text('语音识别'), findsNothing);
     expect(find.text('开始学习'), findsOneWidget);
     expect(OnboardingSurveyStorage(prefs).isCompleted, isFalse);
     expect(find.text('STUDY_PLACEHOLDER'), findsNothing);

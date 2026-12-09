@@ -83,10 +83,8 @@ void main() {
         isTrue,
       );
       expect(
-        JobStatusResponse.fromJson({
-          'status': 'failed',
-          'errorMessage': 'oops',
-        }).isFailed,
+        JobStatusResponse.fromJson({'status': 'failed', 'errorMessage': 'oops'})
+            .isFailed,
         isTrue,
       );
     });
@@ -287,7 +285,7 @@ void main() {
       expect(transcript.sentences, isEmpty);
     });
 
-    test('getTranscript 关闭合并时 query 带 mergeSentences=false', () async {
+    test('getTranscript 传递任务 ID 和分句选项', () async {
       final dio = MockDio();
       final client = TranscriptionApiClient.withDio(dio);
       when(
@@ -296,6 +294,7 @@ void main() {
           queryParameters: {
             'sha256': 'sha',
             'language': 'en',
+            'jobId': 'job-1',
             'mergeSentences': false,
           },
           options: any(named: 'options'),
@@ -311,6 +310,7 @@ void main() {
         'sha',
         'en',
         accessToken: 'access-token',
+        jobId: 'job-1',
         mergeSentences: false,
       );
 

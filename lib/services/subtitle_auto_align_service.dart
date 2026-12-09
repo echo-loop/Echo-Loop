@@ -109,7 +109,7 @@ abstract class SilenceDetectionStrategy {
 ///
 /// 默认值来自 fluency-frontend DEFAULT_AUTO_ALIGN_CONFIG。
 const defaultAutoAlignConfig = AutoAlignConfig(
-  thresholdDb: -35,
+  thresholdDb: -45,
   analysisWindowMs: 20,
   minSilenceMs: 25,
   noiseBurstMs: 25,

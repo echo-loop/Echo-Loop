@@ -53,6 +53,10 @@ DecodedAudioData _buildAudio({
 
 void main() {
   group('SubtitleAutoAlignService', () {
+    test('默认静音检测阈值上限为 -45dB', () {
+      expect(defaultAutoAlignConfig.thresholdDb, -45);
+    });
+
     test('遇到句边界附近静音时会第一级回退、交由 150ms 对称兜底处理', () async {
       // 音频布局（1kHz 采样率，duration=2s）：
       // [0,100)    静音
@@ -634,8 +638,8 @@ void main() {
     });
 
     test('动态阈值：在低能量但有明显静音的候选中仍能检出静音', () {
-      // 响声幅度 0.02（低），静音幅度 0.0。固定阈值 -35dB 会把 0.02 (~-34dB) 判为响，
-      // 动态阈值 = min(noiseFloor+10, -35)：noiseFloor ≈ -inf（真静音帧），
+      // 响声幅度 0.02（低），静音幅度 0.0。固定阈值 -45dB 会把 0.02 (~-34dB) 判为响，
+      // 动态阈值 = min(noiseFloor+10, -45)：noiseFloor ≈ -inf（真静音帧），
       // threshold=-inf，仅 rms=0 的帧会被判静。
       final decoded = _buildAudio(
         sampleCount: 1000,

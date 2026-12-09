@@ -51,7 +51,11 @@ final class MacosWindowHandler: NSObject {
       result(false)
       return
     }
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else {
+        result(false)
+        return
+      }
       let isFullscreen = window.styleMask.contains(.fullScreen)
       guard isFullscreen != fullscreen else {
         result(true)

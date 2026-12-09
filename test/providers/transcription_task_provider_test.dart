@@ -267,6 +267,80 @@ void main() {
   }
 
   group('TranscriptionTaskManager', () {
+    test('本地静音校准后同步首尾词时间再保存', () async {
+      final audioItem = _testAudioItem(audioSha256: 'abc123');
+      await _seedAudioRows(database, [audioItem]);
+      const originalSentence = TranscriptSentence(
+        text: 'Hello world',
+        startTime: Duration(milliseconds: 200),
+        endTime: Duration(milliseconds: 800),
+        startWordIndex: 0,
+        endWordIndex: 1,
+      );
+      const calibratedSentences = [
+        TranscriptSentence(
+          text: 'Hello world',
+          startTime: Duration(milliseconds: 100),
+          endTime: Duration(milliseconds: 900),
+          startWordIndex: 0,
+          endWordIndex: 1,
+        ),
+      ];
+      stubCachedTranscript(
+        transcript: const TranscriptResult(
+          sentences: [originalSentence],
+          words: [
+            WordTimestamp(
+              word: 'Hello',
+              startTime: Duration(milliseconds: 250),
+              endTime: Duration(milliseconds: 500),
+            ),
+            WordTimestamp(
+              word: 'world',
+              startTime: Duration(milliseconds: 520),
+              endTime: Duration(milliseconds: 760),
+            ),
+          ],
+          fullText: 'Hello world',
+        ),
+      );
+      when(() => mockFileOps.getFileSize(any())).thenAnswer((_) async => 1024);
+      when(
+        () => mockAutoAlignService.alignIfPossible(
+          audioPath: any(named: 'audioPath'),
+          sentences: any(named: 'sentences'),
+          words: any(named: 'words'),
+        ),
+      ).thenAnswer((_) async => calibratedSentences);
+
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        mockAutoAlignService: mockAutoAlignService,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(
+        transcriptionTaskManagerProvider.notifier,
+      );
+
+      await notifier.startTranscription(audioItem, 'en', accessToken: 'token');
+
+      expect(
+        await database.audioItemDao.getTranscriptSrt(audioItem.id),
+        generateSrtContent(calibratedSentences),
+      );
+      final encodedWords = await database.audioItemDao.getWordTimestamps(
+        audioItem.id,
+      );
+      final savedWords = decodeWordTimestamps(encodedWords!);
+      expect(savedWords![0].startTime, calibratedSentences[0].startTime);
+      expect(savedWords[0].endTime, const Duration(milliseconds: 500));
+      expect(savedWords[1].startTime, const Duration(milliseconds: 520));
+      expect(savedWords[1].endTime, calibratedSentences[0].endTime);
+    });
+
     test('getTaskState 对未知 audioId 返回 Idle', () {
       final container = _createContainer(
         mockApi: mockApi,
@@ -849,7 +923,7 @@ void main() {
       container.dispose();
     });
 
-    test('音频已缓存但字幕未缓存 — 跳过上传，创建 job', () async {
+    Future<void> verifyJobTranscript({required bool quotaExceeded}) async {
       final audioItem = _testAudioItem(audioSha256: 'abc123');
 
       when(() => mockFileOps.computeSha256(any()))
@@ -903,9 +977,28 @@ void main() {
           'abc123',
           'en',
           accessToken: any(named: 'accessToken'),
+          jobId: 'job-123',
         ),
-      ).thenAnswer(
-        (_) async => TranscriptResult(
+      ).thenAnswer((_) async {
+        if (quotaExceeded) {
+          final request = RequestOptions();
+          throw DioException.badResponse(
+            statusCode: 402,
+            requestOptions: request,
+            response: Response<Map<String, Object?>>(
+              requestOptions: request,
+              statusCode: 402,
+              data: {
+                'code': 'quota_exceeded',
+                'quota': {
+                  'feature': 'cached_transcribed_duration_sec',
+                  'plan': 'paid',
+                },
+              },
+            ),
+          );
+        }
+        return TranscriptResult(
           sentences: [
             TranscriptSentence(
               text: 'Test',
@@ -914,8 +1007,8 @@ void main() {
             ),
           ],
           fullText: 'Test',
-        ),
-      );
+        );
+      });
 
       final container = _createContainer(
         mockApi: mockApi,
@@ -959,11 +1052,16 @@ void main() {
       // 最终完成
       expect(
         notifier.getTaskState('test-audio-1'),
-        isA<TranscriptionCompleted>(),
+        quotaExceeded
+            ? isA<TranscriptionQuotaExceeded>()
+            : isA<TranscriptionCompleted>(),
       );
 
       container.dispose();
-    });
+    }
+
+    test('轮询成功后携带 jobId 取字幕', () => verifyJobTranscript(quotaExceeded: false));
+    test('取字幕收到缓存额度拒绝时停止轮询', () => verifyJobTranscript(quotaExceeded: true));
 
     test('用户自己的 AI 字幕会尝试自动校准', () async {
       final audioItem = _testAudioItem(audioSha256: 'abc123');

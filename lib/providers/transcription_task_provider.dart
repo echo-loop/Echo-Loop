@@ -36,6 +36,7 @@ import '../services/transcription_api_client.dart';
 import '../utils/audio_fingerprint.dart';
 import '../utils/srt_generator.dart';
 import '../utils/transcript_stats.dart';
+import '../utils/transcription_boundary_sync.dart';
 
 part 'transcription_task_provider.g.dart';
 
@@ -493,6 +494,7 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
             transcriptionSha256,
             language,
             accessToken: accessToken,
+            jobId: jobId,
             mergeSentences: autoMergeShortSentences,
           );
           if (cancelToken.isCancelled) return;
@@ -517,7 +519,11 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
           return;
         }
       } on DioException catch (e) {
-        if (e.type == DioExceptionType.cancel) return;
+        if (cancelToken.isCancelled || e.type == DioExceptionType.cancel) {
+          return;
+        }
+        // 额度拒绝交给提交入口统一处理，避免轮询直到超时。
+        if (e.response?.statusCode == 402) rethrow;
         // 轮询中的网络错误不立即失败，继续重试（拦截器已记录详情）
         AppLogger.log(
           'Transcription',
@@ -548,6 +554,12 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
       audioItem,
       transcript,
     );
+    final alignedWords = transcript.words == null
+        ? null
+        : synchronizeWordTimestampsToSentenceBounds(
+            alignedSentences,
+            transcript.words!,
+          );
     final srtContent = generateSrtContent(alignedSentences);
     final stats = await getTranscriptStatsFromSrt(srtContent);
     // 异步间隙后 manager 可能已被 invalidate（如切库），过期则丢弃，不再访问 ref。
@@ -596,8 +608,8 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
     if (!ref.mounted) return;
 
     // 字幕内容 + 词级时间戳原子写入 DB（transcript_srt 列成为唯一真相源）
-    final wordsJson = (transcript.words != null && transcript.words!.isNotEmpty)
-        ? encodeWordTimestamps(transcript.words!)
+    final wordsJson = (alignedWords != null && alignedWords.isNotEmpty)
+        ? encodeWordTimestamps(alignedWords)
         : null;
     try {
       final audioDao = ref.read(audioItemDaoProvider);

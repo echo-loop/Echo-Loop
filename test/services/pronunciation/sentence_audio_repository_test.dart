@@ -71,6 +71,7 @@ void main() {
 
   SentenceAudioRepository createRepository({
     required SentenceAudioSynthesizer synthesizeEdge,
+    Map<String, String>? apiResponse,
   }) => SentenceAudioRepository(
     downloader: downloader,
     resolveCacheDir: () async => tempDir,
@@ -82,10 +83,12 @@ void main() {
             onRequest: (options, handler) => handler.resolve(
               Response(
                 requestOptions: options,
-                data: {
-                  'audioUrl':
-                      '$_cdn/sentences/en-US/${speakSentenceFileName('Hello there.')}',
-                },
+                data:
+                    apiResponse ??
+                    {
+                      'audioUrl':
+                          '$_cdn/sentences/en-US/${speakSentenceFileName('Hello there.')}',
+                    },
               ),
             ),
           ),
@@ -265,6 +268,56 @@ void main() {
     expect(edgeCalls, 0);
     expect(downloader.requestedUris, hasLength(2));
     expect(downloader.requestedUris[0], downloader.requestedUris[1]);
+  });
+
+  test('CDN 持续返回 404 时直接缓存 API 返回的 MP3', () async {
+    downloader.miss = true;
+    final repository = createRepository(
+      apiResponse: {'audioBase64': 'SUQzAQ==', 'locale': 'en-US'},
+      synthesizeEdge: (
+        _, {
+        required outputDir,
+        required baseName,
+        required config,
+      }) async => null,
+    );
+
+    Future<String?> resolve() => repository.resolve(
+      text: 'Hello there.',
+      locale: 'en-US',
+      isPremium: true,
+      edgeConfig: config,
+    );
+
+    final path = await resolve();
+    expect(path, isNotNull);
+    expect(File(path!).readAsBytesSync(), [73, 68, 51, 1]);
+    expect(await resolve(), path);
+    expect(downloader.requestedUris, hasLength(1));
+  });
+
+  test('API 返回无效 Base64 时不缓存音频', () async {
+    downloader.miss = true;
+    final repository = createRepository(
+      apiResponse: {'audioBase64': 'not base64!'},
+      synthesizeEdge: (
+        _, {
+        required outputDir,
+        required baseName,
+        required config,
+      }) async => null,
+    );
+
+    final path = await repository.resolve(
+      text: 'Hello there.',
+      locale: 'en-US',
+      isPremium: true,
+      edgeConfig: config,
+    );
+
+    expect(path, isNull);
+    expect(downloader.requestedUris, hasLength(1));
+    expect(tempDir.listSync(recursive: true).whereType<File>(), isEmpty);
   });
 
   test('分解形式文本用规范化文本请求 API 并匹配后端 CDN 地址', () async {

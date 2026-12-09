@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:universal_io/io.dart';
+
 import '../features/auth/providers/auth_providers.dart';
 import '../config/api_config.dart';
 import '../models/word_timestamp.dart';
@@ -265,6 +266,7 @@ class TranscriptionApiClient {
     String sha256,
     String language, {
     required String accessToken,
+    String? jobId,
     bool mergeSentences = true,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
@@ -272,6 +274,7 @@ class TranscriptionApiClient {
       queryParameters: {
         'sha256': sha256,
         'language': language,
+        if (jobId != null) 'jobId': jobId,
         // 关闭「自动合并短句」时传 false，后端返回未合并基线
         'mergeSentences': mergeSentences,
       },

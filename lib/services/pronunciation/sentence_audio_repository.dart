@@ -184,7 +184,23 @@ class SentenceAudioRepository {
   ) async {
     try {
       AppLogger.log('SentenceAudio', '调用 speak-sentence API：locale=$locale');
-      final uri = await _apiClient.createAudio(text: text, locale: locale);
+      final audio = await _apiClient.createAudio(text: text, locale: locale);
+      final bytes = audio.audioBytes;
+      if (bytes != null) {
+        final tempDir = await file.parent.createTemp('.sentence-');
+        try {
+          final tempFile = File(p.join(tempDir.path, filename));
+          await tempFile.writeAsBytes(bytes, flush: true);
+          await tempFile.rename(file.path);
+        } finally {
+          await tempDir.delete(recursive: true);
+        }
+        return file.path;
+      }
+      final uri = audio.audioUrl;
+      if (uri == null) {
+        throw const FormatException('句子发音 API 未返回音频内容');
+      }
       final expectedUri = _endpointRouter.staticCdnUri(
         '/sentences/$locale/$filename',
       );
