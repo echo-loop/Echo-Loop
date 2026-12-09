@@ -7,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../analytics/analytics_providers.dart';
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
+import '../features/remote_config/remote_config_providers.dart';
+import '../features/remote_config/study_tab_banner.dart';
+import '../features/study_tab_banner/study_tab_banner_dismissals.dart';
 import '../features/usage/usage_providers.dart';
 import '../services/runtime_endpoint_router.dart';
 import '../database/daos/stage_completion_dao.dart';
@@ -202,8 +205,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
                 ),
                 children: [
                   // 加入学习社群邀请（置顶，保持单行紧凑高度，颜色对齐发现入口）
-                  const _CommunityInviteCard(),
-                  const SizedBox(height: AppSpacing.s),
+                  const _StudyTabBannerSlot(),
 
                   // 统计 Chips + 柱状图
                   GuideTarget(
@@ -291,8 +293,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         vertical: AppSpacing.s,
       ),
       children: [
-        const _CommunityInviteCard(),
-        const SizedBox(height: AppSpacing.s),
+        const _StudyTabBannerSlot(),
         GuideTarget(step: stepStatsHeader, child: const StudyStatsHeader()),
         const SizedBox(height: AppSpacing.xl),
         const _EmptyState(type: _EmptyStateType.allDone),
@@ -648,19 +649,15 @@ class _ExpansionCardState extends State<_ExpansionCard> {
 
   /// 展开状态存入路由级 PageStorage（路由存活期间有效），不会跨冷启动保留。
   bool? _readStoredExpansion() {
-    final stored = PageStorage.maybeOf(
-      context,
-    )?.readState(context, identifier: widget.expansionStorageKey);
+    final stored = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: widget.expansionStorageKey);
     return stored is bool ? stored : null;
   }
 
   void _handleExpansionChanged(bool expanded) {
     setState(() => _isExpanded = expanded);
-    PageStorage.maybeOf(context)?.writeState(
-      context,
-      expanded,
-      identifier: widget.expansionStorageKey,
-    );
+    PageStorage.maybeOf(context)
+        ?.writeState(context, expanded, identifier: widget.expansionStorageKey);
   }
 
   @override
@@ -947,80 +944,186 @@ String _timeAgo(AppLocalizations l10n, DateTime now, DateTime completedAt) {
 // Community Invite Card
 // ============================================================
 
-/// 学习社群邀请条。
-///
-/// 学习 Tab 顶部置顶，保持单行紧凑样式：
-/// 图标 + 标题 + 副标题 + chevron，颜色对齐发现入口。
-/// 点击行为与设置页「加入社区」一致：按 locale 打开对应社群页面。
-class _CommunityInviteCard extends ConsumerWidget {
-  const _CommunityInviteCard();
+/// 学习页横幅根据当前配置和本机关闭记录显示。
+class _StudyTabBannerSlot extends ConsumerWidget {
+  const _StudyTabBannerSlot();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final banners = ref.watch(
+      remoteConfigProvider.select((config) => config.studyTabBanners),
+    );
+    for (final banner in banners) {
+      final dismissal = studyTabBannerDismissalsProvider(banner.id);
+      if (banner.forceShow || !ref.watch(dismissal)) {
+        return _buildBanner(context, ref, banner);
+      }
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _buildBanner(
+    BuildContext context,
+    WidgetRef ref,
+    StudyTabBanner banner,
+  ) {
+    final id = banner.id;
     final l10n = AppLocalizations.of(context)!;
-    final palette = _CommunityInvitePalette.resolve(theme.brightness);
+    final translation = banner.translationFor(
+      Localizations.localeOf(context),
+      View.of(context).platformDispatcher.locale,
+    );
+    final path = translation.path;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.s),
+      child: _StudyTabBannerCard(
+        title: translation.title,
+        subtitle: translation.subtitle,
+        onOpen: () async {
+          if (!isValidStudyTabBannerPath(path)) return;
+          final uri = runtimeEndpointRouter.apiUri(path);
+          if (uri.origin !=
+              Uri.parse(runtimeEndpointRouter.apiBaseUrl).origin) {
+            return;
+          }
+          if (id == StudyTabBanner.joinCommunityId) {
+            ref
+                .read(analyticsServiceProvider)
+                .track(Events.communityInviteTapped);
+          }
+          await launchUrl(uri);
+        },
+        onClose: banner.forceShow
+            ? null
+            : () async {
+                try {
+                  await ref
+                      .read(studyTabBannerDismissalsProvider(id).notifier)
+                      .dismiss();
+                } on Exception catch (error) {
+                  if (context.mounted) _showSaveFailure(context, l10n, error);
+                } on StateError catch (error) {
+                  if (context.mounted) _showSaveFailure(context, l10n, error);
+                }
+              },
+      ),
+    );
+  }
+
+  void _showSaveFailure(
+    BuildContext context,
+    AppLocalizations l10n,
+    Object error,
+  ) {
+    AppLogger.log('StudyTabBanner', '保存横幅关闭记录失败：${error.runtimeType}');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l10n.collectionSaveFailed)));
+  }
+}
+
+class _StudyTabBannerCard extends StatelessWidget {
+  const _StudyTabBannerCard({
+    required this.title,
+    required this.subtitle,
+    required this.onOpen,
+    required this.onClose,
+  });
+
+  final String title;
+  final String? subtitle;
+  final VoidCallback onOpen;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = _StudyTabBannerPalette.resolve(theme.brightness);
     const radius = BorderRadius.all(Radius.circular(12));
 
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
+        border: Border.all(color: palette.border),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [palette.backgroundStart, palette.backgroundEnd],
         ),
-        border: Border.all(color: palette.border),
-        boxShadow: palette.shadow,
       ),
       child: ClipRRect(
         borderRadius: radius,
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
-            splashColor: palette.inkSplash,
-            highlightColor: palette.inkHighlight,
-            onTap: () async {
-              ref
-                  .read(analyticsServiceProvider)
-                  .track(Events.communityInviteTapped);
-              final isZh = Localizations.localeOf(context).languageCode == 'zh';
-              final path = isZh ? '/zh-CN/social' : '/en/social';
-              final uri = runtimeEndpointRouter.apiUri(path);
-              await launchUrl(uri);
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Icon(Icons.group_rounded, size: 20, color: palette.icon),
-                  const SizedBox(width: 10),
-                  Text(
-                    l10n.aboutCommunity,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: palette.title,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l10n.joinCommunityInviteSubtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: palette.subtitle,
-                        fontWeight: FontWeight.w500,
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  splashColor: palette.inkSplash,
+                  highlightColor: palette.inkHighlight,
+                  onTap: onOpen,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: subtitle == null
+                                  ? constraints.maxWidth
+                                  : ((constraints.maxWidth - 8) / 2).clamp(
+                                      0.0,
+                                      double.infinity,
+                                    ),
+                            ),
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: palette.title,
+                              ),
+                            ),
+                          ),
+                          if (subtitle case final text?) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: palette.subtitle,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.chevron_right, size: 20, color: palette.chevron),
-                ],
+                ),
               ),
-            ),
+              if (onClose != null)
+                IconButton(
+                  key: const ValueKey('closeStudyTabBanner'),
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: onClose,
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(32),
+                    minimumSize: const Size.square(32),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: palette.closeIcon,
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1028,64 +1131,50 @@ class _CommunityInviteCard extends ConsumerWidget {
   }
 }
 
-class _CommunityInvitePalette {
+class _StudyTabBannerPalette {
   final Color backgroundStart;
   final Color backgroundEnd;
   final Color border;
-  final Color icon;
   final Color title;
   final Color subtitle;
-  final Color chevron;
+  final Color closeIcon;
   final Color inkSplash;
   final Color inkHighlight;
-  final List<BoxShadow> shadow;
 
-  const _CommunityInvitePalette({
+  const _StudyTabBannerPalette({
     required this.backgroundStart,
     required this.backgroundEnd,
     required this.border,
-    required this.icon,
     required this.title,
     required this.subtitle,
-    required this.chevron,
+    required this.closeIcon,
     required this.inkSplash,
     required this.inkHighlight,
-    required this.shadow,
   });
 
-  static _CommunityInvitePalette resolve(Brightness brightness) {
+  static _StudyTabBannerPalette resolve(Brightness brightness) {
     if (brightness == Brightness.dark) {
-      return _CommunityInvitePalette(
+      return _StudyTabBannerPalette(
         backgroundStart: const Color(0xFF102A36),
         backgroundEnd: const Color(0xFF172D46),
-        border: const Color(0x6672C7D6),
-        icon: const Color(0xFF8AD8E4),
+        border: const Color(0x4072C7D6),
         title: const Color(0xFFE7F4F8),
         subtitle: const Color(0xFFB8CBD4),
-        chevron: const Color(0xCC79D6E6),
+        closeIcon: const Color(0x8079D6E6),
         inkSplash: const Color(0x3379D6E6),
         inkHighlight: const Color(0x1A79D6E6),
-        shadow: const [],
       );
     }
 
-    return _CommunityInvitePalette(
+    return _StudyTabBannerPalette(
       backgroundStart: const Color(0xFFEAF8FA),
       backgroundEnd: const Color(0xFFDDEFFA),
-      border: const Color(0xFFA9D5DF),
-      icon: const Color(0xFF32758D),
+      border: const Color(0xFFC6E3EB),
       title: const Color(0xFF17384A),
       subtitle: const Color(0xFF587080),
-      chevron: const Color(0xCC3B7F94),
+      closeIcon: const Color(0x803B7F94),
       inkSplash: const Color(0x26256B86),
       inkHighlight: const Color(0x14256B86),
-      shadow: const [
-        BoxShadow(
-          color: Color(0x1A256B86),
-          blurRadius: 16,
-          offset: Offset(0, 7),
-        ),
-      ],
     );
   }
 }

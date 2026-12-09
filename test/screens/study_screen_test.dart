@@ -1,30 +1,22 @@
-import 'package:echo_loop/features/daily_goal_check_in/providers/daily_check_in_share_provider.dart';
+import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/database/daos/stage_completion_dao.dart';
 import 'package:echo_loop/database/enums.dart';
-import 'package:echo_loop/database/providers.dart';
-import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/providers/study_stats_provider.dart';
-import 'package:echo_loop/providers/study_task_provider.dart';
-import 'package:echo_loop/screens/study_screen.dart';
 import 'package:echo_loop/widgets/audio_meta_line.dart';
 import 'package:echo_loop/widgets/media_type_icon.dart';
-import 'package:echo_loop/providers/time_provider.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/svg_icon_finder.dart';
-
-import '../helpers/mock_providers.dart';
+import '../helpers/study_screen_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,95 +36,19 @@ void main() {
     AudioItem? recommendedMaterial,
     AsyncValue<AudioItem?>? recommendationState,
     StudyStats stats = const StudyStats(),
-  }) {
-    final router = GoRouter(
-      initialLocation: '/study',
-      routes: [
-        StatefulShellRoute.indexedStack(
-          builder: (context, state, navigationShell) =>
-              Scaffold(body: navigationShell),
-          branches: [
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: '/collections',
-                  builder: (context, state) =>
-                      const Scaffold(body: Text('Library')),
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: '/study',
-                  builder: (context, state) => const StudyScreen(),
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: '/favorites',
-                  builder: (context, state) =>
-                      const Scaffold(body: Text('Favorites')),
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: '/settings',
-                  builder: (context, state) =>
-                      const Scaffold(body: Text('Settings')),
-                ),
-              ],
-            ),
-          ],
-        ),
-        GoRoute(
-          path: '/audio/:audioId/plan',
-          builder: (context, state) =>
-              const Scaffold(body: Text('Learning Plan')),
-        ),
-      ],
-    );
-
-    return ProviderScope(
-      overrides: dedupeOverrides([
-        dailyShareUserIdProvider.overrideWithValue(null),
-        usageOverride(),
-        ...learningSettingsOverrides(prefs: prefs),
-        audioLibraryProvider.overrideWith(
-          () => TestAudioLibrary(
-            audioLibraryState ?? AudioLibraryState(audioItems: audioItems),
-          ),
-        ),
-        learningProgressProvider.overrideWith(
-          () => TestLearningProgressNotifier(progressState),
-        ),
-        studyStatsProvider.overrideWith(() => _TestStudyStatsNotifier(stats)),
-        studyTimeServiceProvider.overrideWithValue(TestStudyTimeService()),
-        if (fixedNow != null) nowProvider.overrideWithValue(() => fixedNow),
-        if (recentCompletions != null)
-          recentCompletionsProvider.overrideWith(
-            (ref) => Future.value(recentCompletions),
-          ),
-        studyRecommendationProvider.overrideWithValue(
-          recommendationState ?? AsyncData<AudioItem?>(recommendedMaterial),
-        ),
-      ]),
-      child: MaterialApp.router(
-        supportedLocales: const [Locale('en'), Locale('zh')],
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        routerConfig: router,
-      ),
-    );
-  }
+    RemoteConfig remoteConfig = testStudyTabBannerConfig,
+  }) => createStudyScreenTestWidget(
+    prefs: prefs,
+    audioItems: audioItems,
+    audioLibraryState: audioLibraryState,
+    progressState: progressState,
+    fixedNow: fixedNow,
+    recentCompletions: recentCompletions,
+    recommendedMaterial: recommendedMaterial,
+    recommendationState: recommendationState,
+    stats: stats,
+    remoteConfig: remoteConfig,
+  );
 
   testWidgets('无任务时显示空状态', (tester) async {
     await tester.pumpWidget(
@@ -885,6 +801,66 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('关闭当前横幅后按顺序显示下一条，全部关闭后隐藏', (tester) async {
+      final next = testStudyTabBanner.toJson();
+      next['id'] = 'next-banner';
+      next['translations'] = {
+        'zh-CN': {'title': '下一条', 'path': '/next'},
+        'zh-TW': {'title': '下一條', 'path': '/next'},
+        'en': {'title': 'Next banner', 'path': '/next'},
+      };
+      await tester.pumpWidget(
+        createTestWidget(
+          progressState: const LearningProgressState(isLoading: false),
+          recommendedMaterial: recommended,
+          remoteConfig: RemoteConfig.fromJson({
+            'studyTabBanners': [testStudyTabBanner.toJson(), next],
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final close = find.byKey(const ValueKey('closeStudyTabBanner'));
+      expect(find.text('Join Community'), findsOneWidget);
+      expect(find.text('Next banner'), findsNothing);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('Next banner'), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(close, findsNothing);
+    });
+
+    testWidgets('强制横幅覆盖关闭记录且不可关闭', (tester) async {
+      await pumpWithRecommendation(tester);
+      final close = find.byKey(const ValueKey('closeStudyTabBanner'));
+      expect(find.text('Join Community'), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('Join Community'), findsNothing);
+      expect(
+        prefs.getBool('study_tab_banner_dismissed_join-community-v1'),
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        createTestWidget(
+          audioItems: [recommended],
+          progressState: const LearningProgressState(isLoading: false),
+          fixedNow: now,
+          recommendedMaterial: recommended,
+          remoteConfig: RemoteConfig.fromJson({
+            'studyTabBanners': [
+              {...testStudyTabBanner.toJson(), 'forceShow': true},
+            ],
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Join Community'), findsOneWidget);
+      expect(close, findsNothing);
+    });
+
     testWidgets('取消确认框后推荐卡保持显示且不写入设置', (tester) async {
       await pumpWithRecommendation(tester);
 
@@ -924,15 +900,6 @@ void main() {
       expect(find.text('Recommended for you'), findsNothing);
     });
   });
-}
-
-class _TestStudyStatsNotifier extends StudyStatsNotifier {
-  final StudyStats _stats;
-
-  _TestStudyStatsNotifier(this._stats);
-
-  @override
-  Future<StudyStats> build() async => _stats;
 }
 
 Finder _findSvgAsset(String assetName) {

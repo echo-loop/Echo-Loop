@@ -195,6 +195,7 @@ void main() {
         'SUPABASE_PERSIST_SESSION_KEY': 'legacy-session',
         'user_preferences_sync_state_v1': 'device-local-metadata',
         'rating_prompt_last_attempt_ms_v1': 123456789,
+        'study_tab_banner_dismissed_join-community-v1': true,
       });
 
       final backupPath = await service.exportData(
@@ -221,6 +222,10 @@ void main() {
       expect(settings, isNot(contains('SUPABASE_PERSIST_SESSION_KEY')));
       expect(settings, isNot(contains('user_preferences_sync_state_v1')));
       expect(settings, isNot(contains('rating_prompt_last_attempt_ms_v1')));
+      expect(
+        settings,
+        isNot(contains('study_tab_banner_dismissed_join-community-v1')),
+      );
     });
 
     test('恢复时从 manifest 版本继续执行应用迁移', () async {

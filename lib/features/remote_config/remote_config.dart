@@ -4,6 +4,8 @@
 /// 国家启停规则留在后端 registry 中维护，避免客户端 payload 膨胀。
 library;
 
+import 'study_tab_banner.dart';
+
 enum RemoteFeature {
   /// 从网盘导入总入口；当前 provider 只有百度网盘，但开关不绑定具体 provider。
   cloudDriveImport,
@@ -163,6 +165,7 @@ class RemoteConfig {
     required this.ttlSeconds,
     required this.context,
     required this.features,
+    this.studyTabBanners = const [],
     this.transcriptionLimits = RemoteTranscriptionLimits.defaults,
   });
 
@@ -182,6 +185,7 @@ class RemoteConfig {
   final RemoteConfigContext context;
   final RemoteConfigFeatures features;
   final RemoteTranscriptionLimits transcriptionLimits;
+  final List<StudyTabBanner> studyTabBanners;
 
   /// 解析后端 `/api/v1/client/config` 的完整响应。
   ///
@@ -211,6 +215,7 @@ class RemoteConfig {
       ttlSeconds: ttlSeconds > 0 ? ttlSeconds : defaultTtlSeconds,
       context: RemoteConfigContext.fromJson(json['context']),
       features: RemoteConfigFeatures.fromJson(json['features']),
+      studyTabBanners: StudyTabBanner.parseList(json['studyTabBanners']),
       transcriptionLimits: RemoteTranscriptionLimits.fromJson(
         _readMap(json, 'limits')?['transcription'],
       ),
@@ -221,6 +226,9 @@ class RemoteConfig {
 
   Map<String, Object?> toJson() => {
     'version': version,
+    'studyTabBanners': studyTabBanners
+        .map((banner) => banner.toJson())
+        .toList(),
     'ttlSeconds': ttlSeconds,
     'context': context.toJson(),
     'features': features.toJson(),

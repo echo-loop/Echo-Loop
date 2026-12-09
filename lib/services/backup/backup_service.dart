@@ -12,6 +12,8 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../database/app_database.dart';
 import '../app_logger.dart';
+import '../../features/study_tab_banner/study_tab_banner_dismissals.dart'
+    show studyTabBannerDismissedPrefix;
 import '../../utils/app_data_dir.dart';
 import '../app_update_migration.dart';
 import 'backup_constants.dart';
@@ -38,6 +40,7 @@ const _spPrefixBlacklist = [
   'user_preferences_sync_',
   // 评分请求冷却只属于本机，导入时也必须保留本机现值。
   'rating_prompt_',
+  studyTabBannerDismissedPrefix,
 ];
 
 const _dbFileName = 'echo_loop.db';
