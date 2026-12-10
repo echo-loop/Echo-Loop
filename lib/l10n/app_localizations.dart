@@ -3383,7 +3383,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiTranscriptionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Higher accuracy, needs network + sign-in'**
+  /// **'Higher accuracy'**
   String get aiTranscriptionSubtitle;
 
   /// No description provided for @deleteSubtitle.
@@ -3557,13 +3557,13 @@ abstract class AppLocalizations {
   /// No description provided for @autoMergeShortSentences.
   ///
   /// In en, this message translates to:
-  /// **'Auto-merge short sentences'**
+  /// **'Merge short sentences'**
   String get autoMergeShortSentences;
 
   /// No description provided for @autoMergeShortSentencesHint.
   ///
   /// In en, this message translates to:
-  /// **'Targets 4-7s; turn off to keep shorter sentences'**
+  /// **'Targets 3-7s'**
   String get autoMergeShortSentencesHint;
 
   /// No description provided for @overwriteExistingSubtitle.

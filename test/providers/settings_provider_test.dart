@@ -521,14 +521,14 @@ void main() {
 
     test('readInitialAiTranscriptionAutoMergeEnabledSync 解析 SP 值', () async {
       SharedPreferences.setMockInitialValues({
-        'ai_transcription_auto_merge_enabled': false,
+        'ai_transcription_auto_merge_enabled': true,
       });
       var prefs = await SharedPreferences.getInstance();
-      expect(readInitialAiTranscriptionAutoMergeEnabledSync(prefs), isFalse);
+      expect(readInitialAiTranscriptionAutoMergeEnabledSync(prefs), isTrue);
 
       SharedPreferences.setMockInitialValues({});
       prefs = await SharedPreferences.getInstance();
-      expect(readInitialAiTranscriptionAutoMergeEnabledSync(prefs), isTrue);
+      expect(readInitialAiTranscriptionAutoMergeEnabledSync(prefs), isFalse);
     });
 
     test('locale 配置为 system 时加载为 null（用户显式选择跟随系统）', () async {
@@ -590,13 +590,13 @@ void main() {
       expect(prefs.getString('locale'), 'zh');
     });
 
-    test('aiTranscriptionAutoMergeEnabled 默认开启', () async {
+    test('aiTranscriptionAutoMergeEnabled 默认关闭', () async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
       expect(
         container.read(appSettingsProvider).aiTranscriptionAutoMergeEnabled,
-        isTrue,
+        isFalse,
       );
     });
 

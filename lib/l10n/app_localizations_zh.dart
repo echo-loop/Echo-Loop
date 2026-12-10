@@ -1797,7 +1797,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTranscription => '云端转录';
 
   @override
-  String get aiTranscriptionSubtitle => '精度高，速度快，需联网登录';
+  String get aiTranscriptionSubtitle => '精度高';
 
   @override
   String get deleteSubtitle => '删除字幕';
@@ -1888,10 +1888,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get selectLanguage => '选择语言';
 
   @override
-  String get autoMergeShortSentences => '自动合并短句';
+  String get autoMergeShortSentences => '合并短句';
 
   @override
-  String get autoMergeShortSentencesHint => '目标 4-7 秒，关闭后保留更短的句子';
+  String get autoMergeShortSentencesHint => '目标 3-7 秒';
 
   @override
   String get overwriteExistingSubtitle => '覆盖现有字幕？';

@@ -1881,7 +1881,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiTranscriptionSubtitle =>
-      'Higher accuracy, needs network + sign-in';
+      'Higher accuracy';
 
   @override
   String get deleteSubtitle => 'Delete Subtitles';
@@ -1986,11 +1986,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectLanguage => 'Select Language';
 
   @override
-  String get autoMergeShortSentences => 'Auto-merge short sentences';
+  String get autoMergeShortSentences => 'Merge short sentences';
 
   @override
   String get autoMergeShortSentencesHint =>
-      'Targets 4-7s; turn off to keep shorter sentences';
+      'Targets 3-7s';
 
   @override
   String get overwriteExistingSubtitle => 'Overwrite existing subtitles?';

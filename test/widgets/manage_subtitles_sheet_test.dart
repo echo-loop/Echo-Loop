@@ -696,7 +696,7 @@ void main() {
     });
 
     group('自动合并短句开关', () {
-      testWidgets('AI 选中时显示开关，默认开启，仅本地上传时隐藏', (tester) async {
+      testWidgets('AI 选中时显示开关，默认关闭，仅本地上传时隐藏', (tester) async {
         final item = createTestAudioItem(transcriptPath: null);
         await tester.pumpWidget(buildSheet(item));
         await tester.pumpAndSettle();
@@ -704,18 +704,18 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        // 无字幕默认 AI → 开关显示且默认开启
-        expect(find.text('Auto-merge short sentences'), findsOneWidget);
+        // 无字幕默认 AI → 开关显示且默认关闭
+        expect(find.text('Merge short sentences'), findsOneWidget);
         final sw = tester.widget<Switch>(find.byType(Switch));
-        expect(sw.value, isTrue);
+        expect(sw.value, isFalse);
 
         // 切换到本地上传 → 开关隐藏
         await tester.tap(find.text('Local Upload'));
         await tester.pumpAndSettle();
-        expect(find.text('Auto-merge short sentences'), findsNothing);
+        expect(find.text('Merge short sentences'), findsNothing);
       });
 
-      testWidgets('点击开关可切换为关闭', (tester) async {
+      testWidgets('点击开关可切换为开启', (tester) async {
         final item = createTestAudioItem(transcriptPath: null);
         await tester.pumpWidget(buildSheet(item));
         await tester.pumpAndSettle();
@@ -723,22 +723,22 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
 
-        expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       });
 
-      testWidgets('已保存关闭时，首次打开弹窗默认显示关闭', (tester) async {
+      testWidgets('已保存开启时，首次打开弹窗显示开启', (tester) async {
         final item = createTestAudioItem(transcriptPath: null);
         await tester.pumpWidget(
           buildSheet(
             item,
             appSettingsState: const AppSettingsState(
               locale: Locale('en'),
-              aiTranscriptionAutoMergeEnabled: false,
+              aiTranscriptionAutoMergeEnabled: true,
             ),
           ),
         );
@@ -747,8 +747,8 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Auto-merge short sentences'), findsOneWidget);
-        expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+        expect(find.text('Merge short sentences'), findsOneWidget);
+        expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       });
     });
 

@@ -136,7 +136,7 @@ class AppSettingsState {
   /// 字幕间隔 ≥ 该阈值才会被识别为"静音段"并跳过。默认 2 秒。
   final int silenceThresholdSeconds;
 
-  /// AI 转录「自动合并短句」开关（默认开启）。
+  /// AI 转录「自动合并短句」开关（默认关闭）。
   ///
   /// 开启时后端把过短句子合并到 4-7 秒目标带（字幕更长）；关闭时返回 provider
   /// 原生未合并分句（句子更短）。作为转录弹窗开关的默认值，记住用户上次选择。
@@ -164,7 +164,7 @@ class AppSettingsState {
     this.isDemoModeLoading = false,
     this.skipSilenceEnabled = true,
     this.silenceThresholdSeconds = silenceThresholdDefaultSeconds,
-    this.aiTranscriptionAutoMergeEnabled = true,
+    this.aiTranscriptionAutoMergeEnabled = false,
     this.wordHighlightEnabled = true,
     this.resumeFromSentenceStartEnabled = false,
     this.soundEffectsEnabled = false,
@@ -224,12 +224,12 @@ final initialUiLocaleProvider = Provider<Locale?>((ref) => null);
 /// 启动期同步预读的 AI 转录「自动合并短句」开关。
 ///
 /// 在 `main()` 同步从 SP 读出后通过 `overrideWithValue` 注入；用作
-/// [AppSettings.build] 的首帧值，避免转录弹窗在设置 hydrate 前先读到默认 `true`，
+/// [AppSettings.build] 的首帧值，避免转录弹窗在设置 hydrate 前先读到默认 `false`，
 /// 把错误值锁进本地 state。
 ///
-/// 未 override 时返回默认 `true`，单测里也安全。
+/// 未 override 时返回默认 `false`，单测里也安全。
 final initialAiTranscriptionAutoMergeEnabledProvider = Provider<bool>(
-  (ref) => true,
+  (ref) => false,
 );
 
 /// 同步从 SP 读取并解析界面语言（main() 启动期使用）。
@@ -244,7 +244,7 @@ Locale? readInitialUiLocaleSync(SharedPreferences prefs) {
 
 /// 同步从 SP 读取 AI 转录「自动合并短句」开关（main() 启动期使用）。
 bool readInitialAiTranscriptionAutoMergeEnabledSync(SharedPreferences prefs) {
-  return prefs.getBool(_aiTranscriptionAutoMergeEnabledKey) ?? true;
+  return prefs.getBool(_aiTranscriptionAutoMergeEnabledKey) ?? false;
 }
 
 @Riverpod(keepAlive: true)
@@ -301,7 +301,7 @@ class AppSettings extends _$AppSettings {
           silenceThresholdMaxSeconds,
         );
     final aiTranscriptionAutoMergeEnabled =
-        prefs.getBool(_aiTranscriptionAutoMergeEnabledKey) ?? true;
+        prefs.getBool(_aiTranscriptionAutoMergeEnabledKey) ?? false;
     final wordHighlightEnabled =
         prefs.getBool(_wordHighlightEnabledKey) ?? true;
     final resumeFromSentenceStartEnabled =
@@ -526,7 +526,7 @@ class AppSettings extends _$AppSettings {
     userPreferencesSyncEvents.notifyLocalChange();
   }
 
-  /// 设置 AI 转录「自动合并短句」开关（记住用户上次选择，默认开启）。
+  /// 设置 AI 转录「自动合并短句」开关（记住用户上次选择，默认关闭）。
   Future<void> setAiTranscriptionAutoMergeEnabled(bool enabled) async {
     state = state.copyWith(aiTranscriptionAutoMergeEnabled: enabled);
 

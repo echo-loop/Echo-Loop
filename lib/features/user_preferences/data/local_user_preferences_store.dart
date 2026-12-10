@@ -97,7 +97,7 @@ class LocalUserPreferencesStore {
       'resumeFromSentenceStartEnabled':
           _preferences.getBool('resume_from_sentence_start_enabled') ?? false,
       'aiTranscriptionAutoMergeEnabled':
-          _preferences.getBool('ai_transcription_auto_merge_enabled') ?? true,
+          _preferences.getBool('ai_transcription_auto_merge_enabled') ?? false,
     };
 
     final practice = <String, Object?>{
@@ -211,7 +211,7 @@ class LocalUserPreferencesStore {
     await _writeBool(
       'ai_transcription_auto_merge_enabled',
       playback['aiTranscriptionAutoMergeEnabled'],
-      true,
+      false,
     );
 
     final practice = _group(groups, 'practice');

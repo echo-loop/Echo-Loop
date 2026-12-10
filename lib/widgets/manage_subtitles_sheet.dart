@@ -98,8 +98,8 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
   /// 播客字幕下载进行中（防重复点击，并在按钮上显示加载态）。
   bool _isDownloadingSubtitle = false;
 
-  /// AI 转录「自动合并短句」开关，初值取自设置（记住上次选择），默认开启。
-  bool _autoMergeShortSentences = true;
+  /// AI 转录「自动合并短句」开关，初值取自设置（记住上次选择），默认关闭。
+  bool _autoMergeShortSentences = false;
 
   /// 是否刚打开弹窗（用于首帧跳过残留终态的渲染）
   bool _initialClear = true;
@@ -827,17 +827,6 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
           ),
           const SizedBox(height: AppSpacing.s),
           _buildAutoMergeToggle(l10n, theme),
-          // 仅在该选项已转录时提示，混合语言不支持的提示已移除
-          if (_isAiDisabled(audioItem))
-            Padding(
-              padding: const EdgeInsets.only(top: 6, left: 26),
-              child: Text(
-                l10n.alreadyTranscribedWithOption,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -855,8 +844,9 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
         ),
         const SizedBox(width: AppSpacing.s),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
                 l10n.autoMergeShortSentences,
@@ -865,11 +855,16 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                l10n.autoMergeShortSentencesHint,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+              const SizedBox(width: AppSpacing.s),
+              // 提示占剩余宽度，过长时截断，保证标题始终完整显示
+              Flexible(
+                child: Text(
+                  l10n.autoMergeShortSentencesHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                  ),
                 ),
               ),
             ],
