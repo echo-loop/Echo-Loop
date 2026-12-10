@@ -1084,6 +1084,51 @@ void main() {
     await controller.pause();
   });
 
+  test('整篇循环遍间停顿期间点选句子，旧循环不得把新播放拉回开头', () async {
+    final controller = await loadController();
+    const interval = Duration(seconds: 2);
+    await controller.updateSettings(
+      container
+          .read(mediaPlaybackProvider)
+          .settings
+          .copyWith(
+            loopWhole: true,
+            wholeLoopCount: 3,
+            wholeInterval: interval,
+          ),
+    );
+    unawaited(controller.play());
+    await Future<void>.delayed(Duration.zero);
+    final intervalWatch = Stopwatch()..start();
+    backend.emitCompleted();
+    await waitUntil(
+      () => container.read(mediaPlaybackProvider).wholeLoopsDone == 1,
+    );
+
+    // 整篇播完后处于遍间停顿；停顿期间用户点选第 2 句，新播放随即开始。
+    await controller.selectFullSentence(1);
+    await waitUntil(() => backend.playCalls >= 2);
+    expect(
+      intervalWatch.elapsed,
+      lessThan(interval),
+      reason: '点选必须发生在遍间停顿内，否则未覆盖该时序',
+    );
+
+    // 等过原停顿时长：旧循环若仍回卷，会在新播放之后 seek 到 0。
+    await Future<void>.delayed(
+      interval + const Duration(milliseconds: 300) - intervalWatch.elapsed,
+    );
+
+    expect(backend.seekCalls.last, const Duration(seconds: 60));
+    expect(
+      container.read(mediaPlaybackProvider).position,
+      const Duration(seconds: 60),
+    );
+    expect(container.read(mediaPlaybackProvider).isPlaying, isTrue);
+
+    await controller.pause();
+  });
+
   test('收藏播放中切换单句循环设置不重启当前逐句播放', () async {
     await bookmarkSentence(0);
     final controller = await loadController();

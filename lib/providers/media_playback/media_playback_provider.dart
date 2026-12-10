@@ -1510,6 +1510,11 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
       }
       _autoSaveProgress();
       await _delay(settings.wholeInterval, playbackGeneration: gen);
+      // 遍间停顿不可取消；停顿期间若用户暂停、点选句子或重新播放，新的播放代际已接管，
+      // 旧循环必须放弃回卷，否则会把新播放的位置拉回开头。
+      if (gen != _playbackGen || !_engine.isActiveSession(_playbackSessionId)) {
+        return;
+      }
       await _engine.seek(Duration.zero);
       _resetGaplessStatsPosition(_engine.currentPosition);
       state = state.copyWith(position: Duration.zero);
