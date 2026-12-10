@@ -352,27 +352,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: l10n.learningSection,
       children: [
-        ListTile(
-          leading: _settingsSvgIcon('assets/icon/bell.svg'),
-          title: Text(l10n.reminderSettings),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (reminderSettings.savedReviewReminderEnabled)
-                Text(
-                  reminderSettings.formattedTime,
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
-              const SizedBox(width: AppSpacing.xs),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const ReminderSettingsScreen(),
-            ),
-          ),
-        ),
+        _buildNativeLanguageTile(context, l10n, settings, settingsController),
         ListTile(
           leading: _settingsSvgIcon('assets/icon/book-shelf.svg'),
           title: Text(l10n.learningSettings),
@@ -396,7 +376,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ),
-        _buildNativeLanguageTile(context, l10n, settings, settingsController),
         ListTile(
           leading: _settingsSvgIcon('assets/icon/locale-1.svg'),
           title: Text(l10n.dictionarySettings),
@@ -417,6 +396,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => const DictionarySettingsScreen(),
+            ),
+          ),
+        ),
+        ListTile(
+          leading: _settingsSvgIcon('assets/icon/bell.svg'),
+          title: Text(l10n.reminderSettings),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (reminderSettings.savedReviewReminderEnabled)
+                Text(
+                  reminderSettings.formattedTime,
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
+                ),
+              const SizedBox(width: AppSpacing.xs),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ReminderSettingsScreen(),
             ),
           ),
         ),
