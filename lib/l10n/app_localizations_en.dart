@@ -1880,8 +1880,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTranscription => 'Cloud Transcription';
 
   @override
-  String get aiTranscriptionSubtitle =>
-      'Higher accuracy';
+  String get aiTranscriptionSubtitle => 'Higher accuracy';
 
   @override
   String get deleteSubtitle => 'Delete Subtitles';
@@ -1989,8 +1988,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoMergeShortSentences => 'Merge short sentences';
 
   @override
-  String get autoMergeShortSentencesHint =>
-      'Targets 3-7s';
+  String get autoMergeShortSentencesHint => 'Targets 3-7s';
 
   @override
   String get overwriteExistingSubtitle => 'Overwrite existing subtitles?';
@@ -2295,6 +2293,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get favoriteReviewAutoPlayBack => 'Auto-play back';
+
+  @override
+  String get favoriteReviewLearnAhead => 'Learn ahead';
+
+  @override
+  String get favoriteReviewLearnAheadHint =>
+      'After the other cards, Missed cards due within this time show up early';
+
+  @override
+  String get favoriteReviewLearnAheadOff => 'Off';
+
+  @override
+  String favoriteReviewLearnAheadMinutes(int minutes) {
+    return '$minutes min';
+  }
 
   @override
   String get favoriteReviewShowVocabularyOnFront => 'Show vocabulary on front';

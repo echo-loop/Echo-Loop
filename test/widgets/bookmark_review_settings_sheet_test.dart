@@ -205,4 +205,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(closeButton, findsNothing);
   });
+
+  testWidgets('提前学习默认 20 分钟，可改为 2 分钟', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      buildSheet(container, FavoriteReviewSettingsTask.favorites),
+    );
+    await tester.pumpAndSettle();
+
+    final dropdown = find.byKey(const Key('favorite-review-learn-ahead'));
+    expect(
+      find.descendant(of: dropdown, matching: find.text('20 分钟')),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 分钟').last);
+    await tester.pumpAndSettle();
+
+    expect(container.read(favoriteReviewSettingsProvider).learnAheadMinutes, 2);
+  });
 }

@@ -923,6 +923,13 @@
   "bookmarkReviewShowNextReviewTime": "显示下次复习时间",
   "favoriteReviewAutoPlayFront": "自动播放正面",
   "favoriteReviewAutoPlayBack": "自动播放背面",
+  "favoriteReviewLearnAhead": "提前学习",
+  "favoriteReviewLearnAheadHint": "其余卡片复习完后，在此时间内到期的「听不懂」卡片会提前出现",
+  "favoriteReviewLearnAheadOff": "不提前",
+  "favoriteReviewLearnAheadMinutes": "{minutes} 分钟",
+  "@favoriteReviewLearnAheadMinutes": {
+    "placeholders": { "minutes": { "type": "int" } }
+  },
   "favoriteReviewShowVocabularyOnFront": "正面显示词汇",
   "favoriteReviewShowWordDefinitionOnFront": "正面显示释义",
   "favoriteReviewShowWordDefinitionOnFrontHint": "仅对单词有效",

@@ -17,6 +17,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:echo_loop/providers/app_update_provider.dart';
 import 'package:echo_loop/providers/developer_options_provider.dart';
+import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
 import 'package:echo_loop/screens/settings_screen.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
@@ -818,6 +819,48 @@ void main() {
           }),
           isEmpty,
         );
+      });
+
+      testWidgets('开发者选项可切换收藏复习到期「听不懂」卡插队，默认开启', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
+        );
+        await tester.pumpAndSettle();
+
+        final title = find.text('复习：到期「听不懂」卡插队');
+        await tester.scrollUntilVisible(title, 200);
+        await tester.pumpAndSettle();
+        final toggle = find.ancestor(
+          of: title,
+          matching: find.byType(SwitchListTile),
+        );
+        expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(SettingsScreen)),
+        );
+        expect(
+          container
+              .read(favoriteReviewSettingsProvider)
+              .shouldPrioritizeDueRetries,
+          isFalse,
+        );
+        expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      });
+
+      testWidgets('开发者选项关闭时不显示复习插队开关', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: buildOverrides(showDeveloperOptions: false),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('复习：到期「听不懂」卡插队', skipOffstage: false), findsNothing);
       });
 
       testWidgets('开发者选项开启且未设置时时显示系统时间文案', (tester) async {

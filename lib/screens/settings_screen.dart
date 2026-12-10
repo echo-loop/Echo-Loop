@@ -19,6 +19,7 @@ import '../database/app_database.dart';
 import '../database/providers.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/developer_options_provider.dart';
+import '../providers/favorite_review_settings_provider.dart';
 import '../providers/package_info_provider.dart';
 import '../providers/pronunciation/pronunciation_providers.dart';
 import '../providers/reminder_settings_provider.dart';
@@ -679,6 +680,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  /// 收藏复习「听不懂」卡到期插队开关；仅开发者可见，关闭时恢复普通卡优先的旧顺序。
+  Widget _buildDueRetryPrioritySwitch(WidgetRef ref) {
+    final reviewSettings = ref.watch(favoriteReviewSettingsProvider);
+    return SwitchListTile(
+      secondary: _emojiIcon('🔁'),
+      title: const Text('复习：到期「听不懂」卡插队'),
+      value: reviewSettings.shouldPrioritizeDueRetries,
+      onChanged: (value) {
+        AppLogger.log('FavoriteReviewSettings', '开发者切换到期重试卡插队 enabled=$value');
+        unawaited(
+          ref
+              .read(favoriteReviewSettingsProvider.notifier)
+              .update(
+                reviewSettings.copyWith(shouldPrioritizeDueRetries: value),
+              ),
+        );
+      },
+    );
+  }
+
   /// 构建开发者选项区域
   Widget _buildDeveloperSection(
     BuildContext context,
@@ -727,6 +748,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             settings.timeMachineDateTime,
           ),
         ),
+        _buildDueRetryPrioritySwitch(ref),
         ListTile(
           leading: _emojiIcon('📋'),
           title: const Text('日志'),

@@ -86,6 +86,12 @@ class _BookmarkReviewSettingsSheetState
                   onChanged: (value) =>
                       notifier.update(settings.copyWith(autoPlayBack: value)),
                 ),
+                _LearnAheadTile(
+                  minutes: settings.learnAheadMinutes,
+                  onChanged: (minutes) => notifier.update(
+                    settings.copyWith(learnAheadMinutes: minutes),
+                  ),
+                ),
               ],
             ),
           ),
@@ -267,6 +273,53 @@ class _SettingsSwitch extends StatelessWidget {
     value: value,
     onChanged: onChanged,
   );
+}
+
+/// 提前学习时长选择；0 表示不提前，2 分钟为旧版固定窗口。
+class _LearnAheadTile extends StatelessWidget {
+  const _LearnAheadTile({required this.minutes, required this.onChanged});
+
+  static const _minuteOptions = <int>[0, 2, 5, 10, 20, 30, 60];
+
+  final int minutes;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    // 其它设备或旧版本可能同步来档位外的值，保留它以免下拉框无选中项。
+    final options = {..._minuteOptions, minutes}.toList()..sort();
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      title: Text(l10n.favoriteReviewLearnAhead),
+      subtitle: Text(
+        l10n.favoriteReviewLearnAheadHint,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      trailing: DropdownButton<int>(
+        key: const Key('favorite-review-learn-ahead'),
+        value: minutes,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final option in options)
+            DropdownMenuItem<int>(
+              value: option,
+              child: Text(
+                option == 0
+                    ? l10n.favoriteReviewLearnAheadOff
+                    : l10n.favoriteReviewLearnAheadMinutes(option),
+              ),
+            ),
+        ],
+        onChanged: (value) {
+          if (value != null) onChanged(value);
+        },
+      ),
+    );
+  }
 }
 
 class _AiExplanationSubSwitch extends StatelessWidget {

@@ -4082,6 +4082,30 @@ abstract class AppLocalizations {
   /// **'Auto-play back'**
   String get favoriteReviewAutoPlayBack;
 
+  /// No description provided for @favoriteReviewLearnAhead.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn ahead'**
+  String get favoriteReviewLearnAhead;
+
+  /// No description provided for @favoriteReviewLearnAheadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After the other cards, Missed cards due within this time show up early'**
+  String get favoriteReviewLearnAheadHint;
+
+  /// No description provided for @favoriteReviewLearnAheadOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get favoriteReviewLearnAheadOff;
+
+  /// No description provided for @favoriteReviewLearnAheadMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String favoriteReviewLearnAheadMinutes(int minutes);
+
   /// No description provided for @favoriteReviewShowVocabularyOnFront.
   ///
   /// In en, this message translates to:
