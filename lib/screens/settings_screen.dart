@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/daily_goal_check_in/providers/daily_check_in_share_provider.dart';
@@ -19,8 +18,6 @@ import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 import '../database/app_database.dart';
 import '../database/providers.dart';
 import '../l10n/app_localizations.dart';
-import '../models/app_update_info.dart';
-import '../providers/app_update_provider.dart';
 import '../providers/developer_options_provider.dart';
 import '../providers/package_info_provider.dart';
 import '../providers/pronunciation/pronunciation_providers.dart';
@@ -46,7 +43,6 @@ import '../features/user_region/user_region_providers.dart';
 import '../features/user_region/widgets/user_region_override_tile.dart';
 import '../features/subscription/providers/subscription_availability.dart';
 import '../features/subscription/providers/subscription_controller.dart';
-import '../services/app_update_launcher.dart';
 import '../router/app_router.dart';
 import '../features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import '../services/app_network_image_cache.dart';
@@ -72,15 +68,13 @@ import 'preferences_viewer_screen.dart';
 import 'storage_browser_screen.dart';
 import 'download_tasks_screen.dart';
 import 'reminder_settings_screen.dart';
+import 'about_echo_loop_screen.dart';
 import '../services/runtime_endpoint_router.dart';
-import '../widgets/app_update_dialog.dart';
 import '../widgets/common/svg_action_icon.dart';
 
 const double _settingsLeadingIconExtent = 32;
 const double _settingsSvgIconExtent = 26;
-const double _settingsBrandIconExtent = 20;
 const double _settingsMaterialIconExtent = 26;
-const _faqUrl = 'https://my.feishu.cn/docx/OPZRdXkRvoAW5Bx78LocBUdqn80';
 
 /// 设置页“评价我们”入口是否展示。
 ///
@@ -106,7 +100,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  /// 连续点击版本号解锁开发者选项的计数器
   int _devTapCount = 0;
   DateTime? _lastDevTap;
 
@@ -137,9 +130,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: AppSpacing.m),
           _buildStudySection(context, ref, l10n),
           const SizedBox(height: AppSpacing.m),
-          _buildAboutSection(context, ref, l10n),
-          const SizedBox(height: AppSpacing.m),
           _buildStorageSection(context, ref, l10n),
+          const SizedBox(height: AppSpacing.m),
+          _buildOtherSection(context, l10n),
           const SizedBox(height: AppSpacing.m),
           _buildVersionLabel(context, ref, l10n),
           if (showDeveloperOptions) ...[
@@ -586,18 +579,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  /// 构建关于信息区域
-  Widget _buildAboutSection(
-    BuildContext context,
-    WidgetRef ref,
-    AppLocalizations l10n,
-  ) {
-    final updateState = ref.watch(appUpdateProvider);
-    final isChecking = updateState is AppUpdateChecking;
-
+  /// 构建低频入口区域。
+  Widget _buildOtherSection(BuildContext context, AppLocalizations l10n) {
     return _buildSection(
       context,
-      title: l10n.about,
+      title: l10n.other,
       children: [
         ListTile(
           leading: _settingsThemedSvgIcon(context, 'assets/icon/group.svg'),
@@ -609,12 +595,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             final uri = runtimeEndpointRouter.apiUri(path);
             await launchUrl(uri);
           },
-        ),
-        ListTile(
-          leading: _settingsThemedSvgIcon(context, 'assets/icon/feedback.svg'),
-          title: Text(l10n.writeFeedback),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => launchUrl(Uri.parse('mailto:support@echo-loop.top')),
         ),
         if (showsRatingEntry(defaultTargetPlatform, clientDistribution))
           ListTile(
@@ -629,68 +609,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ListTile(
-          leading: _settingsThemedSvgIcon(context, 'assets/icon/help.svg'),
-          title: const Text('FAQ'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => launchUrl(
-            Uri.parse(_faqUrl),
-            mode: LaunchMode.externalApplication,
+          leading: SvgPicture.asset(
+            'assets/icon/app-icon.svg',
+            width: _settingsSvgIconExtent,
+            height: _settingsSvgIconExtent,
           ),
-        ),
-        ListTile(
-          leading: _settingsThemedSvgIcon(context, 'assets/icon/refresh.svg'),
-          title: Text(l10n.checkForUpdate),
-          trailing: isChecking
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.chevron_right),
-          onTap: isChecking ? null : () => _checkForUpdate(context, ref, l10n),
-        ),
-        ListTile(
-          leading: _settingsSvgIcon('assets/icon/documents.svg'),
-          title: Text(l10n.termsOfService),
+          title: Text(l10n.aboutEchoLoop),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => launchUrl(Uri.parse('https://www.echo-loop.top/terms')),
-        ),
-        ListTile(
-          leading: _settingsThemedSvgIcon(context, 'assets/icon/lock.svg'),
-          title: Text(l10n.privacyPolicy),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () =>
-              launchUrl(Uri.parse('https://www.echo-loop.top/privacy')),
-        ),
-        ListTile(
-          leading: SizedBox(
-            width: _settingsLeadingIconExtent,
-            height: _settingsLeadingIconExtent,
-            child: Center(
-              child: FaIcon(
-                FontAwesomeIcons.github,
-                size: _settingsBrandIconExtent,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => Theme(
+                data: Theme.of(context),
+                child: const AboutEchoLoopScreen(),
               ),
             ),
           ),
-          title: Text(l10n.viewSourceCode),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () =>
-              launchUrl(Uri.parse('https://github.com/echo-loop/Echo-Loop/')),
         ),
       ],
     );
   }
 
-  /// 版本号标签，置于设置页最底部。
-  /// 连续点击可解锁开发者选项。
+  /// 版本号保留在设置首页底部；连续点击可解锁开发者选项。
   Widget _buildVersionLabel(
     BuildContext context,
     WidgetRef ref,
     AppLocalizations l10n,
   ) {
-    final versionDisplay = ref.watch(packageInfoProvider).version;
-
+    final packageInfo = ref.watch(packageInfoProvider);
+    final buildNumber = packageInfo.buildNumber;
+    final version = int.tryParse(buildNumber) == null
+        ? packageInfo.version
+        : '${packageInfo.version}+$buildNumber';
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _handleVersionTap(context, ref, l10n),
@@ -698,9 +647,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: Text(
-            kReleaseMode
-                ? 'Version $versionDisplay'
-                : 'Version $versionDisplay (Debug)',
+            kReleaseMode ? 'Version $version' : 'Version $version (Debug)',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -710,18 +657,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  /// 连续点击版本号解锁开发者选项。
-  ///
-  /// 两次点击间隔超过 1 秒重置计数。
-  /// 第 4 次起显示剩余次数提示，第 7 次解锁。
-  /// 已解锁时点击提示"已开启"。
   void _handleVersionTap(
     BuildContext context,
     WidgetRef ref,
     AppLocalizations l10n,
   ) {
     if (ref.read(showDeveloperOptionsProvider)) return;
-
     final now = DateTime.now();
     if (_lastDevTap != null &&
         now.difference(_lastDevTap!) > const Duration(seconds: 1)) {
@@ -729,46 +670,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     _lastDevTap = now;
     _devTapCount++;
-
     if (_devTapCount >= 7) {
       _devTapCount = 0;
       ref.read(showDeveloperOptionsProvider.notifier).setEnabled(true);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(l10n.developerOptionsEnabled)));
-    }
-  }
-
-  /// 手动检查更新
-  Future<void> _checkForUpdate(
-    BuildContext context,
-    WidgetRef ref,
-    AppLocalizations l10n,
-  ) async {
-    final result = await ref.read(appUpdateProvider.notifier).manualCheck();
-    if (!context.mounted) return;
-
-    if (result.type == AppUpdateType.none || result.info == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.info == null ? l10n.checkUpdateFailed : l10n.alreadyLatest,
-          ),
-        ),
-      );
-    } else {
-      final isForce = result.type == AppUpdateType.forceUpdate;
-      final downloadUrl = AppUpdate.getDownloadUrl(result.info!);
-      final launcher = AppUpdateLauncher();
-      showAppUpdateDialog(
-        context: context,
-        info: result.info!,
-        isForceUpdate: isForce,
-        downloadUrl: downloadUrl,
-        onUpdate: () =>
-            launcher.launch(info: result.info!, primaryUrl: downloadUrl),
-        onDismiss: () => ref.read(appUpdateProvider.notifier).dismiss(),
-      );
     }
   }
 

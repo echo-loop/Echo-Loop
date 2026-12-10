@@ -2430,7 +2430,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wordAiWordFamily => 'Word Family';
 
   @override
-  String get storage => 'Other';
+  String get storage => 'Data & Storage';
+
+  @override
+  String get other => 'Other';
+
+  @override
+  String get aboutEchoLoop => 'About Echo Loop';
+
+  @override
+  String get helpAndSupport => 'Help & Support';
+
+  @override
+  String get appInformation => 'App Information';
 
   @override
   String get clearCache => 'Clear Cache';

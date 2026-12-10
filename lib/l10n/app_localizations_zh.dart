@@ -2316,7 +2316,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wordAiWordFamily => '词族扩展';
 
   @override
-  String get storage => '其它';
+  String get storage => '数据';
+
+  @override
+  String get other => '其它';
+
+  @override
+  String get aboutEchoLoop => '关于 Echo Loop';
+
+  @override
+  String get helpAndSupport => '帮助与支持';
+
+  @override
+  String get appInformation => '应用信息';
 
   @override
   String get clearCache => '清除缓存';

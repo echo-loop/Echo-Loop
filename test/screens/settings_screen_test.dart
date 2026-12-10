@@ -225,19 +225,21 @@ void main() {
         expect(findSvgAsset('assets/icon/play-pause.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/locale-1.svg'), findsOneWidget);
 
-        await tester.scrollUntilVisible(find.text('About'), 200);
+        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+        await tester.pumpAndSettle();
+        expect(findSvgAsset('assets/icon/diskette.svg'), findsOneWidget);
+        expect(findSvgAsset('assets/icon/trash-bin.svg'), findsOneWidget);
+
+        await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.pumpAndSettle();
+        expect(findSvgAsset('assets/icon/group.svg'), findsOneWidget);
+        await tester.tap(find.text('About Echo Loop'));
         await tester.pumpAndSettle();
         expect(findSvgAsset('assets/icon/refresh.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/documents.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/lock.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/feedback.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/help.svg'), findsOneWidget);
-        expect(findSvgAsset('assets/icon/group.svg'), findsOneWidget);
-
-        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
-        await tester.pumpAndSettle();
-        expect(findSvgAsset('assets/icon/diskette.svg'), findsOneWidget);
-        expect(findSvgAsset('assets/icon/trash-bin.svg'), findsOneWidget);
 
         for (final emoji in [
           '👤',
@@ -278,19 +280,14 @@ void main() {
         );
         expect(paletteIcon.colorFilter, isNull);
 
-        const visibleAssets = [
+        const homeAssets = [
           'assets/icon/account-1.svg',
           'assets/icon/speak.svg',
           'assets/icon/play-pause.svg',
-          'assets/icon/refresh.svg',
-          'assets/icon/lock.svg',
-          'assets/icon/feedback.svg',
-          'assets/icon/group.svg',
-          'assets/icon/help.svg',
           'assets/icon/trash-bin.svg',
         ];
 
-        for (final asset in visibleAssets) {
+        for (final asset in homeAssets) {
           await tester.scrollUntilVisible(findSvgAsset(asset), 200);
           await tester.pumpAndSettle();
           final icon = tester.widget<SvgPicture>(findSvgAsset(asset));
@@ -300,28 +297,83 @@ void main() {
             reason: asset,
           );
         }
+
+        await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.tap(find.text('About Echo Loop'));
+        await tester.pumpAndSettle();
+        const aboutAssets = [
+          'assets/icon/refresh.svg',
+          'assets/icon/lock.svg',
+          'assets/icon/feedback.svg',
+          'assets/icon/help.svg',
+        ];
+        for (final asset in aboutAssets) {
+          final icon = tester.widget<SvgPicture>(findSvgAsset(asset));
+          expect(
+            icon.colorFilter,
+            ColorFilter.mode(expectedColor, BlendMode.srcIn),
+            reason: asset,
+          );
+        }
       });
 
-      testWidgets('显示关于信息区域', (tester) async {
+      testWidgets('设置首页显示精简入口，关于信息收纳在二级页面', (tester) async {
         await tester.pumpWidget(
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('Open Source Project'), 200);
+        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
         await tester.pumpAndSettle();
 
-        expect(find.text('About'), findsOneWidget);
+        expect(find.text('Data & Storage'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.pumpAndSettle();
+        expect(find.text('Other'), findsOneWidget);
+        expect(find.text('Join Community'), findsOneWidget);
+        expect(
+          tester
+              .widget<SvgPicture>(findSvgAsset('assets/icon/app-icon.svg'))
+              .colorFilter,
+          isNull,
+        );
+        expect(find.text('FAQ'), findsNothing);
+        expect(find.text('Write Feedback'), findsNothing);
+
+        await tester.tap(find.text('About Echo Loop'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Help & Support'), findsOneWidget);
+        expect(find.text('App Information'), findsOneWidget);
+        expect(find.text('Echo'), findsNothing);
+        expect(find.text('Echo Loop'), findsOneWidget);
         expect(find.text('Terms of Service'), findsOneWidget);
         expect(find.text('Privacy Policy'), findsOneWidget);
         expect(find.text('FAQ'), findsOneWidget);
         expect(find.text('Write Feedback'), findsOneWidget);
-        expect(find.text('Join Community'), findsOneWidget);
         expect(find.text('Open Source Project'), findsOneWidget);
-        expect(find.text('github.com/echo-loop/Echo-Loop'), findsNothing);
-        // 版本标签在页面底部，需要滚动到可见
-        await tester.scrollUntilVisible(find.textContaining('Version'), 200);
+        await tester.scrollUntilVisible(
+          find.text('Version 1.0.0+1 (Debug)'),
+          200,
+        );
+        expect(find.text('Version 1.0.0+1 (Debug)'), findsOneWidget);
+        expect(
+          tester.getCenter(find.text('Version 1.0.0+1 (Debug)')).dy,
+          greaterThan(tester.getCenter(find.text('Open Source Project')).dy),
+        );
+        expect(
+          tester
+              .widget<SvgPicture>(findSvgAsset('assets/icon/documents.svg'))
+              .colorFilter,
+          isNull,
+        );
+
+        await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.text('Version 1.0.0 (Debug)'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Version 1.0.0+1 (Debug)'),
+          200,
+        );
+        expect(find.text('Version 1.0.0+1 (Debug)'), findsOneWidget);
       });
 
       testWidgets('iOS 显示评价我们入口', (tester) async {
@@ -649,6 +701,81 @@ void main() {
         expect(find.text('Time Machine'), findsNothing);
       });
 
+      testWidgets('连续点击设置首页版本号可开启开发者选项', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: buildOverrides(showDeveloperOptions: false),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Version 1.0.0+1 (Debug)'),
+          200,
+        );
+
+        for (var tap = 0; tap < 7; tap++) {
+          await tester.tap(find.text('Version 1.0.0+1 (Debug)'));
+        }
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Developer'), 200);
+
+        expect(find.text('Developer'), findsOneWidget);
+      });
+
+      testWidgets('版本号显示在开发者选项之前', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Version 1.0.0+1 (Debug)'),
+          200,
+        );
+        await tester.scrollUntilVisible(find.text('Developer'), 200);
+
+        expect(
+          tester.getCenter(find.text('Version 1.0.0+1 (Debug)')).dy,
+          lessThan(tester.getCenter(find.text('Developer')).dy),
+        );
+      });
+
+      testWidgets('平台返回非数字构建号时版本展示不会重复', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: buildOverrides(
+              showDeveloperOptions: false,
+              packageInfo: PackageInfo(
+                appName: 'Echo Loop',
+                packageName: 'top.echo-loop',
+                version: '1.1.0',
+                buildNumber: '1.1.0',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.tap(find.text('About Echo Loop'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Version 1.1.0 (Debug)'),
+          200,
+        );
+        expect(find.text('Version 1.1.0 (Debug)'), findsOneWidget);
+        expect(find.text('Version 1.1.0+1.1.0 (Debug)'), findsNothing);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Version 1.1.0 (Debug)'),
+          200,
+        );
+        expect(find.text('Version 1.1.0 (Debug)'), findsOneWidget);
+        expect(find.text('Version 1.1.0+1.1.0 (Debug)'), findsNothing);
+      });
+
       testWidgets('开发者区域仅保留选定工具，已删除功能不再出现', (tester) async {
         await tester.pumpWidget(
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
@@ -740,7 +867,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('About Echo Loop'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('FAQ'));
         await tester.pump();
