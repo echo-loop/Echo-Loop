@@ -225,6 +225,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('word:null'), findsOneWidget);
   });
+
+  testWidgets("拆分缩写时间戳（let / ' / s）时仍逐词高亮 let's", (tester) async {
+    const contractionTimestamps = [
+      WordTimestamp(
+        word: 'let',
+        startTime: Duration(milliseconds: 100),
+        endTime: Duration(milliseconds: 200),
+      ),
+      WordTimestamp(
+        word: "'",
+        startTime: Duration(milliseconds: 200),
+        endTime: Duration(milliseconds: 250),
+      ),
+      WordTimestamp(
+        word: 's',
+        startTime: Duration(milliseconds: 250),
+        endTime: Duration(milliseconds: 300),
+      ),
+      WordTimestamp(
+        word: 'get',
+        startTime: Duration(milliseconds: 300),
+        endTime: Duration(milliseconds: 500),
+      ),
+    ];
+    final positions = StreamController<Duration>.broadcast();
+    final playbackStatuses =
+        StreamController<WordHighlightPlaybackStatus>.broadcast();
+    addTearDown(positions.close);
+    addTearDown(playbackStatuses.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: dedupeOverrides([
+          appSettingsProvider.overrideWith(_TestSettings.enabledSettings),
+          wordTimestampsProvider(
+            'audio',
+          ).overrideWith((ref) async => contractionTimestamps),
+        ]),
+        child: MaterialApp(
+          home: Scaffold(
+            body: WordHighlightBuilder(
+              text: "let's get",
+              binding: _binding(
+                positions.stream,
+                playbackStatusStream: playbackStatuses.stream,
+              ),
+              builder: (context, index) => Text('word:$index'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    playbackStatuses.add(WordHighlightPlaybackStatus.playing);
+    positions.add(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    expect(find.text('word:0'), findsOneWidget);
+
+    positions.add(const Duration(milliseconds: 230));
+    await tester.pumpAndSettle();
+    expect(find.text('word:0'), findsOneWidget);
+
+    positions.add(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('word:1'), findsOneWidget);
+  });
 }
 
 WordHighlightBinding _binding(
