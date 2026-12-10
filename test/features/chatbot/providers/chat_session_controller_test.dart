@@ -17,12 +17,15 @@ import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
+import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
+import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../helpers/mock_providers.dart';
@@ -110,6 +113,10 @@ void main() {
 
   late _RecordingTrialUsage trialUsage;
 
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   /// 构造容器：默认已登录 + 免费 + 放行。
   ///
   /// supabaseSessionProvider 是 StreamProvider（`Stream.value` 异步 emit）；
@@ -124,17 +131,23 @@ void main() {
     bool holdListener = true,
   }) async {
     trialUsage = _RecordingTrialUsage();
+    final preferences = await SharedPreferences.getInstance();
     final container = ProviderContainer(
       overrides: dedupeOverrides([
         analyticsOverride(),
         chatApiClientProvider.overrideWithValue(api),
         isAuthenticatedProvider.overrideWithValue(authenticated),
-        supabaseSessionProvider.overrideWithValue(AsyncData<Session?>(hasSession ? _session() : null)),
+        supabaseSessionProvider.overrideWithValue(
+          AsyncData<Session?>(hasSession ? _session() : null),
+        ),
         subscriptionControllerProvider.overrideWith(
           () => _FixedSubscription(subscription),
         ),
         freeAllowancePolicyProvider.overrideWithValue(policy),
         aiTrialUsageProvider.overrideWith(() => trialUsage),
+        aiQuotaLimitStoreProvider.overrideWithValue(
+          AiQuotaLimitStore(preferences),
+        ),
         appSettingsProvider.overrideWith(
           () =>
               TestAppSettings(const AppSettingsState(nativeLanguage: 'zh-CN')),
@@ -234,6 +247,11 @@ void main() {
     expect(st(c).messages.last.status, ChatMessageStatus.quotaBlocked);
     expect(st(c).gate, ChatGate.none);
     expect(trialUsage.consumeCount, 0);
+
+    await ctrl(c).send('retry after quota rejection');
+
+    expect(api.callCount, 1);
+    expect(st(c).gate, ChatGate.quotaExceeded);
   });
 
   test('后端 402 quota_exceeded + limit=0 → 消息保留免费版不支持原因', () async {

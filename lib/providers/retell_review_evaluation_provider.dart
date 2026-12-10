@@ -29,7 +29,7 @@ enum RetellReviewEvaluationPhase { idle, loading, streaming, completed, failed }
 /// 当前录音 attempt 对应的评估 UI 状态。
 ///
 /// [errorCode] 取值：`auth_required`（未登录 / 后端 401）、`quota_exceeded`
-/// （本地闸门未过 / 后端 402）、`audio_preparation_failed`、`audio_too_large`、
+/// （本地权益门禁 / 后端 402）、`audio_preparation_failed`、`audio_too_large`、
 /// `stream_failed`、`request_failed`、`transcription_quota_exceeded`（云端转录额度，后端 402）。
 /// 文案与出路见 `retell_review_sheet.dart`。
 class RetellReviewEvaluationState {
@@ -106,8 +106,8 @@ class RetellReviewEvaluationController
       return;
     }
 
-    // 闸门与 AI 转录 / 对话同一套，且必须早于音频转码与 2MB 上传：撞墙时既不烧
-    // 本地转码算力，也不占上行带宽。额度的唯一权威仍是后端 402。
+    // 本地只检查功能权益；可变额度由后端在请求时裁决，避免旧的持久化拒绝记录
+    // 在套餐额度调整后继续阻止用户使用。
     final accessToken = ref.read(supabaseSessionProvider).value?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       AppLogger.log('RetellReview', '评估需要登录态，未取到 access token');
@@ -116,20 +116,14 @@ class RetellReviewEvaluationController
     }
     final userId = ref.read(subscriptionIdentityProvider).userId;
     final quotaStore = ref.read(aiQuotaLimitStoreProvider);
-    AiQuotaRejection? activeQuotaRejection;
-    if (userId != null) {
-      await quotaStore.clearExpiredResets(userId);
-      activeQuotaRejection = quotaStore.activeRejection(
-        userId,
-        PremiumFeature.aiRetellReview,
-      );
-      if (ref.read(subscriptionControllerProvider).isActive &&
-          activeQuotaRejection?.isPaidPlan != true) {
-        await quotaStore.clearReset(userId, PremiumFeature.aiRetellReview);
-        activeQuotaRejection = null;
-      }
-    }
-    if (activeQuotaRejection != null) {
+    final activeQuotaRejection = userId == null
+        ? null
+        : quotaStore.activeRejection(userId, PremiumFeature.aiRetellReview);
+    if (userId != null &&
+        ref.read(subscriptionControllerProvider).isActive &&
+        activeQuotaRejection?.isPaidPlan != true) {
+      await quotaStore.clearReset(userId, PremiumFeature.aiRetellReview);
+    } else if (activeQuotaRejection != null) {
       _failFast(
         attemptKey,
         'quota_exceeded',
@@ -214,26 +208,23 @@ class RetellReviewEvaluationController
               ? responseData['code']
               : null;
           // 只有实际触顶才需要回源对账；套餐门禁与功能禁用是配置结果。
-          if (responseCode == 'quota_exceeded') {
+          if (responseCode == null || responseCode == 'quota_exceeded') {
             ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
           }
           final rejection = AiQuotaRejection.fromResponseData(responseData);
-          if (responseCode == 'quota_exceeded' && rejection.resetAt != null) {
+          if (responseCode == null ||
+              responseCode == 'quota_exceeded' ||
+              responseCode == 'paid_required' ||
+              responseCode == 'feature_disabled') {
             final userId = ref.read(subscriptionIdentityProvider).userId;
             if (userId != null) {
-              try {
-                await ref
-                    .read(aiQuotaLimitStoreProvider)
-                    .recordResetAt(
-                      userId,
-                      PremiumFeature.aiRetellReview,
-                      rejection.resetAt!,
-                      reason: rejection.reason,
-                      plan: rejection.plan,
-                    );
-              } on Object catch (cacheError) {
-                AppLogger.log('RetellReview', '额度重置时间缓存失败: $cacheError');
-              }
+              await ref
+                  .read(aiQuotaLimitStoreProvider)
+                  .recordRejection(
+                    userId,
+                    PremiumFeature.aiRetellReview,
+                    rejection,
+                  );
             }
           }
           _setFailure(

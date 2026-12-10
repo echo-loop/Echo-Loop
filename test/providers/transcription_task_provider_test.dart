@@ -18,6 +18,9 @@ import 'package:echo_loop/database/app_database.dart' as db;
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/audio_import/audio_finalization_service.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
+import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
+import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart'
     show entitlementQuotaDivergenceHandlerProvider;
 import 'package:echo_loop/features/audio_import/audio_import_models.dart';
@@ -123,6 +126,8 @@ ProviderContainer _createContainer({
   TranscriptionAudioExtractor? audioExtractor,
   List<AudioItem>? audioItems,
   void Function(String context)? quotaDivergenceHandler,
+  AiQuotaLimitStore? quotaLimitStore,
+  String? userId,
 }) {
   final overrides = <Override>[
     transcriptionApiClientProvider.overrideWithValue(mockApi),
@@ -134,6 +139,12 @@ ProviderContainer _createContainer({
       quotaDivergenceHandler ?? (_) {},
     ),
     analyticsOverride(),
+    if (quotaLimitStore != null)
+      aiQuotaLimitStoreProvider.overrideWithValue(quotaLimitStore),
+    if (userId != null)
+      subscriptionIdentityProvider.overrideWithValue(
+        SubscriptionIdentity(userId: userId),
+      ),
   ];
   if (finalizationService != null) {
     overrides.add(
@@ -602,6 +613,9 @@ void main() {
     });
 
     test('后端 402（本月额度用尽）→ 进入 TranscriptionQuotaExceeded 状态', () async {
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      final quotaStore = AiQuotaLimitStore(preferences);
       final audioItem = _testAudioItem(audioSha256: 'abc123');
 
       when(() => mockFileOps.computeSha256(any()))
@@ -658,6 +672,8 @@ void main() {
         database: database,
         audioItems: [audioItem],
         quotaDivergenceHandler: quotaSignals.add,
+        quotaLimitStore: quotaStore,
+        userId: 'transcription-user',
       );
       await _seedAudioRows(database, [audioItem]);
       final notifier = container.read(
@@ -678,6 +694,21 @@ void main() {
       );
       // E7：402 触发权益分歧收敛信号。
       expect(quotaSignals, ['transcription']);
+
+      await notifier.startTranscription(audioItem, 'en', accessToken: 'token');
+
+      verify(
+        () => mockApi.submitTranscription(
+          sha256: any(named: 'sha256'),
+          fileName: any(named: 'fileName'),
+          objectName: any(named: 'objectName'),
+          publicUrl: any(named: 'publicUrl'),
+          mimeType: any(named: 'mimeType'),
+          fileSize: any(named: 'fileSize'),
+          language: any(named: 'language'),
+          accessToken: any(named: 'accessToken'),
+        ),
+      ).called(1);
       container.dispose();
     });
 

@@ -19,9 +19,11 @@ import '../../../services/app_logger.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../subscription/models/premium_feature.dart';
 import '../../subscription/models/ai_quota_rejection.dart';
+import '../../subscription/providers/ai_quota_limit_provider.dart';
 import '../../subscription/providers/ai_trial_usage_provider.dart';
 import '../../subscription/providers/feature_access_provider.dart';
 import '../../subscription/providers/subscription_controller.dart';
+import '../../subscription/providers/subscription_identity.dart';
 import '../models/chat_message.dart';
 import '../models/chat_role.dart';
 import '../models/chatbot_config.dart';
@@ -157,6 +159,22 @@ class ChatSessionController extends _$ChatSessionController {
       state = state.copyWith(gate: ChatGate.quotaExceeded);
       return;
     }
+    final userId = ref.read(subscriptionIdentityProvider).userId;
+    if (userId != null) {
+      final quotaStore = ref.read(aiQuotaLimitStoreProvider);
+      final rejection = quotaStore.activeRejection(
+        userId,
+        PremiumFeature.aiChat,
+      );
+      if (rejection != null &&
+          ref.read(subscriptionControllerProvider).isActive &&
+          !rejection.isPaidPlan) {
+        await quotaStore.clearReset(userId, PremiumFeature.aiChat);
+      } else if (rejection != null) {
+        state = state.copyWith(gate: ChatGate.quotaExceeded);
+        return;
+      }
+    }
 
     // 2) 追加 user(done) + assistant 占位(streaming)，清闸门。
     final now = clock.now();
@@ -226,6 +244,17 @@ class ChatSessionController extends _$ChatSessionController {
       );
     } catch (e) {
       if (_disposed || seq != _seq) return;
+      if (e is DioException && e.response?.statusCode == 402) {
+        final userId = ref.read(subscriptionIdentityProvider).userId;
+        if (userId != null) {
+          final rejection = _quotaRejectionFor(e);
+          if (rejection != null) {
+            await ref
+                .read(aiQuotaLimitStoreProvider)
+                .recordRejection(userId, PremiumFeature.aiChat, rejection);
+          }
+        }
+      }
       final status = _mapRunError(e);
       final quotaReason = _quotaReasonFor(e);
       final quotaRejection = _quotaRejectionFor(e);

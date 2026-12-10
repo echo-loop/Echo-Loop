@@ -3,6 +3,13 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
+import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
+import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
+import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
+import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
+    show sharedPreferencesProvider;
 import 'package:echo_loop/features/usage/usage_counters.dart';
 import 'package:echo_loop/features/usage/usage_event.dart';
 import 'package:echo_loop/features/usage/usage_providers.dart';
@@ -17,9 +24,15 @@ import 'package:echo_loop/services/dictionary/dictionary_source.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/mock_providers.dart';
+
+class _FreeSubscription extends SubscriptionController {
+  @override
+  EntitlementState build() => const EntitlementState.free();
+}
 
 /// 记录 record 事件的 tracker 桩，用于断言成功计数是否被触发
 class _RecordingUsageTracker implements UsageTracker {
@@ -52,12 +65,14 @@ class _FakeAiSource extends AiDictionarySource {
 
   final DictionaryLookupResult? result;
   final Object? error;
+  int lookupCalls = 0;
 
   @override
   Stream<DictionaryLookupResult?> lookupStream(
     DictionaryLookupRequest request, {
     CancelToken? cancelToken,
   }) async* {
+    lookupCalls++;
     if (error != null) throw error!;
     yield result;
   }
@@ -175,11 +190,18 @@ Session _session(String accessToken) => Session(
 void main() {
   // 让 build() 里的 Future.microtask 跑完
   Future<void> pump() => Future<void>.delayed(Duration.zero);
+  late SharedPreferences preferences;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    preferences = await SharedPreferences.getInstance();
+  });
 
   ProviderContainer makeContainer(
     Map<String, DictionarySource> sources, {
     String defaultId = 'a',
     bool authenticated = true,
+    String? userId,
   }) {
     final c = ProviderContainer(
       overrides: dedupeOverrides([
@@ -192,6 +214,15 @@ void main() {
             targetLanguage: 'zh-CN',
           ),
         ),
+        aiQuotaLimitStoreProvider.overrideWithValue(
+          AiQuotaLimitStore(preferences),
+        ),
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        subscriptionControllerProvider.overrideWith(_FreeSubscription.new),
+        if (userId != null)
+          subscriptionIdentityProvider.overrideWithValue(
+            SubscriptionIdentity(userId: userId),
+          ),
       ]),
     );
     addTearDown(c.dispose);
@@ -321,6 +352,11 @@ void main() {
             targetLanguage: 'zh-CN',
           );
         }),
+        aiQuotaLimitStoreProvider.overrideWithValue(
+          AiQuotaLimitStore(preferences),
+        ),
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        subscriptionControllerProvider.overrideWith(_FreeSubscription.new),
         usageTrackerProvider.overrideWithValue(_RecordingUsageTracker()),
       ]),
     );
@@ -406,6 +442,33 @@ void main() {
       c.read(dictionaryLookupControllerProvider('run')).current,
       isA<LookupQuotaExceeded>(),
     );
+  });
+
+  test('AI 词典 402 后本进程重试不再访问后端', () async {
+    final source = _FakeAiSource(
+      error: DioException(
+        requestOptions: RequestOptions(path: '/api/v2/ai/dictionary'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v2/ai/dictionary'),
+          statusCode: 402,
+          data: {'code': 'quota_exceeded'},
+        ),
+      ),
+    );
+    final container = makeContainer(
+      {'ai': source},
+      defaultId: 'ai',
+      userId: 'dictionary-user',
+    );
+    final controller = start(container, 'run');
+    await pump();
+
+    expect(controller.state.current, isA<LookupQuotaExceeded>());
+    controller.retry();
+    await pump();
+
+    expect(source.lookupCalls, 1);
+    expect(controller.state.current, isA<LookupQuotaExceeded>());
   });
 
   test('后端 402 quota_exceeded + limit=0 → 免费版不支持原因', () async {

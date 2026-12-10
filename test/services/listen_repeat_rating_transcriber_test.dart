@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
@@ -83,6 +84,50 @@ void main() {
       ),
     );
     expect(reconciled, ['listenRepeat']);
+  });
+
+  test('后端额度拒绝只阻断当前进程，重启后重新请求', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = AiQuotaLimitStore(prefs);
+    final rejection = AiQuotaRejection(
+      resetAt: DateTime.now().toUtc().add(const Duration(days: 20)),
+      plan: 'paid',
+    );
+    final rejectedClient = FakeListenRepeatTranscriptionClient(
+      failure: ListenRepeatTranscriptionFailure.quotaExceeded,
+      quotaRejection: rejection,
+    );
+    final transcriber = transcriberWith(
+      client: rejectedClient,
+      userId: 'user-1',
+      isPremium: true,
+      quotaLimitStore: store,
+    );
+
+    await expectLater(
+      transcriber.transcribe('a.caf'),
+      throwsA(isA<ListenRepeatTranscriptionException>()),
+    );
+    await expectLater(
+      transcriber.transcribe('b.caf'),
+      throwsA(isA<ListenRepeatTranscriptionException>()),
+    );
+    expect(rejectedClient.calls, 1);
+
+    final afterRestart = AiQuotaLimitStore(prefs);
+    final acceptedClient = FakeListenRepeatTranscriptionClient(
+      transcript: 'hello',
+    );
+    final afterRestartTranscriber = transcriberWith(
+      client: acceptedClient,
+      userId: 'user-1',
+      isPremium: true,
+      quotaLimitStore: afterRestart,
+    );
+
+    expect(await afterRestartTranscriber.transcribe('c.caf'), 'hello');
+    expect(acceptedClient.calls, 1);
   });
 
   test('额度重置前本地拦截自动识别请求', () async {

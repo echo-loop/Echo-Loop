@@ -129,16 +129,14 @@ class ListenRepeatRatingTranscriber {
         _reconcileQuotaDivergence();
         final rejection = error.quotaRejection;
         final userId = _readUserId?.call();
-        if (rejection?.resetAt != null && userId != null) {
+        if (rejection != null && userId != null) {
           final store = _readQuotaLimitStore?.call();
           if (store != null) {
             try {
-              await store.recordResetAt(
+              await store.recordRejection(
                 userId,
                 PremiumFeature.aiListenRepeat,
-                rejection!.resetAt!,
-                reason: rejection.reason,
-                plan: rejection.plan,
+                rejection,
               );
             } on Object catch (cacheError) {
               AppLogger.log(
@@ -158,7 +156,6 @@ class ListenRepeatRatingTranscriber {
     if (userId == null) return null;
     final store = _readQuotaLimitStore?.call();
     if (store == null) return null;
-    await store.clearExpiredResets(userId);
     final rejection = store.activeRejection(
       userId,
       PremiumFeature.aiListenRepeat,

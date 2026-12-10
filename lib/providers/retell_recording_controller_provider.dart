@@ -856,23 +856,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
         : null;
     if (statusCode == 402) {
       ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
-      if (quotaRejection?.resetAt != null) {
-        final userId = ref.read(subscriptionIdentityProvider).userId;
-        if (userId != null) {
-          try {
-            await ref
-                .read(aiQuotaLimitStoreProvider)
-                .recordResetAt(
-                  userId,
-                  PremiumFeature.aiRetellReview,
-                  quotaRejection!.resetAt!,
-                  reason: quotaRejection.reason,
-                  plan: quotaRejection.plan,
-                );
-          } on Object catch (cacheError) {
-            AppLogger.log('RetellRec', '额度重置时间缓存失败: $cacheError');
-          }
-        }
+      if (quotaRejection != null) {
+        await _cacheRetellReviewQuotaRejection(quotaRejection);
       }
     }
     AppLogger.log(
@@ -893,18 +878,31 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
   Future<AiQuotaRejection?> _activeRetellReviewQuotaRejection() async {
     final userId = ref.read(subscriptionIdentityProvider).userId;
     if (userId == null) return null;
-    final store = ref.read(aiQuotaLimitStoreProvider);
-    await store.clearExpiredResets(userId);
-    final rejection = store.activeRejection(
-      userId,
-      PremiumFeature.aiRetellReview,
-    );
+    final rejection = ref
+        .read(aiQuotaLimitStoreProvider)
+        .activeRejection(userId, PremiumFeature.aiRetellReview);
     if (ref.read(subscriptionControllerProvider).isActive &&
         rejection?.isPaidPlan != true) {
-      await store.clearReset(userId, PremiumFeature.aiRetellReview);
+      await ref
+          .read(aiQuotaLimitStoreProvider)
+          .clearReset(userId, PremiumFeature.aiRetellReview);
       return null;
     }
     return rejection;
+  }
+
+  Future<void> _cacheRetellReviewQuotaRejection(
+    AiQuotaRejection rejection,
+  ) async {
+    final userId = ref.read(subscriptionIdentityProvider).userId;
+    if (userId == null) return;
+    try {
+      await ref
+          .read(aiQuotaLimitStoreProvider)
+          .recordRejection(userId, PremiumFeature.aiRetellReview, rejection);
+    } on Object catch (error) {
+      AppLogger.log('RetellRec', '复述评估额度记录失败: $error');
+    }
   }
 
   double _basicRatingScore(RetellReviewBasicRating rating) => switch (rating) {
@@ -1028,7 +1026,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       final cachedQuotaRejection = await _activeRetellReviewQuotaRejection();
       if (cachedQuotaRejection != null) {
         _realtimeQuotaRejection = cachedQuotaRejection;
-        AppLogger.log('RetellRec', '实时 ASR 额度重置前跳过会话申请');
+        AppLogger.log('RetellRec', '本次运行内复述额度已拒绝，跳过实时 ASR 请求');
         return;
       }
       final connectionFuture = ref
@@ -1044,7 +1042,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
           final quotaRejection = error.quotaRejection;
           if (quotaRejection != null) {
             _realtimeQuotaRejection = quotaRejection;
-            unawaited(_cacheRealtimeQuotaRejection(quotaRejection));
+            ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
+            unawaited(_cacheRetellReviewQuotaRejection(quotaRejection));
             return;
           }
           _isStopping = true;
@@ -1094,26 +1093,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       AppLogger.log('RetellRec', 'ASR 路径=realtime entitlement=premium');
     } on Object catch (error) {
       AppLogger.log('RetellRec', '实时会话启动异常: ${error.runtimeType}');
-    }
-  }
-
-  Future<void> _cacheRealtimeQuotaRejection(AiQuotaRejection rejection) async {
-    ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
-    final resetAt = rejection.resetAt;
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (resetAt == null || userId == null) return;
-    try {
-      await ref
-          .read(aiQuotaLimitStoreProvider)
-          .recordResetAt(
-            userId,
-            PremiumFeature.aiRetellReview,
-            resetAt,
-            reason: rejection.reason,
-            plan: rejection.plan,
-          );
-    } on Object catch (error) {
-      AppLogger.log('RetellRec', '实时识别额度重置时间缓存失败: $error');
     }
   }
 

@@ -231,15 +231,14 @@ class SentenceAiNotifier {
   /// L3 成功后调用：消耗一次免费试用（实现内部对会员不计数）。
   final void Function(PremiumFeature feature)? _onConsumeTrial;
 
-  /// L3 请求前调用：清理过期 reset、会员清 reset；自动加载可选择尊重本地
-  /// reset 并提前阻断，用户主动点击始终进入后端裁决。
+  /// L3 请求前调用：检查当前进程内是否已收到该功能的后端额度拒绝。
   final Future<void> Function(
     PremiumFeature feature, {
     required bool respectLocalQuotaReset,
   })?
   _beforeApiRequest;
 
-  /// 后端返回 quota exceeded 后记录 resetAt。
+  /// 后端返回额度拒绝后记录进程内拒绝状态。
   final Future<void> Function(
     PremiumFeature feature,
     AiQuotaRejection rejection,
@@ -250,7 +249,7 @@ class SentenceAiNotifier {
   /// 由订阅层立即回源对账。与 [_onQuotaExceeded] 不同，本回调不依赖 resetAt。
   final void Function(PremiumFeature feature)? _onBackendQuotaRejected;
 
-  /// 后端请求成功后清除该功能 reset，说明用户当前已经恢复可用额度。
+  /// 后端请求成功后清除该功能的进程内拒绝状态。
   final Future<void> Function(PremiumFeature feature)? _onApiSucceeded;
 
   /// L1 内存缓存
@@ -976,9 +975,7 @@ class SentenceAiNotifier {
       _onBackendQuotaRejected?.call(feature);
     }
     final rejection = AiQuotaRejection.fromResponseData(data);
-    if (rejection.resetAt != null) {
-      await _onQuotaExceeded?.call(feature, rejection);
-    }
+    await _onQuotaExceeded?.call(feature, rejection);
     return AiFeatureQuotaExceededException(
       feature: feature,
       resetAt: rejection.resetAt,
@@ -1012,9 +1009,8 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
     beforeApiRequest: (feature, {required respectLocalQuotaReset}) async {
       final userId = ref.read(subscriptionIdentityProvider).userId;
       if (userId == null) return;
+      // 保留 respectLocalQuotaReset 调用参数兼容性；所有请求统一遵守进程内缓存。
       final store = ref.read(aiQuotaLimitStoreProvider);
-      await store.clearExpiredResets(userId);
-      if (!respectLocalQuotaReset) return;
       final rejection = store.activeRejection(userId, feature);
       if (ref.read(subscriptionControllerProvider).isActive &&
           rejection?.isPaidPlan != true) {
@@ -1032,26 +1028,14 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
     },
     onQuotaExceeded: (feature, rejection) async {
       final userId = ref.read(subscriptionIdentityProvider).userId;
-      final resetAt = rejection.resetAt;
-      if (userId == null || resetAt == null) return;
+      if (userId == null) return;
       await ref
           .read(aiQuotaLimitStoreProvider)
-          .recordResetAt(
-            userId,
-            feature,
-            resetAt,
-            reason: rejection.reason,
-            plan: rejection.plan,
-          );
+          .recordRejection(userId, feature, rejection);
     },
     // E7：后端 402 与本地 premium 分歧时回源对账（handler 内部判 isActive）。
     onBackendQuotaRejected: (feature) => ref.read(
       entitlementQuotaDivergenceHandlerProvider,
     )('sentenceAi:${feature.name}'),
-    onApiSucceeded: (feature) async {
-      final userId = ref.read(subscriptionIdentityProvider).userId;
-      if (userId == null) return;
-      await ref.read(aiQuotaLimitStoreProvider).clearReset(userId, feature);
-    },
   );
 });

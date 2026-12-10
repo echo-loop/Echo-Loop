@@ -1023,19 +1023,12 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
 
   Future<void> _cacheRealtimeQuotaRejection(AiQuotaRejection rejection) async {
     ref.read(entitlementQuotaDivergenceHandlerProvider)('listenRepeat');
-    final resetAt = rejection.resetAt;
     final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (resetAt == null || userId == null) return;
+    if (userId == null) return;
     try {
       await ref
           .read(aiQuotaLimitStoreProvider)
-          .recordResetAt(
-            userId,
-            PremiumFeature.aiListenRepeat,
-            resetAt,
-            reason: rejection.reason,
-            plan: rejection.plan,
-          );
+          .recordRejection(userId, PremiumFeature.aiListenRepeat, rejection);
     } on Object catch (error) {
       AppLogger.log('SpeechRec', '实时识别额度重置时间缓存失败: $error');
     }

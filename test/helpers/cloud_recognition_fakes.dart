@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Session;
 
+import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/services/listen_repeat_transcription_client.dart';
 import 'package:echo_loop/services/retell_review_audio_preparer.dart';
 
@@ -12,11 +13,13 @@ class FakeListenRepeatTranscriptionClient
   FakeListenRepeatTranscriptionClient({
     this.transcript,
     this.failure,
+    this.quotaRejection,
     this.unexpectedError,
   }) : super(Dio(), UnusedAudioPreparer());
 
   final String? transcript;
   ListenRepeatTranscriptionFailure? failure;
+  final AiQuotaRejection? quotaRejection;
   final Object? unexpectedError;
   int calls = 0;
   String? lastAccessToken;
@@ -33,7 +36,10 @@ class FakeListenRepeatTranscriptionClient
     lastOriginalText = originalText;
     final failure = this.failure;
     if (failure != null) {
-      throw ListenRepeatTranscriptionException(failure);
+      throw ListenRepeatTranscriptionException(
+        failure,
+        quotaRejection: quotaRejection,
+      );
     }
     final unexpectedError = this.unexpectedError;
     if (unexpectedError != null) {

@@ -31,18 +31,40 @@ void main() {
     expect(store.activeResetAt(userId, feature, now: now), isNotNull);
   });
 
-  test('resetAt 过期后不阻断，clearExpiredResets 会清除记录', () async {
+  test('resetAt 经过后仍阻断到进程结束，但不暴露过期日期', () async {
     await store.recordResetAt(
       userId,
       feature,
       now.subtract(const Duration(minutes: 1)),
     );
 
-    expect(store.isBlocked(userId, feature, now: now), isFalse);
-
-    await store.clearExpiredResets(userId, now: now);
-
+    expect(store.isBlocked(userId, feature, now: now), isTrue);
     expect(store.activeResetAt(userId, feature, now: now), isNull);
+    expect(store.activeRejection(userId, feature, now: now)?.resetAt, isNull);
+  });
+
+  test('后端拒绝只缓存到当前 store，重启后允许重新请求', () async {
+    await store.recordRejection(
+      userId,
+      feature,
+      AiQuotaRejection(resetAt: now.add(const Duration(days: 1)), plan: 'paid'),
+    );
+    await store.markReminderShown(userId, feature, now: now);
+
+    final afterRestart = AiQuotaLimitStore(prefs);
+
+    expect(afterRestart.activeRejection(userId, feature), isNull);
+    expect(afterRestart.shouldShowReminder(userId, feature, now: now), isFalse);
+  });
+
+  test('忽略旧版 SharedPreferences 中持久化的额度拒绝', () async {
+    await prefs.setString(
+      'ai_quota_limit_v1',
+      '{"$userId":{"${feature.name}":{"resetAt":"2027-01-01T00:00:00.000Z",'
+          '"reason":"exhausted","plan":"paid"}}}',
+    );
+
+    expect(store.activeRejection(userId, feature), isNull);
   });
 
   test('有效 reset 同时保留套餐和拒绝原因', () async {

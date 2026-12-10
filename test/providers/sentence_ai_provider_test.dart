@@ -156,6 +156,48 @@ void main() {
       );
     });
 
+    test('quota_exceeded 没有 resetAt 时仍记录本次进程拒绝', () async {
+      when(
+        () => mockDao.getByHash(any(), l2TranslationType),
+      ).thenAnswer((_) async => null);
+      var recordedRejection = false;
+      notifier = SentenceAiNotifier(
+        cacheDao: mockDao,
+        apiClient: mockApi,
+        onQuotaExceeded: (feature, rejection) async {
+          expect(feature, PremiumFeature.aiTranslation);
+          expect(rejection.resetAt, isNull);
+          recordedRejection = true;
+        },
+      );
+      stubTranslateStream(
+        text,
+        () => _errorTranslation(
+          DioException(
+            requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
+              statusCode: 402,
+              data: {'code': 'quota_exceeded'},
+            ),
+          ),
+        ),
+      );
+
+      await expectLater(
+        notifier
+            .getTranslationStream(
+              text,
+              targetLanguage: lang,
+              accessToken: 'token',
+            )
+            .toList(),
+        throwsA(isA<AiFeatureQuotaExceededException>()),
+      );
+
+      expect(recordedRejection, isTrue);
+    });
+
     test('后端 quota_exceeded 且 limit=0 时透传免费版不支持原因', () async {
       when(
         () => mockDao.getByHash(any(), l2TranslationType),

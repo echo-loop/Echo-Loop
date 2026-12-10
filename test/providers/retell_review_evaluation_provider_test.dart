@@ -1,13 +1,14 @@
 /// RetellReviewEvaluationController 测试：登录/额度闸门、后端 401/402 映射、计费。
 library;
 
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
-import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
 import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
@@ -317,25 +318,37 @@ void main() {
     expect(st(c).quotaReason, AiQuotaRejectionReason.unsupportedForFreePlan);
     expect(divergenceContexts, ['retellReview']);
     expect(trialUsage.consumed, isEmpty);
-  });
-
-  test('额度重置前本地拦截主动评估且保留额度反馈', () async {
-    final api = _ScriptApi(okStream);
-    final c = await make(api);
-    await c
-        .read(aiQuotaLimitStoreProvider)
-        .recordResetAt(
-          'u',
-          PremiumFeature.aiRetellReview,
-          DateTime.now().toUtc().add(const Duration(days: 20)),
-        );
 
     await evaluate(c);
 
+    expect(api.callCount, 1);
     expect(st(c).errorCode, 'quota_exceeded');
-    expect(st(c).quotaRejection?.resetAt, isNotNull);
-    expect(preparer.callCount, 0);
-    expect(api.callCount, 0);
+  });
+
+  test('旧的持久化额度拒绝不拦截主动评估', () async {
+    final api = _ScriptApi(okStream);
+    final c = await make(api);
+    await preferences.setString(
+      'ai_quota_limit_v1',
+      jsonEncode({
+        'u': {
+          PremiumFeature.aiRetellReview.name: {
+            'resetAt': DateTime.now()
+                .toUtc()
+                .add(const Duration(days: 20))
+                .toIso8601String(),
+            'reason': 'exhausted',
+            'plan': 'paid',
+          },
+        },
+      }),
+    );
+
+    await evaluate(c);
+
+    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
+    expect(st(c).errorCode, isNull);
+    expect(api.callCount, 1);
   });
 
   test('feature_disabled 显示禁用状态且不触发权益分歧收敛', () async {

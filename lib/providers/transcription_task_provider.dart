@@ -25,8 +25,13 @@ import '../features/audio_import/audio_transcode_service.dart';
 import '../features/audio_import/transcription_audio_extractor.dart';
 import '../features/remote_config/remote_config_providers.dart';
 import '../features/subscription/providers/subscription_controller.dart'
-    show entitlementQuotaDivergenceHandlerProvider;
+    show
+        entitlementQuotaDivergenceHandlerProvider,
+        subscriptionControllerProvider;
 import '../features/subscription/models/ai_quota_rejection.dart';
+import '../features/subscription/models/premium_feature.dart';
+import '../features/subscription/providers/ai_quota_limit_provider.dart';
+import '../features/subscription/providers/subscription_identity.dart';
 import '../models/audio_item.dart';
 import '../models/word_timestamp.dart';
 import '../providers/audio_library_provider.dart';
@@ -183,6 +188,29 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
         current is TranscriptionUploading ||
         current is TranscriptionProcessing) {
       return;
+    }
+
+    final userId = ref.read(subscriptionIdentityProvider).userId;
+    if (userId != null) {
+      final quotaStore = ref.read(aiQuotaLimitStoreProvider);
+      final rejection = quotaStore.activeRejection(
+        userId,
+        PremiumFeature.aiTranscription,
+      );
+      if (rejection != null &&
+          ref.read(subscriptionControllerProvider).isActive &&
+          !rejection.isPaidPlan) {
+        await quotaStore.clearReset(userId, PremiumFeature.aiTranscription);
+      } else if (rejection != null) {
+        _updateState(
+          audioId,
+          TranscriptionQuotaExceeded(
+            reason: rejection.reason,
+            rejection: rejection,
+          ),
+        );
+        return;
+      }
     }
 
     final cancelToken = CancelToken();
@@ -374,6 +402,21 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
           ref.read(entitlementQuotaDivergenceHandlerProvider)('transcription');
         }
         final rejection = AiQuotaRejection.fromResponseData(responseData);
+        if (responseCode == null ||
+            responseCode == 'quota_exceeded' ||
+            responseCode == 'paid_required' ||
+            responseCode == 'feature_disabled') {
+          final userId = ref.read(subscriptionIdentityProvider).userId;
+          if (userId != null) {
+            await ref
+                .read(aiQuotaLimitStoreProvider)
+                .recordRejection(
+                  userId,
+                  PremiumFeature.aiTranscription,
+                  rejection,
+                );
+          }
+        }
         _updateState(
           audioId,
           TranscriptionQuotaExceeded(
