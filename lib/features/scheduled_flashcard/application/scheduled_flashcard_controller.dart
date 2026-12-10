@@ -19,13 +19,15 @@ final class ScheduledFlashcardController<T> {
     required FlashcardDeckSource<T> deckSource,
     required FlashcardRatingPort ratingPort,
     required MemoryIdGenerator operationIdGenerator,
+    required FlashcardRetryPolicy retryPolicy,
     Clock? clock,
     void Function(String message)? logger,
   }) : _deckSource = deckSource,
        _ratingPort = ratingPort,
        _clock = clock ?? const Clock(),
        _operationIdGenerator = operationIdGenerator,
-       _logger = logger ?? _ignoreLog;
+       _logger = logger ?? _ignoreLog,
+       _engine = ScheduledFlashcardEngine<T>(retryPolicy: retryPolicy);
 
   final FlashcardDeckSource<T> _deckSource;
   final FlashcardRatingPort _ratingPort;
@@ -37,7 +39,7 @@ final class ScheduledFlashcardController<T> {
   /// 重置，无法满足审计事件的持久化唯一约束。
   final MemoryIdGenerator _operationIdGenerator;
   final void Function(String message) _logger;
-  final ScheduledFlashcardEngine<T> _engine = ScheduledFlashcardEngine<T>();
+  final ScheduledFlashcardEngine<T> _engine;
   final List<void Function()> _listeners = <void Function()>[];
   int _generation = 0;
   DateTime? _promptedAt;

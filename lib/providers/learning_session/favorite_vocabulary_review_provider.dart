@@ -179,14 +179,16 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     _hasSession = true;
     _orderGeneration++;
     final scheduler = ref.read(memorySchedulerProvider);
+    final reviewSettings = ref.read(favoriteReviewSettingsProvider);
     final controller = ScheduledFlashcardController<FlashcardItem>(
       deckSource: FavoriteVocabularyDeckSource(
         favoriteReviewDao: ref.read(favoriteReviewDaoProvider),
         scheduler: scheduler,
-        settings: ref.read(favoriteReviewSettingsProvider),
+        settings: reviewSettings,
       ),
       ratingPort: MemorySchedulerFlashcardRatingPort(scheduler),
       operationIdGenerator: ref.read(memoryIdGeneratorProvider),
+      retryPolicy: favoriteReviewRetryPolicy(reviewSettings),
       logger: (message) => AppLogger.log('FavoriteVocabularyReview', message),
     );
     _controller = controller;

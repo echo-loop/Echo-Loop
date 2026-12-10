@@ -16,6 +16,12 @@ import 'package:echo_loop/features/scheduled_flashcard/application/scheduled_fla
 import 'package:echo_loop/features/scheduled_flashcard/application/scheduled_flashcard_engine.dart';
 import 'package:echo_loop/features/scheduled_flashcard/domain/scheduled_flashcard.dart';
 
+/// 旧版固定规则：普通卡优先，普通卡用尽后仅提前 2 分钟展示重试卡。
+const legacyRetryPolicy = FlashcardRetryPolicy(
+  learnAheadWindow: Duration(minutes: 2),
+  shouldPrioritizeDueRetries: false,
+);
+
 void main() {
   final now = DateTime.utc(2026, 8, 22, 12);
   ScheduledFlashcard<String> card(String id, {DateTime? dueAt}) =>
@@ -28,7 +34,9 @@ void main() {
 
   test('engine enforces prompt, answer, submitting and completion order', () {
     final first = card('one');
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(<ScheduledFlashcard<String>>[first], now);
     expect(engine.state.phase, ScheduledFlashcardPhase.prompt);
 
@@ -48,7 +56,9 @@ void main() {
   });
 
   test('empty deck completes immediately', () {
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(const <ScheduledFlashcard<String>>[], now);
     expect(engine.state.phase, ScheduledFlashcardPhase.completed);
   });
@@ -57,7 +67,9 @@ void main() {
     final first = card('one');
     final second = card('two');
     final third = card('three');
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(<ScheduledFlashcard<String>>[first, second, third], now);
     engine.revealAnswer();
 
@@ -80,7 +92,9 @@ void main() {
     final second = card('two');
     final third = card('three');
     final fourth = card('four');
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(<ScheduledFlashcard<String>>[
       first,
       second,
@@ -119,7 +133,9 @@ void main() {
     test(
       'removing current advances the FIFO queue without a snapshot or index',
       () {
-        final engine = ScheduledFlashcardEngine<String>();
+        final engine = ScheduledFlashcardEngine<String>(
+          retryPolicy: legacyRetryPolicy,
+        );
         engine.setDeck(<ScheduledFlashcard<String>>[first, second, third], now);
         engine.removeCurrent(now);
         expect(engine.state.current, second);
@@ -131,7 +147,9 @@ void main() {
     );
 
     test('removing the only remaining card completes the session', () {
-      final engine = ScheduledFlashcardEngine<String>();
+      final engine = ScheduledFlashcardEngine<String>(
+        retryPolicy: legacyRetryPolicy,
+      );
       engine.setDeck(<ScheduledFlashcard<String>>[first], now);
       engine.removeCurrent(now);
       expect(engine.state.current, isNull);
@@ -146,6 +164,7 @@ void main() {
         ]),
         ratingPort: _FakeRatingPort(),
         operationIdGenerator: _FixedIds(),
+        retryPolicy: legacyRetryPolicy,
       );
       await controller.load();
       controller.revealAnswer();
@@ -162,7 +181,9 @@ void main() {
     () {
       final first = card('one');
       final second = card('two');
-      final engine = ScheduledFlashcardEngine<String>();
+      final engine = ScheduledFlashcardEngine<String>(
+        retryPolicy: legacyRetryPolicy,
+      );
       engine.setDeck(<ScheduledFlashcard<String>>[first, second], now);
 
       engine.completeRating(
@@ -194,7 +215,9 @@ void main() {
 
   test('retry inside the two-minute window is shown without waiting', () {
     final first = card('one');
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(<ScheduledFlashcard<String>>[first], now);
 
     engine.completeRating(
@@ -210,7 +233,9 @@ void main() {
 
   test('retry outside the two-minute window completes this session', () {
     final first = card('one');
-    final engine = ScheduledFlashcardEngine<String>();
+    final engine = ScheduledFlashcardEngine<String>(
+      retryPolicy: legacyRetryPolicy,
+    );
     engine.setDeck(<ScheduledFlashcard<String>>[first], now);
 
     engine.completeRating(
@@ -225,12 +250,131 @@ void main() {
     expect(engine.state.remainingCount, 1);
   });
 
+  group('retry policy', () {
+    const anki = FlashcardRetryPolicy(
+      learnAheadWindow: Duration(minutes: 20),
+      shouldPrioritizeDueRetries: true,
+    );
+
+    ScheduledFlashcardEngine<String> engineWithAgainFirst(
+      FlashcardRetryPolicy policy,
+      List<ScheduledFlashcard<String>> deck, {
+      required Duration retryDelay,
+    }) {
+      final engine = ScheduledFlashcardEngine<String>(retryPolicy: policy)
+        ..setDeck(deck, now);
+      engine.completeRating(
+        rating: MemoryRating.again,
+        scheduleRevision: 4,
+        dueAt: now.add(retryDelay),
+        now: now,
+      );
+      return engine;
+    }
+
+    void completeGood(ScheduledFlashcardEngine<String> engine, DateTime at) {
+      engine.completeRating(
+        rating: MemoryRating.good,
+        scheduleRevision: 4,
+        dueAt: at.add(const Duration(days: 1)),
+        now: at,
+      );
+    }
+
+    test('到期的重试卡插队到剩余普通卡之前', () {
+      final first = card('one');
+      final second = card('two');
+      final third = card('three');
+      final engine = engineWithAgainFirst(anki, [
+        first,
+        second,
+        third,
+      ], retryDelay: const Duration(minutes: 1));
+      expect(engine.state.current, same(second));
+
+      completeGood(engine, now.add(const Duration(minutes: 1)));
+
+      expect(engine.state.current, same(first));
+      expect(engine.state.remainingCount, 2);
+      completeGood(engine, now.add(const Duration(minutes: 2)));
+      expect(engine.state.current, same(third));
+    });
+
+    test('未到期的重试卡不插队', () {
+      final first = card('one');
+      final second = card('two');
+      final third = card('three');
+      final engine = engineWithAgainFirst(anki, [
+        first,
+        second,
+        third,
+      ], retryDelay: const Duration(minutes: 1));
+
+      completeGood(engine, now.add(const Duration(seconds: 59)));
+
+      expect(engine.state.current, same(third));
+    });
+
+    test('关闭插队时到期的重试卡仍排在普通卡之后（旧行为）', () {
+      final first = card('one');
+      final second = card('two');
+      final third = card('three');
+      final engine = engineWithAgainFirst(legacyRetryPolicy, [
+        first,
+        second,
+        third,
+      ], retryDelay: const Duration(minutes: 1));
+
+      completeGood(engine, now.add(const Duration(minutes: 5)));
+
+      expect(engine.state.current, same(third));
+    });
+
+    test('普通卡用尽时提前展示窗口内的重试卡', () {
+      final first = card('one');
+      final engine = engineWithAgainFirst(anki, [
+        first,
+      ], retryDelay: const Duration(minutes: 20));
+
+      expect(engine.state.current, same(first));
+      expect(engine.state.phase, ScheduledFlashcardPhase.prompt);
+    });
+
+    test('窗口外的重试卡结束本次会话', () {
+      final engine = engineWithAgainFirst(anki, [
+        card('one'),
+      ], retryDelay: const Duration(minutes: 20, seconds: 1));
+
+      expect(engine.state.current, isNull);
+      expect(engine.state.phase, ScheduledFlashcardPhase.completed);
+      expect(engine.state.remainingCount, 1);
+    });
+
+    test('提前学习为 0 时只展示已到期的重试卡', () {
+      const noLearnAhead = FlashcardRetryPolicy(
+        learnAheadWindow: Duration.zero,
+        shouldPrioritizeDueRetries: true,
+      );
+      final notDue = engineWithAgainFirst(noLearnAhead, [
+        card('one'),
+      ], retryDelay: const Duration(seconds: 1));
+      expect(notDue.state.phase, ScheduledFlashcardPhase.completed);
+
+      final due = engineWithAgainFirst(noLearnAhead, [
+        card('two'),
+      ], retryDelay: Duration.zero);
+      expect(due.state.phase, ScheduledFlashcardPhase.prompt);
+    });
+  });
+
   test(
     'retry priority uses earliest dueAt instead of Again submission order',
     () {
       final first = card('one');
       final second = card('two');
-      final engine = ScheduledFlashcardEngine<String>();
+      final engine = ScheduledFlashcardEngine<String>(
+        retryPolicy: legacyRetryPolicy,
+      );
       engine.setDeck(<ScheduledFlashcard<String>>[first, second], now);
 
       engine.completeRating(
@@ -257,6 +401,7 @@ void main() {
       deckSource: _FakeDeckSource(<ScheduledFlashcard<String>>[first]),
       ratingPort: port,
       operationIdGenerator: _FixedIds(),
+      retryPolicy: legacyRetryPolicy,
     );
     await controller.load();
     controller.revealAnswer();
@@ -284,6 +429,7 @@ void main() {
         ratingPort: port,
         clock: Clock(() => currentTime),
         operationIdGenerator: _FixedIds(),
+        retryPolicy: legacyRetryPolicy,
       );
 
       await controller.load();
@@ -311,6 +457,7 @@ void main() {
         ratingPort: port,
         clock: Clock(() => currentTime),
         operationIdGenerator: _FixedIds(),
+        retryPolicy: legacyRetryPolicy,
       );
 
       await controller.load();
@@ -354,6 +501,7 @@ void main() {
         ]),
         ratingPort: port,
         operationIdGenerator: _FixedIds(),
+        retryPolicy: legacyRetryPolicy,
       );
 
       await controller.load();
@@ -402,6 +550,7 @@ void main() {
         ratingPort: port,
         clock: Clock(() => currentTime),
         operationIdGenerator: _SequenceIds(<String>['op-1', 'op-2']),
+        retryPolicy: legacyRetryPolicy,
       );
 
       await controller.load();
@@ -431,6 +580,7 @@ void main() {
       deckSource: source,
       ratingPort: _FakeRatingPort(),
       operationIdGenerator: _FixedIds(),
+      retryPolicy: legacyRetryPolicy,
     );
     final load = controller.load();
     controller.dispose();
@@ -445,6 +595,7 @@ void main() {
       deckSource: source,
       ratingPort: _FakeRatingPort(),
       operationIdGenerator: _FixedIds(),
+      retryPolicy: legacyRetryPolicy,
     );
     final firstLoad = controller.load();
     final secondLoad = controller.load();
@@ -469,6 +620,7 @@ void main() {
         ]),
         ratingPort: port,
         operationIdGenerator: ids,
+        retryPolicy: legacyRetryPolicy,
       );
       await controller.load();
       controller.revealAnswer();
@@ -491,6 +643,7 @@ void main() {
           'legacy-conflict',
           'uuid-action-2',
         ]),
+        retryPolicy: legacyRetryPolicy,
       );
       await controller.load();
       controller.revealAnswer();

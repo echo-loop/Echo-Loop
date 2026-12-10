@@ -38,10 +38,32 @@ final class ScheduledFlashcardSessionState<T> {
   int get processedCount => initialTotal - remainingCount;
 }
 
+/// 「听不懂」重试卡在会话内的出队规则。
+final class FlashcardRetryPolicy {
+  const FlashcardRetryPolicy({
+    required this.learnAheadWindow,
+    required this.shouldPrioritizeDueRetries,
+  });
+
+  /// 普通卡用尽后，到期时间在此窗口内的重试卡提前展示；窗口外则结束会话。
+  final Duration learnAheadWindow;
+
+  /// 重试卡到期后是否优先于剩余普通卡展示（Anki 学习卡插队）。
+  final bool shouldPrioritizeDueRetries;
+
+  @override
+  String toString() =>
+      'learnAheadMinutes=${learnAheadWindow.inMinutes} '
+      'prioritizeDueRetries=$shouldPrioritizeDueRetries';
+}
+
+/// 下一张卡的来源，用于选卡与诊断日志。
+enum _NextCardSource { dueRetry, pending, learnAheadRetry, none }
+
 /// 不执行 IO 的卡片状态机。
 final class ScheduledFlashcardEngine<T> {
-  /// 创建空会话。
-  ScheduledFlashcardEngine()
+  /// 创建空会话；[retryPolicy] 在会话内保持不变。
+  ScheduledFlashcardEngine({required this._retryPolicy})
     : _state = ScheduledFlashcardSessionState<T>(
         phase: ScheduledFlashcardPhase.loadingDeck,
         answerRevealed: false,
@@ -53,8 +75,9 @@ final class ScheduledFlashcardEngine<T> {
         current: null,
       );
 
-  static const Duration retryWindow = Duration(minutes: 2);
   static const int _loggedCardLimit = 5;
+
+  final FlashcardRetryPolicy _retryPolicy;
 
   late ScheduledFlashcardSessionState<T> _state;
   final Queue<ScheduledFlashcard<T>> _pending = Queue<ScheduledFlashcard<T>>();
@@ -80,7 +103,7 @@ final class ScheduledFlashcardEngine<T> {
       ..addAll(deck);
     _retries.clear();
     _retrySequence = 0;
-    _log('set_deck input=${_ids(deck)}');
+    _log('set_deck input=${_ids(deck)} retryPolicy=$_retryPolicy');
     _setNext(now: now.toUtc(), initialTotal: deck.length);
   }
 
@@ -248,24 +271,23 @@ final class ScheduledFlashcardEngine<T> {
     );
   }
 
-  /// 选择下一个可处理项；普通卡永远优先，retry 仅在窗口内提前显示。
+  /// 选择下一个可处理项。
+  ///
+  /// 开启插队时已到期的重试卡优先；否则普通卡优先，普通卡用尽后重试卡仅在
+  /// 提前学习窗口内展示，窗口外结束本次会话、留待下次复习。
   void _setNext({
     required DateTime now,
     int? initialTotal,
     int? reviewedCount,
   }) {
-    final retry = _retries.isNotEmpty ? _retries.first : null;
-    final current = _pending.isNotEmpty
-        ? _pending.first
-        : retry != null && !retry.card.dueAt.isAfter(now.add(retryWindow))
-        ? retry.card
-        : null;
+    final retry = _retries.isNotEmpty ? _retries.first.card : null;
+    final source = _nextCardSource(retry, now);
+    final current = switch (source) {
+      _NextCardSource.dueRetry || _NextCardSource.learnAheadRetry => retry,
+      _NextCardSource.pending => _pending.first,
+      _NextCardSource.none => null,
+    };
     final remainingCount = _pending.length + _retries.length;
-    final source = _pending.isNotEmpty
-        ? 'pending'
-        : current == null
-        ? 'none'
-        : 'retry';
     _state = ScheduledFlashcardSessionState<T>(
       phase: current == null
           ? ScheduledFlashcardPhase.completed
@@ -279,11 +301,25 @@ final class ScheduledFlashcardEngine<T> {
       current: current,
     );
     _log(
-      'next source=$source card=${current == null ? 'none' : _id(current)} '
+      'next source=${source.name} card=${current == null ? 'none' : _id(current)} '
       'pending=${_ids(_pending)} retry=${_retryIds()} '
       'remaining=$remainingCount reviewed=${_state.reviewedCount} '
       'phase=${_state.phase}',
     );
+  }
+
+  _NextCardSource _nextCardSource(ScheduledFlashcard<T>? retry, DateTime now) {
+    if (retry != null &&
+        _retryPolicy.shouldPrioritizeDueRetries &&
+        !retry.dueAt.isAfter(now)) {
+      return _NextCardSource.dueRetry;
+    }
+    if (_pending.isNotEmpty) return _NextCardSource.pending;
+    if (retry != null &&
+        !retry.dueAt.isAfter(now.add(_retryPolicy.learnAheadWindow))) {
+      return _NextCardSource.learnAheadRetry;
+    }
+    return _NextCardSource.none;
   }
 
   void _removeCurrentFromContainer() {

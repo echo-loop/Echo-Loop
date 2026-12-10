@@ -256,14 +256,16 @@ class BookmarkReview extends _$BookmarkReview {
     _hasSession = true;
     _orderGeneration++;
     final scheduler = ref.read(memorySchedulerProvider);
+    final reviewSettings = ref.read(favoriteReviewSettingsProvider);
     final controller = ScheduledFlashcardController<BookmarkSentence>(
       deckSource: FavoriteSentenceDeckSource(
         favoriteReviewDao: ref.read(favoriteReviewDaoProvider),
         scheduler: scheduler,
-        settings: ref.read(favoriteReviewSettingsProvider),
+        settings: reviewSettings,
       ),
       ratingPort: MemorySchedulerFlashcardRatingPort(scheduler),
       operationIdGenerator: ref.read(memoryIdGeneratorProvider),
+      retryPolicy: favoriteReviewRetryPolicy(reviewSettings),
       logger: (message) => AppLogger.log('FavoriteSentenceReview', message),
     );
     _controller = controller;

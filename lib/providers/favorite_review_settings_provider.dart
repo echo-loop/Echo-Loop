@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
+import '../features/scheduled_flashcard/application/scheduled_flashcard_engine.dart';
 import '../features/user_preferences/domain/user_preferences_sync_events.dart';
 import '../models/favorite_review_settings.dart';
 
@@ -23,6 +24,14 @@ final favoriteReviewSettingsProvider =
     NotifierProvider<FavoriteReviewSettingsNotifier, FavoriteReviewSettings>(
       FavoriteReviewSettingsNotifier.new,
     );
+
+/// 句子与词汇复习共用的「听不懂」重试卡出队规则。
+FlashcardRetryPolicy favoriteReviewRetryPolicy(
+  FavoriteReviewSettings settings,
+) => FlashcardRetryPolicy(
+  learnAheadWindow: Duration(minutes: settings.learnAheadMinutes),
+  shouldPrioritizeDueRetries: settings.shouldPrioritizeDueRetries,
+);
 
 class FavoriteReviewSettingsNotifier extends Notifier<FavoriteReviewSettings> {
   int _loadGeneration = 0;

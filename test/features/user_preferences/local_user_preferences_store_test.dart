@@ -234,6 +234,33 @@ void main() {
     expect(prefs.getBool('learning_retell_auto_playback_prompt_shown'), isTrue);
   });
 
+  test('收藏复习提前学习时长与插队开关随 review.favorites 双向同步', () async {
+    SharedPreferences.setMockInitialValues({
+      'favorite_review_settings_v1': jsonEncode({
+        'learnAheadMinutes': 5,
+        'prioritizeDueRetries': false,
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final store = LocalUserPreferencesStore(prefs);
+
+    final favorites =
+        (store.capture().preferences['review'] as Map)['favorites'] as Map;
+    expect(favorites['learnAheadMinutes'], 5);
+    expect(favorites['prioritizeDueRetries'], isFalse);
+
+    await store.apply(
+      UserPreferencesDocument({
+        'review': {
+          'favorites': {'learnAheadMinutes': 30, 'prioritizeDueRetries': true},
+        },
+      }),
+    );
+    final applied = jsonDecode(prefs.getString('favorite_review_settings_v1')!);
+    expect(applied['learnAheadMinutes'], 30);
+    expect(applied['prioritizeDueRetries'], isTrue);
+  });
+
   test('暂停后从句首继续开关随 playback 分组双向同步', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

@@ -16,7 +16,15 @@ class FavoriteReviewSettings {
     this.showVocabularyOnFront = false,
     this.showWordDefinitionOnFront = false,
     this.order = FavoriteReviewOrder.smart,
+    this.learnAheadMinutes = defaultLearnAheadMinutes,
+    this.shouldPrioritizeDueRetries = true,
   });
+
+  /// 与 Anki「提前学习上限」默认值一致。
+  static const int defaultLearnAheadMinutes = 20;
+
+  /// 云端或旧数据中的非法值回退默认，避免异常大的窗口让会话永不结束。
+  static const int maxLearnAheadMinutes = 24 * 60;
 
   final bool showNextReviewTime;
 
@@ -37,6 +45,12 @@ class FavoriteReviewSettings {
 
   final FavoriteReviewOrder order;
 
+  /// 普通卡用尽后，「听不懂」卡在多少分钟内到期即提前展示；0 表示不提前。
+  final int learnAheadMinutes;
+
+  /// 「听不懂」卡到期后是否插队到剩余普通卡之前（开发者选项）。
+  final bool shouldPrioritizeDueRetries;
+
   FavoriteReviewSettings copyWith({
     bool? showNextReviewTime,
     bool? autoPlayFront,
@@ -45,6 +59,8 @@ class FavoriteReviewSettings {
     bool? showVocabularyOnFront,
     bool? showWordDefinitionOnFront,
     FavoriteReviewOrder? order,
+    int? learnAheadMinutes,
+    bool? shouldPrioritizeDueRetries,
   }) => FavoriteReviewSettings(
     showNextReviewTime: showNextReviewTime ?? this.showNextReviewTime,
     autoPlayFront: autoPlayFront ?? this.autoPlayFront,
@@ -54,6 +70,9 @@ class FavoriteReviewSettings {
     showWordDefinitionOnFront:
         showWordDefinitionOnFront ?? this.showWordDefinitionOnFront,
     order: order ?? this.order,
+    learnAheadMinutes: learnAheadMinutes ?? this.learnAheadMinutes,
+    shouldPrioritizeDueRetries:
+        shouldPrioritizeDueRetries ?? this.shouldPrioritizeDueRetries,
   );
 
   Map<String, dynamic> toJson() => {
@@ -64,10 +83,13 @@ class FavoriteReviewSettings {
     'showVocabularyOnFront': showVocabularyOnFront,
     'showWordDefinitionOnFront': showWordDefinitionOnFront,
     'order': order.name,
+    'learnAheadMinutes': learnAheadMinutes,
+    'prioritizeDueRetries': shouldPrioritizeDueRetries,
   };
 
   factory FavoriteReviewSettings.fromJson(Map<String, dynamic> json) {
     final rawOrder = json['order'];
+    final rawLearnAheadMinutes = json['learnAheadMinutes'];
     return FavoriteReviewSettings(
       showNextReviewTime: json['showNextReviewTime'] is bool
           ? json['showNextReviewTime'] == true
@@ -97,6 +119,15 @@ class FavoriteReviewSettings {
                 ) ??
                 FavoriteReviewOrder.smart
           : FavoriteReviewOrder.smart,
+      learnAheadMinutes:
+          rawLearnAheadMinutes is int &&
+              rawLearnAheadMinutes >= 0 &&
+              rawLearnAheadMinutes <= maxLearnAheadMinutes
+          ? rawLearnAheadMinutes
+          : defaultLearnAheadMinutes,
+      shouldPrioritizeDueRetries: json['prioritizeDueRetries'] is bool
+          ? json['prioritizeDueRetries'] == true
+          : true,
     );
   }
 }

@@ -64,6 +64,40 @@ void main() {
     );
   });
 
+  test('提前学习默认 20 分钟、到期插队默认开启，旧数据缺字段时取默认', () {
+    final defaults = FavoriteReviewSettings.fromJson(const {'order': 'dueAt'});
+    expect(defaults.learnAheadMinutes, 20);
+    expect(defaults.shouldPrioritizeDueRetries, isTrue);
+  });
+
+  test('提前学习时长与插队开关能序列化和恢复', () {
+    const settings = FavoriteReviewSettings(
+      learnAheadMinutes: 2,
+      shouldPrioritizeDueRetries: false,
+    );
+
+    final restored = FavoriteReviewSettings.fromJson(settings.toJson());
+
+    expect(restored.learnAheadMinutes, 2);
+    expect(restored.shouldPrioritizeDueRetries, isFalse);
+  });
+
+  test('非法提前学习时长回退默认值', () {
+    for (final raw in <Object?>[-1, 24 * 60 + 1, '5', 5.5]) {
+      expect(
+        FavoriteReviewSettings.fromJson({'learnAheadMinutes': raw})
+            .learnAheadMinutes,
+        20,
+        reason: 'raw=$raw',
+      );
+    }
+    expect(
+      FavoriteReviewSettings.fromJson(const {'learnAheadMinutes': 0})
+          .learnAheadMinutes,
+      0,
+    );
+  });
+
   test('正面显示单词释义默认关闭且能序列化和恢复', () {
     expect(
       FavoriteReviewSettings.fromJson(const {}).showWordDefinitionOnFront,
