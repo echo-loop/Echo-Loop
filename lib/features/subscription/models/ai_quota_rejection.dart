@@ -25,14 +25,13 @@ class AiQuotaRejection {
   final DateTime? resetAt;
   final String? plan;
 
+  /// 日志字段；不含用户标识，便于按原因、套餐和重置时间排查。
+  String get logFields =>
+      'reason=${reason.name} plan=${plan ?? 'none'} resetAt=${resetAt?.toIso8601String() ?? 'none'}';
+
   /// 后端套餐已知且不是免费套餐时，不展示升级入口。
   bool get isPaidPlan =>
-      plan != null && plan!.trim().isNotEmpty && !_isFreePlan;
-
-  bool get _isFreePlan => switch (plan?.trim().toLowerCase()) {
-    'free' || 'free_plan' || 'free-plan' => true,
-    _ => false,
-  };
+      plan != null && plan!.trim().isNotEmpty && !_isFreePlanName(plan!);
 
   /// 解析 402 `quota_exceeded` 响应。
   ///

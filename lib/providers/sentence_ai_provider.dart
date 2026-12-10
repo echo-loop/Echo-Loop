@@ -232,11 +232,7 @@ class SentenceAiNotifier {
   final void Function(PremiumFeature feature)? _onConsumeTrial;
 
   /// L3 请求前调用：检查当前进程内是否已收到该功能的后端额度拒绝。
-  final Future<void> Function(
-    PremiumFeature feature, {
-    required bool respectLocalQuotaReset,
-  })?
-  _beforeApiRequest;
+  final Future<void> Function(PremiumFeature feature)? _beforeApiRequest;
 
   /// 后端返回额度拒绝后记录进程内拒绝状态。
   final Future<void> Function(
@@ -267,11 +263,7 @@ class SentenceAiNotifier {
     required SentenceAiApiClient apiClient,
     void Function(PremiumFeature feature)? guardFeature,
     void Function(PremiumFeature feature)? onConsumeTrial,
-    Future<void> Function(
-      PremiumFeature feature, {
-      required bool respectLocalQuotaReset,
-    })?
-    beforeApiRequest,
+    Future<void> Function(PremiumFeature feature)? beforeApiRequest,
     Future<void> Function(PremiumFeature feature, AiQuotaRejection rejection)?
     onQuotaExceeded,
     void Function(PremiumFeature feature)? onBackendQuotaRejected,
@@ -302,7 +294,6 @@ class SentenceAiNotifier {
     String? next,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     final hash = translationContextHash(text, previous: previous, next: next);
     final cacheKey = '$hash:$targetLanguage';
@@ -338,10 +329,7 @@ class SentenceAiNotifier {
       AppLogger.log('SentenceAI', '翻译 L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(
-      PremiumFeature.aiTranslation,
-      respectLocalQuotaReset: respectLocalQuotaReset,
-    );
+    await _beforeApiRequest?.call(PremiumFeature.aiTranslation);
     _guardFeature?.call(PremiumFeature.aiTranslation);
 
     final existing = _pendingTranslations[cacheKey];
@@ -481,7 +469,6 @@ class SentenceAiNotifier {
     required String targetLanguage,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     final hash = hashText(text);
     final cacheKey = '$hash:$targetLanguage';
@@ -517,10 +504,7 @@ class SentenceAiNotifier {
       AppLogger.log('SentenceAI', '解析 L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(
-      PremiumFeature.aiAnalysis,
-      respectLocalQuotaReset: respectLocalQuotaReset,
-    );
+    await _beforeApiRequest?.call(PremiumFeature.aiAnalysis);
     _guardFeature?.call(PremiumFeature.aiAnalysis);
 
     final existing = _pendingAnalyses[cacheKey];
@@ -653,7 +637,6 @@ class SentenceAiNotifier {
     String text, {
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     final hash = hashText(text);
 
@@ -693,10 +676,7 @@ class SentenceAiNotifier {
       AppLogger.log('SenseGroup', 'L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(
-      PremiumFeature.aiSenseGroup,
-      respectLocalQuotaReset: respectLocalQuotaReset,
-    );
+    await _beforeApiRequest?.call(PremiumFeature.aiSenseGroup);
     _guardFeature?.call(PremiumFeature.aiSenseGroup);
 
     final existing = _pendingSenseGroups[hash];
@@ -1006,10 +986,9 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
       if (ref.read(subscriptionControllerProvider).isActive) return;
       ref.read(aiTrialUsageProvider.notifier).consume(feature);
     },
-    beforeApiRequest: (feature, {required respectLocalQuotaReset}) async {
+    beforeApiRequest: (feature) async {
       final userId = ref.read(subscriptionIdentityProvider).userId;
       if (userId == null) return;
-      // 保留 respectLocalQuotaReset 调用参数兼容性；所有请求统一遵守进程内缓存。
       final store = ref.read(aiQuotaLimitStoreProvider);
       final rejection = store.activeRejection(userId, feature);
       if (ref.read(subscriptionControllerProvider).isActive &&
@@ -1018,6 +997,10 @@ final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
         return;
       }
       if (rejection != null) {
+        AppLogger.log(
+          'AiQuotaLimit',
+          '本地额度拦截，不请求后端 feature=${feature.name} ${rejection.logFields}',
+        );
         throw AiFeatureQuotaExceededException(
           feature: feature,
           resetAt: rejection.resetAt,

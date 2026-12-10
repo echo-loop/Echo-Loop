@@ -171,6 +171,10 @@ class ChatSessionController extends _$ChatSessionController {
           !rejection.isPaidPlan) {
         await quotaStore.clearReset(userId, PremiumFeature.aiChat);
       } else if (rejection != null) {
+        AppLogger.log(
+          'AiQuotaLimit',
+          '本地额度拦截，不请求后端 feature=${PremiumFeature.aiChat.name} ${rejection.logFields}',
+        );
         state = state.copyWith(gate: ChatGate.quotaExceeded);
         return;
       }

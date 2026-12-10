@@ -1,7 +1,7 @@
 /// AI 后端额度的进程内拒绝状态与提醒弹窗节流。
 ///
 /// 后端仍是额度裁决的唯一真相。后端拒绝后，本地仅在当前应用进程内缓存拒绝，
-/// 避免重复请求；冷启动会自然清空。提醒弹窗时间单独持久化。
+/// 避免重复请求；reset 时间到达后自动放行，冷启动会自然清空。提醒弹窗时间单独持久化。
 library;
 
 import 'dart:convert';
@@ -29,21 +29,9 @@ class AiQuotaLimitStore {
   final Map<String, Map<PremiumFeature, AiQuotaRejection>> _sessionRejections =
       {};
 
-  /// 当前仍有效的 reset 时间；拒绝仍阻断但 reset 已过时，返回 null。
-  DateTime? activeResetAt(
-    String userId,
-    PremiumFeature feature, {
-    DateTime? now,
-  }) {
-    final resetAt = activeRejection(userId, feature, now: now)?.resetAt;
-    if (resetAt == null) return null;
-    final current = now ?? clock.now();
-    return resetAt.isAfter(current.toUtc()) ? resetAt : null;
-  }
-
-  /// 当前进程内仍有效的后端拒绝。
+  /// 当前进程内仍有效的后端拒绝；无拒绝或 reset 时间已到时返回 null。
   ///
-  /// 重置时间经过后仍保留拒绝状态至冷启动，但不再向 UI 提供过期日期。
+  /// reset 已到时放行，由后端重新裁决。没有 resetAt 的拒绝只在冷启动前有效。
   AiQuotaRejection? activeRejection(
     String userId,
     PremiumFeature feature, {
@@ -54,14 +42,14 @@ class AiQuotaLimitStore {
     final resetAt = rejection.resetAt;
     final current = now ?? clock.now();
     if (resetAt != null && !resetAt.isAfter(current.toUtc())) {
-      return AiQuotaRejection(reason: rejection.reason, plan: rejection.plan);
+      _forgetRejection(userId, feature);
+      AppLogger.log(
+        'AiQuotaLimit',
+        'reset 时间已到，本进程放行 feature=${feature.name} ${rejection.logFields}',
+      );
+      return null;
     }
     return rejection;
-  }
-
-  /// 当前进程内是否已收到该用户和功能的后端拒绝。
-  bool isBlocked(String userId, PremiumFeature feature, {DateTime? now}) {
-    return activeRejection(userId, feature, now: now) != null;
   }
 
   /// 记录后端拒绝；resetAt 可为空，记录只存活到应用冷启动。
@@ -71,41 +59,40 @@ class AiQuotaLimitStore {
     AiQuotaRejection rejection,
   ) async {
     _sessionRejections.putIfAbsent(userId, () => {})[feature] = rejection;
-  }
-
-  /// 兼容携带 resetAt 的后端 quota 响应。
-  Future<void> recordResetAt(
-    String userId,
-    PremiumFeature feature,
-    DateTime resetAt, {
-    AiQuotaRejectionReason reason = AiQuotaRejectionReason.exhausted,
-    String? plan,
-  }) {
-    return recordRejection(
-      userId,
-      feature,
-      AiQuotaRejection(reason: reason, resetAt: resetAt, plan: plan),
+    AppLogger.log(
+      'AiQuotaLimit',
+      '记录后端额度拒绝 feature=${feature.name} ${rejection.logFields}',
     );
   }
 
   /// 清除某功能的当前进程拒绝。
   Future<void> clearReset(String userId, PremiumFeature feature) async {
+    final rejection = _sessionRejections[userId]?[feature];
+    if (rejection == null) return;
+    _forgetRejection(userId, feature);
+    AppLogger.log(
+      'AiQuotaLimit',
+      '会员已生效，清除非付费额度拒绝 feature=${feature.name} ${rejection.logFields}',
+    );
+  }
+
+  void _forgetRejection(String userId, PremiumFeature feature) {
     final userRejections = _sessionRejections[userId];
     userRejections?.remove(feature);
     if (userRejections?.isEmpty == true) _sessionRejections.remove(userId);
-  }
-
-  /// 清除当前用户的所有进程内拒绝。
-  Future<void> clearAllResets(String userId) async {
-    _sessionRejections.remove(userId);
   }
 
   /// 会员生效时清除免费套餐与未标套餐的拒绝，保留付费套餐拒绝。
   Future<void> clearFreePlanResets(String userId) async {
     final userRejections = _sessionRejections[userId];
     if (userRejections == null) return;
+    final countBefore = userRejections.length;
     userRejections.removeWhere((_, rejection) => !rejection.isPaidPlan);
+    final removedCount = countBefore - userRejections.length;
     if (userRejections.isEmpty) _sessionRejections.remove(userId);
+    if (removedCount > 0) {
+      AppLogger.log('AiQuotaLimit', '会员已生效，清除 $removedCount 个非付费额度拒绝');
+    }
   }
 
   /// quota 提醒弹窗是否已过冷却期。

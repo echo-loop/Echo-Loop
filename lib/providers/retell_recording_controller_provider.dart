@@ -888,6 +888,12 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
           .clearReset(userId, PremiumFeature.aiRetellReview);
       return null;
     }
+    if (rejection != null) {
+      AppLogger.log(
+        'AiQuotaLimit',
+        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiRetellReview.name} ${rejection.logFields}',
+      );
+    }
     return rejection;
   }
 

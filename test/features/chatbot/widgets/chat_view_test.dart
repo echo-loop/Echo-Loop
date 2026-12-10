@@ -15,6 +15,7 @@ import 'package:echo_loop/features/chatbot/services/ndjson_text_stream.dart';
 import 'package:echo_loop/features/chatbot/widgets/chat_composer.dart';
 import 'package:echo_loop/features/chatbot/widgets/chat_view.dart';
 import 'package:echo_loop/features/chatbot/widgets/message_list.dart';
+import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
 import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
@@ -24,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/misc.dart';
 
@@ -85,6 +87,14 @@ Session _session() => Session(
 );
 
 void main() {
+  // ChatSessionController 收尾时读取 AI 额度存储，其依赖的 sharedPreferences 需在测试中覆盖。
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
   List<Override> overrides(
     ChatApi api, {
     FreeAllowancePolicy policy = const AlwaysAllowPolicy(),
@@ -99,6 +109,8 @@ void main() {
     freeAllowancePolicyProvider.overrideWithValue(policy),
     aiTrialUsageProvider.overrideWith(() => _Trial()),
     appSettingsProvider.overrideWith(() => TestAppSettings()),
+    sharedPreferencesProvider.overrideWithValue(prefs),
+    subscriptionEntitlementOverride(pro: false),
   ];
 
   // supabaseSessionProvider 是 StreamProvider（异步 emit）。controller 同步读

@@ -1213,15 +1213,13 @@ void main() {
       expect(consumed, [PremiumFeature.aiTranslation]);
     });
 
-    test('自动加载尊重本地 reset，提前抛 QuotaExceeded 且不调用 API', () async {
+    test('额度闸拒绝时提前抛 QuotaExceeded 且不调用 API', () async {
       final gated = SentenceAiNotifier(
         cacheDao: mockDao,
         apiClient: mockApi,
-        beforeApiRequest: (feature, {required respectLocalQuotaReset}) async {
+        beforeApiRequest: (feature) async {
           expect(feature, PremiumFeature.aiTranslation);
-          if (respectLocalQuotaReset) {
-            throw AiFeatureQuotaExceededException(feature: feature);
-          }
+          throw AiFeatureQuotaExceededException(feature: feature);
         },
       );
       when(
@@ -1234,7 +1232,6 @@ void main() {
               text,
               targetLanguage: lang,
               accessToken: 'token',
-              respectLocalQuotaReset: true,
             )
             .toList(),
         throwsA(isA<AiFeatureQuotaExceededException>()),
@@ -1252,13 +1249,12 @@ void main() {
       );
     });
 
-    test('用户主动请求不受本地 reset 阻断，仍发起 API', () async {
+    test('额度闸放行时正常发起 API', () async {
       final gated = SentenceAiNotifier(
         cacheDao: mockDao,
         apiClient: mockApi,
-        beforeApiRequest: (feature, {required respectLocalQuotaReset}) async {
+        beforeApiRequest: (feature) async {
           expect(feature, PremiumFeature.aiTranslation);
-          expect(respectLocalQuotaReset, isFalse);
         },
       );
       when(

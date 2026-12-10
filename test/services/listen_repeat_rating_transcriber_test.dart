@@ -133,10 +133,12 @@ void main() {
   test('额度重置前本地拦截自动识别请求', () async {
     SharedPreferences.setMockInitialValues({});
     final store = AiQuotaLimitStore(await SharedPreferences.getInstance());
-    await store.recordResetAt(
+    await store.recordRejection(
       'user-1',
       PremiumFeature.aiListenRepeat,
-      DateTime.now().toUtc().add(const Duration(days: 20)),
+      AiQuotaRejection(
+        resetAt: DateTime.now().toUtc().add(const Duration(days: 20)),
+      ),
     );
     final client = FakeListenRepeatTranscriptionClient(transcript: 'hello');
     final transcriber = transcriberWith(
@@ -161,10 +163,12 @@ void main() {
   test('会员权益生效后清除本地额度拦截', () async {
     SharedPreferences.setMockInitialValues({});
     final store = AiQuotaLimitStore(await SharedPreferences.getInstance());
-    await store.recordResetAt(
+    await store.recordRejection(
       'user-1',
       PremiumFeature.aiListenRepeat,
-      DateTime.now().toUtc().add(const Duration(days: 20)),
+      AiQuotaRejection(
+        resetAt: DateTime.now().toUtc().add(const Duration(days: 20)),
+      ),
     );
     final client = FakeListenRepeatTranscriptionClient(transcript: 'hello');
     final transcriber = transcriberWith(
@@ -176,17 +180,22 @@ void main() {
 
     expect(await transcriber.transcribe('a.caf'), 'hello');
     expect(client.calls, 1);
-    expect(store.isBlocked('user-1', PremiumFeature.aiListenRepeat), isFalse);
+    expect(
+      store.activeRejection('user-1', PremiumFeature.aiListenRepeat),
+      isNull,
+    );
   });
 
   test('会员套餐自身额度用尽后，resetAt 前继续本地拦截识别请求', () async {
     SharedPreferences.setMockInitialValues({});
     final store = AiQuotaLimitStore(await SharedPreferences.getInstance());
-    await store.recordResetAt(
+    await store.recordRejection(
       'user-1',
       PremiumFeature.aiListenRepeat,
-      DateTime.now().toUtc().add(const Duration(days: 20)),
-      plan: 'premium',
+      AiQuotaRejection(
+        resetAt: DateTime.now().toUtc().add(const Duration(days: 20)),
+        plan: 'premium',
+      ),
     );
     final client = FakeListenRepeatTranscriptionClient(transcript: 'hello');
     final transcriber = transcriberWith(
@@ -207,7 +216,10 @@ void main() {
       ),
     );
     expect(client.calls, 0);
-    expect(store.isBlocked('user-1', PremiumFeature.aiListenRepeat), isTrue);
+    expect(
+      store.activeRejection('user-1', PremiumFeature.aiListenRepeat),
+      isNotNull,
+    );
   });
 
   test('其它失败不触发权益对账', () async {

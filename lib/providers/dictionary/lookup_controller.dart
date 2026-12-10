@@ -19,6 +19,7 @@ import '../../features/subscription/providers/subscription_identity.dart';
 import '../../features/usage/usage_event.dart';
 import '../../features/usage/usage_providers.dart';
 import '../../models/dictionary/dictionary_lookup_result.dart';
+import '../../services/app_logger.dart';
 import '../../services/dictionary/ai_dictionary_source.dart';
 import '../../services/dictionary/dictionary_source.dart';
 import '../settings_provider.dart';
@@ -302,6 +303,10 @@ class DictionaryLookupController extends _$DictionaryLookupController {
             !rejection.isPaidPlan) {
           await quotaStore.clearReset(userId, PremiumFeature.aiWordAnalysis);
         } else if (rejection != null) {
+          AppLogger.log(
+            'AiQuotaLimit',
+            '本地额度拦截，不请求后端 feature=${PremiumFeature.aiWordAnalysis.name} ${rejection.logFields}',
+          );
           _setState(
             id,
             LookupQuotaExceeded(reason: rejection.reason, rejection: rejection),

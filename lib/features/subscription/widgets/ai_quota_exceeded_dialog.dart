@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../services/app_logger.dart';
 import '../models/ai_quota_rejection.dart';
 import '../models/premium_feature.dart';
 import '../providers/ai_quota_limit_provider.dart';
@@ -34,11 +35,16 @@ Future<void> showAiQuotaExceededDialog({
       userId != null &&
       feature != null &&
       !store.shouldShowReminder(userId, feature)) {
+    AppLogger.log('AiQuotaLimit', '额度提醒仍在冷却期，不弹窗 feature=${feature.name}');
     return;
   }
 
   final l10n = AppLocalizations.of(context)!;
   final quotaRejection = rejection ?? AiQuotaRejection(reason: reason);
+  AppLogger.log(
+    'AiQuotaLimit',
+    '展示额度提醒 feature=${feature?.name ?? 'none'} ${quotaRejection.logFields} respectCooldown=$respectReminderCooldown',
+  );
   final featureDisabled =
       quotaRejection.reason == AiQuotaRejectionReason.featureDisabled;
   final isPaidPlan =

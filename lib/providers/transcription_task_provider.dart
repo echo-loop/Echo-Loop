@@ -202,6 +202,10 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
           !rejection.isPaidPlan) {
         await quotaStore.clearReset(userId, PremiumFeature.aiTranscription);
       } else if (rejection != null) {
+        AppLogger.log(
+          'AiQuotaLimit',
+          '本地额度拦截，不请求后端 feature=${PremiumFeature.aiTranscription.name} ${rejection.logFields}',
+        );
         _updateState(
           audioId,
           TranscriptionQuotaExceeded(

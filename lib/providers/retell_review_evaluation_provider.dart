@@ -124,6 +124,10 @@ class RetellReviewEvaluationController
         activeQuotaRejection?.isPaidPlan != true) {
       await quotaStore.clearReset(userId, PremiumFeature.aiRetellReview);
     } else if (activeQuotaRejection != null) {
+      AppLogger.log(
+        'AiQuotaLimit',
+        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiRetellReview.name} ${activeQuotaRejection.logFields}',
+      );
       _failFast(
         attemptKey,
         'quota_exceeded',

@@ -53,10 +53,6 @@ class _QuotaSentenceAiNotifier extends SentenceAiNotifier {
 
   final AiQuotaRejectionReason reason;
 
-  final translationRespectLocalQuotaResetValues = <bool>[];
-  final analysisRespectLocalQuotaResetValues = <bool>[];
-  final senseGroupRespectLocalQuotaResetValues = <bool>[];
-
   @override
   Stream<SentenceTranslation> getTranslationStream(
     String text, {
@@ -65,9 +61,7 @@ class _QuotaSentenceAiNotifier extends SentenceAiNotifier {
     String? next,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
-    translationRespectLocalQuotaResetValues.add(respectLocalQuotaReset);
     throw AiFeatureQuotaExceededException(
       feature: PremiumFeature.aiTranslation,
       reason: reason,
@@ -80,9 +74,7 @@ class _QuotaSentenceAiNotifier extends SentenceAiNotifier {
     required String targetLanguage,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
-    analysisRespectLocalQuotaResetValues.add(respectLocalQuotaReset);
     throw AiFeatureQuotaExceededException(
       feature: PremiumFeature.aiAnalysis,
       reason: reason,
@@ -94,9 +86,7 @@ class _QuotaSentenceAiNotifier extends SentenceAiNotifier {
     String text, {
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
-    senseGroupRespectLocalQuotaResetValues.add(respectLocalQuotaReset);
     throw AiFeatureQuotaExceededException(
       feature: PremiumFeature.aiSenseGroup,
       reason: reason,
@@ -144,7 +134,6 @@ class _RecordingSentenceAiNotifier extends SentenceAiNotifier {
     String? next,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     translationRequests.add((previous: previous, next: next));
     yield const SentenceTranslation(translation: 'cached-chain translation');
@@ -156,7 +145,6 @@ class _RecordingSentenceAiNotifier extends SentenceAiNotifier {
     required String targetLanguage,
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     analysisRequests++;
     yield const SentenceAnalysis(
@@ -169,7 +157,6 @@ class _RecordingSentenceAiNotifier extends SentenceAiNotifier {
     String text, {
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     senseGroupRequests++;
     yield const SenseGroupResult(
@@ -190,7 +177,6 @@ class _TwoGroupSentenceAiNotifier extends _RecordingSentenceAiNotifier {
     String text, {
     String? accessToken,
     CancelToken? cancelToken,
-    bool respectLocalQuotaReset = false,
   }) async* {
     yield const SenseGroupResult(
       medium: ['Hello', 'world'],
@@ -618,13 +604,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final respectLocalQuotaResetValues = button == 'Translation'
-          ? aiNotifier.translationRespectLocalQuotaResetValues
-          : aiNotifier.analysisRespectLocalQuotaResetValues;
       final quotaTitle = button == 'Translation'
           ? "This month's free AI translation quota is used up"
           : "This month's free AI sentence analysis quota is used up";
-      expect(respectLocalQuotaResetValues, [false]);
       expect(find.text(quotaTitle), findsOneWidget);
       final dialogTitle = tester.widget<Text>(find.text(quotaTitle));
       final dialogTheme = Theme.of(tester.element(find.byType(AlertDialog)));
@@ -1097,8 +1079,6 @@ void main() {
     );
     expect(find.text('Got it'), findsOneWidget);
     expect(find.text('Upgrade Now'), findsOneWidget);
-    expect(aiNotifier.translationRespectLocalQuotaResetValues, [true]);
-    expect(aiNotifier.analysisRespectLocalQuotaResetValues, [true]);
   });
 
   testWidgets('默认自动显示解析和翻译，但不自动请求意群', (tester) async {

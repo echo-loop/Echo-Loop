@@ -56,7 +56,6 @@ final sentenceTranslationProvider = StreamProvider.autoDispose
         next: next,
         targetLanguage: targetLanguage,
         accessToken: accessToken,
-        respectLocalQuotaReset: true,
       )) {
         if (translation.translation.isEmpty) continue;
         hasText = true;

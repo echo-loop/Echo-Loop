@@ -641,7 +641,6 @@ class _SentenceExplanationViewState
           sentenceEndMs: endMs,
           wordTimestamps: _wordTimestamps,
           cancelToken: cancel,
-          respectLocalQuotaReset: source == SentenceAiRequestSource.automatic,
         )
         .listen(
           (frame) {
@@ -1293,8 +1292,6 @@ class _SentenceExplanationViewState
                             targetLanguage: nativeLanguage,
                             accessToken: accessToken,
                             cancelToken: cancelToken,
-                            respectLocalQuotaReset:
-                                source == SentenceAiRequestSource.automatic,
                           )) {
                             if (t.translation.isNotEmpty) {
                               hasContent = true;
@@ -1336,8 +1333,6 @@ class _SentenceExplanationViewState
                             targetLanguage: nativeLanguage,
                             accessToken: accessToken,
                             cancelToken: cancelToken,
-                            respectLocalQuotaReset:
-                                source == SentenceAiRequestSource.automatic,
                           )) {
                             if (analysis.isNotEmpty) {
                               hasContent = true;

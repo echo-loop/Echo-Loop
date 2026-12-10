@@ -1,9 +1,8 @@
-import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
+import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 
 void main() {
@@ -21,26 +20,39 @@ void main() {
   });
 
   test('记录 resetAt 后在 reset 前阻断请求', () async {
-    await store.recordResetAt(
+    final resetAt = now.add(const Duration(days: 1));
+    await store.recordRejection(
       userId,
       feature,
-      now.add(const Duration(days: 1)),
+      AiQuotaRejection(resetAt: resetAt),
     );
 
-    expect(store.isBlocked(userId, feature, now: now), isTrue);
-    expect(store.activeResetAt(userId, feature, now: now), isNotNull);
+    expect(store.activeRejection(userId, feature, now: now)?.resetAt, resetAt);
   });
 
-  test('resetAt 经过后仍阻断到进程结束，但不暴露过期日期', () async {
-    await store.recordResetAt(
+  test('resetAt 经过后放行，不再阻断请求', () async {
+    await store.recordRejection(
       userId,
       feature,
-      now.subtract(const Duration(minutes: 1)),
+      AiQuotaRejection(resetAt: now.subtract(const Duration(minutes: 1))),
     );
 
-    expect(store.isBlocked(userId, feature, now: now), isTrue);
-    expect(store.activeResetAt(userId, feature, now: now), isNull);
-    expect(store.activeRejection(userId, feature, now: now)?.resetAt, isNull);
+    expect(store.activeRejection(userId, feature, now: now), isNull);
+  });
+
+  test('没有 resetAt 的后端拒绝在当前进程内持续阻断，重启后放行', () async {
+    await store.recordRejection(
+      userId,
+      feature,
+      const AiQuotaRejection(reason: AiQuotaRejectionReason.featureDisabled),
+    );
+
+    final yearLater = now.add(const Duration(days: 365));
+    expect(
+      store.activeRejection(userId, feature, now: yearLater)?.reason,
+      AiQuotaRejectionReason.featureDisabled,
+    );
+    expect(AiQuotaLimitStore(prefs).activeRejection(userId, feature), isNull);
   });
 
   test('后端拒绝只缓存到当前 store，重启后允许重新请求', () async {
@@ -68,12 +80,14 @@ void main() {
   });
 
   test('有效 reset 同时保留套餐和拒绝原因', () async {
-    await store.recordResetAt(
+    await store.recordRejection(
       userId,
       feature,
-      now.add(const Duration(days: 1)),
-      reason: AiQuotaRejectionReason.exhausted,
-      plan: 'premium',
+      AiQuotaRejection(
+        resetAt: now.add(const Duration(days: 1)),
+        reason: AiQuotaRejectionReason.exhausted,
+        plan: 'premium',
+      ),
     );
 
     final rejection = store.activeRejection(userId, feature, now: now);
@@ -82,44 +96,45 @@ void main() {
     expect(rejection?.isPaidPlan, isTrue);
   });
 
-  test('clearAllResets 清除所有功能 reset，但保留提醒节流时间', () async {
-    await withClock(Clock.fixed(now), () async {
-      await store.recordResetAt(
-        userId,
-        feature,
-        now.add(const Duration(days: 1)),
-      );
-      await store.markReminderShown(userId, feature);
-    });
+  test('会员生效清除免费套餐拒绝时，保留提醒节流时间', () async {
+    await store.markReminderShown(userId, feature, now: now);
+    await store.recordRejection(
+      userId,
+      feature,
+      AiQuotaRejection(resetAt: now.add(const Duration(days: 1)), plan: 'free'),
+    );
 
-    await store.clearAllResets(userId);
+    await store.clearFreePlanResets(userId);
 
-    expect(store.activeResetAt(userId, feature, now: now), isNull);
+    expect(store.activeRejection(userId, feature, now: now), isNull);
     expect(store.shouldShowReminder(userId, feature, now: now), isFalse);
   });
 
   test('会员生效后清除免费套餐限制，但保留付费套餐 reset', () async {
-    await store.recordResetAt(
+    await store.recordRejection(
       userId,
       PremiumFeature.aiTranslation,
-      now.add(const Duration(days: 1)),
-      plan: 'free',
+      AiQuotaRejection(resetAt: now.add(const Duration(days: 1)), plan: 'free'),
     );
-    await store.recordResetAt(
+    await store.recordRejection(
       userId,
       PremiumFeature.aiAnalysis,
-      now.add(const Duration(days: 1)),
-      plan: 'premium',
+      AiQuotaRejection(
+        resetAt: now.add(const Duration(days: 1)),
+        plan: 'premium',
+      ),
     );
 
     await store.clearFreePlanResets(userId);
 
     expect(
-      store.activeResetAt(userId, PremiumFeature.aiTranslation, now: now),
+      store.activeRejection(userId, PremiumFeature.aiTranslation, now: now),
       isNull,
     );
     expect(
-      store.activeResetAt(userId, PremiumFeature.aiAnalysis, now: now),
+      store
+          .activeRejection(userId, PremiumFeature.aiAnalysis, now: now)
+          ?.resetAt,
       now.add(const Duration(days: 1)),
     );
   });

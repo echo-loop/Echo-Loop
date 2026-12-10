@@ -112,6 +112,10 @@ class ListenRepeatRatingTranscriber {
     }
     final cachedRejection = await _activeQuotaRejection();
     if (cachedRejection != null) {
+      AppLogger.log(
+        'AiQuotaLimit',
+        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiListenRepeat.name} ${cachedRejection.logFields}',
+      );
       throw ListenRepeatTranscriptionException(
         ListenRepeatTranscriptionFailure.quotaExceeded,
         quotaRejection: cachedRejection,
