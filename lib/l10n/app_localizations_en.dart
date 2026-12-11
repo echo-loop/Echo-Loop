@@ -140,28 +140,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumActive => 'You\'re already on the Premium plan.';
 
   @override
-  String get premiumBenefitTranslation => 'AI translations';
+  String get premiumBenefitTranslation => 'AI Translation';
 
   @override
-  String get premiumBenefitAnalysis => 'AI sentence analysis';
+  String get premiumBenefitAnalysis => 'AI Sentence Analysis';
 
   @override
-  String get premiumBenefitWordAnalysis => 'AI word and phrase explanations';
+  String get premiumBenefitWordAnalysis => 'AI Vocabulary Explanation';
 
   @override
-  String get premiumBenefitTranscription => 'AI subtitle transcription';
+  String get premiumBenefitTranscription => 'AI Subtitle Generation';
 
   @override
-  String get premiumBenefitAiAssistant => 'AI assistant chats';
+  String get premiumBenefitAiAssistant => 'AI Chat Assistant';
 
   @override
-  String get premiumBenefitPrioritySupport => 'Priority support';
+  String get premiumBenefitPrioritySupport => 'Priority Support';
 
   @override
-  String get premiumBenefitSenseGroups => 'AI sentence chunking';
+  String get premiumBenefitSenseGroups => 'AI Sentence Chunking';
 
   @override
-  String get premiumBenefitRetellReview => 'AI retell reviews';
+  String get premiumBenefitRetellReview => 'AI Retelling Assessment';
+
+  @override
+  String get premiumBenefitRealtimeSpeechRecognition =>
+      'Real-Time Speech Recognition';
+
+  @override
+  String get premiumBenefitPronunciationEvaluation => 'AI Shadowing Assessment';
 
   @override
   String get premiumSubscribe => 'Subscribe';

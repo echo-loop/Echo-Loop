@@ -140,7 +140,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumBenefitWordAnalysis => 'AI 词汇解析';
 
   @override
-  String get premiumBenefitTranscription => 'AI 字幕转录';
+  String get premiumBenefitTranscription => 'AI 字幕生成';
 
   @override
   String get premiumBenefitAiAssistant => 'AI 助手对话';
@@ -153,6 +153,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get premiumBenefitRetellReview => 'AI 复述评估';
+
+  @override
+  String get premiumBenefitRealtimeSpeechRecognition => '实时语音识别';
+
+  @override
+  String get premiumBenefitPronunciationEvaluation => 'AI 跟读评估';
 
   @override
   String get premiumSubscribe => '订阅';

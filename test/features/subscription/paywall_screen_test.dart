@@ -505,7 +505,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 权益列表仍展示
-    expect(find.text('AI subtitle transcription'), findsOneWidget);
+    expect(find.text('AI Subtitle Generation'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Subscribe'), findsOneWidget);
     expect(find.textContaining('RevenueCat'), findsNothing);
     expect(find.textContaining('Paddle'), findsNothing);
@@ -973,6 +973,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Manage Subscription'), 300);
     await tester.tap(find.text('Manage Subscription'));
     await tester.pumpAndSettle();
 
@@ -1012,6 +1013,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Manage Subscription'), 300);
     await tester.tap(find.text('Manage Subscription'));
     await tester.pumpAndSettle();
 
@@ -1055,48 +1057,61 @@ void main() {
 
     // 权益列表
     expect(find.text('Echo Loop Premium'), findsWidgets);
+    expect(find.text('Subscription'), findsOneWidget);
     expect(find.text('AI tools to support your learning'), findsOneWidget);
-    expect(find.text('AI translations'), findsOneWidget);
-    expect(find.text('AI word and phrase explanations'), findsOneWidget);
-    expect(find.text('AI sentence analysis'), findsOneWidget);
-    expect(find.text('AI assistant chats'), findsOneWidget);
-    expect(find.text('Priority support'), findsOneWidget);
-    expect(find.text('AI sentence chunking'), findsOneWidget);
-    expect(find.text('AI subtitle transcription'), findsOneWidget);
-    expect(find.byKey(const ValueKey('paywall_header_logo')), findsOneWidget);
+    expect(find.text('AI Translation'), findsOneWidget);
+    expect(find.text('AI Vocabulary Explanation'), findsOneWidget);
+    expect(find.text('AI Sentence Analysis'), findsOneWidget);
+    expect(find.text('AI Chat Assistant'), findsOneWidget);
+    expect(find.text('Priority Support'), findsOneWidget);
+    expect(find.text('AI Sentence Chunking'), findsOneWidget);
+    expect(find.text('AI Subtitle Generation'), findsOneWidget);
+    expect(find.text('Real-Time Speech Recognition'), findsOneWidget);
+    expect(find.text('AI Shadowing Assessment'), findsOneWidget);
+    expect(find.byKey(const ValueKey('paywall_header_logo')), findsNothing);
     expect(
-      tester.getTopLeft(find.text('AI translations')).dy <
-          tester.getTopLeft(find.text('AI word and phrase explanations')).dy,
+      tester.getTopLeft(find.text('AI Shadowing Assessment')).dy <
+          tester.getTopLeft(find.text('AI Retelling Assessment')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI word and phrase explanations')).dy <
-          tester.getTopLeft(find.text('AI sentence analysis')).dy,
+      tester.getTopLeft(find.text('AI Retelling Assessment')).dy <
+          tester.getTopLeft(find.text('Real-Time Speech Recognition')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI sentence analysis')).dy <
-          tester.getTopLeft(find.text('AI assistant chats')).dy,
+      tester.getTopLeft(find.text('Real-Time Speech Recognition')).dy <
+          tester.getTopLeft(find.text('AI Translation')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI assistant chats')).dy <
-          tester.getTopLeft(find.text('AI sentence chunking')).dy,
+      tester.getTopLeft(find.text('AI Translation')).dy <
+          tester.getTopLeft(find.text('AI Vocabulary Explanation')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI sentence chunking')).dy <
-          tester.getTopLeft(find.text('AI retell reviews')).dy,
+      tester.getTopLeft(find.text('AI Vocabulary Explanation')).dy <
+          tester.getTopLeft(find.text('AI Sentence Analysis')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI retell reviews')).dy <
-          tester.getTopLeft(find.text('AI subtitle transcription')).dy,
+      tester.getTopLeft(find.text('AI Sentence Analysis')).dy <
+          tester.getTopLeft(find.text('AI Sentence Chunking')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI subtitle transcription')).dy <
-          tester.getTopLeft(find.text('Priority support')).dy,
+      tester.getTopLeft(find.text('AI Sentence Chunking')).dy <
+          tester.getTopLeft(find.text('AI Chat Assistant')).dy,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(find.text('AI Chat Assistant')).dy <
+          tester.getTopLeft(find.text('AI Subtitle Generation')).dy,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(find.text('AI Subtitle Generation')).dy <
+          tester.getTopLeft(find.text('Priority Support')).dy,
       isTrue,
     );
     // 套餐卡片用派生简洁名（非冗长商店标题）
@@ -1147,17 +1162,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('会员与订阅'), findsOneWidget);
     expect(find.text('AI 助手对话'), findsOneWidget);
     expect(find.text('AI 句子解析'), findsOneWidget);
-    expect(find.text('AI 字幕转录'), findsOneWidget);
+    expect(find.text('AI 字幕生成'), findsOneWidget);
     expect(find.text('优先客户支持'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('AI 复述评估')).dy <
-          tester.getTopLeft(find.text('AI 字幕转录')).dy,
+      tester.getTopLeft(find.text('AI 跟读评估')).dy <
+          tester.getTopLeft(find.text('AI 复述评估')).dy,
       isTrue,
     );
     expect(
-      tester.getTopLeft(find.text('AI 字幕转录')).dy <
+      tester.getTopLeft(find.text('AI 复述评估')).dy <
+          tester.getTopLeft(find.text('实时语音识别')).dy,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(find.text('AI 字幕生成')).dy <
           tester.getTopLeft(find.text('优先客户支持')).dy,
       isTrue,
     );
@@ -1185,6 +1206,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text("You're already on the Premium plan."), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Manage Subscription'), 300);
     expect(find.text('Manage Subscription'), findsOneWidget);
     // 无到期时间 → 永久状态 + 永久说明；套餐无法判定 → 兜底「会员」徽章
     expect(find.text('Lifetime'), findsOneWidget);

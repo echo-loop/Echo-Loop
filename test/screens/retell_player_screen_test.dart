@@ -1,4 +1,3 @@
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:echo_loop/providers/practice_media_split_provider.dart';
 import 'package:echo_loop/features/rating_prompt/data/rating_prompt_task_completion_store.dart';
 import 'package:echo_loop/features/rating_prompt/rating_prompt_providers.dart';
@@ -477,6 +476,7 @@ void main() {
           extraOverrides: [
             retellReviewEvaluationProvider.overrideWith(() => reviewController),
             subscriptionAvailabilityProvider.overrideWithValue(true),
+            subscriptionEntitlementOverride(pro: false),
             sharedPreferencesProvider.overrideWithValue(prefs),
           ],
         ),

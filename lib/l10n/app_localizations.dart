@@ -335,50 +335,62 @@ abstract class AppLocalizations {
   /// No description provided for @premiumBenefitTranslation.
   ///
   /// In en, this message translates to:
-  /// **'AI translations'**
+  /// **'AI Translation'**
   String get premiumBenefitTranslation;
 
   /// No description provided for @premiumBenefitAnalysis.
   ///
   /// In en, this message translates to:
-  /// **'AI sentence analysis'**
+  /// **'AI Sentence Analysis'**
   String get premiumBenefitAnalysis;
 
   /// No description provided for @premiumBenefitWordAnalysis.
   ///
   /// In en, this message translates to:
-  /// **'AI word and phrase explanations'**
+  /// **'AI Vocabulary Explanation'**
   String get premiumBenefitWordAnalysis;
 
   /// No description provided for @premiumBenefitTranscription.
   ///
   /// In en, this message translates to:
-  /// **'AI subtitle transcription'**
+  /// **'AI Subtitle Generation'**
   String get premiumBenefitTranscription;
 
   /// No description provided for @premiumBenefitAiAssistant.
   ///
   /// In en, this message translates to:
-  /// **'AI assistant chats'**
+  /// **'AI Chat Assistant'**
   String get premiumBenefitAiAssistant;
 
   /// No description provided for @premiumBenefitPrioritySupport.
   ///
   /// In en, this message translates to:
-  /// **'Priority support'**
+  /// **'Priority Support'**
   String get premiumBenefitPrioritySupport;
 
   /// No description provided for @premiumBenefitSenseGroups.
   ///
   /// In en, this message translates to:
-  /// **'AI sentence chunking'**
+  /// **'AI Sentence Chunking'**
   String get premiumBenefitSenseGroups;
 
   /// No description provided for @premiumBenefitRetellReview.
   ///
   /// In en, this message translates to:
-  /// **'AI retell reviews'**
+  /// **'AI Retelling Assessment'**
   String get premiumBenefitRetellReview;
+
+  /// No description provided for @premiumBenefitRealtimeSpeechRecognition.
+  ///
+  /// In en, this message translates to:
+  /// **'Real-Time Speech Recognition'**
+  String get premiumBenefitRealtimeSpeechRecognition;
+
+  /// No description provided for @premiumBenefitPronunciationEvaluation.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Shadowing Assessment'**
+  String get premiumBenefitPronunciationEvaluation;
 
   /// No description provided for @premiumSubscribe.
   ///

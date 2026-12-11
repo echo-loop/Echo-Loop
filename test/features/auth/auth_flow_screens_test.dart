@@ -931,7 +931,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text("This month's usage"));
+    await tester.tap(find.text('AI usage'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AccountUsageScreen), findsOneWidget);

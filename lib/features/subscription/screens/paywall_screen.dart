@@ -130,7 +130,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     // 调试入口等直接路由进入的路径。
     if (!ref.watch(subscriptionAvailabilityProvider)) {
       return Scaffold(
-        appBar: AppBar(title: Text(l10n.premiumTitle)),
+        appBar: AppBar(title: Text(l10n.premiumEntryTitle)),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -181,7 +181,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         subState.entitlement?.source == EntitlementSource.paddle && isPremium;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.premiumTitle),
+        title: Text(l10n.premiumEntryTitle),
         // 恢复购买为低频操作（登录后通常自动对账获取权益），弱化为右上角文字 action。
         actions: [
           TextButton(
@@ -935,32 +935,6 @@ class _Header extends StatelessWidget {
     final theme = Theme.of(context);
     return Column(
       children: [
-        // 顶部使用 Echo Loop 品牌 logo，较皇冠图标更贴近应用识别。
-        Container(
-          width: 80,
-          height: 80,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: theme.brightness == Brightness.dark ? 0.18 : 0.06,
-                ),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: Image.asset(
-              'assets/icon/app-icon-1024-alpha.png',
-              key: const ValueKey('paywall_header_logo'),
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
         Text(
           l10n.premiumTitle,
           style: theme.textTheme.headlineSmall?.copyWith(
@@ -989,12 +963,14 @@ class _BenefitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final benefits = [
+      l10n.premiumBenefitPronunciationEvaluation,
+      l10n.premiumBenefitRetellReview,
+      l10n.premiumBenefitRealtimeSpeechRecognition,
       l10n.premiumBenefitTranslation,
       l10n.premiumBenefitWordAnalysis,
       l10n.premiumBenefitAnalysis,
-      l10n.premiumBenefitAiAssistant,
       l10n.premiumBenefitSenseGroups,
-      l10n.premiumBenefitRetellReview,
+      l10n.premiumBenefitAiAssistant,
       l10n.premiumBenefitTranscription,
       l10n.premiumBenefitPrioritySupport,
     ];
