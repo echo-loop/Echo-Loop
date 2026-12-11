@@ -21,7 +21,6 @@ import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/retell_settings.dart';
 import 'package:echo_loop/widgets/common/shimmer_placeholder.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
-import 'package:echo_loop/features/subscription/providers/feature_access_provider.dart';
 import 'package:echo_loop/providers/sentence_translation_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Session, User;
 import 'package:echo_loop/models/speech_practice_models.dart';
@@ -315,7 +314,6 @@ Future<List<Override>> _translationAvailableOverrides() async {
     sharedPreferencesProvider.overrideWithValue(prefs),
     isAuthenticatedProvider.overrideWithValue(true),
     supabaseSessionProvider.overrideWithValue(AsyncData<Session?>(_session())),
-    featureAccessProvider.overrideWith((ref, feature) => true),
   ];
 }
 
@@ -763,7 +761,7 @@ void main() {
         RetellPromptLanguage.translation,
       );
       expect(
-        find.text('AI translation quota used up. Tap to subscribe.'),
+        find.text('Not enough AI credits. Tap to upgrade.'),
         findsNWidgets(3),
       );
       expect(find.byType(AlertDialog), findsNothing);

@@ -1,6 +1,8 @@
 /// AI 免费额度提示的功能名和标题映射。
 library;
 
+import 'package:intl/intl.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../models/ai_quota_rejection.dart';
 import '../models/premium_feature.dart';
@@ -18,16 +20,6 @@ String aiQuotaFeatureName(AppLocalizations l10n, PremiumFeature feature) =>
       PremiumFeature.aiListenRepeat => l10n.aiQuotaFeatureListenRepeat,
     };
 
-/// 返回明确说明 AI 功能且按月重置的额度用尽标题。
-///
-/// [feature] 缺失仅用于兼容无法辨识来源的旧调用；正常产品入口都应传入具体功能。
-String aiQuotaExceededTitleFor(
-  AppLocalizations l10n,
-  PremiumFeature? feature,
-) => feature == null
-    ? l10n.aiQuotaExceededGenericTitle
-    : l10n.aiQuotaExceededTitle(aiQuotaFeatureName(l10n, feature));
-
 /// 根据后端配额拒绝原因返回对应标题。
 String aiQuotaTitleFor(
   AppLocalizations l10n,
@@ -35,7 +27,7 @@ String aiQuotaTitleFor(
   AiQuotaRejectionReason reason,
 ) {
   if (reason == AiQuotaRejectionReason.exhausted) {
-    return aiQuotaExceededTitleFor(l10n, feature);
+    return l10n.aiQuotaExceededGenericTitle;
   }
   if (reason == AiQuotaRejectionReason.featureDisabled) {
     return l10n.aiQuotaFeatureDisabledTitle;
@@ -44,11 +36,6 @@ String aiQuotaTitleFor(
       ? l10n.aiQuotaUnsupportedGenericTitle
       : l10n.aiQuotaUnsupportedTitle(aiQuotaFeatureName(l10n, feature));
 }
-
-String aiQuotaPaidTitleFor(AppLocalizations l10n, PremiumFeature? feature) =>
-    feature == null
-    ? l10n.aiQuotaPaidGenericTitle
-    : l10n.aiQuotaPaidTitle(aiQuotaFeatureName(l10n, feature));
 
 /// 根据后端配额拒绝原因返回对应说明。
 String aiQuotaMessageFor(
@@ -60,3 +47,13 @@ String aiQuotaMessageFor(
     l10n.aiQuotaUnsupportedMessage,
   AiQuotaRejectionReason.featureDisabled => l10n.aiQuotaFeatureDisabledMessage,
 };
+
+/// 使用本地时间展示额度恢复时刻，支持一天内重置的周期。
+String aiQuotaPaidMessageFor(AppLocalizations l10n, DateTime? resetAt) =>
+    resetAt == null
+    ? l10n.aiQuotaPaidMessage
+    : l10n.aiQuotaPaidResetMessage(formatAiQuotaReset(l10n, resetAt));
+
+/// 使用设备本地时区格式化后端提供的重置时刻。
+String formatAiQuotaReset(AppLocalizations l10n, DateTime resetAt) =>
+    DateFormat.MMMd(l10n.localeName).add_jm().format(resetAt.toLocal());

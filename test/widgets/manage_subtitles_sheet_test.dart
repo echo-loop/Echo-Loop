@@ -20,9 +20,8 @@ import 'package:echo_loop/providers/learning_session/learning_session_provider.d
 import 'package:echo_loop/providers/learning_session/blind_listen_player_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/transcription_task_provider.dart';
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
-import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_availability.dart';
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/services/transcription_api_client.dart';
 import 'package:echo_loop/utils/transcript_picker.dart';
@@ -77,13 +76,6 @@ bool _isOptionSelected(String title) {
       .descendant(of: tile, matching: find.byIcon(Icons.radio_button_checked))
       .evaluate()
       .isNotEmpty;
-}
-
-class _DenyAiAllowancePolicy implements FreeAllowancePolicy {
-  const _DenyAiAllowancePolicy();
-
-  @override
-  bool allows(PremiumFeature feature) => false;
 }
 
 void main() {
@@ -379,44 +371,11 @@ void main() {
         expect(find.text('Sign in to use AI transcription'), findsNothing);
       });
 
-      testWidgets('免费用户点击 AI 转录时先显示额度提示', (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        final prefs = await SharedPreferences.getInstance();
-        final item = createTestAudioItem(transcriptPath: null);
-        await tester.pumpWidget(
-          buildSheet(
-            item,
-            session: signedInSession(),
-            subscriptionPro: false,
-            extraOverrides: [
-              sharedPreferencesProvider.overrideWithValue(prefs),
-              freeAllowancePolicyProvider.overrideWithValue(
-                const _DenyAiAllowancePolicy(),
-              ),
-            ],
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Open'));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Start Transcription'),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text(
-            "This month's free AI subtitle transcription quota is used up",
-          ),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Got it'));
-        await tester.pumpAndSettle();
-        expect(find.byType(ManageSubtitlesSheet), findsOneWidget);
-      });
-
       testWidgets('后端转录额度用尽时清状态并显示额度提示', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(480, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
         final item = createTestAudioItem(transcriptPath: null);
@@ -429,6 +388,7 @@ void main() {
             extraOverrides: [
               sharedPreferencesProvider.overrideWithValue(prefs),
               transcriptionTaskManagerProvider.overrideWith(() => manager),
+              subscriptionAvailabilityProvider.overrideWithValue(true),
             ],
           ),
         );
@@ -453,6 +413,88 @@ void main() {
         await tester.tap(find.text('Got it'));
         await tester.pumpAndSettle();
         expect(find.byType(ManageSubtitlesSheet), findsOneWidget);
+
+        final localResetAt = DateTime(2030, 12, 15, 8, 30);
+        manager.emit(
+          item.id,
+          TranscriptionQuotaExceeded(
+            rejection: AiQuotaRejection(
+              plan: 'free',
+              resetAt: localResetAt.toUtc(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Not enough AI credits'), findsOneWidget);
+        expect(find.text('Current plan'), findsOneWidget);
+        expect(find.text('Free plan'), findsOneWidget);
+        expect(find.text('Next reset'), findsOneWidget);
+        expect(
+          find.textContaining(RegExp(r'Dec 15.*8:30[ \u00a0\u202f]AM')),
+          findsOneWidget,
+        );
+        expect(find.text('Upgrade Now'), findsOneWidget);
+        final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+        final usageButton = find.widgetWithText(TextButton, 'View usage');
+        expect(
+          find.descendant(
+            of: find.byWidget(dialog.title!),
+            matching: usageButton,
+          ),
+          findsOneWidget,
+        );
+        final usageRight = tester.getTopRight(find.text('View usage')).dx;
+        final upgradeRight = tester
+            .getTopRight(find.widgetWithText(FilledButton, 'Upgrade Now'))
+            .dx;
+        final contentRight = tester
+            .getTopRight(find.byWidget(dialog.content!))
+            .dx;
+        expect(usageRight, closeTo(upgradeRight, 0.5));
+        expect(usageRight, closeTo(contentRight, 0.5));
+        await tester.tap(find.text('Got it'));
+        await tester.pumpAndSettle();
+
+        manager.emit(
+          item.id,
+          TranscriptionQuotaExceeded(
+            rejection: AiQuotaRejection(
+              plan: 'plus',
+              resetAt: localResetAt.toUtc(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Plus plan'), findsOneWidget);
+        expect(find.text('Next reset'), findsOneWidget);
+        expect(
+          find.text('You can use AI again after your credits reset.'),
+          findsOneWidget,
+        );
+        expect(find.text('View usage'), findsOneWidget);
+        expect(find.text('Upgrade Now'), findsNothing);
+        await tester.tap(find.text('Got it'));
+        await tester.pumpAndSettle();
+
+        manager.emit(
+          item.id,
+          TranscriptionQuotaExceeded(
+            rejection: AiQuotaRejection(
+              reason: AiQuotaRejectionReason.featureDisabled,
+              plan: 'plus',
+              resetAt: localResetAt.toUtc(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Plus plan'), findsOneWidget);
+        expect(find.text('Next reset'), findsNothing);
+        expect(find.text('View usage'), findsOneWidget);
+        expect(find.text('Upgrade Now'), findsNothing);
+        expect(find.widgetWithText(FilledButton, 'Got it'), findsOneWidget);
       });
 
       testWidgets('服务端文件超限时显示本地化的 25MB 提示', (tester) async {

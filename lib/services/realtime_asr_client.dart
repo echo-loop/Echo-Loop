@@ -230,9 +230,13 @@ class RealtimeAsrSessionService {
         'feature_disabled' => responseCode as String,
         _ => 'paid_required',
       };
+      final isQuota = AiQuotaRejection.isQuotaResponse(
+        status,
+        error.response?.data,
+      );
       final code = switch (status) {
         401 => 'auth_required',
-        402 => quotaCode,
+        _ when isQuota => quotaCode,
         503 => 'unavailable',
         _ => 'request_failed',
       };
@@ -243,7 +247,7 @@ class RealtimeAsrSessionService {
       throw RealtimeAsrException(
         code,
         error.message ?? '实时识别会话创建失败',
-        quotaRejection: status == 402 ? rejection : null,
+        quotaRejection: isQuota ? rejection : null,
       );
     } on FormatException catch (error) {
       AppLogger.log('RealtimeAsr', '会话响应格式错误: ${error.message}');

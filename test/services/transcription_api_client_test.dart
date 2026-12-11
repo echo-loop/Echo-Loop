@@ -209,13 +209,18 @@ void main() {
       expect(response.jobId, 'job-1');
     });
 
-    test('submitTranscription 关闭合并时 body 带 mergeSentences=false', () async {
+    test('submitTranscription 携带预扣时长和合并选项', () async {
       final dio = MockDio();
       final client = TranscriptionApiClient.withDio(dio);
       when(
         () => dio.post<Map<String, dynamic>>(
           '/api/v2/user-audio/submit-transcription',
-          data: {'sha256': 'sha', 'language': 'en', 'mergeSentences': false},
+          data: {
+            'sha256': 'sha',
+            'language': 'en',
+            'mergeSentences': false,
+            'durationSeconds': 125,
+          },
           options: any(named: 'options'),
         ),
       ).thenAnswer(
@@ -230,6 +235,7 @@ void main() {
         language: 'en',
         accessToken: 'access-token',
         mergeSentences: false,
+        durationSeconds: 125,
       );
 
       expect(response.jobId, 'job-2');

@@ -15,10 +15,7 @@ import '../features/auth/providers/auth_providers.dart';
 import '../features/auth/sign_in_required_dialog.dart';
 import '../features/subscription/models/ai_quota_rejection.dart';
 import '../features/subscription/models/premium_feature.dart';
-import '../features/subscription/providers/ai_trial_usage_provider.dart';
-import '../features/subscription/providers/feature_access_provider.dart';
 import '../features/podcast/podcast_transcript_downloader.dart';
-import '../features/subscription/providers/subscription_controller.dart';
 import '../features/subscription/widgets/ai_quota_exceeded_dialog.dart';
 import '../features/remote_config/remote_config_providers.dart';
 import '../features/usage/usage_event.dart';
@@ -1325,12 +1322,6 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
       await _showTranscriptionSignInDialog(context);
       return;
     }
-    // 已登录但未解锁（非会员且 AI 转录试用用尽）→ 先明确提示额度。
-    if (!ref.read(featureAccessProvider(PremiumFeature.aiTranscription))) {
-      await _showAiTranscriptionQuotaDialog();
-      return;
-    }
-
     final limits = ref.read(remoteTranscriptionLimitsProvider);
 
     // 检查时长限制
@@ -1386,13 +1377,6 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
         ),
       );
       if (confirmed != true) return;
-    }
-
-    // 消耗一次免费试用（会员请求不消耗本地试用次数）。转录为后台任务，于发起时计数。
-    if (!ref.read(subscriptionControllerProvider).isActive) {
-      ref
-          .read(aiTrialUsageProvider.notifier)
-          .consume(PremiumFeature.aiTranscription);
     }
 
     // 启动后台转录任务

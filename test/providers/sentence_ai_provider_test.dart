@@ -87,9 +87,8 @@ void main() {
     const text = 'Hello world';
 
     test('后端 402（本月额度用尽）→ 抛 AiFeatureQuotaExceededException', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -117,9 +116,8 @@ void main() {
 
     test('后端 quota_exceeded 响应携带 resetAt 时透传到异常', () async {
       final resetAt = DateTime.utc(2026, 8);
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -156,52 +154,9 @@ void main() {
       );
     });
 
-    test('quota_exceeded 没有 resetAt 时仍记录本次进程拒绝', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-      var recordedRejection = false;
-      notifier = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        onQuotaExceeded: (feature, rejection) async {
-          expect(feature, PremiumFeature.aiTranslation);
-          expect(rejection.resetAt, isNull);
-          recordedRejection = true;
-        },
-      );
-      stubTranslateStream(
-        text,
-        () => _errorTranslation(
-          DioException(
-            requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
-            response: Response(
-              requestOptions: RequestOptions(path: '/api/v1/stream/translate'),
-              statusCode: 402,
-              data: {'code': 'quota_exceeded'},
-            ),
-          ),
-        ),
-      );
-
-      await expectLater(
-        notifier
-            .getTranslationStream(
-              text,
-              targetLanguage: lang,
-              accessToken: 'token',
-            )
-            .toList(),
-        throwsA(isA<AiFeatureQuotaExceededException>()),
-      );
-
-      expect(recordedRejection, isTrue);
-    });
-
     test('后端 quota_exceeded 且 limit=0 时透传免费版不支持原因', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -244,9 +199,8 @@ void main() {
         apiClient: mockApi,
         onBackendQuotaRejected: rejected.add,
       );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -284,9 +238,8 @@ void main() {
     });
 
     test('后端 paid_required 映射为免费版功能门禁而非通用 Dio 错误', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -326,9 +279,8 @@ void main() {
         apiClient: mockApi,
         onBackendQuotaRejected: rejected.add,
       );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -356,9 +308,8 @@ void main() {
     });
 
     test('后端 401（登录态失效）→ 抛 AiFeatureAuthRequiredException，不重试', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       var apiCalls = 0;
       when(
         () => mockApi.translateStream(
@@ -403,9 +354,8 @@ void main() {
         apiClient: mockApi,
         onBackendQuotaRejected: rejected.add,
       );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -433,9 +383,8 @@ void main() {
     });
 
     test('非 402 的 Dio 错误原样抛出（不误判为额度超限）', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _errorTranslation(
@@ -462,9 +411,8 @@ void main() {
     });
 
     test('L2 SQLite 缓存命中，一次性 yield 译文', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => '{"translation":"你好世界"}');
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => '{"translation":"你好世界"}');
 
       final frames = await notifier
           .getTranslationStream(
@@ -489,13 +437,11 @@ void main() {
     });
 
     test('L3 流式调用：逐帧 yield，收 final 后写 L1+L2', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(text, () => _finalTranslation('你好世界'));
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(any(), l2TranslationType, any()))
+          .thenAnswer((_) async {});
 
       final result = await notifier
           .getTranslationStream(
@@ -512,9 +458,8 @@ void main() {
     });
 
     test('L2 未命中且无 accessToken 时抛出登录需求，不调用 API', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
 
       await expectLater(
         notifier.getTranslationStream(text, targetLanguage: lang).toList(),
@@ -534,9 +479,8 @@ void main() {
     });
 
     test('中途取消（未收 final）不写缓存', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       // 只发部分帧、无 final（模拟客户端关流）
       stubTranslateStream(
         text,
@@ -562,13 +506,11 @@ void main() {
 
     test('并发请求去重（共享同一后端流）', () async {
       final controller = StreamController<SentenceTranslationStreamFrame>();
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(text, () => controller.stream);
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(any(), l2TranslationType, any()))
+          .thenAnswer((_) async {});
 
       final f1 = notifier
           .getTranslationStream(
@@ -613,12 +555,10 @@ void main() {
     });
 
     test('前后句上下文进缓存键：不同上下文各自独立', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
+      when(() => mockDao.upsert(any(), l2TranslationType, any()))
+          .thenAnswer((_) async {});
       when(
         () => mockApi.translateStream(
           text,
@@ -656,8 +596,7 @@ void main() {
 
     test('L2 SQLite 缓存命中，一次性 yield 结构化结果', () async {
       when(() => mockDao.getByHash(any(), l2AnalysisType)).thenAnswer(
-        (_) async =>
-            '{"grammar":[{"point":"现在完成进行时","note":"表持续"}],"vocabulary":[],"listening":[]}',
+        (_) async => '{"grammar":[{"point":"现在完成进行时","note":"表持续"}],"vocabulary":[],"listening":[]}',
       );
 
       final frames = await notifier
@@ -677,9 +616,8 @@ void main() {
     });
 
     test('L3 流式调用：逐帧 yield，收 final 后写 L2', () async {
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       when(
         () => mockApi.analyzeStream(
           text,
@@ -688,9 +626,8 @@ void main() {
           cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer((_) => _finalFrame(_analysisSample));
-      when(
-        () => mockDao.upsert(any(), l2AnalysisType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(any(), l2AnalysisType, any()))
+          .thenAnswer((_) async {});
 
       final result = await notifier
           .getAnalysisStream(text, targetLanguage: lang, accessToken: 'token')
@@ -700,16 +637,10 @@ void main() {
       verify(() => mockDao.upsert(any(), l2AnalysisType, any())).called(1);
     });
 
-    test('final 解析为空时不写缓存、不计试用，后续允许重试', () async {
-      final consumed = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        onConsumeTrial: consumed.add,
-      );
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+    test('final 解析为空时不写缓存，后续允许重试', () async {
+      final gated = SentenceAiNotifier(cacheDao: mockDao, apiClient: mockApi);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       var calls = 0;
       when(
         () => mockApi.analyzeStream(
@@ -733,14 +664,12 @@ void main() {
       expect(first.single.isEmpty, isTrue);
       expect(second.single.isEmpty, isTrue);
       expect(calls, 2);
-      expect(consumed, isEmpty);
       verifyNever(() => mockDao.upsert(any(), l2AnalysisType, any()));
     });
 
     test('L2 未命中且无 accessToken 时抛出登录需求，不调用 API', () async {
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
 
       await expectLater(
         notifier.getAnalysisStream(text, targetLanguage: lang).toList(),
@@ -758,9 +687,8 @@ void main() {
     });
 
     test('中途取消（未收 final）不写缓存', () async {
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       // 只发部分帧、无 final（模拟客户端关流）
       when(
         () => mockApi.analyzeStream(
@@ -797,9 +725,8 @@ void main() {
 
   group('clearMemoryCache', () {
     test('清除后 getCachedTranslation 返回 null', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream('test', () => _finalTranslation('t'));
       when(() => mockDao.upsert(any(), any(), any())).thenAnswer((_) async {});
 
@@ -821,9 +748,8 @@ void main() {
     const text = 'She has been studying.';
 
     test('L1 内存缓存命中直接返回，不查 DB 也不调 API', () async {
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       when(
         () => mockApi.analyzeStream(
           text,
@@ -832,9 +758,8 @@ void main() {
           cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer((_) => _finalFrame(_analysisSample));
-      when(
-        () => mockDao.upsert(any(), l2AnalysisType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(any(), l2AnalysisType, any()))
+          .thenAnswer((_) async {});
 
       // 第一次：L3 流式写入 L1
       await notifier
@@ -864,9 +789,8 @@ void main() {
     test('并发请求同一句子复用同一条流式 API 调用', () async {
       final controller = StreamController<SentenceAnalysisStreamFrame>();
 
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       when(
         () => mockApi.analyzeStream(
           text,
@@ -875,9 +799,8 @@ void main() {
           cancelToken: any(named: 'cancelToken'),
         ),
       ).thenAnswer((_) => controller.stream);
-      when(
-        () => mockDao.upsert(any(), l2AnalysisType, any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(any(), l2AnalysisType, any()))
+          .thenAnswer((_) async {});
 
       final first = notifier
           .getAnalysisStream(text, targetLanguage: lang, accessToken: 'token')
@@ -910,9 +833,8 @@ void main() {
 
   group('失败处理', () {
     test('getTranslationStream API 失败时不写入缓存', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         'fail test',
         () => _errorTranslation(Exception('network error')),
@@ -936,16 +858,14 @@ void main() {
 
     test('clearMemoryCache 同时清除 analysis 缓存', () async {
       // 写入 translation
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream('test', () => _finalTranslation('t'));
       when(() => mockDao.upsert(any(), any(), any())).thenAnswer((_) async {});
 
       // 写入 analysis
-      when(
-        () => mockDao.getByHash(any(), l2AnalysisType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2AnalysisType))
+          .thenAnswer((_) async => null);
       when(
         () => mockApi.analyzeStream(
           any(),
@@ -992,9 +912,8 @@ void main() {
     }
 
     test('L2 未命中且无 accessToken 时抛出登录需求，不调用 API', () async {
-      when(
-        () => mockDao.getByHash(hash, 'sense_groups'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(hash, 'sense_groups'))
+          .thenAnswer((_) async => null);
 
       await expectLater(
         notifier.getSenseGroupsStream(text).toList(),
@@ -1029,9 +948,8 @@ void main() {
     });
 
     test('L3 流式：逐帧 yield，final 且 concat 校验通过 → 写 L1+L2', () async {
-      when(
-        () => mockDao.getByHash(hash, 'sense_groups'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(hash, 'sense_groups'))
+          .thenAnswer((_) async => null);
       // medium 拼接 = 原句；fine 拼接剥空白后 = 原句 → 校验通过
       stubSenseGroupsStream(
         () => _finalSenseGroups(
@@ -1041,9 +959,8 @@ void main() {
           ),
         ),
       );
-      when(
-        () => mockDao.upsert(hash, 'sense_groups', any()),
-      ).thenAnswer((_) async {});
+      when(() => mockDao.upsert(hash, 'sense_groups', any()))
+          .thenAnswer((_) async {});
 
       final result = await notifier
           .getSenseGroupsStream(text, accessToken: 'token')
@@ -1055,9 +972,8 @@ void main() {
     });
 
     test('final concat 校验失败 → 不落缓存（可重试）', () async {
-      when(
-        () => mockDao.getByHash(hash, 'sense_groups'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(hash, 'sense_groups'))
+          .thenAnswer((_) async => null);
       // 拼接（含剥空白+标点）都无法还原原句 → 校验失败
       stubSenseGroupsStream(
         () => _finalSenseGroups(
@@ -1072,9 +988,8 @@ void main() {
     });
 
     test('中途取消（未收 final）→ 不落缓存', () async {
-      when(
-        () => mockDao.getByHash(hash, 'sense_groups'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(hash, 'sense_groups'))
+          .thenAnswer((_) async => null);
       stubSenseGroupsStream(
         () => Stream.fromIterable([
           const SenseGroupsStreamFrame(
@@ -1089,40 +1004,12 @@ void main() {
       verifyNever(() => mockDao.upsert(hash, 'sense_groups', any()));
       expect(notifier.getCachedSenseGroups(text), isNull);
     });
-
-    test('校验通过 → 消耗一次意群试用；校验失败 → 不消耗', () async {
-      final consumed = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        guardFeature: (_) {},
-        onConsumeTrial: consumed.add,
-      );
-      when(
-        () => mockDao.getByHash(hash, 'sense_groups'),
-      ).thenAnswer((_) async => null);
-      when(
-        () => mockDao.upsert(hash, 'sense_groups', any()),
-      ).thenAnswer((_) async {});
-      stubSenseGroupsStream(
-        () => _finalSenseGroups(
-          const SenseGroupResult(
-            medium: ['Hello world'],
-            fine: ['Hello', 'world'],
-          ),
-        ),
-      );
-
-      await gated.getSenseGroupsStream(text, accessToken: 'token').last;
-      expect(consumed, [PremiumFeature.aiSenseGroup]);
-    });
   });
 
   group('translationContextHash 一致性', () {
     test('归一化后相同的文本命中同一缓存', () async {
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => null);
       stubTranslateStream('Hello World.', () => _finalTranslation('x'));
       when(() => mockDao.upsert(any(), any(), any())).thenAnswer((_) async {});
 
@@ -1150,181 +1037,10 @@ void main() {
     const lang = 'zh-CN';
     const l2TranslationType = 'translation_v2:$lang';
 
-    test('已登录但未解锁 → guard 抛 QuotaExceeded，不调用 API、不消耗试用', () async {
-      final consumed = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        guardFeature: (_) => throw const AiFeatureQuotaExceededException(),
-        onConsumeTrial: consumed.add,
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-
-      await expectLater(
-        gated
-            .getTranslationStream(
-              text,
-              targetLanguage: lang,
-              accessToken: 'token',
-            )
-            .toList(),
-        throwsA(isA<AiFeatureQuotaExceededException>()),
-      );
-
-      verifyNever(
-        () => mockApi.translateStream(
-          any(),
-          previousText: any(named: 'previousText'),
-          nextText: any(named: 'nextText'),
-          targetLanguage: any(named: 'targetLanguage'),
-          accessToken: any(named: 'accessToken'),
-          cancelToken: any(named: 'cancelToken'),
-        ),
-      );
-      expect(consumed, isEmpty);
-    });
-
-    test('已解锁（guard 放行）→ L3 成功后消耗一次试用', () async {
-      final consumed = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        guardFeature: (_) {}, // 放行
-        onConsumeTrial: consumed.add,
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-      stubTranslateStream(text, () => _finalTranslation('你好世界'));
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
-
-      await gated
-          .getTranslationStream(
-            text,
-            targetLanguage: lang,
-            accessToken: 'token',
-          )
-          .last;
-
-      expect(consumed, [PremiumFeature.aiTranslation]);
-    });
-
-    test('额度闸拒绝时提前抛 QuotaExceeded 且不调用 API', () async {
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        beforeApiRequest: (feature) async {
-          expect(feature, PremiumFeature.aiTranslation);
-          throw AiFeatureQuotaExceededException(feature: feature);
-        },
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-
-      await expectLater(
-        gated
-            .getTranslationStream(
-              text,
-              targetLanguage: lang,
-              accessToken: 'token',
-            )
-            .toList(),
-        throwsA(isA<AiFeatureQuotaExceededException>()),
-      );
-
-      verifyNever(
-        () => mockApi.translateStream(
-          any(),
-          previousText: any(named: 'previousText'),
-          nextText: any(named: 'nextText'),
-          targetLanguage: any(named: 'targetLanguage'),
-          accessToken: any(named: 'accessToken'),
-          cancelToken: any(named: 'cancelToken'),
-        ),
-      );
-    });
-
-    test('额度闸放行时正常发起 API', () async {
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        beforeApiRequest: (feature) async {
-          expect(feature, PremiumFeature.aiTranslation);
-        },
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-      stubTranslateStream(text, () => _finalTranslation('你好世界'));
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
-
-      final result = await gated
-          .getTranslationStream(
-            text,
-            targetLanguage: lang,
-            accessToken: 'token',
-          )
-          .last;
-
-      expect(result.translation, '你好世界');
-      verify(
-        () => mockApi.translateStream(
-          text,
-          previousText: any(named: 'previousText'),
-          nextText: any(named: 'nextText'),
-          targetLanguage: lang,
-          accessToken: 'token',
-          cancelToken: any(named: 'cancelToken'),
-        ),
-      ).called(1);
-    });
-
-    test('L3 成功后清除该功能 reset 时间', () async {
-      final cleared = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        onApiSucceeded: (feature) async {
-          cleared.add(feature);
-        },
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => null);
-      stubTranslateStream(text, () => _finalTranslation('你好世界'));
-      when(
-        () => mockDao.upsert(any(), l2TranslationType, any()),
-      ).thenAnswer((_) async {});
-
-      await gated
-          .getTranslationStream(
-            text,
-            targetLanguage: lang,
-            accessToken: 'token',
-          )
-          .last;
-
-      expect(cleared, [PremiumFeature.aiTranslation]);
-    });
-
-    test('缓存命中不经过额度闸（不抛、不消耗）', () async {
-      final consumed = <PremiumFeature>[];
-      final gated = SentenceAiNotifier(
-        cacheDao: mockDao,
-        apiClient: mockApi,
-        guardFeature: (_) => throw const AiFeatureQuotaExceededException(),
-        onConsumeTrial: consumed.add,
-      );
-      when(
-        () => mockDao.getByHash(any(), l2TranslationType),
-      ).thenAnswer((_) async => '{"translation":"你好世界"}');
+    test('无需登录即可读取已有缓存', () async {
+      final gated = SentenceAiNotifier(cacheDao: mockDao, apiClient: mockApi);
+      when(() => mockDao.getByHash(any(), l2TranslationType))
+          .thenAnswer((_) async => '{"translation":"你好世界"}');
 
       final result = await gated
           .getTranslationStream(
@@ -1334,7 +1050,6 @@ void main() {
           )
           .last;
       expect(result.translation, '你好世界');
-      expect(consumed, isEmpty);
     });
   });
 
@@ -1343,9 +1058,8 @@ void main() {
 
     test('不同语言各自独立缓存', () async {
       // zh-CN 缓存
-      when(
-        () => mockDao.getByHash(any(), 'translation_v2:zh-CN'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), 'translation_v2:zh-CN'))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _finalTranslation('你好'),
@@ -1363,9 +1077,8 @@ void main() {
       expect(zhResult.translation, '你好');
 
       // zh-TW 缓存（应该不命中 zh-CN 的 L1）
-      when(
-        () => mockDao.getByHash(any(), 'translation_v2:zh-TW'),
-      ).thenAnswer((_) async => null);
+      when(() => mockDao.getByHash(any(), 'translation_v2:zh-TW'))
+          .thenAnswer((_) async => null);
       stubTranslateStream(
         text,
         () => _finalTranslation('你好'),

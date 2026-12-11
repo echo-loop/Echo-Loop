@@ -26,11 +26,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:universal_io/io.dart';
 
 import '../features/auth/providers/auth_providers.dart';
-import '../features/subscription/models/premium_feature.dart';
-import '../features/subscription/providers/ai_quota_limit_provider.dart';
 import '../features/subscription/providers/subscription_controller.dart';
 import '../features/subscription/models/ai_quota_rejection.dart';
-import '../features/subscription/providers/subscription_identity.dart';
 import '../features/subscription/state/entitlement_state.dart';
 import '../models/speech_practice_models.dart';
 import '../models/retell_review_evaluation.dart';
@@ -644,20 +641,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     required String filePath,
     required int generation,
   }) async {
-    final cachedQuotaRejection = await _activeRetellReviewQuotaRejection();
-    if (generation != _roundGeneration) return;
-    if (cachedQuotaRejection != null) {
-      await _closeRealtimeAsr();
-      if (generation != _roundGeneration) return;
-      _finishWithCloudFailure(
-        promptId: promptId,
-        filePath: filePath,
-        status: SpeechPracticeAttemptStatus.quotaExceeded,
-        quotaRejection: cachedQuotaRejection,
-      );
-      return;
-    }
-
     final realtimeAsr = _realtimeCapture;
     if (realtimeAsr != null) {
       try {
@@ -847,18 +830,20 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     final statusCode = error.response?.statusCode;
     final status = switch (statusCode) {
       401 => SpeechPracticeAttemptStatus.authRequired,
-      402 => SpeechPracticeAttemptStatus.quotaExceeded,
+      _
+          when AiQuotaRejection.isQuotaResponse(
+            statusCode,
+            error.response?.data,
+          ) =>
+        SpeechPracticeAttemptStatus.quotaExceeded,
       422 => SpeechPracticeAttemptStatus.noEnglishDetected,
       _ => SpeechPracticeAttemptStatus.error,
     };
-    final quotaRejection = statusCode == 402
+    final quotaRejection = status == SpeechPracticeAttemptStatus.quotaExceeded
         ? AiQuotaRejection.fromResponseData(error.response?.data)
         : null;
     if (statusCode == 402) {
       ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
-      if (quotaRejection != null) {
-        await _cacheRetellReviewQuotaRejection(quotaRejection);
-      }
     }
     AppLogger.log(
       'RetellRec',
@@ -873,42 +858,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
           : error.message,
       quotaRejection: quotaRejection,
     );
-  }
-
-  Future<AiQuotaRejection?> _activeRetellReviewQuotaRejection() async {
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (userId == null) return null;
-    final rejection = ref
-        .read(aiQuotaLimitStoreProvider)
-        .activeRejection(userId, PremiumFeature.aiRetellReview);
-    if (ref.read(subscriptionControllerProvider).isActive &&
-        rejection?.isPaidPlan != true) {
-      await ref
-          .read(aiQuotaLimitStoreProvider)
-          .clearReset(userId, PremiumFeature.aiRetellReview);
-      return null;
-    }
-    if (rejection != null) {
-      AppLogger.log(
-        'AiQuotaLimit',
-        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiRetellReview.name} ${rejection.logFields}',
-      );
-    }
-    return rejection;
-  }
-
-  Future<void> _cacheRetellReviewQuotaRejection(
-    AiQuotaRejection rejection,
-  ) async {
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (userId == null) return;
-    try {
-      await ref
-          .read(aiQuotaLimitStoreProvider)
-          .recordRejection(userId, PremiumFeature.aiRetellReview, rejection);
-    } on Object catch (error) {
-      AppLogger.log('RetellRec', '复述评估额度记录失败: $error');
-    }
   }
 
   double _basicRatingScore(RetellReviewBasicRating rating) => switch (rating) {
@@ -1029,12 +978,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
         );
         return;
       }
-      final cachedQuotaRejection = await _activeRetellReviewQuotaRejection();
-      if (cachedQuotaRejection != null) {
-        _realtimeQuotaRejection = cachedQuotaRejection;
-        AppLogger.log('RetellRec', '本次运行内复述额度已拒绝，跳过实时 ASR 请求');
-        return;
-      }
       final connectionFuture = ref
           .read(realtimeAsrRepositoryProvider)
           .openSession(feature: feature, accessToken: accessToken);
@@ -1048,8 +991,11 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
           final quotaRejection = error.quotaRejection;
           if (quotaRejection != null) {
             _realtimeQuotaRejection = quotaRejection;
-            ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
-            unawaited(_cacheRetellReviewQuotaRejection(quotaRejection));
+            if (!quotaRejection.isPaidPlan) {
+              ref.read(entitlementQuotaDivergenceHandlerProvider)(
+                'retellReview',
+              );
+            }
             return;
           }
           _isStopping = true;

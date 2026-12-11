@@ -8,25 +8,31 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 AccountUsage _usage() => AccountUsage(
   plan: 'free',
-  periodStart: DateTime(2026, 11),
-  resetAt: DateTime(2026, 12),
-  features: const {
-    UsageFeature.dictionary: FeatureUsage(limit: 15, used: 0),
-    UsageFeature.translate: FeatureUsage(limit: 15, used: 2),
-    UsageFeature.transcription: FeatureUsage(limit: 1, used: 125),
-    UsageFeature.chat: FeatureUsage(limit: null, used: 2),
-  },
+  periods: [
+    CreditPeriodUsage(
+      type: 'weekly',
+      resetAt: DateTime.utc(2026, 12, 1, 2, 30),
+      limit: 100,
+      used: 50,
+    ),
+  ],
 );
 
-Future<void> _pumpScreen(WidgetTester tester, Override override) async {
+Future<void> _pumpScreen(
+  WidgetTester tester,
+  Override override, {
+  bool largeTextInDarkMode = false,
+  Locale locale = const Locale('en'),
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [override],
       child: MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         supportedLocales: const [Locale('en'), Locale('zh')],
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -34,7 +40,16 @@ Future<void> _pumpScreen(WidgetTester tester, Override override) async {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: AppTheme.light(),
+        theme: largeTextInDarkMode ? AppTheme.dark() : AppTheme.light(),
+        builder: largeTextInDarkMode
+            ? (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              )
+            : null,
         home: const AccountUsageScreen(),
       ),
     ),
@@ -43,33 +58,45 @@ Future<void> _pumpScreen(WidgetTester tester, Override override) async {
 }
 
 void main() {
-  testWidgets('展示套餐、重置时间与各功能百分比，已满额显示100%且不露出原始计量', (tester) async {
+  testWidgets('展示当前周期、百分比和重置时间', (tester) async {
     await _pumpScreen(
       tester,
       accountUsageProvider.overrideWith((ref) => Future.value(_usage())),
     );
 
     expect(find.text('Free plan'), findsOneWidget);
-    expect(find.text('November 2026 quota'), findsOneWidget);
-    expect(find.text('Resets Dec 1'), findsOneWidget);
-    expect(find.text('AI Lookup'), findsOneWidget);
-    expect(find.text('0%'), findsOneWidget);
-    expect(find.text('13%'), findsOneWidget);
-    expect(find.text('100%'), findsNWidgets(1));
-    expect(find.textContaining('125'), findsNothing);
-    // 按套餐提供的功能只显示说明文字，不画进度条。
-    expect(find.text('Per plan'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(3));
+    expect(find.text('Current Week'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    final localReset = _usage().periods.single.resetAt.toLocal();
+    final resetLabel = DateFormat.MMMd('en').add_jm().format(localReset);
+    expect(find.text('Resets $resetLabel'), findsOneWidget);
+    expect(find.textContaining('credits used'), findsNothing);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.5,
+    );
+  });
+
+  testWidgets('中文窄屏和大字体显示本周用量', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 550));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpScreen(
+      tester,
+      accountUsageProvider.overrideWith((ref) => Future.value(_usage())),
+      largeTextInDarkMode: true,
+      locale: const Locale('zh'),
+    );
+
+    expect(find.text('本周'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('付费套餐显示会员名称', (tester) async {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
-    final paidUsage = AccountUsage(
-      plan: 'paid',
-      periodStart: DateTime(2026, 11),
-      resetAt: DateTime(2026, 12),
-      features: const {},
-    );
+    final paidUsage = AccountUsage(plan: 'plus', periods: const []);
 
     await _pumpScreen(
       tester,
@@ -77,7 +104,7 @@ void main() {
     );
 
     expect(find.text(l10n.premiumTitle), findsOneWidget);
-    expect(find.text('paid'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
   testWidgets('加载失败后点击重试会重新请求并展示数据', (tester) async {
@@ -94,12 +121,12 @@ void main() {
     );
 
     expect(find.text("Couldn't load usage. Tap to retry."), findsOneWidget);
-    expect(find.text('AI Lookup'), findsNothing);
+    expect(find.text('Current Week'), findsNothing);
 
     await tester.tap(find.text("Couldn't load usage. Tap to retry."));
     await tester.pumpAndSettle();
 
     expect(requestCount, 2);
-    expect(find.text('AI Lookup'), findsOneWidget);
+    expect(find.text('Current Week'), findsOneWidget);
   });
 }

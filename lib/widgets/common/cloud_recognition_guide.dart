@@ -15,9 +15,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/speech_practice_models.dart';
 
 /// 在录音页 build 中调用：录音 attempt 变化时处理云端识别失败。
-///
-/// 录音结束后的评分由流程自动触发：首次额度用尽时提醒一次，额度重置前本地拦截后续
-/// 请求并按提醒冷却期抑制弹窗。未登录仍需引导登录。调用方传入前后两次的 attempt。
+/// 提醒冷却仅控制弹窗频率，每次新的评分请求仍由后端判断额度。
 void guideCloudRecognitionFailure(
   BuildContext context,
   WidgetRef ref,

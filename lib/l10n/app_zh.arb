@@ -8,13 +8,7 @@
   "@@locale": "zh",
   "premiumTitle": "Echo Loop 会员",
   "premiumTagline": "AI 辅助学习，提升效率。",
-  "aiQuotaExceededGenericTitle": "本月 AI 免费额度已用完",
-  "aiQuotaExceededTitle": "本月 {feature}免费额度已用完",
-  "@aiQuotaExceededTitle": {
-    "placeholders": {
-      "feature": { "type": "String" }
-    }
-  },
+  "aiQuotaExceededGenericTitle": "AI 积分不足",
   "aiQuotaFeatureTranslation": "AI 翻译",
   "aiQuotaFeatureAnalysis": "AI 句子解析",
   "aiQuotaFeatureSenseGroup": "AI 句子意群拆分",
@@ -23,11 +17,15 @@
   "aiQuotaFeatureChat": "AI 助手",
   "aiQuotaFeatureRetellReview": "AI 复述评估",
   "aiQuotaExceededMessage": "升级会员即可继续使用此 AI 功能。",
-  "aiQuotaPaidGenericTitle": "本周期 AI 使用过于频繁",
-  "aiQuotaPaidTitle": "本周期 {feature}使用过于频繁",
-  "@aiQuotaPaidTitle": { "placeholders": { "feature": { "type": "String" } } },
-  "aiQuotaPaidMessage": "当前套餐的 AI 服务使用已超出本周期限制，请稍后再试。",
-  "aiQuotaPaidResetMessage": "当前套餐的 AI 服务使用已超出本周期限制，将于 {resetDate} 恢复。",
+  "aiQuotaCurrentPlan": "当前套餐",
+  "aiQuotaPlusPlan": "Plus 会员",
+  "aiQuotaPlanUnknown": "套餐未确认",
+  "aiQuotaNextReset": "下次重置",
+  "aiQuotaViewUsage": "查看用量",
+  "aiQuotaFreePlanLimitMessage": "升级 Plus 会员可获得更多 AI 积分。",
+  "aiQuotaWaitForResetMessage": "积分重置后可继续使用 AI 功能。",
+  "aiQuotaPaidMessage": "请稍后再试。",
+  "aiQuotaPaidResetMessage": "当前套餐的 AI 积分将于 {resetDate} 重置。",
   "@aiQuotaPaidResetMessage": { "placeholders": { "resetDate": { "type": "String" } } },
   "aiQuotaUnsupportedGenericTitle": "免费版暂不支持此 AI 功能",
   "aiQuotaUnsupportedTitle": "免费版暂不支持 {feature}",
@@ -725,7 +723,7 @@
   "retellPromptLanguageTranslation": "看译文",
   "retellPromptLanguageTranslationDesc": "字幕显示 AI 译文而非英文，对照译文用英文复述。",
   "sentenceTranslationLoadFailed": "翻译失败，点击重试",
-  "sentenceTranslationQuotaExceeded": "AI 翻译额度已用完，点此订阅",
+  "sentenceTranslationQuotaExceeded": "AI 积分不足，点此升级",
   "retellSettingsTitle": "复述设置",
   "retellAutoPlaybackPromptTitle": "复述后自动回听？",
   "retellAutoPlaybackPromptMessage": "开启后，复述后会自动播放录音，方便你及时纠正发音。你也可以随时在设置中修改。",
@@ -1853,7 +1851,6 @@
   "chatEmptyGreeting": "关于这句话，有什么想问的？",
   "chatErrorNetwork": "网络不可用，点击重试。",
   "chatErrorGenerate": "生成失败，点击重试。",
-  "chatUpgrade": "升级",
   "chatSignInTitle": "需要登录",
   "chatSignInMessage": "登录后即可使用 AI 助手。",
   "chatScrollToBottom": "回到底部",
@@ -1935,8 +1932,7 @@
   "profileImageUnsupported": "无法使用这张图片，请换一张 JPEG、PNG 或 WebP 格式的照片",
   "profileLoadFailed": "资料加载失败，点击重试",
   "usageTitle": "用量与额度",
-  "usageEntryTitle": "本月用量",
-  "usageEntrySubtitle": "查看各项功能的使用进度",
+  "usageEntryTitle": "AI 用量",
   "usagePlanFree": "免费版",
   "usageMonthlyQuota": "{month}额度",
   "@usageMonthlyQuota": {
@@ -1956,7 +1952,7 @@
       "percent": {"type": "String"}
     }
   },
-  "usageUnlimited": "按套餐提供",
+  "usageUnlimited": "不限量",
   "usageLoadFailed": "用量加载失败，点击重试",
   "usageFeatureDictionary": "AI 查词",
   "usageFeatureTranslate": "AI 翻译",
@@ -2072,10 +2068,13 @@
   "mediaTrimFailureUnexpected": "出现未知错误，请重试",
   "audioMenuExport": "导出",
   "audioMenuMoreActions": "更多操作",
-  "listenAndRepeatRecognitionQuotaExceeded": "云端识别额度已用完，录音已保存",
+  "listenAndRepeatRecognitionQuotaExceeded": "AI 积分不足，录音已保存",
   "listenAndRepeatRecognitionAuthRequired": "登录后可使用云端识别，录音已保存",
   "listenAndRepeatSignInRequiredTitle": "登录后使用云端识别",
   "listenAndRepeatSignInRequiredMessage": "跟读和复述评分使用云端识别，登录后即可获得评分。",
   "aiQuotaFeatureListenRepeat": "云端识别",
-  "usageFeatureListenRepeat": "云端识别"
+  "usageFeatureListenRepeat": "云端识别",
+  "usageCurrentDay": "今天",
+  "usageCurrentWeek": "本周",
+  "usageCurrentMonth": "本月"
 }

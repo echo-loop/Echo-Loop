@@ -3,14 +3,11 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
-import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
-import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
-import 'package:echo_loop/features/usage/usage_counters.dart';
 import 'package:echo_loop/features/usage/usage_event.dart';
 import 'package:echo_loop/features/usage/usage_providers.dart';
 import 'package:echo_loop/features/usage/usage_tracker.dart';
@@ -45,12 +42,6 @@ class _RecordingUsageTracker implements UsageTracker {
   }) async {
     events.add(event);
   }
-
-  @override
-  UsageCounters loadCounters() => const UsageCounters();
-
-  @override
-  Future<void> resetForTests() async {}
 }
 
 /// 假 AI 源：满足 `is AiDictionarySource`，lookupStream 单帧返回可控结果/异常。
@@ -214,9 +205,6 @@ void main() {
             targetLanguage: 'zh-CN',
           ),
         ),
-        aiQuotaLimitStoreProvider.overrideWithValue(
-          AiQuotaLimitStore(preferences),
-        ),
         sharedPreferencesProvider.overrideWithValue(preferences),
         subscriptionControllerProvider.overrideWith(_FreeSubscription.new),
         if (userId != null)
@@ -352,9 +340,6 @@ void main() {
             targetLanguage: 'zh-CN',
           );
         }),
-        aiQuotaLimitStoreProvider.overrideWithValue(
-          AiQuotaLimitStore(preferences),
-        ),
         sharedPreferencesProvider.overrideWithValue(preferences),
         subscriptionControllerProvider.overrideWith(_FreeSubscription.new),
         usageTrackerProvider.overrideWithValue(_RecordingUsageTracker()),
@@ -444,7 +429,7 @@ void main() {
     );
   });
 
-  test('AI 词典 402 后本进程重试不再访问后端', () async {
+  test('AI 词典 402 后重试重新请求后端', () async {
     final source = _FakeAiSource(
       error: DioException(
         requestOptions: RequestOptions(path: '/api/v2/ai/dictionary'),
@@ -467,7 +452,7 @@ void main() {
     controller.retry();
     await pump();
 
-    expect(source.lookupCalls, 1);
+    expect(source.lookupCalls, 2);
     expect(controller.state.current, isA<LookupQuotaExceeded>());
   });
 

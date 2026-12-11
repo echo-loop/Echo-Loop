@@ -49,7 +49,7 @@ enum SpeechPracticeAttemptStatus {
   /// 其他错误。
   error,
 
-  /// 云端识别额度已用完（后端 402），录音已保存。
+  /// 云端识别所需的共享 AI 积分不足，录音已保存。
   quotaExceeded,
 
   /// 云端识别需要登录（后端 401），录音已保存。

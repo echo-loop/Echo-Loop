@@ -17,7 +17,6 @@ import 'package:echo_loop/analytics/consent_manager.dart';
 import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
-import 'package:echo_loop/features/usage/usage_counters.dart';
 import 'package:echo_loop/features/usage/usage_event.dart';
 import 'package:echo_loop/features/usage/usage_providers.dart';
 import 'package:echo_loop/features/usage/usage_tracker.dart';
@@ -232,16 +231,10 @@ Override usageOverride() {
 
 class _NoOpUsageTracker implements UsageTracker {
   @override
-  UsageCounters loadCounters() => const UsageCounters();
-
-  @override
   Future<void> record(
     UsageEvent event, {
     Map<String, Object>? analyticsParams,
   }) async {}
-
-  @override
-  Future<void> resetForTests() async {}
 }
 
 // ========== 通知权限 ==========

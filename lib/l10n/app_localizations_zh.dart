@@ -34,12 +34,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumTagline => 'AI 辅助学习，提升效率。';
 
   @override
-  String get aiQuotaExceededGenericTitle => '本月 AI 免费额度已用完';
-
-  @override
-  String aiQuotaExceededTitle(String feature) {
-    return '本月 $feature免费额度已用完';
-  }
+  String get aiQuotaExceededGenericTitle => 'AI 积分不足';
 
   @override
   String get aiQuotaFeatureTranslation => 'AI 翻译';
@@ -66,19 +61,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiQuotaExceededMessage => '升级会员即可继续使用此 AI 功能。';
 
   @override
-  String get aiQuotaPaidGenericTitle => '本周期 AI 使用过于频繁';
+  String get aiQuotaCurrentPlan => '当前套餐';
 
   @override
-  String aiQuotaPaidTitle(String feature) {
-    return '本周期 $feature使用过于频繁';
-  }
+  String get aiQuotaPlusPlan => 'Plus 会员';
 
   @override
-  String get aiQuotaPaidMessage => '当前套餐的 AI 服务使用已超出本周期限制，请稍后再试。';
+  String get aiQuotaPlanUnknown => '套餐未确认';
+
+  @override
+  String get aiQuotaNextReset => '下次重置';
+
+  @override
+  String get aiQuotaViewUsage => '查看用量';
+
+  @override
+  String get aiQuotaFreePlanLimitMessage => '升级 Plus 会员可获得更多 AI 积分。';
+
+  @override
+  String get aiQuotaWaitForResetMessage => '积分重置后可继续使用 AI 功能。';
+
+  @override
+  String get aiQuotaPaidMessage => '请稍后再试。';
 
   @override
   String aiQuotaPaidResetMessage(String resetDate) {
-    return '当前套餐的 AI 服务使用已超出本周期限制，将于 $resetDate 恢复。';
+    return '当前套餐的 AI 积分将于 $resetDate 重置。';
   }
 
   @override
@@ -1626,7 +1634,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sentenceTranslationLoadFailed => '翻译失败，点击重试';
 
   @override
-  String get sentenceTranslationQuotaExceeded => 'AI 翻译额度已用完，点此订阅';
+  String get sentenceTranslationQuotaExceeded => 'AI 积分不足，点此升级';
 
   @override
   String get retellSettingsTitle => '复述设置';
@@ -4489,9 +4497,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatErrorGenerate => '生成失败，点击重试。';
 
   @override
-  String get chatUpgrade => '升级';
-
-  @override
   String get chatSignInTitle => '需要登录';
 
   @override
@@ -4723,10 +4728,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageTitle => '用量与额度';
 
   @override
-  String get usageEntryTitle => '本月用量';
-
-  @override
-  String get usageEntrySubtitle => '查看各项功能的使用进度';
+  String get usageEntryTitle => 'AI 用量';
 
   @override
   String get usagePlanFree => '免费版';
@@ -4747,7 +4749,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get usageUnlimited => '按套餐提供';
+  String get usageUnlimited => '不限量';
 
   @override
   String get usageLoadFailed => '用量加载失败，点击重试';
@@ -5125,7 +5127,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioMenuMoreActions => '更多操作';
 
   @override
-  String get listenAndRepeatRecognitionQuotaExceeded => '云端识别额度已用完，录音已保存';
+  String get listenAndRepeatRecognitionQuotaExceeded => 'AI 积分不足，录音已保存';
 
   @override
   String get listenAndRepeatRecognitionAuthRequired => '登录后可使用云端识别，录音已保存';
@@ -5141,4 +5143,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get usageFeatureListenRepeat => '云端识别';
+
+  @override
+  String get usageCurrentDay => '今天';
+
+  @override
+  String get usageCurrentWeek => '本周';
+
+  @override
+  String get usageCurrentMonth => '本月';
 }

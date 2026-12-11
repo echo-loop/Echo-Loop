@@ -13,7 +13,7 @@ enum AiQuotaRejectionReason {
   featureDisabled,
 }
 
-/// 后端 402 配额响应中与客户端提示相关的信息。
+/// 后端 402 / 429 配额响应中与客户端提示相关的信息。
 class AiQuotaRejection {
   const AiQuotaRejection({
     this.reason = AiQuotaRejectionReason.exhausted,
@@ -24,6 +24,17 @@ class AiQuotaRejection {
   final AiQuotaRejectionReason reason;
   final DateTime? resetAt;
   final String? plan;
+
+  /// 只识别带有计费错误码的 429，普通限流仍走通用错误处理。
+  static bool isQuotaResponse(int? status, Object? data) =>
+      status == 402 ||
+      (status == 429 &&
+          data is Map<String, Object?> &&
+          const {
+            'quota_exceeded',
+            'paid_required',
+            'feature_disabled',
+          }.contains(data['code']));
 
   /// 日志字段；不含用户标识，便于按原因、套餐和重置时间排查。
   String get logFields =>

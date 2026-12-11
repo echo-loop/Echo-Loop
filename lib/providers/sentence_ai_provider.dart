@@ -16,11 +16,7 @@ import '../database/daos/sentence_ai_cache_dao.dart';
 import '../database/providers.dart';
 import '../features/subscription/models/premium_feature.dart';
 import '../features/subscription/models/ai_quota_rejection.dart';
-import '../features/subscription/providers/ai_trial_usage_provider.dart';
-import '../features/subscription/providers/ai_quota_limit_provider.dart';
-import '../features/subscription/providers/feature_access_provider.dart';
 import '../features/subscription/providers/subscription_controller.dart';
-import '../features/subscription/providers/subscription_identity.dart';
 import '../models/sense_group_result.dart';
 import '../models/sentence_ai_result.dart';
 import '../services/sentence_ai_api_client.dart';
@@ -35,7 +31,7 @@ class AiFeatureAuthRequiredException implements Exception {
   String toString() => 'AiFeatureAuthRequiredException';
 }
 
-/// 已登录但未解锁该 AI 功能（非会员且免费试用已用尽）。
+/// 后端拒绝本次 AI 请求的共享积分额度。
 ///
 /// 由额度闸在发起 L3 请求前抛出，UI 捕获后引导订阅升级（Paywall）。
 /// 仅在缓存未命中、确需消耗后端算力时触发，已缓存结果不受影响。
@@ -223,30 +219,9 @@ class SentenceAiNotifier {
   final SentenceAiCacheDao _cacheDao;
   final SentenceAiApiClient _apiClient;
 
-  /// 额度闸：发起 L3 请求前调用。已登录但未解锁（非会员且免费试用用尽）时
-  /// 抛 [AiFeatureQuotaExceededException]；会员或仍有试用额度则放行。
-  /// 注入而非内联订阅依赖，保持数据层与订阅状态解耦（通过 [PremiumFeature] 中性枚举）。
-  final void Function(PremiumFeature feature)? _guardFeature;
-
-  /// L3 成功后调用：消耗一次免费试用（实现内部对会员不计数）。
-  final void Function(PremiumFeature feature)? _onConsumeTrial;
-
-  /// L3 请求前调用：检查当前进程内是否已收到该功能的后端额度拒绝。
-  final Future<void> Function(PremiumFeature feature)? _beforeApiRequest;
-
-  /// 后端返回额度拒绝后记录进程内拒绝状态。
-  final Future<void> Function(
-    PremiumFeature feature,
-    AiQuotaRejection rejection,
-  )?
-  _onQuotaExceeded;
-
   /// 后端确认 402 配额超限时调用（E7）：本地若仍 premium 说明权益已过时，
-  /// 由订阅层立即回源对账。与 [_onQuotaExceeded] 不同，本回调不依赖 resetAt。
+  /// 由订阅层立即回源对账。
   final void Function(PremiumFeature feature)? _onBackendQuotaRejected;
-
-  /// 后端请求成功后清除该功能的进程内拒绝状态。
-  final Future<void> Function(PremiumFeature feature)? _onApiSucceeded;
 
   /// L1 内存缓存
   final Map<String, SentenceTranslation> _translationCache = {};
@@ -261,31 +236,20 @@ class SentenceAiNotifier {
   SentenceAiNotifier({
     required SentenceAiCacheDao cacheDao,
     required SentenceAiApiClient apiClient,
-    void Function(PremiumFeature feature)? guardFeature,
-    void Function(PremiumFeature feature)? onConsumeTrial,
-    Future<void> Function(PremiumFeature feature)? beforeApiRequest,
-    Future<void> Function(PremiumFeature feature, AiQuotaRejection rejection)?
-    onQuotaExceeded,
     void Function(PremiumFeature feature)? onBackendQuotaRejected,
-    Future<void> Function(PremiumFeature feature)? onApiSucceeded,
   }) : _cacheDao = cacheDao,
        _apiClient = apiClient,
-       _guardFeature = guardFeature,
-       _onConsumeTrial = onConsumeTrial,
-       _beforeApiRequest = beforeApiRequest,
-       _onQuotaExceeded = onQuotaExceeded,
-       _onBackendQuotaRejected = onBackendQuotaRejected,
-       _onApiSucceeded = onApiSucceeded;
+       _onBackendQuotaRejected = onBackendQuotaRejected;
 
   /// 获取翻译（流式，三级缓存查找，带前后句上下文）
   ///
   /// L1 内存 / L2 SQLite 命中：一次性 yield 完整译文后结束。
   /// 未命中走 L3 流式：`translation` 逐帧 yield 渐显（供 UI 逐词显示），**仅收到完整
-  /// 末帧才**写 L1+L2 并消耗一次试用；中途取消（客户端关流）不落缓存、不计费。
+  /// 末帧才**写 L1+L2；中途取消（客户端关流）不落缓存。
   ///
   /// 只译目标句 [text]，[previous]/[next] 仅作上下文（缺失即首/末句，可为 null），
   /// 且**进入缓存键**（[translationContextHash]）：不同上下文互不串缓存。
-  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 由内部映射为
+  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 或额度类 429 映射为
   /// [AiFeatureQuotaExceededException]。[targetLanguage] 为 BCP 47 代码。
   Stream<SentenceTranslation> getTranslationStream(
     String text, {
@@ -329,8 +293,6 @@ class SentenceAiNotifier {
       AppLogger.log('SentenceAI', '翻译 L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(PremiumFeature.aiTranslation);
-    _guardFeature?.call(PremiumFeature.aiTranslation);
 
     final existing = _pendingTranslations[cacheKey];
     if (existing != null) {
@@ -395,10 +357,7 @@ class SentenceAiNotifier {
             await pending.close();
             return;
           }
-          final mapped = await _backendErrorFor(
-            PremiumFeature.aiTranslation,
-            e,
-          );
+          final mapped = _backendErrorFor(PremiumFeature.aiTranslation, e);
           if (mapped != null) {
             await pending.addError(mapped, stackTrace);
             return;
@@ -423,7 +382,7 @@ class SentenceAiNotifier {
         }
       }
 
-      // 仅「完整完成」且译文非空才落缓存并计一次试用；未收到 final（取消/EOF）不写。
+      // 仅「完整完成」且译文非空才落缓存；未收到 final（取消/EOF）不写。
       if (finalTranslation != null && finalTranslation.translation.isNotEmpty) {
         _translationCache[cacheKey] = finalTranslation;
         await _cacheDao.upsert(
@@ -431,8 +390,6 @@ class SentenceAiNotifier {
           l2Type,
           jsonEncode({'translation': finalTranslation.translation}),
         );
-        await _onApiSucceeded?.call(PremiumFeature.aiTranslation);
-        _onConsumeTrial?.call(PremiumFeature.aiTranslation);
         wroteCache = true;
         AppLogger.log(
           'SentenceAI',
@@ -460,9 +417,9 @@ class SentenceAiNotifier {
   ///
   /// L1 内存 / L2 SQLite 命中：一次性 yield 完整结果后结束。
   /// 未命中走 L3 流式：逐帧 yield 部分结果（供 UI 渐显），**仅收到完整末帧才**
-  /// 写 L1+L2 并消耗一次试用；中途取消（客户端关流）不落缓存、不计费。
+  /// 写 L1+L2；中途取消（客户端关流）不落缓存。
   ///
-  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 由内部映射为
+  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 或额度类 429 映射为
   /// [AiFeatureQuotaExceededException]。[targetLanguage] 为 BCP 47 代码。
   Stream<SentenceAnalysis> getAnalysisStream(
     String text, {
@@ -504,8 +461,6 @@ class SentenceAiNotifier {
       AppLogger.log('SentenceAI', '解析 L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(PremiumFeature.aiAnalysis);
-    _guardFeature?.call(PremiumFeature.aiAnalysis);
 
     final existing = _pendingAnalyses[cacheKey];
     if (existing != null) {
@@ -564,7 +519,7 @@ class SentenceAiNotifier {
             await pending.close();
             return;
           }
-          final mapped = await _backendErrorFor(PremiumFeature.aiAnalysis, e);
+          final mapped = _backendErrorFor(PremiumFeature.aiAnalysis, e);
           if (mapped != null) {
             await pending.addError(mapped, stackTrace);
             return;
@@ -589,7 +544,7 @@ class SentenceAiNotifier {
         }
       }
 
-      // 仅「完整完成」且解析非空才落缓存并计一次试用；空解析允许后续重试。
+      // 仅「完整完成」且解析非空才落缓存；空解析允许后续重试。
       if (finalAnalysis != null && finalAnalysis.isNotEmpty) {
         _analysisCache[cacheKey] = finalAnalysis;
         await _cacheDao.upsert(
@@ -597,8 +552,6 @@ class SentenceAiNotifier {
           l2Type,
           jsonEncode(finalAnalysis.toJson()),
         );
-        await _onApiSucceeded?.call(PremiumFeature.aiAnalysis);
-        _onConsumeTrial?.call(PremiumFeature.aiAnalysis);
         wroteCache = true;
         AppLogger.log(
           'SentenceAI',
@@ -628,10 +581,10 @@ class SentenceAiNotifier {
   ///
   /// L1 内存 / L2 SQLite 命中：一次性 yield 完整结果后结束。
   /// 未命中走 L3 流式：medium 意群逐帧渐显（fine 随后），**仅收到完整末帧且 concat 校验通过才**
-  /// 写 L1+L2 并消耗一次试用；中途取消（客户端关流）或校验失败一律不落缓存、不计费。
+  /// 写 L1+L2；中途取消（客户端关流）或校验失败一律不落缓存。
   ///
   /// 意群与目标语言无关（chunk 是原句子串的切分），缓存 key 仅 [hashText]，无语言维度。
-  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 由内部映射为
+  /// 鉴权/额度：未登录抛 [AiFeatureAuthRequiredException]；后端 402 或额度类 429 映射为
   /// [AiFeatureQuotaExceededException]。
   Stream<SenseGroupResult> getSenseGroupsStream(
     String text, {
@@ -676,8 +629,6 @@ class SentenceAiNotifier {
       AppLogger.log('SenseGroup', 'L3 需要登录，未发现 Supabase access token');
       throw const AiFeatureAuthRequiredException();
     }
-    await _beforeApiRequest?.call(PremiumFeature.aiSenseGroup);
-    _guardFeature?.call(PremiumFeature.aiSenseGroup);
 
     final existing = _pendingSenseGroups[hash];
     if (existing != null) {
@@ -729,7 +680,7 @@ class SentenceAiNotifier {
             await pending.close();
             return;
           }
-          final mapped = await _backendErrorFor(PremiumFeature.aiSenseGroup, e);
+          final mapped = _backendErrorFor(PremiumFeature.aiSenseGroup, e);
           if (mapped != null) {
             await pending.addError(mapped, stackTrace);
             return;
@@ -754,7 +705,7 @@ class SentenceAiNotifier {
         }
       }
 
-      // 仅「完整完成」且 medium 非空、concat 校验通过（两级粒度拼接均能还原原句）才落缓存并计一次试用。
+      // 仅「完整完成」且 medium 非空、concat 校验通过（两级粒度拼接均能还原原句）才落缓存。
       // 校验失败/空/未收到 final（取消/EOF）一律不写——允许重试重生成，镜像后端 onComplete「不合法不入库」。
       if (finalResult != null &&
           finalResult.medium.isNotEmpty &&
@@ -766,8 +717,6 @@ class SentenceAiNotifier {
           'sense_groups',
           jsonEncode(finalResult.toJson()),
         );
-        await _onApiSucceeded?.call(PremiumFeature.aiSenseGroup);
-        _onConsumeTrial?.call(PremiumFeature.aiSenseGroup);
         wroteCache = true;
         AppLogger.log(
           'SenseGroup',
@@ -929,17 +878,14 @@ class SentenceAiNotifier {
   /// - 402 quota_exceeded → [AiFeatureQuotaExceededException]：UI 引导订阅，
   ///   同时触发 E7 权益分歧收敛；
   /// - 其它（403 / 5xx / 网络）→ null：交由调用方重试或按通用错误处理。
-  Future<Exception?> _backendErrorFor(
-    PremiumFeature feature,
-    DioException error,
-  ) async {
+  Exception? _backendErrorFor(PremiumFeature feature, DioException error) {
     final statusCode = error.response?.statusCode;
     if (statusCode == 401) {
       AppLogger.log('SentenceAI', '后端 401：登录态失效，转登录引导 feature=${feature.name}');
       return const AiFeatureAuthRequiredException();
     }
-    if (statusCode != 402) return null;
     final data = error.response?.data;
+    if (!AiQuotaRejection.isQuotaResponse(statusCode, data)) return null;
     if (data is Map &&
         !const {
           'quota_exceeded',
@@ -950,12 +896,12 @@ class SentenceAiNotifier {
     }
     // 只有实际触顶才做 E7 权益分歧收敛；paid_required / feature_disabled
     // 是套餐门禁配置，不代表本地订阅状态过期。
-    if (data is! Map || data['code'] == 'quota_exceeded') {
+    if (statusCode == 402 &&
+        (data is! Map || data['code'] == 'quota_exceeded')) {
       // 兼容旧后端未返回 code 的 402，按历史额度触顶语义处理。
       _onBackendQuotaRejected?.call(feature);
     }
     final rejection = AiQuotaRejection.fromResponseData(data);
-    await _onQuotaExceeded?.call(feature, rejection);
     return AiFeatureQuotaExceededException(
       feature: feature,
       resetAt: rejection.resetAt,
@@ -971,51 +917,9 @@ String aiCacheLogKey(String hash) =>
 
 /// SentenceAiNotifier Provider
 final sentenceAiNotifierProvider = Provider<SentenceAiNotifier>((ref) {
-  ref.watch(aiQuotaLimitCleanupProvider);
   return SentenceAiNotifier(
     cacheDao: ref.watch(sentenceAiCacheDaoProvider),
     apiClient: ref.watch(sentenceAiApiClientProvider),
-    // 额度闸：已登录前提下未解锁（非会员且试用用尽）→ 抛配额超限。
-    guardFeature: (feature) {
-      if (!ref.read(featureAccessProvider(feature))) {
-        throw AiFeatureQuotaExceededException(feature: feature);
-      }
-    },
-    // 消耗一次免费试用；会员请求不消耗本地试用次数。
-    onConsumeTrial: (feature) {
-      if (ref.read(subscriptionControllerProvider).isActive) return;
-      ref.read(aiTrialUsageProvider.notifier).consume(feature);
-    },
-    beforeApiRequest: (feature) async {
-      final userId = ref.read(subscriptionIdentityProvider).userId;
-      if (userId == null) return;
-      final store = ref.read(aiQuotaLimitStoreProvider);
-      final rejection = store.activeRejection(userId, feature);
-      if (ref.read(subscriptionControllerProvider).isActive &&
-          rejection?.isPaidPlan != true) {
-        await store.clearReset(userId, feature);
-        return;
-      }
-      if (rejection != null) {
-        AppLogger.log(
-          'AiQuotaLimit',
-          '本地额度拦截，不请求后端 feature=${feature.name} ${rejection.logFields}',
-        );
-        throw AiFeatureQuotaExceededException(
-          feature: feature,
-          resetAt: rejection.resetAt,
-          reason: rejection.reason,
-          rejection: rejection,
-        );
-      }
-    },
-    onQuotaExceeded: (feature, rejection) async {
-      final userId = ref.read(subscriptionIdentityProvider).userId;
-      if (userId == null) return;
-      await ref
-          .read(aiQuotaLimitStoreProvider)
-          .recordRejection(userId, feature, rejection);
-    },
     // E7：后端 402 与本地 premium 分歧时回源对账（handler 内部判 isActive）。
     onBackendQuotaRejected: (feature) => ref.read(
       entitlementQuotaDivergenceHandlerProvider,

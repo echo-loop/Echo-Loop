@@ -161,6 +161,9 @@ class AiDictResultView extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final l10n = AppLocalizations.of(context)!;
+    final isPaidQuotaExhausted =
+        rejection?.isPaidPlan == true &&
+        reason == AiQuotaRejectionReason.exhausted;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.m),
       child: Container(
@@ -178,16 +181,11 @@ class AiDictResultView extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    rejection?.isPaidPlan == true
-                        ? aiQuotaPaidTitleFor(
-                            l10n,
-                            PremiumFeature.aiWordAnalysis,
-                          )
-                        : aiQuotaTitleFor(
-                            l10n,
-                            PremiumFeature.aiWordAnalysis,
-                            reason,
-                          ),
+                    aiQuotaTitleFor(
+                      l10n,
+                      PremiumFeature.aiWordAnalysis,
+                      reason,
+                    ),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: cs.onSurface,
                       fontWeight: FontWeight.w600,
@@ -198,14 +196,8 @@ class AiDictResultView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              rejection?.isPaidPlan == true
-                  ? rejection?.resetAt == null
-                        ? l10n.aiQuotaPaidMessage
-                        : l10n.aiQuotaPaidResetMessage(
-                            MaterialLocalizations.of(
-                              context,
-                            ).formatMediumDate(rejection!.resetAt!.toLocal()),
-                          )
+              isPaidQuotaExhausted
+                  ? aiQuotaPaidMessageFor(l10n, rejection?.resetAt)
                   : aiQuotaMessageFor(l10n, reason),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.onSurfaceVariant,

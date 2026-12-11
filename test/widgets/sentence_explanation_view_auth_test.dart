@@ -16,6 +16,9 @@ import 'package:echo_loop/database/daos/saved_sense_group_dao.dart';
 import 'package:echo_loop/database/daos/saved_word_dao.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/account_usage/domain/account_usage.dart';
+import 'package:echo_loop/features/account_usage/providers/account_usage_provider.dart';
+import 'package:echo_loop/features/account_usage/screens/account_usage_screen.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
@@ -378,6 +381,10 @@ void main() {
           builder: (context, state) => const Scaffold(body: Text('Login page')),
         ),
         GoRoute(
+          path: AppRoutes.accountUsage,
+          builder: (context, state) => const AccountUsageScreen(),
+        ),
+        GoRoute(
           path: AppRoutes.paywall,
           builder: (context, state) =>
               const Scaffold(body: Text('Paywall page')),
@@ -404,6 +411,7 @@ void main() {
           savedWordDaoProvider.overrideWithValue(savedWordDao),
           audioEngineProvider.overrideWith(() => _NoopAudioEngine()),
           subscriptionAvailabilityProvider.overrideWithValue(true),
+          subscriptionEntitlementOverride(pro: false),
           ...extraOverrides,
         ]),
         child: MaterialApp.router(
@@ -579,8 +587,14 @@ void main() {
     expect(find.text('Sign In'), findsOneWidget);
   });
 
-  for (final button in ['Translation', 'Analysis']) {
-    testWidgets('$button 超出额度时先弹提醒，点击订阅后进入订阅页', (tester) async {
+  for (final (button, openUsage) in [
+    ('Translation', false),
+    ('Analysis', false),
+    ('Translation', true),
+  ]) {
+    testWidgets('$button 超出额度后打开${openUsage ? '账户用量页' : '订阅页'}', (
+      tester,
+    ) async {
       final cacheDao = _MockCacheDao();
       final savedSenseGroupDao = _MockSavedSenseGroupDao();
       when(() => cacheDao.getByHash(any(), any()))
@@ -597,6 +611,12 @@ void main() {
         cacheDao: cacheDao,
         savedSenseGroupDao: savedSenseGroupDao,
         aiNotifier: aiNotifier,
+        signedIn: true,
+        extraOverrides: [
+          accountUsageProvider.overrideWith(
+            (ref) async => const AccountUsage(plan: 'free', periods: []),
+          ),
+        ],
       );
 
       final buttonKey = button == 'Translation' ? 'translation' : 'analysis';
@@ -604,9 +624,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final quotaTitle = button == 'Translation'
-          ? "This month's free AI translation quota is used up"
-          : "This month's free AI sentence analysis quota is used up";
+      const quotaTitle = 'Not enough AI credits';
       expect(find.text(quotaTitle), findsOneWidget);
       final dialogTitle = tester.widget<Text>(find.text(quotaTitle));
       final dialogTheme = Theme.of(tester.element(find.byType(AlertDialog)));
@@ -614,6 +632,16 @@ void main() {
       expect(find.text('Got it'), findsOneWidget);
       expect(find.text('Upgrade Now'), findsOneWidget);
       expect(find.text('Paywall page'), findsNothing);
+
+      if (openUsage) {
+        await tester.tap(find.text('View usage'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(AccountUsageScreen), findsOneWidget);
+        expect(find.text('Usage & limits'), findsOneWidget);
+        return;
+      }
 
       await tester.tap(find.text('Upgrade Now'));
       await tester.pump();
@@ -676,28 +704,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI translation quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
 
     await tester.tap(find.text('Got it'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI translation quota is used up"),
-      findsNothing,
-    );
+    expect(find.text("Not enough AI credits"), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('translation')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI translation quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
   });
 
   testWidgets('手动点击意群超额时也强制弹窗并允许再次弹窗', (tester) async {
@@ -721,28 +740,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI sentence chunking quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
 
     await tester.tap(find.text('Got it'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI sentence chunking quota is used up"),
-      findsNothing,
-    );
+    expect(find.text("Not enough AI credits"), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('senseGroup')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text("This month's free AI sentence chunking quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
   });
 
   testWidgets('点击意群 AI 后立即关闭操作栏并打开词典面板', (tester) async {
@@ -1073,10 +1083,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(
-      find.text("This month's free AI sentence analysis quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
     expect(find.text('Got it'), findsOneWidget);
     expect(find.text('Upgrade Now'), findsOneWidget);
   });

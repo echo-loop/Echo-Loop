@@ -31,11 +31,14 @@ void main() {
       ResponseBody.fromString(
         jsonEncode({
           'plan': 'free',
-          'period': '2026-11',
-          'resetAt': '2026-12-01T00:00:00.000Z',
-          'features': {
-            'transcription': {'limit': 1, 'used': 125, 'remaining': 0},
-          },
+          'periods': [
+            {
+              'type': 'weekly',
+              'limit': 100,
+              'used': 125,
+              'resetAt': '2026-12-01T00:00:00.000Z',
+            },
+          ],
         }),
         200,
         headers: {
@@ -51,6 +54,6 @@ void main() {
     expect(adapter.requests.single.method, 'GET');
     expect(adapter.requests.single.path, '/api/v1/me/usage');
     expect(usage.plan, 'free');
-    expect(usage.features.values.single.isExhausted, isTrue);
+    expect(usage.periods.single.progress, 1);
   });
 }

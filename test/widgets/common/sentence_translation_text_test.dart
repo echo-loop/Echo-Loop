@@ -58,7 +58,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('AI translation quota used up. Tap to subscribe.'),
+        find.text('Not enough AI credits. Tap to upgrade.'),
         findsOneWidget,
       );
       expect(find.text('Hello world'), findsNothing);

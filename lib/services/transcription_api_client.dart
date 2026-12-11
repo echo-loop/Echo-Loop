@@ -230,6 +230,7 @@ class TranscriptionApiClient {
     required String language,
     required String accessToken,
     bool mergeSentences = true,
+    int? durationSeconds,
   }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v2/user-audio/submit-transcription',
@@ -240,6 +241,8 @@ class TranscriptionApiClient {
         if (publicUrl != null) 'publicUrl': publicUrl,
         if (mimeType != null) 'mimeType': mimeType,
         if (fileSize != null) 'fileSize': fileSize,
+        if (durationSeconds != null && durationSeconds > 0)
+          'durationSeconds': durationSeconds,
         'language': language,
         // 关闭「自动合并短句」时传 false，后端返回未合并基线
         'mergeSentences': mergeSentences,

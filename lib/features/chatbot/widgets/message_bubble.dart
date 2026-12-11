@@ -320,6 +320,9 @@ class ChatMessageBubble extends StatelessWidget {
   Widget _quotaBlockedAction(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final isPaidQuotaExhausted =
+        message.quotaRejection?.isPaidPlan == true &&
+        message.quotaReason == AiQuotaRejectionReason.exhausted;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs),
       child: Column(
@@ -336,13 +339,11 @@ class ChatMessageBubble extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
-                  message.quotaRejection?.isPaidPlan == true
-                      ? aiQuotaPaidTitleFor(l10n, PremiumFeature.aiChat)
-                      : aiQuotaTitleFor(
-                          l10n,
-                          PremiumFeature.aiChat,
-                          message.quotaReason,
-                        ),
+                  aiQuotaTitleFor(
+                    l10n,
+                    PremiumFeature.aiChat,
+                    message.quotaReason,
+                  ),
                   style: TextStyle(
                     color: scheme.error,
                     fontWeight: FontWeight.w600,
@@ -353,14 +354,8 @@ class ChatMessageBubble extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            message.quotaRejection?.isPaidPlan == true
-                ? message.quotaRejection?.resetAt == null
-                      ? l10n.aiQuotaPaidMessage
-                      : l10n.aiQuotaPaidResetMessage(
-                          MaterialLocalizations.of(context).formatMediumDate(
-                            message.quotaRejection!.resetAt!.toLocal(),
-                          ),
-                        )
+            isPaidQuotaExhausted
+                ? aiQuotaPaidMessageFor(l10n, message.quotaRejection?.resetAt)
                 : aiQuotaMessageFor(l10n, message.quotaReason),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),

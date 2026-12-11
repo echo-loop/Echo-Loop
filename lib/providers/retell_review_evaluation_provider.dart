@@ -8,12 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/providers/auth_providers.dart';
 import '../features/subscription/models/ai_quota_rejection.dart';
-import '../features/subscription/models/premium_feature.dart';
-import '../features/subscription/providers/ai_quota_limit_provider.dart';
-import '../features/subscription/providers/ai_trial_usage_provider.dart';
-import '../features/subscription/providers/feature_access_provider.dart';
 import '../features/subscription/providers/subscription_controller.dart';
-import '../features/subscription/providers/subscription_identity.dart';
 import '../models/retell_review_evaluation.dart';
 import '../models/retell_review_sample.dart';
 import '../services/app_logger.dart';
@@ -106,42 +101,12 @@ class RetellReviewEvaluationController
       return;
     }
 
-    // 本地只检查功能权益；可变额度由后端在请求时裁决，避免旧的持久化拒绝记录
-    // 在套餐额度调整后继续阻止用户使用。
     final accessToken = ref.read(supabaseSessionProvider).value?.accessToken;
     if (accessToken == null || accessToken.isEmpty) {
       AppLogger.log('RetellReview', '评估需要登录态，未取到 access token');
-      _failFast(attemptKey, 'auth_required');
+      _failAuthentication(attemptKey);
       return;
     }
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    final quotaStore = ref.read(aiQuotaLimitStoreProvider);
-    final activeQuotaRejection = userId == null
-        ? null
-        : quotaStore.activeRejection(userId, PremiumFeature.aiRetellReview);
-    if (userId != null &&
-        ref.read(subscriptionControllerProvider).isActive &&
-        activeQuotaRejection?.isPaidPlan != true) {
-      await quotaStore.clearReset(userId, PremiumFeature.aiRetellReview);
-    } else if (activeQuotaRejection != null) {
-      AppLogger.log(
-        'AiQuotaLimit',
-        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiRetellReview.name} ${activeQuotaRejection.logFields}',
-      );
-      _failFast(
-        attemptKey,
-        'quota_exceeded',
-        quotaReason: activeQuotaRejection.reason,
-        quotaRejection: activeQuotaRejection,
-      );
-      return;
-    }
-    if (!ref.read(featureAccessProvider(PremiumFeature.aiRetellReview))) {
-      AppLogger.log('RetellReview', '未解锁 AI 复述评估（非会员且试用用尽）');
-      _failFast(attemptKey, 'quota_exceeded');
-      return;
-    }
-
     final generation = ++_generation;
     _cancelActiveRequest();
     final cancelToken = CancelToken();
@@ -189,7 +154,6 @@ class RetellReviewEvaluationController
       if (!receivedFinalFrame && _isCurrent(generation, attemptKey)) {
         throw const RetellReviewStreamException();
       }
-      _consumeTrial();
     } on RetellReviewStreamException {
       _setFailure(generation, attemptKey, 'stream_failed');
     } on ListenRepeatTranscriptionException catch (error) {
@@ -206,31 +170,18 @@ class RetellReviewEvaluationController
       switch (error.response?.statusCode) {
         case 401:
           _setFailure(generation, attemptKey, 'auth_required');
-        case 402:
+        case final status
+            when AiQuotaRejection.isQuotaResponse(status, error.response?.data):
           final responseData = error.response?.data;
           final responseCode = responseData is Map
               ? responseData['code']
               : null;
           // 只有实际触顶才需要回源对账；套餐门禁与功能禁用是配置结果。
-          if (responseCode == null || responseCode == 'quota_exceeded') {
+          if (status == 402 &&
+              (responseCode == null || responseCode == 'quota_exceeded')) {
             ref.read(entitlementQuotaDivergenceHandlerProvider)('retellReview');
           }
           final rejection = AiQuotaRejection.fromResponseData(responseData);
-          if (responseCode == null ||
-              responseCode == 'quota_exceeded' ||
-              responseCode == 'paid_required' ||
-              responseCode == 'feature_disabled') {
-            final userId = ref.read(subscriptionIdentityProvider).userId;
-            if (userId != null) {
-              await ref
-                  .read(aiQuotaLimitStoreProvider)
-                  .recordRejection(
-                    userId,
-                    PremiumFeature.aiRetellReview,
-                    rejection,
-                  );
-            }
-          }
           _setFailure(
             generation,
             attemptKey,
@@ -292,29 +243,14 @@ class RetellReviewEvaluationController
   ///
   /// 与 [_setFailure] 的区别是此处还没有 generation 可校验；自增 `_generation`
   /// 保证上一轮的异步回调不会把结果写回来。
-  void _failFast(
-    String attemptKey,
-    String errorCode, {
-    AiQuotaRejectionReason quotaReason = AiQuotaRejectionReason.exhausted,
-    AiQuotaRejection? quotaRejection,
-  }) {
+  void _failAuthentication(String attemptKey) {
     _generation += 1;
     _cancelActiveRequest();
     state = RetellReviewEvaluationState(
       attemptKey: attemptKey,
       phase: RetellReviewEvaluationPhase.failed,
-      errorCode: errorCode,
-      quotaReason: quotaReason,
-      quotaRejection: quotaRejection,
+      errorCode: 'auth_required',
     );
-  }
-
-  /// 成功后消耗一次免费试用（会员不计；本地预测计数，权威在后端）。
-  void _consumeTrial() {
-    if (ref.read(subscriptionControllerProvider).isActive) return;
-    ref
-        .read(aiTrialUsageProvider.notifier)
-        .consume(PremiumFeature.aiRetellReview);
   }
 
   void _setFailure(

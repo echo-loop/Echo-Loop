@@ -13,14 +13,8 @@ import 'package:echo_loop/features/chatbot/providers/chat_session_controller.dar
 import 'package:echo_loop/features/chatbot/services/chat_api_client.dart';
 import 'package:echo_loop/features/chatbot/services/ndjson_text_stream.dart';
 import 'package:echo_loop/features/chatbot/state/chat_session_state.dart';
-import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
-import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
-import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
-import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
-import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,25 +56,12 @@ class _ScriptApi implements ChatApi {
 }
 
 /// 记录 consume 调用次数的试用计数替身。
-class _RecordingTrialUsage extends AiTrialUsageNotifier {
-  int consumeCount = 0;
-  @override
-  Map<PremiumFeature, int> build() => const {};
-  @override
-  void consume(PremiumFeature feature) => consumeCount++;
-}
 
 class _FixedSubscription extends SubscriptionController {
   _FixedSubscription(this._state);
   final EntitlementState _state;
   @override
   EntitlementState build() => _state;
-}
-
-class _DenyPolicy implements FreeAllowancePolicy {
-  const _DenyPolicy();
-  @override
-  bool allows(PremiumFeature feature) => false;
 }
 
 Session _session() => Session(
@@ -103,15 +84,8 @@ const _config = ChatbotConfig(
   inputPlaceholder: 'P',
 );
 
-const _pro = EntitlementState(
-  status: EntitlementStatus.premium,
-  entitlement: Entitlement(isPremium: true),
-);
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  late _RecordingTrialUsage trialUsage;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -127,11 +101,8 @@ void main() {
     bool authenticated = true,
     bool hasSession = true,
     EntitlementState subscription = const EntitlementState.free(),
-    FreeAllowancePolicy policy = const AlwaysAllowPolicy(),
     bool holdListener = true,
   }) async {
-    trialUsage = _RecordingTrialUsage();
-    final preferences = await SharedPreferences.getInstance();
     final container = ProviderContainer(
       overrides: dedupeOverrides([
         analyticsOverride(),
@@ -142,11 +113,6 @@ void main() {
         ),
         subscriptionControllerProvider.overrideWith(
           () => _FixedSubscription(subscription),
-        ),
-        freeAllowancePolicyProvider.overrideWithValue(policy),
-        aiTrialUsageProvider.overrideWith(() => trialUsage),
-        aiQuotaLimitStoreProvider.overrideWithValue(
-          AiQuotaLimitStore(preferences),
         ),
         appSettingsProvider.overrideWith(
           () =>
@@ -179,7 +145,7 @@ void main() {
     yield const ChatTextFrame(text: '它表示……', isFinal: true);
   }
 
-  test('发送 → 逐帧更新最后一条 assistant → final 转 done+idle+consume 一次', () async {
+  test('发送 → 逐帧更新最后一条 assistant → final 转 done+idle', () async {
     final api = _ScriptApi((_) => okStream());
     final c = await make(api);
     await ctrl(c).send('这句话什么意思？');
@@ -191,17 +157,8 @@ void main() {
     expect(msgs[1].content, '它表示……');
     expect(msgs[1].status, ChatMessageStatus.done);
     expect(st(c).status, ChatSessionStatus.idle);
-    expect(trialUsage.consumeCount, 1);
     expect(api.lastContext, {'sentence': 'The fox'});
     expect(api.lastTargetLanguage, 'zh-CN');
-  });
-
-  test('会员成功不 consume', () async {
-    final api = _ScriptApi((_) => okStream());
-    final c = await make(api, subscription: _pro);
-    await ctrl(c).send('hi');
-    expect(trialUsage.consumeCount, 0);
-    expect(st(c).messages.last.status, ChatMessageStatus.done);
   });
 
   test('空文本 / 流式中 send 无效', () async {
@@ -218,14 +175,6 @@ void main() {
     await ctrl(c).send('hi');
     expect(st(c).gate, ChatGate.authRequired);
     expect(st(c).messages, isEmpty);
-    expect(api.callCount, 0);
-  });
-
-  test('已登录未解锁 send → gate=quotaExceeded，不发请求', () async {
-    final api = _ScriptApi((_) => okStream());
-    final c = await make(api, policy: const _DenyPolicy());
-    await ctrl(c).send('hi');
-    expect(st(c).gate, ChatGate.quotaExceeded);
     expect(api.callCount, 0);
   });
 
@@ -246,12 +195,12 @@ void main() {
     await ctrl(c).send('hi');
     expect(st(c).messages.last.status, ChatMessageStatus.quotaBlocked);
     expect(st(c).gate, ChatGate.none);
-    expect(trialUsage.consumeCount, 0);
 
     await ctrl(c).send('retry after quota rejection');
 
-    expect(api.callCount, 1);
-    expect(st(c).gate, ChatGate.quotaExceeded);
+    expect(api.callCount, 2);
+    expect(st(c).messages.last.status, ChatMessageStatus.quotaBlocked);
+    expect(st(c).gate, ChatGate.none);
   });
 
   test('后端 402 quota_exceeded + limit=0 → 消息保留免费版不支持原因', () async {
@@ -288,7 +237,6 @@ void main() {
     await ctrl(c).send('hi');
     expect(st(c).messages.last.status, ChatMessageStatus.authRequired);
     expect(st(c).gate, ChatGate.none);
-    expect(trialUsage.consumeCount, 0);
   });
 
   test('流内错误 → 该条 error', () async {
@@ -311,7 +259,7 @@ void main() {
     expect(st(c).messages.last.content, '半截');
   });
 
-  test('stop → cancel 抛异常 → 保留部分文本为 done，不报错、不 consume', () async {
+  test('stop → cancel 抛异常 → 保留部分文本为 done，不报错', () async {
     final api = _ScriptApi((ct) async* {
       yield const ChatTextFrame(text: '部分', isFinal: false);
       while (!(ct?.isCancelled ?? false)) {
@@ -331,7 +279,6 @@ void main() {
     expect(st(c).messages.last.status, ChatMessageStatus.done);
     expect(st(c).messages.last.content, '部分');
     expect(st(c).status, ChatSessionStatus.idle);
-    expect(trialUsage.consumeCount, 0);
   });
 
   test('stop 后流以自然结束形态收尾 → _stopRequested 兜底仍为 done', () async {
@@ -389,7 +336,6 @@ void main() {
     expect(msgs, hasLength(2)); // 仍是 1 user + 1 assistant（旧的失败对被移除）
     expect(msgs.last.status, ChatMessageStatus.done);
     expect(msgs.last.content, '它表示……');
-    expect(trialUsage.consumeCount, 1);
   });
 
   test('send 带 quote → user 消息存 quote，发后端 content 并入 blockquote', () async {

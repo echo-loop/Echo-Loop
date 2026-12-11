@@ -4,7 +4,7 @@
 /// 恢复购买 + 条款/隐私链接 + 订阅管理。查看无需登录；购买 / 恢复前统一走
 /// [ensureSignedInForAction] 要求登录（权益绑定 Supabase user_id）。
 ///
-/// UI 只依赖 [SubscriptionPlan] DTO 与 [featureAccessProvider] 风格的状态读取，
+/// UI 只依赖 [SubscriptionPlan] DTO 与 订阅状态，
 /// 不接触 RevenueCat 类型；购买 / 恢复经 [SubscriptionController] 集中入口。
 library;
 
@@ -1544,10 +1544,8 @@ class _HeroChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: Colors.white,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -1600,10 +1598,8 @@ class _StatusChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -1624,9 +1620,8 @@ class _MembershipInfoTile extends StatelessWidget {
     final date = summary.expiresAtLocal;
     final dateStr = date == null
         ? null
-        : DateFormat.yMMMd(
-            Localizations.localeOf(context).toLanguageTag(),
-          ).format(date);
+        : DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+              .format(date);
 
     final (
       IconData icon,

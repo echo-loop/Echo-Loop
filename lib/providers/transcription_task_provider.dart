@@ -25,13 +25,8 @@ import '../features/audio_import/audio_transcode_service.dart';
 import '../features/audio_import/transcription_audio_extractor.dart';
 import '../features/remote_config/remote_config_providers.dart';
 import '../features/subscription/providers/subscription_controller.dart'
-    show
-        entitlementQuotaDivergenceHandlerProvider,
-        subscriptionControllerProvider;
+    show entitlementQuotaDivergenceHandlerProvider;
 import '../features/subscription/models/ai_quota_rejection.dart';
-import '../features/subscription/models/premium_feature.dart';
-import '../features/subscription/providers/ai_quota_limit_provider.dart';
-import '../features/subscription/providers/subscription_identity.dart';
 import '../models/audio_item.dart';
 import '../models/word_timestamp.dart';
 import '../providers/audio_library_provider.dart';
@@ -39,6 +34,7 @@ import '../services/app_logger.dart';
 import '../services/subtitle_auto_align_service.dart';
 import '../services/transcription_api_client.dart';
 import '../utils/audio_fingerprint.dart';
+import '../utils/media_duration.dart';
 import '../utils/srt_generator.dart';
 import '../utils/transcript_stats.dart';
 import '../utils/transcription_boundary_sync.dart';
@@ -133,7 +129,7 @@ class TranscriptionEmptyResult extends TranscriptionTaskState {
   const TranscriptionEmptyResult();
 }
 
-/// 本月免费额度用尽（后端返回 402）——由 UI 引导订阅升级。
+/// 后端额度拒绝，由 UI 根据套餐展示升级或重置提示。
 class TranscriptionQuotaExceeded extends TranscriptionTaskState {
   const TranscriptionQuotaExceeded({
     this.reason = AiQuotaRejectionReason.exhausted,
@@ -190,33 +186,6 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
       return;
     }
 
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (userId != null) {
-      final quotaStore = ref.read(aiQuotaLimitStoreProvider);
-      final rejection = quotaStore.activeRejection(
-        userId,
-        PremiumFeature.aiTranscription,
-      );
-      if (rejection != null &&
-          ref.read(subscriptionControllerProvider).isActive &&
-          !rejection.isPaidPlan) {
-        await quotaStore.clearReset(userId, PremiumFeature.aiTranscription);
-      } else if (rejection != null) {
-        AppLogger.log(
-          'AiQuotaLimit',
-          '本地额度拦截，不请求后端 feature=${PremiumFeature.aiTranscription.name} ${rejection.logFields}',
-        );
-        _updateState(
-          audioId,
-          TranscriptionQuotaExceeded(
-            reason: rejection.reason,
-            rejection: rejection,
-          ),
-        );
-        return;
-      }
-    }
-
     final cancelToken = CancelToken();
     _cancelTokens[audioId] = cancelToken;
 
@@ -231,7 +200,12 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
       // ── 步骤 1: 计算 SHA256 ──
       _updateState(audioId, const TranscriptionHashing());
       final docDir = await fileOps.getDataDir();
-      final fullPath = p.join(docDir.path, audioItem.audioPath);
+      final audioPath = audioItem.audioPath;
+      if (audioPath == null || audioPath.isEmpty) {
+        _updateState(audioId, const TranscriptionFailed(message: 'unknown'));
+        return;
+      }
+      final fullPath = p.join(docDir.path, audioPath);
       final finalAudioSha256 =
           audioItem.audioSha256 ?? await fileOps.computeSha256(fullPath);
       // 转录缓存 key（服务端）。始终用视频/原始文件指纹：同一视频在各平台 sha
@@ -346,6 +320,10 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
       // ── 步骤 3: 提交转录 ──
       _updateState(audioId, const TranscriptionProcessing(jobId: ''));
 
+      final durationSeconds = audioItem.totalDuration > 0
+          ? audioItem.totalDuration
+          : await getMediaDurationSeconds(audioPath);
+      if (cancelToken.isCancelled) return;
       final submitResp = await api.submitTranscription(
         sha256: transcriptionSha256,
         fileName: _displayFileNameForTranscription(audioItem, fullPath),
@@ -356,6 +334,7 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
         language: language,
         accessToken: accessToken,
         mergeSentences: autoMergeShortSentences,
+        durationSeconds: durationSeconds > 0 ? durationSeconds : null,
       );
 
       if (cancelToken.isCancelled) return;
@@ -397,30 +376,19 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
         '❌ 转录失败(Dio) | type=${e.type} status=${e.response?.statusCode} '
             'msg=${e.message ?? e.error} body=${e.response?.data}',
       );
-      // 后端本月免费额度用尽 → 交由 UI 引导订阅（区别于普通失败的重试提示）。
-      if (e.response?.statusCode == 402) {
+      // 后端额度拒绝交由 UI 根据套餐提示升级或等待重置。
+      if (AiQuotaRejection.isQuotaResponse(
+        e.response?.statusCode,
+        e.response?.data,
+      )) {
         final responseData = e.response?.data;
         final responseCode = responseData is Map ? responseData['code'] : null;
         // 只有实际触顶才需要对账；套餐门禁和功能禁用不是权益分歧。
-        if (responseCode == null || responseCode == 'quota_exceeded') {
+        if (e.response?.statusCode == 402 &&
+            (responseCode == null || responseCode == 'quota_exceeded')) {
           ref.read(entitlementQuotaDivergenceHandlerProvider)('transcription');
         }
         final rejection = AiQuotaRejection.fromResponseData(responseData);
-        if (responseCode == null ||
-            responseCode == 'quota_exceeded' ||
-            responseCode == 'paid_required' ||
-            responseCode == 'feature_disabled') {
-          final userId = ref.read(subscriptionIdentityProvider).userId;
-          if (userId != null) {
-            await ref
-                .read(aiQuotaLimitStoreProvider)
-                .recordRejection(
-                  userId,
-                  PremiumFeature.aiTranscription,
-                  rejection,
-                );
-          }
-        }
         _updateState(
           audioId,
           TranscriptionQuotaExceeded(
@@ -570,7 +538,12 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
           return;
         }
         // 额度拒绝交给提交入口统一处理，避免轮询直到超时。
-        if (e.response?.statusCode == 402) rethrow;
+        if (AiQuotaRejection.isQuotaResponse(
+          e.response?.statusCode,
+          e.response?.data,
+        )) {
+          rethrow;
+        }
         // 轮询中的网络错误不立即失败，继续重试（拦截器已记录详情）
         AppLogger.log(
           'Transcription',

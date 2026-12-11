@@ -1,16 +1,10 @@
 /// RetellReviewEvaluationController 测试：登录/额度闸门、后端 401/402 映射、计费。
 library;
 
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
-import 'package:echo_loop/features/subscription/models/entitlement.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
-import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
-import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
@@ -86,25 +80,11 @@ class _SpyPreparer implements RetellReviewAudioPreparer {
   }
 }
 
-class _RecordingTrialUsage extends AiTrialUsageNotifier {
-  final consumed = <PremiumFeature>[];
-  @override
-  Map<PremiumFeature, int> build() => const {};
-  @override
-  void consume(PremiumFeature feature) => consumed.add(feature);
-}
-
 class _FixedSubscription extends SubscriptionController {
   _FixedSubscription(this._state);
   final EntitlementState _state;
   @override
   EntitlementState build() => _state;
-}
-
-class _DenyPolicy implements FreeAllowancePolicy {
-  const _DenyPolicy();
-  @override
-  bool allows(PremiumFeature feature) => false;
 }
 
 Session _session() => Session(
@@ -117,11 +97,6 @@ Session _session() => Session(
     aud: 'authenticated',
     createdAt: '2026-07-13T00:00:00.000Z',
   ),
-);
-
-const _pro = EntitlementState(
-  status: EntitlementStatus.premium,
-  entitlement: Entitlement(isPremium: true),
 );
 
 DioException _httpError(int status, {Object? data}) => DioException(
@@ -138,7 +113,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late _SpyPreparer preparer;
-  late _RecordingTrialUsage trialUsage;
   late List<String> divergenceContexts;
   late File prepared;
   late SharedPreferences preferences;
@@ -151,7 +125,6 @@ void main() {
     );
     await prepared.writeAsBytes([0, 1, 2]);
     preparer = _SpyPreparer(prepared);
-    trialUsage = _RecordingTrialUsage();
     divergenceContexts = <String>[];
   });
 
@@ -169,7 +142,6 @@ void main() {
     bool authenticated = true,
     bool hasSession = true,
     EntitlementState subscription = const EntitlementState.free(),
-    FreeAllowancePolicy policy = const AlwaysAllowPolicy(),
   }) async {
     final container = ProviderContainer(
       overrides: dedupeOverrides([
@@ -188,8 +160,6 @@ void main() {
         subscriptionControllerProvider.overrideWith(
           () => _FixedSubscription(subscription),
         ),
-        freeAllowancePolicyProvider.overrideWithValue(policy),
-        aiTrialUsageProvider.overrideWith(() => trialUsage),
         sharedPreferencesProvider.overrideWithValue(preferences),
         entitlementQuotaDivergenceHandlerProvider.overrideWithValue(
           divergenceContexts.add,
@@ -231,23 +201,13 @@ void main() {
     );
   }
 
-  test('成功评估：带上 accessToken，完成后计一次试用', () async {
+  test('成功评估：带上 accessToken', () async {
     final api = _ScriptApi(okStream);
     final c = await make(api);
     await evaluate(c);
 
     expect(st(c).phase, RetellReviewEvaluationPhase.completed);
     expect(api.lastAccessToken, 'test-token');
-    expect(trialUsage.consumed, [PremiumFeature.aiRetellReview]);
-  });
-
-  test('会员成功不计试用', () async {
-    final api = _ScriptApi(okStream);
-    final c = await make(api, subscription: _pro);
-    await evaluate(c);
-
-    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
-    expect(trialUsage.consumed, isEmpty);
   });
 
   test('AI 评估弹窗优先显示基础复述评估 API 返回的评级', () async {
@@ -279,17 +239,6 @@ void main() {
     expect(api.callCount, 0);
   });
 
-  test('已登录未解锁直接失败，不转码也不发请求', () async {
-    final api = _ScriptApi(okStream);
-    final c = await make(api, policy: const _DenyPolicy());
-    await evaluate(c);
-
-    expect(st(c).phase, RetellReviewEvaluationPhase.failed);
-    expect(st(c).errorCode, 'quota_exceeded');
-    expect(preparer.callCount, 0);
-    expect(api.callCount, 0);
-  });
-
   test('后端 401 → auth_required', () async {
     final api = _ScriptApi(() => Stream.error(_httpError(401)));
     final c = await make(api);
@@ -317,38 +266,11 @@ void main() {
     expect(st(c).errorCode, 'quota_exceeded');
     expect(st(c).quotaReason, AiQuotaRejectionReason.unsupportedForFreePlan);
     expect(divergenceContexts, ['retellReview']);
-    expect(trialUsage.consumed, isEmpty);
 
     await evaluate(c);
 
-    expect(api.callCount, 1);
+    expect(api.callCount, 2);
     expect(st(c).errorCode, 'quota_exceeded');
-  });
-
-  test('旧的持久化额度拒绝不拦截主动评估', () async {
-    final api = _ScriptApi(okStream);
-    final c = await make(api);
-    await preferences.setString(
-      'ai_quota_limit_v1',
-      jsonEncode({
-        'u': {
-          PremiumFeature.aiRetellReview.name: {
-            'resetAt': DateTime.now()
-                .toUtc()
-                .add(const Duration(days: 20))
-                .toIso8601String(),
-            'reason': 'exhausted',
-            'plan': 'paid',
-          },
-        },
-      }),
-    );
-
-    await evaluate(c);
-
-    expect(st(c).phase, RetellReviewEvaluationPhase.completed);
-    expect(st(c).errorCode, isNull);
-    expect(api.callCount, 1);
   });
 
   test('feature_disabled 显示禁用状态且不触发权益分歧收敛', () async {
@@ -402,7 +324,6 @@ void main() {
     expect(preparer.callCount, 0);
     expect(listenClient.calls, 1);
     expect(st(c).phase, RetellReviewEvaluationPhase.completed);
-    expect(trialUsage.consumed, [PremiumFeature.aiRetellReview]);
   });
 
   test('云端识别：评分尚未完成时 AI 评估等待同一请求', () async {
@@ -437,7 +358,6 @@ void main() {
     expect(api.callCount, 0);
     expect(preparer.callCount, 0);
     expect(divergenceContexts, ['listenRepeat']);
-    expect(trialUsage.consumed, isEmpty);
   });
 
   test('云端识别未登录 → auth_required，不发请求', () async {

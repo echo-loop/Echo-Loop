@@ -290,8 +290,6 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
       _handleTranslationSignInRequired();
       return;
     }
-    // 额度用尽不拦截：预热请求会在本地额度闸处直接失败（不访问后端），
-    // 译文位置就地提示订阅。
     unawaited(
       ref
           .read(sentenceAiPrewarmerProvider)

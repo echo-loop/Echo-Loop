@@ -27,8 +27,6 @@ String retellReviewErrorMessage(
   AppLocalizations l10n,
   String? errorCode, {
   AiQuotaRejectionReason quotaReason = AiQuotaRejectionReason.exhausted,
-  AiQuotaRejection? quotaRejection,
-  bool isPaidPlan = false,
 }) => switch (errorCode) {
   'audio_preparation_failed' => l10n.retellAiReviewAudioPreparationError,
   'audio_too_large' => l10n.retellAiReviewAudioTooLarge,
@@ -38,15 +36,17 @@ String retellReviewErrorMessage(
     PremiumFeature.aiRetellReview,
     quotaReason,
   ),
-  'quota_exceeded' =>
-    isPaidPlan || quotaRejection?.isPaidPlan == true
-        ? aiQuotaPaidTitleFor(l10n, PremiumFeature.aiRetellReview)
-        : aiQuotaTitleFor(l10n, PremiumFeature.aiRetellReview, quotaReason),
+  'quota_exceeded' => aiQuotaTitleFor(
+    l10n,
+    PremiumFeature.aiRetellReview,
+    quotaReason,
+  ),
   // 转录在复述评分时已由云端识别完成，这里额度不足时说明是云端识别额度。
-  'transcription_quota_exceeded' =>
-    isPaidPlan || quotaRejection?.isPaidPlan == true
-        ? aiQuotaPaidTitleFor(l10n, PremiumFeature.aiListenRepeat)
-        : aiQuotaTitleFor(l10n, PremiumFeature.aiListenRepeat, quotaReason),
+  'transcription_quota_exceeded' => aiQuotaTitleFor(
+    l10n,
+    PremiumFeature.aiListenRepeat,
+    quotaReason,
+  ),
   _ => l10n.retellAiReviewError,
 };
 
@@ -153,8 +153,6 @@ class _RetellReviewSheet extends ConsumerWidget {
           l10n,
           state.errorCode,
           quotaReason: state.quotaReason,
-          quotaRejection: state.quotaRejection,
-          isPaidPlan: isPaidPlan,
         ),
         onRetry: onRetry,
         onUpgrade: onUpgrade,
@@ -303,10 +301,7 @@ class _SkeletonBlock extends StatelessWidget {
   );
 }
 
-/// 失败态：按 errorCode 说清原因，并给出对应的唯一出路。
-///
-/// 未登录与额度用尽不能给「重试」——重试必然再撞同一堵墙，还白跑一次本地转码
-/// 与 2MB 上传。这两种码分别换成登录与升级入口。
+/// 根据失败原因展示登录、升级或重试入口。
 class _ReviewFailure extends StatelessWidget {
   final String? errorCode;
   final String message;

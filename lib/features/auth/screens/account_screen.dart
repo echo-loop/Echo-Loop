@@ -287,7 +287,6 @@ class _UsageEntryCard extends StatelessWidget {
       child: ListTile(
         leading: const _UsageGaugeIcon(),
         title: Text(l10n.usageEntryTitle),
-        subtitle: Text(l10n.usageEntrySubtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push(AppRoutes.accountUsage),
       ),

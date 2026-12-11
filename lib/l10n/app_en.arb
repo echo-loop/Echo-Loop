@@ -8,13 +8,7 @@
   "@@locale": "en",
   "premiumTitle": "Echo Loop Premium",
   "premiumTagline": "AI tools to support your learning",
-  "aiQuotaExceededGenericTitle": "This month's free AI quota is used up",
-  "aiQuotaExceededTitle": "This month's free {feature} quota is used up",
-  "@aiQuotaExceededTitle": {
-    "placeholders": {
-      "feature": { "type": "String" }
-    }
-  },
+  "aiQuotaExceededGenericTitle": "Not enough AI credits",
   "aiQuotaFeatureTranslation": "AI translation",
   "aiQuotaFeatureAnalysis": "AI sentence analysis",
   "aiQuotaFeatureSenseGroup": "AI sentence chunking",
@@ -23,11 +17,15 @@
   "aiQuotaFeatureChat": "AI assistant",
   "aiQuotaFeatureRetellReview": "AI retell review",
   "aiQuotaExceededMessage": "Upgrade to continue using this AI feature.",
-  "aiQuotaPaidGenericTitle": "High AI usage this period",
-  "aiQuotaPaidTitle": "High usage of {feature} this period",
-  "@aiQuotaPaidTitle": { "placeholders": { "feature": { "type": "String" } } },
-  "aiQuotaPaidMessage": "Your plan's AI usage has exceeded this period's limit. Please try again later.",
-  "aiQuotaPaidResetMessage": "Your plan's AI usage has exceeded this period's limit. It resets on {resetDate}.",
+  "aiQuotaCurrentPlan": "Current plan",
+  "aiQuotaPlusPlan": "Plus plan",
+  "aiQuotaPlanUnknown": "Plan unconfirmed",
+  "aiQuotaNextReset": "Next reset",
+  "aiQuotaViewUsage": "View usage",
+  "aiQuotaFreePlanLimitMessage": "Upgrade to Plus for more AI credits.",
+  "aiQuotaWaitForResetMessage": "You can use AI again after your credits reset.",
+  "aiQuotaPaidMessage": "Please try again later.",
+  "aiQuotaPaidResetMessage": "Your plan’s AI credits reset on {resetDate}.",
   "@aiQuotaPaidResetMessage": { "placeholders": { "resetDate": { "type": "String" } } },
   "aiQuotaUnsupportedGenericTitle": "The free plan doesn't support this AI feature",
   "aiQuotaUnsupportedTitle": "The free plan doesn't support {feature}",
@@ -872,7 +870,7 @@
   "retellPromptLanguageTranslation": "Translation",
   "retellPromptLanguageTranslationDesc": "Shows the AI translation instead of the English text, so you can retell in English from the translation.",
   "sentenceTranslationLoadFailed": "Translation failed. Tap to retry.",
-  "sentenceTranslationQuotaExceeded": "AI translation quota used up. Tap to subscribe.",
+  "sentenceTranslationQuotaExceeded": "Not enough AI credits. Tap to upgrade.",
   "retellSettingsTitle": "Retell Settings",
   "retellAutoPlaybackPromptTitle": "Auto-play your recording after retelling?",
   "retellAutoPlaybackPromptMessage": "When enabled, your recording plays automatically after each retelling so you can review your pronunciation right away. You can change this anytime in Settings.",
@@ -2195,7 +2193,6 @@
   "chatEmptyGreeting": "Ask me anything about this sentence.",
   "chatErrorNetwork": "Network unavailable. Tap to retry.",
   "chatErrorGenerate": "Generation failed. Tap to retry.",
-  "chatUpgrade": "Upgrade",
   "chatSignInTitle": "Sign in required",
   "chatSignInMessage": "Sign in to use the AI Assistant.",
   "chatScrollToBottom": "Scroll to bottom",
@@ -2277,8 +2274,7 @@
   "profileImageUnsupported": "This image can't be used. Try a JPEG, PNG or WebP photo.",
   "profileLoadFailed": "Couldn't load your profile. Tap to retry.",
   "usageTitle": "Usage & limits",
-  "usageEntryTitle": "This month's usage",
-  "usageEntrySubtitle": "See progress for each feature",
+  "usageEntryTitle": "AI usage",
   "usagePlanFree": "Free plan",
   "usageMonthlyQuota": "{month} quota",
   "@usageMonthlyQuota": {
@@ -2298,7 +2294,7 @@
       "percent": {"type": "String"}
     }
   },
-  "usageUnlimited": "Per plan",
+  "usageUnlimited": "Unlimited",
   "usageLoadFailed": "Couldn't load usage. Tap to retry.",
   "usageFeatureDictionary": "AI Lookup",
   "usageFeatureTranslate": "AI Translation",
@@ -2481,10 +2477,13 @@
   "mediaTrimFailureUnexpected": "Something went wrong. Please try again.",
   "audioMenuExport": "Export",
   "audioMenuMoreActions": "More actions",
-  "listenAndRepeatRecognitionQuotaExceeded": "Cloud recognition quota used up. Recording saved.",
+  "listenAndRepeatRecognitionQuotaExceeded": "Not enough AI credits. Recording saved.",
   "listenAndRepeatRecognitionAuthRequired": "Sign in to use cloud recognition. Recording saved.",
   "listenAndRepeatSignInRequiredTitle": "Sign in to use cloud recognition",
   "listenAndRepeatSignInRequiredMessage": "Shadowing and retelling scores use cloud recognition. Sign in to get your score.",
   "aiQuotaFeatureListenRepeat": "Cloud recognition",
-  "usageFeatureListenRepeat": "Cloud recognition"
+  "usageFeatureListenRepeat": "Cloud recognition",
+  "usageCurrentDay": "Today",
+  "usageCurrentWeek": "Current Week",
+  "usageCurrentMonth": "Current Month"
 }

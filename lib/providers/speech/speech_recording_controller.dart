@@ -26,10 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/providers/auth_providers.dart';
 import '../../features/subscription/models/ai_quota_rejection.dart';
-import '../../features/subscription/models/premium_feature.dart';
-import '../../features/subscription/providers/ai_quota_limit_provider.dart';
 import '../../features/subscription/providers/subscription_controller.dart';
-import '../../features/subscription/providers/subscription_identity.dart';
 import '../../features/subscription/state/entitlement_state.dart';
 
 import '../../models/speech_practice_models.dart';
@@ -944,14 +941,6 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
         );
         return;
       }
-      final cachedQuotaRejection = await ref
-          .read(listenRepeatRatingTranscriberProvider)
-          .activeQuotaRejection();
-      if (cachedQuotaRejection != null) {
-        _realtimeQuotaRejection = cachedQuotaRejection;
-        AppLogger.log('SpeechRec', '实时 ASR 额度重置前跳过会话申请');
-        return;
-      }
       final connectionFuture = ref
           .read(realtimeAsrRepositoryProvider)
           .openSession(
@@ -966,7 +955,11 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
           final quotaRejection = error.quotaRejection;
           if (quotaRejection != null) {
             _realtimeQuotaRejection = quotaRejection;
-            unawaited(_cacheRealtimeQuotaRejection(quotaRejection));
+            if (!quotaRejection.isPaidPlan) {
+              ref.read(entitlementQuotaDivergenceHandlerProvider)(
+                'listenRepeat',
+              );
+            }
             return;
           }
           _isStopping = true;
@@ -1018,19 +1011,6 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
       AppLogger.log('SpeechRec', 'ASR 路径=realtime entitlement=premium');
     } on Object catch (error) {
       AppLogger.log('SpeechRec', '实时会话启动异常: ${error.runtimeType}');
-    }
-  }
-
-  Future<void> _cacheRealtimeQuotaRejection(AiQuotaRejection rejection) async {
-    ref.read(entitlementQuotaDivergenceHandlerProvider)('listenRepeat');
-    final userId = ref.read(subscriptionIdentityProvider).userId;
-    if (userId == null) return;
-    try {
-      await ref
-          .read(aiQuotaLimitStoreProvider)
-          .recordRejection(userId, PremiumFeature.aiListenRepeat, rejection);
-    } on Object catch (error) {
-      AppLogger.log('SpeechRec', '实时识别额度重置时间缓存失败: $error');
     }
   }
 

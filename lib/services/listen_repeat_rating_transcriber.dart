@@ -10,19 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/providers/auth_providers.dart'
     show supabaseSessionProvider;
-import '../features/subscription/models/ai_quota_rejection.dart';
-import '../features/subscription/models/premium_feature.dart';
-import '../features/subscription/providers/ai_quota_limit_provider.dart';
 import '../features/subscription/providers/subscription_controller.dart'
-    show
-        entitlementQuotaDivergenceHandlerProvider,
-        subscriptionControllerProvider;
-import '../features/subscription/providers/subscription_identity.dart';
-import '../features/subscription/services/ai_quota_limit_store.dart';
-import '../features/subscription/state/entitlement_state.dart';
+    show entitlementQuotaDivergenceHandlerProvider;
 import '../models/retell_review_evaluation.dart';
 import '../models/speech_practice_models.dart';
-import 'app_logger.dart';
 import 'listen_repeat_transcription_client.dart';
 
 /// 评分用云端转录。
@@ -31,27 +22,18 @@ class ListenRepeatRatingTranscriber {
   ListenRepeatRatingTranscriber(
     this._client,
     this._readAccessToken,
-    this._reconcileQuotaDivergence, {
-    this._readUserId,
-    this._isPremium,
-    this._readQuotaLimitStore,
-  });
+    this._reconcileQuotaDivergence,
+  );
 
   final ListenRepeatTranscriptionClient _client;
   final String? Function() _readAccessToken;
   final void Function() _reconcileQuotaDivergence;
-  final String? Function()? _readUserId;
-  final bool Function()? _isPremium;
-  final AiQuotaLimitStore? Function()? _readQuotaLimitStore;
 
   /// 按录音文件缓存识别请求：同一段录音的评分与 AI 复述评估共用一次请求和结果。
   ///
   /// 进行中的请求直接复用；失败的请求会从缓存移除，下次调用重新请求。
   final Map<String, Future<String>> _transcriptsByFile = {};
   final Map<String, RetellReviewBasicRating> _basicRatingsByFile = {};
-
-  /// 读取当前跟读额度限制，供实时 ASR 启动前避免无效会话申请。
-  Future<AiQuotaRejection?> activeQuotaRejection() => _activeQuotaRejection();
 
   /// 返回录音的识别文本。未登录时不发请求，直接抛出 authRequired。
   Future<String> transcribe(String audioFilePath, {String? originalText}) {
@@ -110,17 +92,6 @@ class ListenRepeatRatingTranscriber {
         ListenRepeatTranscriptionFailure.authRequired,
       );
     }
-    final cachedRejection = await _activeQuotaRejection();
-    if (cachedRejection != null) {
-      AppLogger.log(
-        'AiQuotaLimit',
-        '本地额度拦截，不请求后端 feature=${PremiumFeature.aiListenRepeat.name} ${cachedRejection.logFields}',
-      );
-      throw ListenRepeatTranscriptionException(
-        ListenRepeatTranscriptionFailure.quotaExceeded,
-        quotaRejection: cachedRejection,
-      );
-    }
     try {
       return await _client.transcribe(
         audioFilePath: audioFilePath,
@@ -130,64 +101,22 @@ class ListenRepeatRatingTranscriber {
     } on ListenRepeatTranscriptionException catch (error) {
       if (error.failure == ListenRepeatTranscriptionFailure.quotaExceeded) {
         // E7：后端 402 与本地权益分歧时回源对账。
-        _reconcileQuotaDivergence();
         final rejection = error.quotaRejection;
-        final userId = _readUserId?.call();
-        if (rejection != null && userId != null) {
-          final store = _readQuotaLimitStore?.call();
-          if (store != null) {
-            try {
-              await store.recordRejection(
-                userId,
-                PremiumFeature.aiListenRepeat,
-                rejection,
-              );
-            } on Object catch (cacheError) {
-              AppLogger.log(
-                'ListenRepeatTranscriber',
-                '额度重置时间缓存失败: $cacheError',
-              );
-            }
-          }
-        }
+        if (rejection?.isPaidPlan != true) _reconcileQuotaDivergence();
       }
       rethrow;
     }
-  }
-
-  Future<AiQuotaRejection?> _activeQuotaRejection() async {
-    final userId = _readUserId?.call();
-    if (userId == null) return null;
-    final store = _readQuotaLimitStore?.call();
-    if (store == null) return null;
-    final rejection = store.activeRejection(
-      userId,
-      PremiumFeature.aiListenRepeat,
-    );
-    if (_isPremium?.call() == true) {
-      if (rejection?.isPaidPlan != true) {
-        await store.clearReset(userId, PremiumFeature.aiListenRepeat);
-        return null;
-      }
-    }
-    return rejection;
   }
 }
 
 /// 评分用云端转录 Provider。
 final listenRepeatRatingTranscriberProvider =
     Provider<ListenRepeatRatingTranscriber>((ref) {
-      ref.watch(aiQuotaLimitCleanupProvider);
       return ListenRepeatRatingTranscriber(
         ref.watch(listenRepeatTranscriptionClientProvider),
         () => ref.read(supabaseSessionProvider).value?.accessToken,
         () =>
             ref.read(entitlementQuotaDivergenceHandlerProvider)('listenRepeat'),
-        readUserId: () => ref.read(subscriptionIdentityProvider).userId,
-        isPremium: () =>
-            ref.read(subscriptionControllerProvider).status ==
-            EntitlementStatus.premium,
-        readQuotaLimitStore: () => ref.read(aiQuotaLimitStoreProvider),
       );
     });
 

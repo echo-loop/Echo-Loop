@@ -19,10 +19,7 @@ import 'package:echo_loop/features/chatbot/services/ndjson_text_stream.dart';
 import 'package:echo_loop/features/chatbot/state/chat_session_state.dart';
 import 'package:echo_loop/features/chatbot/widgets/chat_view.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
-import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart';
-import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
@@ -54,13 +51,6 @@ class _SlowApi implements ChatApi {
 
   @override
   void dispose() {}
-}
-
-class _Trial extends AiTrialUsageNotifier {
-  @override
-  Map<PremiumFeature, int> build() => const {};
-  @override
-  void consume(PremiumFeature feature) {}
 }
 
 class _FreeSub extends SubscriptionController {
@@ -115,12 +105,10 @@ void main() {
         ),
         chatApiClientProvider.overrideWithValue(_SlowApi()),
         isAuthenticatedProvider.overrideWithValue(true),
-        supabaseSessionProvider.overrideWithValue(AsyncData<Session?>(_session())),
-        freeAllowancePolicyProvider.overrideWithValue(
-          const AlwaysAllowPolicy(),
+        supabaseSessionProvider.overrideWithValue(
+          AsyncData<Session?>(_session()),
         ),
         subscriptionControllerProvider.overrideWith(() => _FreeSub()),
-        aiTrialUsageProvider.overrideWith(() => _Trial()),
         appSettingsProvider.overrideWith(() => TestAppSettings()),
         sharedPreferencesProvider.overrideWithValue(prefs),
       ]),

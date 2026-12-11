@@ -149,14 +149,8 @@ abstract class AppLocalizations {
   /// No description provided for @aiQuotaExceededGenericTitle.
   ///
   /// In en, this message translates to:
-  /// **'This month\'s free AI quota is used up'**
+  /// **'Not enough AI credits'**
   String get aiQuotaExceededGenericTitle;
-
-  /// No description provided for @aiQuotaExceededTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'This month\'s free {feature} quota is used up'**
-  String aiQuotaExceededTitle(String feature);
 
   /// No description provided for @aiQuotaFeatureTranslation.
   ///
@@ -206,28 +200,58 @@ abstract class AppLocalizations {
   /// **'Upgrade to continue using this AI feature.'**
   String get aiQuotaExceededMessage;
 
-  /// No description provided for @aiQuotaPaidGenericTitle.
+  /// No description provided for @aiQuotaCurrentPlan.
   ///
   /// In en, this message translates to:
-  /// **'High AI usage this period'**
-  String get aiQuotaPaidGenericTitle;
+  /// **'Current plan'**
+  String get aiQuotaCurrentPlan;
 
-  /// No description provided for @aiQuotaPaidTitle.
+  /// No description provided for @aiQuotaPlusPlan.
   ///
   /// In en, this message translates to:
-  /// **'High usage of {feature} this period'**
-  String aiQuotaPaidTitle(String feature);
+  /// **'Plus plan'**
+  String get aiQuotaPlusPlan;
+
+  /// No description provided for @aiQuotaPlanUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan unconfirmed'**
+  String get aiQuotaPlanUnknown;
+
+  /// No description provided for @aiQuotaNextReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Next reset'**
+  String get aiQuotaNextReset;
+
+  /// No description provided for @aiQuotaViewUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'View usage'**
+  String get aiQuotaViewUsage;
+
+  /// No description provided for @aiQuotaFreePlanLimitMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade to Plus for more AI credits.'**
+  String get aiQuotaFreePlanLimitMessage;
+
+  /// No description provided for @aiQuotaWaitForResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You can use AI again after your credits reset.'**
+  String get aiQuotaWaitForResetMessage;
 
   /// No description provided for @aiQuotaPaidMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your plan\'s AI usage has exceeded this period\'s limit. Please try again later.'**
+  /// **'Please try again later.'**
   String get aiQuotaPaidMessage;
 
   /// No description provided for @aiQuotaPaidResetMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your plan\'s AI usage has exceeded this period\'s limit. It resets on {resetDate}.'**
+  /// **'Your plan’s AI credits reset on {resetDate}.'**
   String aiQuotaPaidResetMessage(String resetDate);
 
   /// No description provided for @aiQuotaUnsupportedGenericTitle.
@@ -3059,7 +3083,7 @@ abstract class AppLocalizations {
   /// No description provided for @sentenceTranslationQuotaExceeded.
   ///
   /// In en, this message translates to:
-  /// **'AI translation quota used up. Tap to subscribe.'**
+  /// **'Not enough AI credits. Tap to upgrade.'**
   String get sentenceTranslationQuotaExceeded;
 
   /// No description provided for @retellSettingsTitle.
@@ -8366,12 +8390,6 @@ abstract class AppLocalizations {
   /// **'Generation failed. Tap to retry.'**
   String get chatErrorGenerate;
 
-  /// No description provided for @chatUpgrade.
-  ///
-  /// In en, this message translates to:
-  /// **'Upgrade'**
-  String get chatUpgrade;
-
   /// No description provided for @chatSignInTitle.
   ///
   /// In en, this message translates to:
@@ -8831,14 +8849,8 @@ abstract class AppLocalizations {
   /// No description provided for @usageEntryTitle.
   ///
   /// In en, this message translates to:
-  /// **'This month\'s usage'**
+  /// **'AI usage'**
   String get usageEntryTitle;
-
-  /// No description provided for @usageEntrySubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'See progress for each feature'**
-  String get usageEntrySubtitle;
 
   /// No description provided for @usagePlanFree.
   ///
@@ -8867,7 +8879,7 @@ abstract class AppLocalizations {
   /// No description provided for @usageUnlimited.
   ///
   /// In en, this message translates to:
-  /// **'Per plan'**
+  /// **'Unlimited'**
   String get usageUnlimited;
 
   /// No description provided for @usageLoadFailed.
@@ -9563,7 +9575,7 @@ abstract class AppLocalizations {
   /// No description provided for @listenAndRepeatRecognitionQuotaExceeded.
   ///
   /// In en, this message translates to:
-  /// **'Cloud recognition quota used up. Recording saved.'**
+  /// **'Not enough AI credits. Recording saved.'**
   String get listenAndRepeatRecognitionQuotaExceeded;
 
   /// No description provided for @listenAndRepeatRecognitionAuthRequired.
@@ -9595,6 +9607,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cloud recognition'**
   String get usageFeatureListenRepeat;
+
+  /// No description provided for @usageCurrentDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get usageCurrentDay;
+
+  /// No description provided for @usageCurrentWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Week'**
+  String get usageCurrentWeek;
+
+  /// No description provided for @usageCurrentMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Month'**
+  String get usageCurrentMonth;
 }
 
 class _AppLocalizationsDelegate

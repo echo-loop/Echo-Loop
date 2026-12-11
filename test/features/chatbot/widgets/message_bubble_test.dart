@@ -111,9 +111,7 @@ void main() {
         onUpgrade: () => upgraded = true,
       ),
     );
-    final upgrade = find.text(
-      "This month's free AI assistant quota is used up",
-    );
+    final upgrade = find.text("Not enough AI credits");
     expect(upgrade, findsOneWidget);
     expect(
       find.text('Upgrade to continue using this AI feature.'),

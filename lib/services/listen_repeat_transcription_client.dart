@@ -26,7 +26,7 @@ enum ListenRepeatTranscriptionFailure {
   /// 未登录或 token 失效（后端 401）。
   authRequired,
 
-  /// 本月额度已用完（后端 402）。
+  /// 共享 AI 积分不足（后端 402 或额度类 429）。
   quotaExceeded,
 
   /// 录音中没有可识别的英语（后端 422）。
@@ -126,9 +126,13 @@ class ListenRepeatTranscriptionClient {
   }
 
   ListenRepeatTranscriptionException _mapDioException(DioException error) {
+    final isQuota = AiQuotaRejection.isQuotaResponse(
+      error.response?.statusCode,
+      error.response?.data,
+    );
     final failure = switch (error.response?.statusCode) {
       401 => ListenRepeatTranscriptionFailure.authRequired,
-      402 => ListenRepeatTranscriptionFailure.quotaExceeded,
+      _ when isQuota => ListenRepeatTranscriptionFailure.quotaExceeded,
       413 => ListenRepeatTranscriptionFailure.audioTooLarge,
       422 => ListenRepeatTranscriptionFailure.noSpeech,
       _ => ListenRepeatTranscriptionFailure.unavailable,
@@ -136,7 +140,7 @@ class ListenRepeatTranscriptionClient {
     return ListenRepeatTranscriptionException(
       failure,
       message: error.message,
-      quotaRejection: error.response?.statusCode == 402
+      quotaRejection: isQuota
           ? AiQuotaRejection.fromResponseData(error.response?.data)
           : null,
     );

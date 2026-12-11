@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/subscription/models/ai_quota_rejection.dart';
 import '../../features/subscription/widgets/feature_gate.dart' show openPaywall;
 import '../../l10n/app_localizations.dart';
 import '../../models/sentence.dart';
@@ -71,6 +72,13 @@ class SentenceTranslationText extends ConsumerWidget {
     }
     final l10n = AppLocalizations.of(context)!;
     final (message, onTap) = switch (translation.error) {
+      AiFeatureQuotaExceededException(
+        reason: AiQuotaRejectionReason.featureDisabled,
+      ) =>
+        (l10n.aiQuotaFeatureDisabledTitle, null),
+      AiFeatureQuotaExceededException(:final rejection)
+          when rejection?.isPaidPlan == true =>
+        (l10n.aiQuotaExceededGenericTitle, () => ref.invalidate(provider)),
       AiFeatureQuotaExceededException() => (
         l10n.sentenceTranslationQuotaExceeded,
         () => unawaited(openPaywall(context, ref)),

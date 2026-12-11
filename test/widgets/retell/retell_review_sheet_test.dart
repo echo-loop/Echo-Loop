@@ -855,10 +855,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text("This month's free AI retell review quota is used up"),
-      findsOneWidget,
-    );
+    expect(find.text("Not enough AI credits"), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
 
     await tester.tap(find.text('Upgrade Now'));
@@ -907,10 +904,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('High usage of AI retell review this period'),
-      findsOneWidget,
-    );
+    expect(find.text('Not enough AI credits'), findsOneWidget);
     expect(find.text('Upgrade Now'), findsNothing);
     expect(find.text('Retry'), findsNothing);
   });

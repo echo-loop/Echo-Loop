@@ -14,9 +14,6 @@ import 'package:echo_loop/features/chatbot/services/chat_api_client.dart';
 import 'package:echo_loop/features/chatbot/services/ndjson_text_stream.dart';
 import 'package:echo_loop/features/chatbot/widgets/chat_composer.dart';
 import 'package:echo_loop/features/chatbot/widgets/chat_view.dart';
-import 'package:echo_loop/features/subscription/models/premium_feature.dart';
-import 'package:echo_loop/features/subscription/providers/ai_trial_usage_provider.dart';
-import 'package:echo_loop/features/subscription/services/free_allowance_policy.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,13 +40,6 @@ class _EmptyApi implements ChatApi {
   void dispose() => disposed = true;
 }
 
-class _Trial extends AiTrialUsageNotifier {
-  @override
-  Map<PremiumFeature, int> build() => const {};
-  @override
-  void consume(PremiumFeature feature) {}
-}
-
 Session _session() => Session(
   accessToken: 't',
   tokenType: 'bearer',
@@ -74,8 +64,6 @@ void main() {
     chatApiClientProvider.overrideWithValue(_EmptyApi()),
     isAuthenticatedProvider.overrideWithValue(true),
     supabaseSessionProvider.overrideWithValue(AsyncData<Session?>(_session())),
-    freeAllowancePolicyProvider.overrideWithValue(const AlwaysAllowPolicy()),
-    aiTrialUsageProvider.overrideWith(() => _Trial()),
     appSettingsProvider.overrideWith(() => TestAppSettings()),
   ];
 

@@ -9,55 +9,31 @@ import 'package:echo_loop/l10n/app_localizations_zh.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('每个 AI 功能都生成对应的中文额度用尽标题', () {
-    final l10n = AppLocalizationsZh();
-    final expected = <PremiumFeature, String>{
-      PremiumFeature.aiTranslation: '本月 AI 翻译免费额度已用完',
-      PremiumFeature.aiAnalysis: '本月 AI 句子解析免费额度已用完',
-      PremiumFeature.aiSenseGroup: '本月 AI 句子意群拆分免费额度已用完',
-      PremiumFeature.aiWordAnalysis: '本月 AI 词汇解析免费额度已用完',
-      PremiumFeature.aiTranscription: '本月 AI 转录免费额度已用完',
-      PremiumFeature.aiChat: '本月 AI 助手免费额度已用完',
-      PremiumFeature.aiRetellReview: '本月 AI 复述评估免费额度已用完',
-    };
-
-    for (final entry in expected.entries) {
-      expect(aiQuotaExceededTitleFor(l10n, entry.key), entry.value);
+  test('共享积分不足时，各功能使用同一提示', () {
+    for (final feature in PremiumFeature.values) {
+      expect(
+        aiQuotaTitleFor(
+          AppLocalizationsEn(),
+          feature,
+          AiQuotaRejectionReason.exhausted,
+        ),
+        'Not enough AI credits',
+      );
+      expect(
+        aiQuotaTitleFor(
+          AppLocalizationsZh(),
+          feature,
+          AiQuotaRejectionReason.exhausted,
+        ),
+        'AI 积分不足',
+      );
     }
   });
 
-  test('英文标题与无功能标识的兼容兜底', () {
-    final l10n = AppLocalizationsEn();
-
+  test('付费套餐显示共享积分恢复时间', () {
     expect(
-      aiQuotaExceededTitleFor(l10n, PremiumFeature.aiTranscription),
-      "This month's free AI subtitle transcription quota is used up",
-    );
-    expect(
-      aiQuotaExceededTitleFor(l10n, null),
-      "This month's free AI quota is used up",
-    );
-  });
-
-  test('付费套餐用使用频率过高说明限制，并给出恢复时间', () {
-    final zh = AppLocalizationsZh();
-    final en = AppLocalizationsEn();
-
-    expect(
-      aiQuotaPaidTitleFor(zh, PremiumFeature.aiListenRepeat),
-      '本周期 云端识别使用过于频繁',
-    );
-    expect(
-      zh.aiQuotaPaidResetMessage('1月1日周五'),
-      '当前套餐的 AI 服务使用已超出本周期限制，将于 1月1日周五 恢复。',
-    );
-    expect(
-      aiQuotaPaidTitleFor(en, PremiumFeature.aiListenRepeat),
-      'High usage of Cloud recognition this period',
-    );
-    expect(
-      en.aiQuotaPaidResetMessage('Friday, January 1'),
-      "Your plan's AI usage has exceeded this period's limit. It resets on Friday, January 1.",
+      AppLocalizationsEn().aiQuotaPaidResetMessage('Friday, January 1'),
+      'Your plan’s AI credits reset on Friday, January 1.',
     );
   });
 

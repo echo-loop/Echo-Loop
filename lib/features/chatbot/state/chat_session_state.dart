@@ -15,7 +15,7 @@ enum ChatSessionStatus { idle, streaming }
 ///
 /// 一轮已开始后的失败不走这里，只落在那条 assistant 消息的 status 上
 /// （气泡 inline 重试 / 升级）。
-enum ChatGate { none, authRequired, quotaExceeded }
+enum ChatGate { none, authRequired }
 
 /// 会话运行态（单一数据源）。State 可含 Model。
 @immutable

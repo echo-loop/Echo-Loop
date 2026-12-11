@@ -18,9 +18,7 @@ import 'package:echo_loop/database/app_database.dart' as db;
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/audio_import/audio_finalization_service.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
-import 'package:echo_loop/features/subscription/providers/ai_quota_limit_provider.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_identity.dart';
-import 'package:echo_loop/features/subscription/services/ai_quota_limit_store.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_controller.dart'
     show entitlementQuotaDivergenceHandlerProvider;
 import 'package:echo_loop/features/audio_import/audio_import_models.dart';
@@ -126,7 +124,6 @@ ProviderContainer _createContainer({
   TranscriptionAudioExtractor? audioExtractor,
   List<AudioItem>? audioItems,
   void Function(String context)? quotaDivergenceHandler,
-  AiQuotaLimitStore? quotaLimitStore,
   String? userId,
 }) {
   final overrides = <Override>[
@@ -139,8 +136,6 @@ ProviderContainer _createContainer({
       quotaDivergenceHandler ?? (_) {},
     ),
     analyticsOverride(),
-    if (quotaLimitStore != null)
-      aiQuotaLimitStoreProvider.overrideWithValue(quotaLimitStore),
     if (userId != null)
       subscriptionIdentityProvider.overrideWithValue(
         SubscriptionIdentity(userId: userId),
@@ -249,6 +244,7 @@ void main() {
     );
     when(
       () => mockApi.submitTranscription(
+        durationSeconds: any(named: 'durationSeconds'),
         sha256: any(named: 'sha256'),
         fileName: any(named: 'fileName'),
         objectName: any(named: 'objectName'),
@@ -519,6 +515,7 @@ void main() {
 
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -614,8 +611,6 @@ void main() {
 
     test('后端 402（本月额度用尽）→ 进入 TranscriptionQuotaExceeded 状态', () async {
       SharedPreferences.setMockInitialValues({});
-      final preferences = await SharedPreferences.getInstance();
-      final quotaStore = AiQuotaLimitStore(preferences);
       final audioItem = _testAudioItem(audioSha256: 'abc123');
 
       when(() => mockFileOps.computeSha256(any()))
@@ -638,6 +633,7 @@ void main() {
       // 提交时后端判定额度超限 → 402
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: 120,
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -672,7 +668,6 @@ void main() {
         database: database,
         audioItems: [audioItem],
         quotaDivergenceHandler: quotaSignals.add,
-        quotaLimitStore: quotaStore,
         userId: 'transcription-user',
       );
       await _seedAudioRows(database, [audioItem]);
@@ -699,6 +694,7 @@ void main() {
 
       verify(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -708,7 +704,7 @@ void main() {
           language: any(named: 'language'),
           accessToken: any(named: 'accessToken'),
         ),
-      ).called(1);
+      ).called(2);
       container.dispose();
     });
 
@@ -736,6 +732,7 @@ void main() {
         ).thenAnswer((_) async => const UploadUrlResponse(audioExists: true));
         when(
           () => mockApi.submitTranscription(
+            durationSeconds: any(named: 'durationSeconds'),
             sha256: any(named: 'sha256'),
             fileName: any(named: 'fileName'),
             objectName: any(named: 'objectName'),
@@ -808,6 +805,7 @@ void main() {
       );
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -848,6 +846,7 @@ void main() {
 
       verify(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: 'abc123',
           fileName: 'Original Lecture.mp3',
           objectName: 'user-audio/abc123.m4a',
@@ -885,6 +884,7 @@ void main() {
       );
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -933,6 +933,7 @@ void main() {
       ).called(1);
       verify(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: 'source-sha',
           fileName: 'Test Audio',
           objectName: 'user-audio/source-sha.mp3',
@@ -980,6 +981,7 @@ void main() {
       // 字幕未缓存，返回 jobId
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -1014,16 +1016,18 @@ void main() {
         if (quotaExceeded) {
           final request = RequestOptions();
           throw DioException.badResponse(
-            statusCode: 402,
+            statusCode: 429,
             requestOptions: request,
             response: Response<Map<String, Object?>>(
               requestOptions: request,
-              statusCode: 402,
+              statusCode: 429,
               data: {
                 'code': 'quota_exceeded',
                 'quota': {
-                  'feature': 'cached_transcribed_duration_sec',
-                  'plan': 'paid',
+                  'service': 'cached_transcription',
+                  'unit': 'credits',
+                  'plan': 'plus',
+                  'resetAt': '2026-12-15T08:00:00.000Z',
                 },
               },
             ),
@@ -1115,6 +1119,7 @@ void main() {
       );
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -1203,6 +1208,7 @@ void main() {
       );
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -1387,6 +1393,7 @@ void main() {
       );
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -1469,6 +1476,7 @@ void main() {
       // 返回 cached=false 但无 jobId
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -1600,6 +1608,7 @@ void main() {
 
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -2016,6 +2025,7 @@ void main() {
       ).thenAnswer((_) async {});
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -2083,6 +2093,7 @@ void main() {
       ).called(1);
       verify(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: 'video-sha',
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -2150,6 +2161,7 @@ void main() {
       ).thenAnswer((_) async {});
       when(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: any(named: 'sha256'),
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),
@@ -2202,6 +2214,7 @@ void main() {
       ).called(1);
       verify(
         () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
           sha256: 'video-sha',
           fileName: any(named: 'fileName'),
           objectName: any(named: 'objectName'),

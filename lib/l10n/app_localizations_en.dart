@@ -35,13 +35,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumTagline => 'AI tools to support your learning';
 
   @override
-  String get aiQuotaExceededGenericTitle =>
-      'This month\'s free AI quota is used up';
-
-  @override
-  String aiQuotaExceededTitle(String feature) {
-    return 'This month\'s free $feature quota is used up';
-  }
+  String get aiQuotaExceededGenericTitle => 'Not enough AI credits';
 
   @override
   String get aiQuotaFeatureTranslation => 'AI translation';
@@ -69,20 +63,34 @@ class AppLocalizationsEn extends AppLocalizations {
       'Upgrade to continue using this AI feature.';
 
   @override
-  String get aiQuotaPaidGenericTitle => 'High AI usage this period';
+  String get aiQuotaCurrentPlan => 'Current plan';
 
   @override
-  String aiQuotaPaidTitle(String feature) {
-    return 'High usage of $feature this period';
-  }
+  String get aiQuotaPlusPlan => 'Plus plan';
 
   @override
-  String get aiQuotaPaidMessage =>
-      'Your plan\'s AI usage has exceeded this period\'s limit. Please try again later.';
+  String get aiQuotaPlanUnknown => 'Plan unconfirmed';
+
+  @override
+  String get aiQuotaNextReset => 'Next reset';
+
+  @override
+  String get aiQuotaViewUsage => 'View usage';
+
+  @override
+  String get aiQuotaFreePlanLimitMessage =>
+      'Upgrade to Plus for more AI credits.';
+
+  @override
+  String get aiQuotaWaitForResetMessage =>
+      'You can use AI again after your credits reset.';
+
+  @override
+  String get aiQuotaPaidMessage => 'Please try again later.';
 
   @override
   String aiQuotaPaidResetMessage(String resetDate) {
-    return 'Your plan\'s AI usage has exceeded this period\'s limit. It resets on $resetDate.';
+    return 'Your plan’s AI credits reset on $resetDate.';
   }
 
   @override
@@ -1696,7 +1704,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sentenceTranslationQuotaExceeded =>
-      'AI translation quota used up. Tap to subscribe.';
+      'Not enough AI credits. Tap to upgrade.';
 
   @override
   String get retellSettingsTitle => 'Retell Settings';
@@ -4717,9 +4725,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatErrorGenerate => 'Generation failed. Tap to retry.';
 
   @override
-  String get chatUpgrade => 'Upgrade';
-
-  @override
   String get chatSignInTitle => 'Sign in required';
 
   @override
@@ -4960,10 +4965,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get usageTitle => 'Usage & limits';
 
   @override
-  String get usageEntryTitle => 'This month\'s usage';
-
-  @override
-  String get usageEntrySubtitle => 'See progress for each feature';
+  String get usageEntryTitle => 'AI usage';
 
   @override
   String get usagePlanFree => 'Free plan';
@@ -4984,7 +4986,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageUnlimited => 'Per plan';
+  String get usageUnlimited => 'Unlimited';
 
   @override
   String get usageLoadFailed => 'Couldn\'t load usage. Tap to retry.';
@@ -5384,7 +5386,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listenAndRepeatRecognitionQuotaExceeded =>
-      'Cloud recognition quota used up. Recording saved.';
+      'Not enough AI credits. Recording saved.';
 
   @override
   String get listenAndRepeatRecognitionAuthRequired =>
@@ -5403,4 +5405,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usageFeatureListenRepeat => 'Cloud recognition';
+
+  @override
+  String get usageCurrentDay => 'Today';
+
+  @override
+  String get usageCurrentWeek => 'Current Week';
+
+  @override
+  String get usageCurrentMonth => 'Current Month';
 }
