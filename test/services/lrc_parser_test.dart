@@ -72,6 +72,20 @@ void main() {
       );
     });
 
+    test('分钟超过两位的 [mmm:ss.xx] 时间标签', () {
+      // 纯 LRC 无小时字段，超过 99 分钟的长音频分钟数为三位。
+      const lrc = '[99:59.00]A\n[100:00.00]B\n[105:30.50]C';
+      final sentences = parseLrc(lrc, audioDuration: const Duration(hours: 2));
+
+      expect(sentences.length, 3);
+      expect(sentences.map((s) => s.startTime).toList(), [
+        const Duration(minutes: 99, seconds: 59),
+        const Duration(minutes: 100),
+        const Duration(minutes: 105, seconds: 30, milliseconds: 500),
+      ]);
+      expect(sentences[0].endTime, const Duration(minutes: 100));
+    });
+
     test('一行多个时间标签生成多条并按时间排序', () {
       const lrc = '[00:05.00][00:01.00]Repeat';
       final sentences = parseLrc(
