@@ -229,7 +229,7 @@ class TranscriptionApiClient {
     int? fileSize,
     required String language,
     required String accessToken,
-    bool mergeSentences = true,
+    bool mergeSentences = false,
     int? durationSeconds,
   }) async {
     final response = await _dio.post<Map<String, dynamic>>(
@@ -270,7 +270,7 @@ class TranscriptionApiClient {
     String language, {
     required String accessToken,
     String? jobId,
-    bool mergeSentences = true,
+    bool mergeSentences = false,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v2/user-audio/transcript',

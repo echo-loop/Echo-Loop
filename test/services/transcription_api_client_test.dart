@@ -177,13 +177,13 @@ void main() {
       expect(response.audioExists, isTrue);
     });
 
-    test('submitTranscription 使用 v2 API 并携带 Bearer token（默认合并）', () async {
+    test('submitTranscription 使用 v2 API 并携带 Bearer token（默认不合并）', () async {
       final dio = MockDio();
       final client = TranscriptionApiClient.withDio(dio);
       when(
         () => dio.post<Map<String, dynamic>>(
           '/api/v2/user-audio/submit-transcription',
-          data: {'sha256': 'sha', 'language': 'en', 'mergeSentences': true},
+          data: {'sha256': 'sha', 'language': 'en', 'mergeSentences': false},
           options: any(
             named: 'options',
             that: isA<Options>().having(
@@ -266,7 +266,7 @@ void main() {
           queryParameters: {
             'sha256': 'sha',
             'language': 'en',
-            'mergeSentences': true,
+            'mergeSentences': false,
           },
           options: any(named: 'options', that: authOptions),
         ),

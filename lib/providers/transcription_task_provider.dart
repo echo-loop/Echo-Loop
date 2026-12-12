@@ -167,13 +167,13 @@ class TranscriptionTaskManager extends _$TranscriptionTaskManager {
   /// [audioItem] 要转录的音频项。
   /// [language] 转录语言 ('en' 或 'multi')。
   /// [accessToken] Supabase 登录态 token，用于访问受保护的 v2 转录 API。
-  /// [autoMergeShortSentences] 是否自动合并短句（默认开启）。关闭时后端返回
+  /// [autoMergeShortSentences] 是否自动合并短句（默认关闭）。关闭时后端返回
   /// provider 原生未合并分句（句子更短）。
   Future<void> startTranscription(
     AudioItem audioItem,
     String language, {
     required String accessToken,
-    bool autoMergeShortSentences = true,
+    bool autoMergeShortSentences = false,
   }) async {
     final audioId = audioItem.id;
 

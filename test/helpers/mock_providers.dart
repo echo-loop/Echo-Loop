@@ -345,7 +345,7 @@ class TestTranscriptionTaskManager extends TranscriptionTaskManager {
     AudioItem audioItem,
     String language, {
     required String accessToken,
-    bool autoMergeShortSentences = true,
+    bool autoMergeShortSentences = false,
   }) async {}
 
   @override
