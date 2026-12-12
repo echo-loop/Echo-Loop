@@ -226,6 +226,37 @@ void main() {
     await database.close();
   });
 
+  /// 构造带响应体的 DioException（模拟服务端非 2xx）
+  DioException dioError(int statusCode, [Map<String, Object?>? data]) {
+    final request = RequestOptions();
+    return DioException.badResponse(
+      statusCode: statusCode,
+      requestOptions: request,
+      response: Response<Map<String, Object?>>(
+        requestOptions: request,
+        statusCode: statusCode,
+        data: data ?? {'error': 'Transcript not found'},
+      ),
+    );
+  }
+
+  /// 桩：上传前拉取已有字幕（不带 jobId）。默认 404 = 服务端没有字幕，走完整流程。
+  void stubPrefetch({TranscriptResult? transcript, Object? error}) {
+    when(
+      () => mockApi.getTranscript(
+        any(),
+        any(),
+        accessToken: any(named: 'accessToken'),
+        mergeSentences: any(named: 'mergeSentences'),
+      ),
+    ).thenAnswer((_) async {
+      if (transcript != null) return transcript;
+      throw error ?? dioError(404);
+    });
+  }
+
+  setUp(stubPrefetch);
+
   /// 桩：音频已存在 + 字幕缓存命中（返回「Hello world」），用于直达保存流程。
   void stubCachedTranscript({TranscriptResult? transcript}) {
     when(
@@ -272,6 +303,245 @@ void main() {
       ),
     );
   }
+
+  group('上传前先拉取已有字幕', () {
+    const prefetched = TranscriptResult(
+      sentences: [
+        TranscriptSentence(
+          text: 'Cached hello',
+          startTime: Duration.zero,
+          endTime: Duration(seconds: 1),
+        ),
+      ],
+      fullText: 'Cached hello',
+    );
+
+    void verifyNoUploadOrSubmit() {
+      verifyNever(
+        () => mockApi.getUploadUrl(
+          sha256: any(named: 'sha256'),
+          mimeType: any(named: 'mimeType'),
+          fileSize: any(named: 'fileSize'),
+          accessToken: any(named: 'accessToken'),
+        ),
+      );
+      verifyNever(
+        () => mockApi.submitTranscription(
+          durationSeconds: any(named: 'durationSeconds'),
+          sha256: any(named: 'sha256'),
+          fileName: any(named: 'fileName'),
+          objectName: any(named: 'objectName'),
+          publicUrl: any(named: 'publicUrl'),
+          mimeType: any(named: 'mimeType'),
+          fileSize: any(named: 'fileSize'),
+          language: any(named: 'language'),
+          accessToken: any(named: 'accessToken'),
+          mergeSentences: any(named: 'mergeSentences'),
+        ),
+      );
+    }
+
+    test('命中：直接保存字幕，不抽音轨、不上传、不提交', () async {
+      final audioItem = _testAudioItem(
+        audioSha256: 'final-sha',
+        originalAudioSha256: 'source-sha',
+      );
+      await _seedAudioRows(database, [audioItem]);
+      stubPrefetch(transcript: prefetched);
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        mockAutoAlignService: mockAutoAlignService,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(
+        transcriptionTaskManagerProvider.notifier,
+      );
+
+      await notifier.startTranscription(
+        audioItem,
+        'en',
+        accessToken: 'token',
+        autoMergeShortSentences: false,
+      );
+
+      // 用稳定的源文件指纹作缓存 key，透传合并短句开关
+      verify(
+        () => mockApi.getTranscript(
+          'source-sha',
+          'en',
+          accessToken: 'token',
+          mergeSentences: false,
+        ),
+      ).called(1);
+      verifyNoUploadOrSubmit();
+      verifyNever(() => mockFileOps.getFileSize(any()));
+      expect(
+        await database.audioItemDao.getTranscriptSrt(audioItem.id),
+        generateSrtContent(prefetched.sentences),
+      );
+      expect(
+        notifier.getTaskState(audioItem.id),
+        isNot(isA<TranscriptionFailed>()),
+      );
+    });
+
+    test('视频命中：不抽音轨', () async {
+      final audioItem = _testAudioItem(
+        audioPath: 'audios/test.mp4',
+        audioSha256: 'video-sha',
+      );
+      expect(audioItem.isVideo, isTrue);
+      await _seedAudioRows(database, [audioItem]);
+      stubPrefetch(transcript: prefetched);
+      final extractor = _FakeAudioExtractor(output: '/tmp/extracted.m4a');
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        mockAutoAlignService: mockAutoAlignService,
+        audioExtractor: extractor,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(transcriptionTaskManagerProvider.notifier)
+          .startTranscription(audioItem, 'en', accessToken: 'token');
+
+      expect(extractor.calls, 0);
+      verifyNoUploadOrSubmit();
+    });
+
+    test('命中但字幕为空：提示无人声，不上传', () async {
+      final audioItem = _testAudioItem(audioSha256: 'abc123');
+      await _seedAudioRows(database, [audioItem]);
+      stubPrefetch(
+        transcript: const TranscriptResult(sentences: [], fullText: ''),
+      );
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(
+        transcriptionTaskManagerProvider.notifier,
+      );
+
+      await notifier.startTranscription(audioItem, 'en', accessToken: 'token');
+
+      expect(
+        notifier.getTaskState(audioItem.id),
+        isA<TranscriptionEmptyResult>(),
+      );
+      verifyNoUploadOrSubmit();
+    });
+
+    for (final (label, error) in [
+      ('404（没有已有字幕）', dioError(404)),
+      ('5xx（服务端异常）', dioError(500)),
+      (
+        '网络错误',
+        DioException.connectionError(
+          requestOptions: RequestOptions(),
+          reason: 'offline',
+        ),
+      ),
+    ]) {
+      test('$label：继续走上传 + 提交流程', () async {
+        final audioItem = _testAudioItem(audioSha256: 'abc123');
+        await _seedAudioRows(database, [audioItem]);
+        stubPrefetch(error: error);
+        stubCachedTranscript();
+        when(() => mockFileOps.getFileSize(any()))
+            .thenAnswer((_) async => 1024);
+        final container = _createContainer(
+          mockApi: mockApi,
+          mockFileOps: mockFileOps,
+          database: database,
+          mockAutoAlignService: mockAutoAlignService,
+          audioItems: [audioItem],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(transcriptionTaskManagerProvider.notifier)
+            .startTranscription(audioItem, 'en', accessToken: 'token');
+
+        verify(
+          () => mockApi.getUploadUrl(
+            sha256: 'abc123',
+            mimeType: any(named: 'mimeType'),
+            fileSize: 1024,
+            accessToken: 'token',
+          ),
+        ).called(1);
+        expect(
+          await database.audioItemDao.getTranscriptSrt(audioItem.id),
+          isNotNull,
+        );
+      });
+    }
+
+    test('额度不足（402）：进入额度提示，不上传', () async {
+      final audioItem = _testAudioItem(audioSha256: 'abc123');
+      await _seedAudioRows(database, [audioItem]);
+      stubPrefetch(
+        error: dioError(402, {
+          'code': 'quota_exceeded',
+          'quota': {
+            'service': 'cached_transcription',
+            'unit': 'credits',
+            'plan': 'plus',
+            'resetAt': '2026-12-15T08:00:00.000Z',
+          },
+        }),
+      );
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(
+        transcriptionTaskManagerProvider.notifier,
+      );
+
+      await notifier.startTranscription(audioItem, 'en', accessToken: 'token');
+
+      expect(
+        notifier.getTaskState(audioItem.id),
+        isA<TranscriptionQuotaExceeded>(),
+      );
+      verifyNoUploadOrSubmit();
+    });
+
+    test('登录失效（401）：直接失败，不上传', () async {
+      final audioItem = _testAudioItem(audioSha256: 'abc123');
+      await _seedAudioRows(database, [audioItem]);
+      stubPrefetch(error: dioError(401, {'error': 'Unauthorized'}));
+      final container = _createContainer(
+        mockApi: mockApi,
+        mockFileOps: mockFileOps,
+        database: database,
+        audioItems: [audioItem],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(
+        transcriptionTaskManagerProvider.notifier,
+      );
+
+      await notifier.startTranscription(audioItem, 'en', accessToken: 'token');
+
+      expect(notifier.getTaskState(audioItem.id), isA<TranscriptionFailed>());
+      verifyNoUploadOrSubmit();
+    });
+  });
 
   group('TranscriptionTaskManager', () {
     test('本地静音校准后同步首尾词时间再保存', () async {
