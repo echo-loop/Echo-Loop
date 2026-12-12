@@ -134,6 +134,9 @@ class MediaTrimProcessor {
       ],
       '-c:a',
       'aac',
+      // AAC 编码前统一混成立体声，避免输入的未标注多声道布局无法初始化编码器。
+      '-ac',
+      '2',
       '-b:a',
       '128k',
       '-map_metadata',
