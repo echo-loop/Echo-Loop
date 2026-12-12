@@ -148,7 +148,7 @@ final class MediaEngineProvider
   }
 }
 
-String _$mediaEngineHash() => r'1ca6e2b371fc4598a54cd03cb0544c47a9ef12b7';
+String _$mediaEngineHash() => r'960cd103749cbf3e20568e613ce2376e6a940373';
 
 abstract class _$MediaEngine extends $Notifier<MediaEngineState> {
   MediaEngineState build();

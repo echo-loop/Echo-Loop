@@ -86,7 +86,7 @@ final class ChatSessionControllerProvider
 }
 
 String _$chatSessionControllerHash() =>
-    r'9490558f90a1300fa1c0e29cdf8a01a3012eda90';
+    r'0ab74d46b19cb053b2161bfb09c04f690ab1be65';
 
 /// 会话 controller（family by [ChatbotConfig]，keepAlive 保活）。
 ///

@@ -14,7 +14,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/sign_in_required_dialog.dart';
-import '../router/app_router.dart';
 import '../database/enums.dart';
 import '../models/media_learning_startup.dart';
 import '../models/practice_completion_result.dart';

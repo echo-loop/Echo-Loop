@@ -113,9 +113,6 @@ part 'app_database.g.dart';
     MemoryScheduleDao,
     FavoriteReviewDao,
     VideoSubtitleMaskDao,
-    SyncClientStates,
-    SyncMutations,
-    SyncAuthoritativeRecords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -974,7 +971,11 @@ class AppDatabase extends _$AppDatabase {
         }
         // v72→v73：旧社区订阅不自动认领，由首次同步选择决定归属。
         if (from < 73) {
-          await _addColumnIfNotExists('collections', 'sync_owner_user_id', 'TEXT');
+          await _addColumnIfNotExists(
+            'collections',
+            'sync_owner_user_id',
+            'TEXT',
+          );
           await _addColumnIfNotExists(
             'collections',
             'community_content_pending',

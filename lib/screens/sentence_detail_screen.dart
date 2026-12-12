@@ -343,8 +343,6 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
         !await ensureSignedInForFavorite(context: context, ref: ref)) {
       return;
     }
-      return;
-    }
     _isTogglingBookmark = true;
 
     try {

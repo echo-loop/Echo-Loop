@@ -12232,6 +12232,461 @@ class DailyStageStudyRecordsCompanion
   }
 }
 
+class $StudyTimeOwnerRecordsTable extends StudyTimeOwnerRecords
+    with TableInfo<$StudyTimeOwnerRecordsTable, StudyTimeOwnerRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StudyTimeOwnerRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _ownerIdMeta = const VerificationMeta(
+    'ownerId',
+  );
+  @override
+  late final GeneratedColumn<String> ownerId = GeneratedColumn<String>(
+    'owner_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stageMeta = const VerificationMeta('stage');
+  @override
+  late final GeneratedColumn<String> stage = GeneratedColumn<String>(
+    'stage',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _studyTimeMillisecondsMeta =
+      const VerificationMeta('studyTimeMilliseconds');
+  @override
+  late final GeneratedColumn<int> studyTimeMilliseconds = GeneratedColumn<int>(
+    'study_time_milliseconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _inputTimeMillisecondsMeta =
+      const VerificationMeta('inputTimeMilliseconds');
+  @override
+  late final GeneratedColumn<int> inputTimeMilliseconds = GeneratedColumn<int>(
+    'input_time_milliseconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _outputTimeMillisecondsMeta =
+      const VerificationMeta('outputTimeMilliseconds');
+  @override
+  late final GeneratedColumn<int> outputTimeMilliseconds = GeneratedColumn<int>(
+    'output_time_milliseconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    ownerId,
+    date,
+    stage,
+    studyTimeMilliseconds,
+    inputTimeMilliseconds,
+    outputTimeMilliseconds,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'study_time_owner_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StudyTimeOwnerRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('owner_id')) {
+      context.handle(
+        _ownerIdMeta,
+        ownerId.isAcceptableOrUnknown(data['owner_id']!, _ownerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerIdMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('stage')) {
+      context.handle(
+        _stageMeta,
+        stage.isAcceptableOrUnknown(data['stage']!, _stageMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stageMeta);
+    }
+    if (data.containsKey('study_time_milliseconds')) {
+      context.handle(
+        _studyTimeMillisecondsMeta,
+        studyTimeMilliseconds.isAcceptableOrUnknown(
+          data['study_time_milliseconds']!,
+          _studyTimeMillisecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('input_time_milliseconds')) {
+      context.handle(
+        _inputTimeMillisecondsMeta,
+        inputTimeMilliseconds.isAcceptableOrUnknown(
+          data['input_time_milliseconds']!,
+          _inputTimeMillisecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('output_time_milliseconds')) {
+      context.handle(
+        _outputTimeMillisecondsMeta,
+        outputTimeMilliseconds.isAcceptableOrUnknown(
+          data['output_time_milliseconds']!,
+          _outputTimeMillisecondsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {date, stage, ownerId};
+  @override
+  StudyTimeOwnerRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StudyTimeOwnerRecord(
+      ownerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      stage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}stage'],
+      )!,
+      studyTimeMilliseconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}study_time_milliseconds'],
+      )!,
+      inputTimeMilliseconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}input_time_milliseconds'],
+      )!,
+      outputTimeMilliseconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}output_time_milliseconds'],
+      )!,
+    );
+  }
+
+  @override
+  $StudyTimeOwnerRecordsTable createAlias(String alias) {
+    return $StudyTimeOwnerRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class StudyTimeOwnerRecord extends DataClass
+    implements Insertable<StudyTimeOwnerRecord> {
+  /// 拥有者：同步客户端标识或 [studyTimeLocalOwner]。
+  final String ownerId;
+
+  /// 日期（只保留年月日），与每日统计表的日期编码一致。
+  final DateTime date;
+
+  /// 阶段：[studyTimeTotalStage] 表示当日总量，否则为 `StudyStage` 枚举名。
+  final String stage;
+
+  /// 学习时长（毫秒）。
+  final int studyTimeMilliseconds;
+
+  /// 输入时长（毫秒）。
+  final int inputTimeMilliseconds;
+
+  /// 输出时长（毫秒）。
+  final int outputTimeMilliseconds;
+  const StudyTimeOwnerRecord({
+    required this.ownerId,
+    required this.date,
+    required this.stage,
+    required this.studyTimeMilliseconds,
+    required this.inputTimeMilliseconds,
+    required this.outputTimeMilliseconds,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['owner_id'] = Variable<String>(ownerId);
+    map['date'] = Variable<DateTime>(date);
+    map['stage'] = Variable<String>(stage);
+    map['study_time_milliseconds'] = Variable<int>(studyTimeMilliseconds);
+    map['input_time_milliseconds'] = Variable<int>(inputTimeMilliseconds);
+    map['output_time_milliseconds'] = Variable<int>(outputTimeMilliseconds);
+    return map;
+  }
+
+  StudyTimeOwnerRecordsCompanion toCompanion(bool nullToAbsent) {
+    return StudyTimeOwnerRecordsCompanion(
+      ownerId: Value(ownerId),
+      date: Value(date),
+      stage: Value(stage),
+      studyTimeMilliseconds: Value(studyTimeMilliseconds),
+      inputTimeMilliseconds: Value(inputTimeMilliseconds),
+      outputTimeMilliseconds: Value(outputTimeMilliseconds),
+    );
+  }
+
+  factory StudyTimeOwnerRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StudyTimeOwnerRecord(
+      ownerId: serializer.fromJson<String>(json['ownerId']),
+      date: serializer.fromJson<DateTime>(json['date']),
+      stage: serializer.fromJson<String>(json['stage']),
+      studyTimeMilliseconds: serializer.fromJson<int>(
+        json['studyTimeMilliseconds'],
+      ),
+      inputTimeMilliseconds: serializer.fromJson<int>(
+        json['inputTimeMilliseconds'],
+      ),
+      outputTimeMilliseconds: serializer.fromJson<int>(
+        json['outputTimeMilliseconds'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'ownerId': serializer.toJson<String>(ownerId),
+      'date': serializer.toJson<DateTime>(date),
+      'stage': serializer.toJson<String>(stage),
+      'studyTimeMilliseconds': serializer.toJson<int>(studyTimeMilliseconds),
+      'inputTimeMilliseconds': serializer.toJson<int>(inputTimeMilliseconds),
+      'outputTimeMilliseconds': serializer.toJson<int>(outputTimeMilliseconds),
+    };
+  }
+
+  StudyTimeOwnerRecord copyWith({
+    String? ownerId,
+    DateTime? date,
+    String? stage,
+    int? studyTimeMilliseconds,
+    int? inputTimeMilliseconds,
+    int? outputTimeMilliseconds,
+  }) => StudyTimeOwnerRecord(
+    ownerId: ownerId ?? this.ownerId,
+    date: date ?? this.date,
+    stage: stage ?? this.stage,
+    studyTimeMilliseconds: studyTimeMilliseconds ?? this.studyTimeMilliseconds,
+    inputTimeMilliseconds: inputTimeMilliseconds ?? this.inputTimeMilliseconds,
+    outputTimeMilliseconds:
+        outputTimeMilliseconds ?? this.outputTimeMilliseconds,
+  );
+  StudyTimeOwnerRecord copyWithCompanion(StudyTimeOwnerRecordsCompanion data) {
+    return StudyTimeOwnerRecord(
+      ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
+      date: data.date.present ? data.date.value : this.date,
+      stage: data.stage.present ? data.stage.value : this.stage,
+      studyTimeMilliseconds: data.studyTimeMilliseconds.present
+          ? data.studyTimeMilliseconds.value
+          : this.studyTimeMilliseconds,
+      inputTimeMilliseconds: data.inputTimeMilliseconds.present
+          ? data.inputTimeMilliseconds.value
+          : this.inputTimeMilliseconds,
+      outputTimeMilliseconds: data.outputTimeMilliseconds.present
+          ? data.outputTimeMilliseconds.value
+          : this.outputTimeMilliseconds,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StudyTimeOwnerRecord(')
+          ..write('ownerId: $ownerId, ')
+          ..write('date: $date, ')
+          ..write('stage: $stage, ')
+          ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
+          ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
+          ..write('outputTimeMilliseconds: $outputTimeMilliseconds')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    ownerId,
+    date,
+    stage,
+    studyTimeMilliseconds,
+    inputTimeMilliseconds,
+    outputTimeMilliseconds,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StudyTimeOwnerRecord &&
+          other.ownerId == this.ownerId &&
+          other.date == this.date &&
+          other.stage == this.stage &&
+          other.studyTimeMilliseconds == this.studyTimeMilliseconds &&
+          other.inputTimeMilliseconds == this.inputTimeMilliseconds &&
+          other.outputTimeMilliseconds == this.outputTimeMilliseconds);
+}
+
+class StudyTimeOwnerRecordsCompanion
+    extends UpdateCompanion<StudyTimeOwnerRecord> {
+  final Value<String> ownerId;
+  final Value<DateTime> date;
+  final Value<String> stage;
+  final Value<int> studyTimeMilliseconds;
+  final Value<int> inputTimeMilliseconds;
+  final Value<int> outputTimeMilliseconds;
+  final Value<int> rowid;
+  const StudyTimeOwnerRecordsCompanion({
+    this.ownerId = const Value.absent(),
+    this.date = const Value.absent(),
+    this.stage = const Value.absent(),
+    this.studyTimeMilliseconds = const Value.absent(),
+    this.inputTimeMilliseconds = const Value.absent(),
+    this.outputTimeMilliseconds = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StudyTimeOwnerRecordsCompanion.insert({
+    required String ownerId,
+    required DateTime date,
+    required String stage,
+    this.studyTimeMilliseconds = const Value.absent(),
+    this.inputTimeMilliseconds = const Value.absent(),
+    this.outputTimeMilliseconds = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : ownerId = Value(ownerId),
+       date = Value(date),
+       stage = Value(stage);
+  static Insertable<StudyTimeOwnerRecord> custom({
+    Expression<String>? ownerId,
+    Expression<DateTime>? date,
+    Expression<String>? stage,
+    Expression<int>? studyTimeMilliseconds,
+    Expression<int>? inputTimeMilliseconds,
+    Expression<int>? outputTimeMilliseconds,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (ownerId != null) 'owner_id': ownerId,
+      if (date != null) 'date': date,
+      if (stage != null) 'stage': stage,
+      if (studyTimeMilliseconds != null)
+        'study_time_milliseconds': studyTimeMilliseconds,
+      if (inputTimeMilliseconds != null)
+        'input_time_milliseconds': inputTimeMilliseconds,
+      if (outputTimeMilliseconds != null)
+        'output_time_milliseconds': outputTimeMilliseconds,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StudyTimeOwnerRecordsCompanion copyWith({
+    Value<String>? ownerId,
+    Value<DateTime>? date,
+    Value<String>? stage,
+    Value<int>? studyTimeMilliseconds,
+    Value<int>? inputTimeMilliseconds,
+    Value<int>? outputTimeMilliseconds,
+    Value<int>? rowid,
+  }) {
+    return StudyTimeOwnerRecordsCompanion(
+      ownerId: ownerId ?? this.ownerId,
+      date: date ?? this.date,
+      stage: stage ?? this.stage,
+      studyTimeMilliseconds:
+          studyTimeMilliseconds ?? this.studyTimeMilliseconds,
+      inputTimeMilliseconds:
+          inputTimeMilliseconds ?? this.inputTimeMilliseconds,
+      outputTimeMilliseconds:
+          outputTimeMilliseconds ?? this.outputTimeMilliseconds,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (ownerId.present) {
+      map['owner_id'] = Variable<String>(ownerId.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (stage.present) {
+      map['stage'] = Variable<String>(stage.value);
+    }
+    if (studyTimeMilliseconds.present) {
+      map['study_time_milliseconds'] = Variable<int>(
+        studyTimeMilliseconds.value,
+      );
+    }
+    if (inputTimeMilliseconds.present) {
+      map['input_time_milliseconds'] = Variable<int>(
+        inputTimeMilliseconds.value,
+      );
+    }
+    if (outputTimeMilliseconds.present) {
+      map['output_time_milliseconds'] = Variable<int>(
+        outputTimeMilliseconds.value,
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StudyTimeOwnerRecordsCompanion(')
+          ..write('ownerId: $ownerId, ')
+          ..write('date: $date, ')
+          ..write('stage: $stage, ')
+          ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
+          ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
+          ..write('outputTimeMilliseconds: $outputTimeMilliseconds, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $DictionaryCacheTable extends DictionaryCache
     with TableInfo<$DictionaryCacheTable, DictionaryCacheData> {
   @override
@@ -17645,6 +18100,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $DailyStudyRecordsTable(this);
   late final $DailyStageStudyRecordsTable dailyStageStudyRecords =
       $DailyStageStudyRecordsTable(this);
+  late final $StudyTimeOwnerRecordsTable studyTimeOwnerRecords =
+      $StudyTimeOwnerRecordsTable(this);
   late final $DictionaryCacheTable dictionaryCache = $DictionaryCacheTable(
     this,
   );
@@ -17732,6 +18189,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     learnedWordForms,
     dailyStudyRecords,
     dailyStageStudyRecords,
+    studyTimeOwnerRecords,
     dictionaryCache,
     lookupHistories,
     memorySchedules,
@@ -25467,6 +25925,262 @@ typedef $$DailyStageStudyRecordsTableProcessedTableManager =
       DailyStageStudyRecord,
       PrefetchHooks Function()
     >;
+typedef $$StudyTimeOwnerRecordsTableCreateCompanionBuilder =
+    StudyTimeOwnerRecordsCompanion Function({
+      required String ownerId,
+      required DateTime date,
+      required String stage,
+      Value<int> studyTimeMilliseconds,
+      Value<int> inputTimeMilliseconds,
+      Value<int> outputTimeMilliseconds,
+      Value<int> rowid,
+    });
+typedef $$StudyTimeOwnerRecordsTableUpdateCompanionBuilder =
+    StudyTimeOwnerRecordsCompanion Function({
+      Value<String> ownerId,
+      Value<DateTime> date,
+      Value<String> stage,
+      Value<int> studyTimeMilliseconds,
+      Value<int> inputTimeMilliseconds,
+      Value<int> outputTimeMilliseconds,
+      Value<int> rowid,
+    });
+
+class $$StudyTimeOwnerRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $StudyTimeOwnerRecordsTable> {
+  $$StudyTimeOwnerRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get stage => $composableBuilder(
+    column: $table.stage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get studyTimeMilliseconds => $composableBuilder(
+    column: $table.studyTimeMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inputTimeMilliseconds => $composableBuilder(
+    column: $table.inputTimeMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outputTimeMilliseconds => $composableBuilder(
+    column: $table.outputTimeMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StudyTimeOwnerRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StudyTimeOwnerRecordsTable> {
+  $$StudyTimeOwnerRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get ownerId => $composableBuilder(
+    column: $table.ownerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get stage => $composableBuilder(
+    column: $table.stage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get studyTimeMilliseconds => $composableBuilder(
+    column: $table.studyTimeMilliseconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inputTimeMilliseconds => $composableBuilder(
+    column: $table.inputTimeMilliseconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outputTimeMilliseconds => $composableBuilder(
+    column: $table.outputTimeMilliseconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StudyTimeOwnerRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StudyTimeOwnerRecordsTable> {
+  $$StudyTimeOwnerRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get ownerId =>
+      $composableBuilder(column: $table.ownerId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get stage =>
+      $composableBuilder(column: $table.stage, builder: (column) => column);
+
+  GeneratedColumn<int> get studyTimeMilliseconds => $composableBuilder(
+    column: $table.studyTimeMilliseconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get inputTimeMilliseconds => $composableBuilder(
+    column: $table.inputTimeMilliseconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outputTimeMilliseconds => $composableBuilder(
+    column: $table.outputTimeMilliseconds,
+    builder: (column) => column,
+  );
+}
+
+class $$StudyTimeOwnerRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StudyTimeOwnerRecordsTable,
+          StudyTimeOwnerRecord,
+          $$StudyTimeOwnerRecordsTableFilterComposer,
+          $$StudyTimeOwnerRecordsTableOrderingComposer,
+          $$StudyTimeOwnerRecordsTableAnnotationComposer,
+          $$StudyTimeOwnerRecordsTableCreateCompanionBuilder,
+          $$StudyTimeOwnerRecordsTableUpdateCompanionBuilder,
+          (
+            StudyTimeOwnerRecord,
+            BaseReferences<
+              _$AppDatabase,
+              $StudyTimeOwnerRecordsTable,
+              StudyTimeOwnerRecord
+            >,
+          ),
+          StudyTimeOwnerRecord,
+          PrefetchHooks Function()
+        > {
+  $$StudyTimeOwnerRecordsTableTableManager(
+    _$AppDatabase db,
+    $StudyTimeOwnerRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StudyTimeOwnerRecordsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$StudyTimeOwnerRecordsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StudyTimeOwnerRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> ownerId = const Value.absent(),
+                Value<DateTime> date = const Value.absent(),
+                Value<String> stage = const Value.absent(),
+                Value<int> studyTimeMilliseconds = const Value.absent(),
+                Value<int> inputTimeMilliseconds = const Value.absent(),
+                Value<int> outputTimeMilliseconds = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StudyTimeOwnerRecordsCompanion(
+                ownerId: ownerId,
+                date: date,
+                stage: stage,
+                studyTimeMilliseconds: studyTimeMilliseconds,
+                inputTimeMilliseconds: inputTimeMilliseconds,
+                outputTimeMilliseconds: outputTimeMilliseconds,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String ownerId,
+                required DateTime date,
+                required String stage,
+                Value<int> studyTimeMilliseconds = const Value.absent(),
+                Value<int> inputTimeMilliseconds = const Value.absent(),
+                Value<int> outputTimeMilliseconds = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StudyTimeOwnerRecordsCompanion.insert(
+                ownerId: ownerId,
+                date: date,
+                stage: stage,
+                studyTimeMilliseconds: studyTimeMilliseconds,
+                inputTimeMilliseconds: inputTimeMilliseconds,
+                outputTimeMilliseconds: outputTimeMilliseconds,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $StudyTimeOwnerRecordsTable,
+                    StudyTimeOwnerRecord
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $StudyTimeOwnerRecordsTable,
+                    StudyTimeOwnerRecord
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StudyTimeOwnerRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StudyTimeOwnerRecordsTable,
+      StudyTimeOwnerRecord,
+      $$StudyTimeOwnerRecordsTableFilterComposer,
+      $$StudyTimeOwnerRecordsTableOrderingComposer,
+      $$StudyTimeOwnerRecordsTableAnnotationComposer,
+      $$StudyTimeOwnerRecordsTableCreateCompanionBuilder,
+      $$StudyTimeOwnerRecordsTableUpdateCompanionBuilder,
+      (
+        StudyTimeOwnerRecord,
+        BaseReferences<
+          _$AppDatabase,
+          $StudyTimeOwnerRecordsTable,
+          StudyTimeOwnerRecord
+        >,
+      ),
+      StudyTimeOwnerRecord,
+      PrefetchHooks Function()
+    >;
 typedef $$DictionaryCacheTableCreateCompanionBuilder =
     DictionaryCacheCompanion Function({
       Value<int> id,
@@ -28822,6 +29536,8 @@ class $AppDatabaseManager {
         _db,
         _db.dailyStageStudyRecords,
       );
+  $$StudyTimeOwnerRecordsTableTableManager get studyTimeOwnerRecords =>
+      $$StudyTimeOwnerRecordsTableTableManager(_db, _db.studyTimeOwnerRecords);
   $$DictionaryCacheTableTableManager get dictionaryCache =>
       $$DictionaryCacheTableTableManager(_db, _db.dictionaryCache);
   $$LookupHistoriesTableTableManager get lookupHistories =>
