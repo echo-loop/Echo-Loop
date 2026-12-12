@@ -14,11 +14,12 @@ import 'subtitle_parser.dart';
 const Duration _lastLineFallbackGap = Duration(seconds: 5);
 
 /// 匹配一行开头的一个时间标签：`[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]`、`[hh:mm:ss.xx]`。
+/// 无小时字段时分钟可超过两位（如长音频的 `[105:30.00]`）。
 ///
 /// 分组：1=时(可选) 2=分 3=秒 4=小数(可选)。仅匹配纯数字标签，
 /// 元数据标签（如 `[ar:歌手]`）首段非数字，不会命中。
 final RegExp _timeTag = RegExp(
-  r'\[(?:(\d{1,2}):)?(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
+  r'\[(?:(\d{1,2}):)?(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
 );
 
 /// 匹配 `[offset:±毫秒]` 全局时间偏移标签。
