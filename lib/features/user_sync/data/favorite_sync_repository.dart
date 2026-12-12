@@ -74,7 +74,7 @@ class FavoriteSyncRepository {
 
   /// 单条音频的远端身份。没有稳定身份（如本地导入）时返回 null。
   Future<FavoriteAudioIdentity?> identityOfAudio(String audioItemId) async {
-    final identities = await _identitiesByAudioId(audioItemId: audioItemId);
+    final identities = await identitiesByAudioId(audioItemId: audioItemId);
     return identities[audioItemId];
   }
 
@@ -293,7 +293,7 @@ class FavoriteSyncRepository {
 
   /// 本机所有可同步的有效收藏。数据无效的收藏被跳过，并记录原因。
   Future<List<FavoriteLocalItem>> syncableLocalItems() async {
-    final identities = await _identitiesByAudioId();
+    final identities = await identitiesByAudioId();
     final items = <FavoriteLocalItem>[];
 
     final bookmarks = await (_db.select(
@@ -697,7 +697,7 @@ class FavoriteSyncRepository {
             ))
             .get();
     for (final candidate in candidates) {
-      final candidateIdentity = (await _identitiesByAudioId(
+      final candidateIdentity = (await identitiesByAudioId(
         audioItemId: candidate.id,
       ))[candidate.id];
       if (candidateIdentity == identity) {
@@ -708,7 +708,7 @@ class FavoriteSyncRepository {
   }
 
   /// 本机音频的远端身份，按音频 ID 索引。只包含有稳定身份的音频。
-  Future<Map<String, FavoriteAudioIdentity>> _identitiesByAudioId({
+  Future<Map<String, FavoriteAudioIdentity>> identitiesByAudioId({
     String? audioItemId,
   }) async {
     final audios = _db.audioItems;

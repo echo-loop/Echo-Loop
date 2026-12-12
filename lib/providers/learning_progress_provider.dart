@@ -9,6 +9,7 @@ import '../analytics/analytics_providers.dart';
 import '../analytics/audio_event_params.dart';
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
+import '../features/user_sync/providers/audio_progress_sync_providers.dart';
 import '../features/usage/usage_providers.dart';
 import '../database/enums.dart';
 import '../database/providers.dart';
@@ -992,9 +993,12 @@ class LearningProgressNotifier extends _$LearningProgressNotifier {
     if (deleteFromDb) {
       final progressDao = ref.read(learningProgressDaoProvider);
       final completionDao = ref.read(stageCompletionDaoProvider);
+      final clear = ref.read(clearSyncedAudioProgressProvider);
       for (final audioItemId in audioItemIds) {
-        await progressDao.deleteByAudioId(audioItemId);
-        await completionDao.deleteByAudioId(audioItemId);
+        await clear(audioItemId, () async {
+          await progressDao.deleteByAudioId(audioItemId);
+          await completionDao.deleteByAudioId(audioItemId);
+        });
       }
     }
 

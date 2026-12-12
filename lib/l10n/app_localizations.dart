@@ -9814,7 +9814,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncScope.
   ///
   /// In en, this message translates to:
-  /// **'Subscriptions, favorites with their review progress, and study time sync. Audio learning progress and audio files stay on this device.'**
+  /// **'Subscriptions, favorites and their review progress, study time, and learning progress for shared collection and podcast media sync across devices. Media files stay on this device.'**
   String get userSyncScope;
 
   /// No description provided for @userSyncCounts.
@@ -9868,7 +9868,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncSignOutWarning.
   ///
   /// In en, this message translates to:
-  /// **'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, and subscriptions sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.'**
+  /// **'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, subscriptions, and progress for their media sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.'**
   String get userSyncSignOutWarning;
 
   /// No description provided for @userSyncBeforeSignOut.

@@ -139,7 +139,7 @@
 - [ ] 完善收藏、复习和学习数据的跨设备使用体验。
 - [ ] 持续改善无障碍、多语言和不同屏幕尺寸下的使用体验。
 
-- [ ] 多端用户数据同步：客户端功能已接入，真实后端双设备验收待完成；进度见 [学习进度同步计划](./docs/user-sync-progress-plan.md) 与 [客户端实施计划](./docs/user-sync-client-implementation-plan.md)。
+- [ ] 多端用户数据同步：收藏复习、学习时长、共享合集与播客音视频学习进度的客户端阶段已完成，待真实后端双设备验收；进度见 [学习进度同步计划](./docs/user-sync-progress-plan.md) 与 [客户端实施计划](./docs/user-sync-client-implementation-plan.md)。
 
 ## 后续探索
 

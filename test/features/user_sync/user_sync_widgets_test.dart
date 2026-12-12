@@ -59,10 +59,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, '同步数据'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('当前同步订阅关系、收藏及其复习进度和学习时长'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('共享合集和播客中音视频的学习进度'), findsOneWidget);
       expect(find.text('本机 2 个 · 云端 ${history ? 1 : 0} 个'), findsOneWidget);
       verifyNever(
         () => service.chooseInitialStrategy(

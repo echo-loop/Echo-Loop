@@ -340,12 +340,16 @@ class SyncRepository {
   });
 
   Future<List<SyncAuthoritativeRecord>> authoritativeRecords(
-    SyncScope scope,
-  ) async {
+    SyncScope scope, {
+    Iterable<String>? entityTypes,
+  }) async {
     await requireClient(scope);
-    final rows = await (_db.select(
-      _db.syncAuthoritativeRecords,
-    )..where((row) => row.userId.equals(scope.userId))).get();
+    final query = _db.select(_db.syncAuthoritativeRecords)
+      ..where((row) => row.userId.equals(scope.userId));
+    if (entityTypes != null) {
+      query.where((row) => row.entityType.isIn(entityTypes));
+    }
+    final rows = await query.get();
     return rows
         .map(
           (row) => SyncAuthoritativeRecord(

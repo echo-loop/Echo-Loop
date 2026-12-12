@@ -5251,7 +5251,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncDataTitle => '同步数据';
 
   @override
-  String get userSyncScope => '当前同步订阅关系、收藏及其复习进度和学习时长，音频的学习进度和音频文件暂不上云。';
+  String get userSyncScope =>
+      '同步订阅、收藏及其复习进度、学习时长，以及共享合集和播客中音视频的学习进度。媒体文件保存在本机。';
 
   @override
   String userSyncCounts(int localCount, int cloudCount) {
@@ -5282,7 +5283,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userSyncSignOutWarning =>
-      '退出登录会清除本机的收藏（含回收站）、学习统计、查词历史，以及社区合集和播客订阅；其中收藏、复习进度、学习时长和订阅会在下次登录时从云端重新同步。本地合集及其材料会保留。查词历史以及学习统计中的词数、打卡记录不上云，退出后无法恢复。';
+      '退出登录会清除本机的收藏（含回收站）、学习统计、查词历史，以及社区合集和播客订阅；其中收藏、复习进度、学习时长、订阅和对应材料的学习进度会在下次登录时从云端重新同步。本地合集及其材料会保留。查词历史以及学习统计中的词数、打卡记录不上云，退出后无法恢复。';
 
   @override
   String get userSyncBeforeSignOut => '退出前处理待同步修改';

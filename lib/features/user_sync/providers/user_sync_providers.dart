@@ -21,6 +21,8 @@ import '../../remote_config/remote_config_providers.dart';
 import '../application/favorite_schedule_sync.dart';
 import '../application/sync_manager.dart';
 import '../data/account_study_data_cleaner.dart';
+import 'audio_progress_sync_providers.dart';
+import '../../../providers/learning_progress_provider.dart';
 import 'favorite_sync_providers.dart';
 import 'study_time_sync_providers.dart';
 import '../application/user_sync_service.dart';
@@ -40,6 +42,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     if (!ref.mounted) return;
     await Future.wait([
       ref.read(audioLibraryProvider.notifier).loadLibrary(),
+      ref.read(learningProgressProvider.notifier).loadAll(),
       ref.read(collectionListProvider.notifier).loadCollections(),
     ]);
     if (!ref.mounted) return;
@@ -51,9 +54,11 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
   }
 
   final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
+  final repository = SyncRepository(database: database);
   final service = UserSyncService(
+    audioProgress: ref.watch(audioProgressSyncProvider),
     enabled: ref.read(enabledFlag),
-    repository: SyncRepository(database: database),
+    repository: repository,
     accountStudyData: AccountStudyDataCleaner(database: database),
     collections: ref.watch(communityCollectionRepositoryProvider),
     podcasts: PodcastSubscriptionRepository(

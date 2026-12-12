@@ -5,6 +5,7 @@ import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/models/community_collection_models.dart';
 import '../data/account_study_data_cleaner.dart';
+import '../data/audio_progress_sync.dart';
 import '../data/podcast_subscription_repository.dart';
 import '../../podcast/podcast_sync_key.dart';
 import '../../../models/collection.dart';
@@ -156,6 +157,7 @@ class UserSyncService {
     this._favoriteReviewOutbox,
     this._studyTimeOutbox,
     this._studyStatistics,
+    this._audioProgress,
   });
 
   final FavoriteSyncRepository? _favorites;
@@ -166,6 +168,7 @@ class UserSyncService {
   FavoriteReviewSyncRegistration? _favoriteReviewSync;
   final StudyTimeSyncOutbox? _studyTimeOutbox;
   final StudyStatisticsDao? _studyStatistics;
+  final AudioProgressSync? _audioProgress;
 
   /// 当前会话的学习时长接入；未提供学习时长依赖时为 null。
   StudyTimeSyncRegistration? _studyTimeSync;
@@ -431,6 +434,16 @@ class UserSyncService {
           ));
         }
       }
+      final audioProgress = _audioProgress;
+      if (audioProgress != null) {
+        for (final handler in audioProgress.handlers) {
+          registrations.add((
+            handler,
+            (scope, strategy, records, {required isUpgrade}) =>
+                audioProgress.reconcile(handler.entityType, scope, records),
+          ));
+        }
+      }
       _entityPlanners = {
         for (final (handler, planner) in registrations)
           handler.entityType: planner,
@@ -457,6 +470,8 @@ class UserSyncService {
         }
       });
       if (_shouldRun) {
+        await _queueAudioProgress();
+        if (!_isCurrent(generation, userId) || !_shouldRun) return;
         _startPolling();
         await manager.start(
           client.scope,
@@ -543,6 +558,8 @@ class UserSyncService {
       }
       final scope = _scope;
       if (userId == null || scope == null || manager == null) return;
+      await _queueAudioProgress();
+      if (!_isCurrent(generation, userId) || !_shouldRun) return;
       _startPolling();
       if (manager.status.phase
           case SyncPhase.stopped || SyncPhase.authenticationRequired) {
@@ -569,6 +586,7 @@ class UserSyncService {
       await onSessionChanged(_currentUserId());
       return;
     }
+    await _queueAudioProgress();
     await manager.requestSync(reason: reason);
     final userId = _userId;
     if (userId != null && manager.status.phase == SyncPhase.idle) {
@@ -815,8 +833,18 @@ class UserSyncService {
         }
         _favoritesReconciled = true;
       }
+      final audio = _audioProgress;
+      if (audio != null && client.firstSyncCompleted) {
+        await _repository.inSession(
+          () => _isCurrent(generation, userId),
+          () async {
+            await audio.projectNewMaterials(scope);
+          },
+        );
+      }
       await _reprojectFavorites(generation, userId, scope);
-      final changed = _localChanged;
+      final changed = _localChanged || audio?.changed == true;
+      audio?.changed = false;
       _localChanged = false;
       await _applyFavoriteSchedules();
       if (changed) {
@@ -1440,10 +1468,38 @@ class UserSyncService {
     unawaited(requestSync(reason: 'local_podcast_change'));
   }
 
+  Future<void> _queueAudioProgress() async {
+    final audio = _audioProgress;
+    final scope = _scope;
+    final generation = _generation;
+    if (_enabled && audio != null && scope != null) {
+      await _repository.inSession(
+        () => _isCurrent(generation, scope.userId),
+        () async {
+          final client = await _repository.requireClient(scope);
+          if (!client.firstSyncCompleted ||
+              client.initialSyncPlanJson == null) {
+            return;
+          }
+          final planned = InitialSyncPlan.decode(client.initialSyncPlanJson!)
+              .entityTypes;
+          final records = await _repository.authoritativeRecords(
+            scope,
+            entityTypes: AudioProgressSync.types,
+          );
+          for (final type in AudioProgressSync.types.where(planned.contains)) {
+            await audio.reconcile(type, scope, records);
+          }
+        },
+      );
+    }
+  }
+
   Future<int> pendingCount() async {
     final userId = _userId;
     if (userId == null) return 0;
     final scope = _scope ?? (await _repository.getOrCreateClient(userId)).scope;
+    await _queueAudioProgress();
     return (await _repository.pendingMutations(scope)).length;
   }
 
@@ -1458,6 +1514,7 @@ class UserSyncService {
       throw StateError('退出账号已变化');
     }
     final scope = (await _repository.getOrCreateClient(userId)).scope;
+    await _queueAudioProgress();
     final pending = await _repository.pendingMutations(scope);
     if (!_isCurrent(generation, userId)) throw StateError('退出期间登录身份已变化');
     _log(

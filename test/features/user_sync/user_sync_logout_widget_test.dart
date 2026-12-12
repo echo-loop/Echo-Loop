@@ -92,10 +92,7 @@ void main() {
       await settlePrompt();
       expect(find.text('同步后退出'), findsOneWidget);
       expect(find.text('放弃修改并退出'), findsOneWidget);
-      expect(
-        find.textContaining('学习时长和订阅会在下次登录时从云端重新同步'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('订阅和对应材料的学习进度会在下次登录时从云端重新同步'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await settlePrompt();
       verifyNever(() => auth.signOut());

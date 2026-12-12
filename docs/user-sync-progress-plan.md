@@ -1,6 +1,6 @@
 # 学习进度多端同步计划（收藏复习、学习时长、音频学习进度）
 
-> 状态：设计已定。客户端阶段 1（共享基础设施与收藏复习进度）、阶段 2（学习时长）已实现，见 §10；音频学习进度待实现。本文件是客户端与服务端共用的**协议与业务规则**，服务端表结构、迁移与索引细节只记录在服务端仓库的 `docs/user-sync-progress-server-plan.md`。
+> 状态：三个客户端阶段已接入，真实后端双设备验收待完成。
 >
 > **恢复指引**：上下文丢失后先读本文件，再读 [收藏同步计划](./user-sync-favorites-plan.md) 与 [用户同步接入约定](./user-sync-client-contract.md)。
 
@@ -243,3 +243,9 @@
 - 协议：`domain/study_time_sync_model.dart`（载荷、键、严格校验、阶段白名单）；两个实体用 `PayloadSyncHandler.ownerRow` 注册，`entityTypes` 声明随之加入。
 - 出站去重：`SyncRepository.enqueue(replaceUnsent: true)` 改写同键未发送的操作（§5.1）。
 - 测试：DAO（特征：随机写入序列与改动前语义逐行一致、多拥有者求和、改名、幂等替换）、v73→v74 迁移、模型校验、待传改写、8 个多设备场景（`test/features/user_sync/support/study_time_sync_scenarios.dart`，同时接入 `integration_test/user_sync_test.dart`）。
+
+
+### 阶段 3：共享合集与播客媒体（2026-12-03）
+
+- 每次同步前从本机持久化进度对账，首次选择和升级时补录。显式重置把删除与本机清理放入同一事务。播放断点和学习阶段分别比较更新时间，阶段完成事件按稳定来源身份、阶段和完成时间去重。
+- 音视频共用来源身份。先收到进度、后获得材料时，从同步基线恢复。退出前检查待传修改时也会对账。

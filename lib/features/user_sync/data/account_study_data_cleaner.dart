@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart';
+
 import '../../../database/app_database.dart';
 
 /// 退出账号时清理属于账号的学习统计与查词历史。
@@ -12,6 +14,22 @@ class AccountStudyDataCleaner {
   ///
   /// 拥有者行包含其它设备同步来的时长，重新登录后由云端重新下发。
   Future<void> clear() => _db.transaction(() async {
+    // 合集外仍被本地列表引用的共享材料也必须释放账号进度。
+    final audio = _db.audioItems;
+    final shared = _db.selectOnly(audio)
+      ..addColumns([audio.id])
+      ..where(
+        audio.remoteAudioId.isNotNull() | audio.podcastEpisodeGuid.isNotNull(),
+      );
+    await (_db.delete(
+      _db.learningProgresses,
+    )..where((row) => row.audioItemId.isInQuery(shared))).go();
+    await (_db.delete(
+      _db.playbackStates,
+    )..where((row) => row.audioItemId.isInQuery(shared))).go();
+    await (_db.delete(
+      _db.stageCompletions,
+    )..where((row) => row.audioItemId.isInQuery(shared))).go();
     await _db.delete(_db.dailyStudyRecords).go();
     await _db.delete(_db.dailyStageStudyRecords).go();
     await _db.delete(_db.studyTimeOwnerRecords).go();
