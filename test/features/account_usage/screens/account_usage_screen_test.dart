@@ -70,7 +70,7 @@ void main() {
     final localReset = _usage().periods.single.resetAt.toLocal();
     final resetLabel = DateFormat.MMMd('en').add_jm().format(localReset);
     expect(find.text('Resets $resetLabel'), findsOneWidget);
-    expect(find.textContaining('credits used'), findsNothing);
+    expect(find.text('Used: 50 / 100'), findsOneWidget);
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
@@ -91,6 +91,7 @@ void main() {
 
     expect(find.text('本周'), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
+    expect(find.text('已用 50 / 100'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

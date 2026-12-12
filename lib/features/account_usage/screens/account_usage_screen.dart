@@ -130,6 +130,13 @@ class _CreditPeriodSection extends StatelessWidget {
       _ => period.type,
     };
     final progress = period.progress;
+    final numberFormat = NumberFormat.decimalPattern(locale);
+    final creditsUsedLabel = period.limit == null
+        ? l10n.usageCreditsUsed(numberFormat.format(period.used))
+        : l10n.usageCreditsUsedOfTotal(
+            numberFormat.format(period.used),
+            numberFormat.format(period.limit!),
+          );
 
     final secondaryText = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -141,16 +148,23 @@ class _CreditPeriodSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.s,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.m,
-            runSpacing: AppSpacing.xs,
+          Row(
             children: [
-              Semantics(
-                header: true,
-                child: Text(title, style: theme.textTheme.titleMedium),
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.s,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(title, style: theme.textTheme.titleMedium),
+                    ),
+                    Text(creditsUsedLabel, style: secondaryText),
+                  ],
+                ),
               ),
+              const SizedBox(width: AppSpacing.m),
               Text(
                 progress == null
                     ? l10n.usageUnlimited

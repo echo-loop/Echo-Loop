@@ -2327,6 +2327,19 @@
     }
   },
   "usageUnlimited": "Unlimited",
+  "usageCreditsUsedOfTotal": "Used: {used} / {total}",
+  "@usageCreditsUsedOfTotal": {
+    "placeholders": {
+      "used": {"type": "String"},
+      "total": {"type": "String"}
+    }
+  },
+  "usageCreditsUsed": "Used: {used}",
+  "@usageCreditsUsed": {
+    "placeholders": {
+      "used": {"type": "String"}
+    }
+  },
   "usageLoadFailed": "Couldn't load usage. Tap to retry.",
   "usageFeatureDictionary": "AI Lookup",
   "usageFeatureTranslate": "AI Translation",
@@ -2517,8 +2530,8 @@
   "usageFeatureListenRepeat": "Cloud recognition",
   "usageCurrentDay": "Today",
   "usageCurrentWeek": "Current Week",
-  "usageCurrentMonth": "Current Month",,
-  "userSyncTitle": "Sync collections and podcasts"
+  "usageCurrentMonth": "Current Month",
+  "userSyncTitle": "Sync collections and podcasts",
   "userSyncDataTitle": "Sync data",
   "userSyncScope": "Subscriptions, favorites and their review progress, study time, and learning progress for shared collection and podcast media sync across devices. Media files stay on this device.",
   "userSyncCounts": "On this device: {localCount} · In the cloud: {cloudCount}",

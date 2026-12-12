@@ -9056,6 +9056,18 @@ abstract class AppLocalizations {
   /// **'Unlimited'**
   String get usageUnlimited;
 
+  /// No description provided for @usageCreditsUsedOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Used: {used} / {total}'**
+  String usageCreditsUsedOfTotal(String used, String total);
+
+  /// No description provided for @usageCreditsUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used: {used}'**
+  String usageCreditsUsed(String used);
+
   /// No description provided for @usageLoadFailed.
   ///
   /// In en, this message translates to:
@@ -9799,6 +9811,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Current Month'**
   String get usageCurrentMonth;
+
   /// No description provided for @userSyncTitle.
   ///
   /// In en, this message translates to:

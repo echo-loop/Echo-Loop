@@ -5094,6 +5094,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get usageUnlimited => 'Unlimited';
 
   @override
+  String usageCreditsUsedOfTotal(String used, String total) {
+    return 'Used: $used / $total';
+  }
+
+  @override
+  String usageCreditsUsed(String used) {
+    return 'Used: $used';
+  }
+
+  @override
   String get usageLoadFailed => 'Couldn\'t load usage. Tap to retry.';
 
   @override
@@ -5520,6 +5530,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get usageCurrentMonth => 'Current Month';
 
+  @override
   String get userSyncTitle => 'Sync collections and podcasts';
 
   @override
