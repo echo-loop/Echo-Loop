@@ -51,6 +51,7 @@
 - 7.41 百度网盘批量导入：下载时才取 dlink，切后台后队列无法接力下一个文件
 - 7.63 同一版本备份恢复提示「请先更新应用」：迁移版本常量落后于迁移链末尾
 - 7.64 CocoaPods 下载 ONNX Runtime 失败：改用 SPM 运行本地 Silero VAD
+- 7.65 Android release 一开始口语练习录音即闪退：R8 裁剪 ONNX Runtime Java 类
 
 ---
 
@@ -863,3 +864,13 @@
 - 验证：Android 真机运行 64 帧推理及 reset 后概率复现通过；2 个 intra-op 线程平均 12.6 ms、p95 17.5 ms；实时 ASR transport integration test 6 项通过。macOS/iOS SPM 构建尚未完成：Xcode package resolver 在 macOS Keychain `SecItemCopyMatching` 等待，终止后可重试；当前没有连接 iPhone。
 - 相关代码：`lib/services/silero_vad_model.dart`、`lib/services/speech_vad_pipeline.dart`、`assets/models/`、`ios/Podfile`、`macos/Podfile`。
 - 记录时间：2026-12-06。
+
+### 7.65 Android release 一开始口语练习录音即闪退：R8 裁剪 ONNX Runtime Java 类
+
+- 现象：Google Play 版（1.1.0+1990）在跟读、复述开始录音约 1 秒后闪退，三星 S10+、A06 等机型均可复现；debug 构建正常。应用日志停在 `[SileroVad] 模型就绪`，从未出现 `首帧推理正常`。
+- 根因：tombstone 为 `JNI DETECTED ERROR IN APPLICATION: java_class == null`，调用栈 `Java_ai_onnxruntime_OrtSession_run → convertOrtValueToONNXValue → convertToTensorInfo → GetMethodID`。ORT 原生层按类名与构造器签名反射创建 `TensorInfo`、`OnnxTensor`、`OrtException` 等，这些构造器在 Java 侧无调用方；`onnxruntime-android` AAR 不带 consumer 规则，release 的 R8 把 `TensorInfo` 改名为 `ai.onnxruntime.f` 并删除 `TensorInfo(long[],String[],int)`、`OrtException(int,String)` 等构造器。创建 session 不经过这些路径，所以首次 `session.run` 才崩。
+- 解法：`android/app/proguard-rules.pro` 增加 `-keep class ai.onnxruntime.** { *; }` 与 `-dontwarn ai.onnxruntime.**`。
+- 验证：`flutter build apk --flavor dev --release` 后 `build/app/outputs/mapping/devRelease/usage.txt` 不再含 `ai.onnxruntime`，`mapping.txt` 中相关类名保持不变；A06（Android 14）真机安装 release 包，跟读与复述均出现 `首帧推理正常` 并正常确认语音，进程不退出、crash 缓冲区无新记录。
+- 规则：新增带 JNI 的原生依赖时，必须用 release 构建在真机验证核心路径，并检查 `usage.txt` 是否裁掉了该依赖的类；debug 与集成测试（`flutter drive` 不支持 release）都不开 R8，覆盖不到此类问题。
+- 相关代码：`android/app/proguard-rules.pro`、`lib/services/silero_vad_model.dart`。
+- 记录时间：2026-12-13。

@@ -17,3 +17,11 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+
+# ONNX Runtime（flutter_onnxruntime → onnxruntime-android）保留规则：
+# libonnxruntime4j_jni.so 在 OrtSession.run 等路径中按类名和构造器签名
+# 反射创建 TensorInfo、OnnxTensor、OrtException 等 Java 对象，这些构造器
+# 在 Java 侧没有调用方。AAR 未携带 consumer 规则，R8 会将类改名或删除构造器，
+# 导致首次推理时 JNI FindClass 返回 null → SIGABRT（口语练习一开始录音即闪退）。
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
