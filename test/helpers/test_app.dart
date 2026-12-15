@@ -473,6 +473,12 @@ GoRouter createTestRouter(
         builder: (context, state) =>
             const Scaffold(body: Text('Podcast Subscribe')),
       ),
+      // 放在 /collections/:collectionId 之前，避免 discover 被当作合集 ID 匹配。
+      GoRoute(
+        path: AppRoutes.discoverResources,
+        builder: (context, state) =>
+            const Scaffold(body: Text('Discover Page')),
+      ),
       GoRoute(
         path: '/sentence-detail',
         builder: (context, state) =>

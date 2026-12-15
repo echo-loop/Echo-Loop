@@ -178,8 +178,8 @@ class CollectionListView extends StatelessWidget {
 
 /// 显示创建合集入口（公开供 LibraryScreen 使用）
 ///
-/// 底部 sheet 只负责选择类型：本地合集关闭 sheet 后弹出名称 + 封面对话框，
-/// Podcast 进入订阅页。
+/// 底部 sheet 只负责选择类型：新建本地合集关闭 sheet 后弹出名称 + 封面对话框，
+/// 发现资源进入发现页（Podcast 订阅入口位于发现页内）。
 void showCreateCollectionDialog(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
@@ -210,7 +210,7 @@ class _CreateCollectionTypeSheet extends StatelessWidget {
             _CollectionTypePanel(
               key: const ValueKey('choose-collection-type'),
               onLocal: () => _openLocalCollectionDialog(context),
-              onPodcast: () => _openPodcastSubscribe(context),
+              onDiscover: () => _openDiscoverResources(context),
             ),
           ],
         ),
@@ -225,10 +225,10 @@ class _CreateCollectionTypeSheet extends StatelessWidget {
     showLocalCollectionDialog(navigator.context);
   }
 
-  /// 「订阅 Podcast」：关闭本 sheet 并进入统一的 Podcast 搜索与订阅页。
-  void _openPodcastSubscribe(BuildContext context) {
+  /// 「发现资源」：关闭本 sheet 并进入发现页，与资源库顶部入口保持一致。
+  void _openDiscoverResources(BuildContext context) {
     Navigator.pop(context);
-    context.push(AppRoutes.podcastSubscribe);
+    context.push(AppRoutes.discoverResources);
   }
 }
 
@@ -273,11 +273,11 @@ class _CollectionTypePanel extends StatelessWidget {
   const _CollectionTypePanel({
     super.key,
     required this.onLocal,
-    required this.onPodcast,
+    required this.onDiscover,
   });
 
   final VoidCallback onLocal;
-  final VoidCallback onPodcast;
+  final VoidCallback onDiscover;
 
   @override
   Widget build(BuildContext context) {
@@ -287,19 +287,18 @@ class _CollectionTypePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _CollectionOptionTile(
-          key: const ValueKey('collection-option-local'),
-          icon: Icons.create_new_folder_outlined,
-          title: l10n.newCollectionOptionTitle,
-          description: l10n.newCollectionOptionDescription,
-          onTap: onLocal,
+          key: const ValueKey('collection-option-discover'),
+          icon: Icons.auto_awesome_rounded,
+          title: l10n.discoverEntryTitleA,
+          description: l10n.discoverEntrySubtitleA,
+          onTap: onDiscover,
         ),
         const SizedBox(height: 12),
         _CollectionOptionTile(
-          key: const ValueKey('collection-option-podcast'),
-          icon: Icons.podcasts_rounded,
-          title: l10n.subscribePodcast,
-          description: l10n.subscribePodcastOptionDescription,
-          onTap: onPodcast,
+          key: const ValueKey('collection-option-local'),
+          icon: Icons.create_new_folder_outlined,
+          title: l10n.newCollectionOptionTitle,
+          onTap: onLocal,
         ),
       ],
     );
@@ -311,13 +310,13 @@ class _CollectionOptionTile extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.description,
+    this.description,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final String description;
+  final String? description;
   final VoidCallback onTap;
 
   @override
@@ -354,13 +353,17 @@ class _CollectionOptionTile extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    if (description case final description?) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

@@ -778,10 +778,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createCollection => '创建合集';
 
   @override
-  String get newCollectionOptionTitle => '新建合集';
-
-  @override
-  String get newCollectionOptionDescription => '添加音频或视频';
+  String get newCollectionOptionTitle => '新建本地合集';
 
   @override
   String get collectionName => '合集名称';
@@ -4205,9 +4202,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subscribePodcast => '订阅 Podcast';
-
-  @override
-  String get subscribePodcastOptionDescription => '通过 Apple Podcasts 或 RSS 添加';
 
   @override
   String get podcastUrlLabel => 'Apple Podcasts 或 RSS 链接';
