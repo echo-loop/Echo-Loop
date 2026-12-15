@@ -143,8 +143,14 @@ abstract class AppLocalizations {
   /// No description provided for @premiumTagline.
   ///
   /// In en, this message translates to:
-  /// **'AI tools to support your learning'**
+  /// **'Enjoy AI. Learn worry-free.'**
   String get premiumTagline;
+
+  /// No description provided for @premiumFairUseNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Fair use limits apply to prevent abuse and ensure a reliable experience for everyone. Normal learning is unaffected.'**
+  String get premiumFairUseNote;
 
   /// No description provided for @aiQuotaExceededGenericTitle.
   ///
@@ -8989,6 +8995,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Free plan'**
   String get usagePlanFree;
+
+  /// No description provided for @usagePlusDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.'**
+  String get usagePlusDescription;
 
   /// No description provided for @usageMonthlyQuota.
   ///

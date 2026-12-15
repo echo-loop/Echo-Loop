@@ -976,35 +976,47 @@ class _BenefitCard extends StatelessWidget {
     ];
     final theme = Theme.of(context);
     final color = AppTheme.premiumAccent(theme.brightness);
-    return Container(
-      key: const ValueKey('paywall_benefit_card'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppTheme.premiumSelectedFill(theme.brightness),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          for (final benefit in benefits)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  SvgActionIcon(
-                    assetName: 'assets/icon/check-circle-3.svg',
-                    size: 20,
-                    color: color,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const ValueKey('paywall_benefit_card'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppTheme.premiumSelectedFill(theme.brightness),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              for (final benefit in benefits)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      SvgActionIcon(
+                        assetName: 'assets/icon/check-circle-3.svg',
+                        size: 20,
+                        color: color,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(benefit, style: theme.textTheme.bodyLarge),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(benefit, style: theme.textTheme.bodyLarge),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.premiumFairUseNote,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

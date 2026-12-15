@@ -1058,7 +1058,13 @@ void main() {
     // 权益列表
     expect(find.text('Echo Loop Premium'), findsWidgets);
     expect(find.text('Subscription'), findsOneWidget);
-    expect(find.text('AI tools to support your learning'), findsOneWidget);
+    expect(find.text('Enjoy AI. Learn worry-free.'), findsOneWidget);
+    expect(
+      find.text(
+        'Fair use limits apply to prevent abuse and ensure a reliable experience for everyone. Normal learning is unaffected.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('AI Translation'), findsOneWidget);
     expect(find.text('AI Vocabulary Explanation'), findsOneWidget);
     expect(find.text('AI Sentence Analysis'), findsOneWidget);

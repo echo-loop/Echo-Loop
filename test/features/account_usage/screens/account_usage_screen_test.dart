@@ -97,7 +97,7 @@ void main() {
 
   testWidgets('付费套餐显示会员名称', (tester) async {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
-    final paidUsage = AccountUsage(plan: 'plus', periods: const []);
+    final paidUsage = AccountUsage(plan: 'plus', periods: _usage().periods);
 
     await _pumpScreen(
       tester,
@@ -105,6 +105,9 @@ void main() {
     );
 
     expect(find.text(l10n.premiumTitle), findsOneWidget);
+    expect(find.text(l10n.usagePlusDescription), findsOneWidget);
+    expect(find.textContaining('Used:'), findsNothing);
+    expect(find.text('Current Week'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 

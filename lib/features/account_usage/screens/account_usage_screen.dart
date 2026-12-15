@@ -85,7 +85,20 @@ class _UsageContent extends StatelessWidget {
                 ),
               ),
             ),
-            if (usage.periods.isNotEmpty) ...[
+            if (usage.plan == 'plus') ...[
+              const SizedBox(height: AppSpacing.m),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.m),
+                  child: Text(
+                    l10n.usagePlusDescription,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (usage.periods.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.m),
               Card(
                 child: Column(

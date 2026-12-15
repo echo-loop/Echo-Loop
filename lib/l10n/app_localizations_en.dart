@@ -32,7 +32,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumTitle => 'Echo Loop Premium';
 
   @override
-  String get premiumTagline => 'AI tools to support your learning';
+  String get premiumTagline => 'Enjoy AI. Learn worry-free.';
+
+  @override
+  String get premiumFairUseNote =>
+      'Fair use limits apply to prevent abuse and ensure a reliable experience for everyone. Normal learning is unaffected.';
 
   @override
   String get aiQuotaExceededGenericTitle => 'Not enough AI credits';
@@ -5051,6 +5055,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get usagePlanFree => 'Free plan';
+
+  @override
+  String get usagePlusDescription =>
+      'Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.';
 
   @override
   String usageMonthlyQuota(String month) {

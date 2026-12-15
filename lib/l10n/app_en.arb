@@ -7,7 +7,8 @@
   "playbackFailedMessage": "Please try again later.",
   "@@locale": "en",
   "premiumTitle": "Echo Loop Premium",
-  "premiumTagline": "AI tools to support your learning",
+  "premiumTagline": "Enjoy AI. Learn worry-free.",
+  "premiumFairUseNote": "Fair use limits apply to prevent abuse and ensure a reliable experience for everyone. Normal learning is unaffected.",
   "aiQuotaExceededGenericTitle": "Not enough AI credits",
   "aiQuotaFeatureTranslation": "AI translation",
   "aiQuotaFeatureAnalysis": "AI sentence analysis",
@@ -2287,6 +2288,7 @@
   "usageTitle": "Usage & limits",
   "usageEntryTitle": "AI usage",
   "usagePlanFree": "Free plan",
+  "usagePlusDescription": "Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.",
   "usageMonthlyQuota": "{month} quota",
   "@usageMonthlyQuota": {
     "placeholders": {

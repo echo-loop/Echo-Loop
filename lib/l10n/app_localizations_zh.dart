@@ -31,7 +31,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumTitle => 'Echo Loop 会员';
 
   @override
-  String get premiumTagline => 'AI 辅助学习，提升效率。';
+  String get premiumTagline => '畅享 AI，学习无忧。';
+
+  @override
+  String get premiumFairUseNote => '为保障公平使用，系统设有防滥用机制，正常学习不受影响。';
 
   @override
   String get aiQuotaExceededGenericTitle => 'AI 积分不足';
@@ -4799,6 +4802,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get usagePlanFree => '免费版';
+
+  @override
+  String get usagePlusDescription =>
+      'Plus 会员可畅享 Echo Loop 各项功能，日常学习无需担心用量限制。为保障所有用户的使用体验，系统仅会对异常使用及滥用行为进行必要限制。';
 
   @override
   String usageMonthlyQuota(String month) {
