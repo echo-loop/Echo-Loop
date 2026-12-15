@@ -483,9 +483,43 @@ class CollectionList extends _$CollectionList {
     await _touchCollectionUpdatedAt(collectionId, audioIdsMap: newMap);
   }
 
+  /// 从当前合集移除音频；若它不再属于任何合集，则清理音频及其关联数据。
+  Future<void> removeAudioFromCollectionAndCleanupOrphan(
+    String collectionId,
+    String audioId,
+  ) async {
+    await removeAudiosFromCollectionAndCleanupOrphans(collectionId, {audioId});
+  }
+
+  /// 批量从当前合集移除音频，并清理不再属于任何合集的音频及关联数据。
+  Future<void> removeAudiosFromCollectionAndCleanupOrphans(
+    String collectionId,
+    Set<String> audioIds,
+  ) async {
+    if (audioIds.isEmpty) return;
+
+    final collectionAudioIds =
+        state.audioIdsMap[collectionId]?.toSet() ?? <String>{};
+    final idsToRemove = audioIds.intersection(collectionAudioIds);
+    if (idsToRemove.isEmpty) return;
+
+    final audioIdsInOtherCollections = state.audioIdsMap.entries
+        .where((entry) => entry.key != collectionId)
+        .expand((entry) => entry.value)
+        .toSet();
+    final orphanAudioIds = idsToRemove.difference(audioIdsInOtherCollections);
+
+    await removeAudiosFromCollection(collectionId, idsToRemove);
+    if (orphanAudioIds.isNotEmpty) {
+      await ref
+          .read(audioLibraryProvider.notifier)
+          .removeAudioItems(orphanAudioIds);
+    }
+  }
+
   /// 从指定合集中批量移除多个音频引用。
   ///
-  /// 用于合集详情页的多选删除「仅从合集移除」分支。DAO 单条 SQL 删除 junction，
+  /// 只解除当前合集关联的基础操作。DAO 单条 SQL 删除 junction，
   /// 内存 `audioIdsMap` 只更新一次，避免逐条 [removeAudioFromCollection] 触发多次
   /// state 重建。
   Future<void> removeAudiosFromCollection(

@@ -399,12 +399,8 @@
   "collectionNameEmpty": "合集名称不能为空",
   "collectionNameExists": "已存在同名合集",
   "addAudioToCollection": "添加音频或视频",
-  "removeFromCollection": "从合集中移除",
-  "removeFromCollectionConfirm": "确定要将「{name}」从合集中移除吗？",
-  "permanentlyDeleteAudio": "彻底删除该音频",
-  "permanentlyDeleteAudioHint": "将删除音频文件，并从所有合集中移除。",
-  "audioBelongsToCollections": "此音频还在以下合集：{names}",
-  "audioNotInOtherCollections": "未被其它合集引用，可放心删除。",
+  "removeFromCollection": "删除",
+  "removeFromCollectionConfirm": "确定要删除「{name}」吗？",
   "selectedCount": "已选 {count} 项",
   "@selectedCount": {
     "placeholders": {
@@ -415,24 +411,14 @@
   },
   "selectAll": "全选",
   "deselectAll": "取消全选",
-  "removeFromCollectionBatch": "从合集移除 {count} 项",
-  "@removeFromCollectionBatch": {
+  "removeFromCollectionBatchConfirm": "确定要删除{count}项吗？",
+  "@removeFromCollectionBatchConfirm": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "permanentlyDeleteBatch": "彻底删除 {count} 项音频",
-  "@permanentlyDeleteBatch": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "permanentlyDeleteBatchHint": "将删除音频文件，并从所有合集移除。",
-  "removeFromCollectionBatchHint": "仅从当前合集移除，音频文件保留。",
   "emptyCollection": "合集暂无内容",
   "collectionSearchHint": "搜索本合集",
   "collectionSearchEmpty": "未找到匹配的内容",
@@ -1795,7 +1781,7 @@
   "@podcastUnsubscribeConfirmTitle": {
     "placeholders": { "name": { "type": "String" } }
   },
-  "podcastUnsubscribeConfirmMessage": "将删除播客合集、独占单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。",
+  "podcastUnsubscribeConfirmMessage": "将删除播客合集、仅属于此播客的单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。",
   "podcastFeedInfo": "Feed 信息",
   "podcastDetails": "详情",
   "podcastEpisodeMeta": "单集信息",

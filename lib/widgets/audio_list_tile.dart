@@ -985,7 +985,9 @@ class AudioListTile extends ConsumerWidget {
                 size: 20,
                 color: theme.colorScheme.error,
               ),
-              label: l10n.delete,
+              label: collectionId == null
+                  ? l10n.delete
+                  : l10n.removeFromCollection,
               destructive: true,
             ),
           // 社区/播客音频：item 由后端 / RSS 管理不可删除，但已下载的音频文件可回收。

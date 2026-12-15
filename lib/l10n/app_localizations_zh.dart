@@ -930,26 +930,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addAudioToCollection => '添加音频或视频';
 
   @override
-  String get removeFromCollection => '从合集中移除';
+  String get removeFromCollection => '删除';
 
   @override
   String removeFromCollectionConfirm(String name) {
-    return '确定要将「$name」从合集中移除吗？';
+    return '确定要删除「$name」吗？';
   }
-
-  @override
-  String get permanentlyDeleteAudio => '彻底删除该音频';
-
-  @override
-  String get permanentlyDeleteAudioHint => '将删除音频文件，并从所有合集中移除。';
-
-  @override
-  String audioBelongsToCollections(String names) {
-    return '此音频还在以下合集：$names';
-  }
-
-  @override
-  String get audioNotInOtherCollections => '未被其它合集引用，可放心删除。';
 
   @override
   String selectedCount(int count) {
@@ -963,20 +949,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deselectAll => '取消全选';
 
   @override
-  String removeFromCollectionBatch(int count) {
-    return '从合集移除 $count 项';
+  String removeFromCollectionBatchConfirm(int count) {
+    return '确定要删除$count项吗？';
   }
-
-  @override
-  String permanentlyDeleteBatch(int count) {
-    return '彻底删除 $count 项音频';
-  }
-
-  @override
-  String get permanentlyDeleteBatchHint => '将删除音频文件，并从所有合集移除。';
-
-  @override
-  String get removeFromCollectionBatchHint => '仅从当前合集移除，音频文件保留。';
 
   @override
   String get emptyCollection => '合集暂无内容';
@@ -4340,7 +4315,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get podcastUnsubscribeConfirmMessage =>
-      '将删除播客合集、独占单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。';
+      '将删除播客合集、仅属于此播客的单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。';
 
   @override
   String get podcastFeedInfo => 'Feed 信息';

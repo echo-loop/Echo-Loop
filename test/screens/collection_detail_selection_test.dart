@@ -161,7 +161,7 @@ void main() {
     expect(find.text('0 selected'), findsOneWidget);
   });
 
-  testWidgets('多选后彻底删除调用 removeAudioItems', (tester) async {
+  testWidgets('批量从合集移除独占音频时自动清理音频', (tester) async {
     final lib = _SpyAudioLibrary(
       AudioLibraryState(audioItems: [audio('a1'), audio('a2')]),
     );
@@ -170,42 +170,64 @@ void main() {
       collection: userCollection(),
       items: [audio('a1'), audio('a2')],
       audioLibrary: lib,
+      locale: const Locale('zh'),
     );
 
     await tester.longPress(find.text('a1'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Select All'));
+    await tester.tap(find.text('全选'));
     await tester.pumpAndSettle();
 
     await tester.tap(svgIcon('assets/icon/trash-bin.svg'));
     await tester.pumpAndSettle();
 
-    // 默认勾选「彻底删除」，主按钮为 Delete，直接确认
-    expect(find.text('Permanently delete 2 audio'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    expect(find.text('确定要删除2项吗？'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('确定要删除2项吗？')).style,
+      Theme.of(tester.element(find.byType(AlertDialog))).textTheme.titleMedium,
+    );
+    expect(
+      find.text(
+        'Shared audio will be kept; audio and study records used only by this collection will be deleted.',
+      ),
+      findsNothing,
+    );
+    expect(find.text('Permanently delete 2 audio'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await tester.pumpAndSettle();
 
     expect(lib.removeItemsCalls, [
       {'a1', 'a2'},
     ]);
+    // 独占音频从当前合集移除后，资源库记录和合集关联都已清理。
+    expect(find.text('a1'), findsNothing);
     // 删除后退出多选
     expect(find.text('Select All'), findsNothing);
   });
 
-  testWidgets('多选后仅从合集移除调用 removeAudiosFromCollection', (tester) async {
+  testWidgets('批量从合集移除共享音频时保留其余合集引用', (tester) async {
+    final otherCollection = userCollection().copyWith(
+      id: 'c2',
+      name: 'Other Collection',
+    );
     final list = _SpyCollectionList(
       CollectionState(
-        rawCollections: [userCollection()],
+        rawCollections: [userCollection(), otherCollection],
         audioIdsMap: const {
           'c1': ['a1', 'a2'],
+          'c2': ['a2'],
         },
       ),
+    );
+    final library = _SpyAudioLibrary(
+      AudioLibraryState(audioItems: [audio('a1'), audio('a2')]),
     );
     await pumpScreen(
       tester,
       collection: userCollection(),
       items: [audio('a1'), audio('a2')],
       collectionList: list,
+      audioLibrary: library,
     );
 
     await tester.longPress(find.text('a2'));
@@ -213,18 +235,60 @@ void main() {
     await tester.tap(svgIcon('assets/icon/trash-bin.svg'));
     await tester.pumpAndSettle();
 
-    // 取消勾选「彻底删除」后主按钮切换为「从合集移除」，再确认
-    await tester.tap(find.text('Permanently delete 1 audio'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(FilledButton, 'Remove 1 from collection'),
-    );
+    expect(find.text('Delete 1 item?'), findsOneWidget);
+    expect(find.text('Permanently delete 1 audio'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
 
     expect(list.removeFromCollectionCalls, hasLength(1));
     expect(list.removeFromCollectionCalls.single.$1, 'c1');
     expect(list.removeFromCollectionCalls.single.$2, {'a2'});
+    expect(library.removeItemsCalls, isEmpty);
+    expect(library.state.audioItems.map((item) => item.id), ['a1', 'a2']);
     expect(find.text('Select All'), findsNothing);
+  });
+
+  testWidgets('混合批量移除只清理最后一个合集引用的音频', (tester) async {
+    final otherCollection = userCollection().copyWith(
+      id: 'c2',
+      name: 'Other Collection',
+    );
+    final list = _SpyCollectionList(
+      CollectionState(
+        rawCollections: [userCollection(), otherCollection],
+        audioIdsMap: const {
+          'c1': ['a1', 'a2'],
+          'c2': ['a2'],
+        },
+      ),
+    );
+    final library = _SpyAudioLibrary(
+      AudioLibraryState(audioItems: [audio('a1'), audio('a2')]),
+    );
+    await pumpScreen(
+      tester,
+      collection: userCollection(),
+      items: [audio('a1'), audio('a2')],
+      collectionList: list,
+      audioLibrary: library,
+    );
+
+    await tester.longPress(find.text('a1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select All'));
+    await tester.pumpAndSettle();
+    await tester.tap(svgIcon('assets/icon/trash-bin.svg'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete 2 items?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(library.removeItemsCalls, [
+      {'a1'},
+    ]);
+    expect(library.state.audioItems.map((item) => item.id), ['a2']);
+    expect(list.state.audioIdsMap['c1'], isEmpty);
+    expect(list.state.audioIdsMap['c2'], ['a2']);
   });
 
   testWidgets('社区合集不启用多选（长按无效）', (tester) async {
@@ -240,5 +304,81 @@ void main() {
     expect(find.text('1 selected'), findsNothing);
     expect(find.text('Select All'), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
+  });
+
+  testWidgets('独占音频从合集移除确认框只显示简短文案', (tester) async {
+    final library = _SpyAudioLibrary(
+      AudioLibraryState(audioItems: [audio('a1')]),
+    );
+    await pumpScreen(
+      tester,
+      collection: userCollection(),
+      items: [audio('a1')],
+      audioLibrary: library,
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('确定要删除「a1」吗？'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('确定要删除「a1」吗？')).style,
+      Theme.of(tester.element(find.byType(AlertDialog))).textTheme.titleMedium,
+    );
+    expect(find.text('这是最后一个合集，移除后会删除音频和学习记录。'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+
+    expect(library.removeItemsCalls, [
+      {'a1'},
+    ]);
+  });
+
+  testWidgets('共享音频从合集移除时保留其它合集中的音频', (tester) async {
+    final otherCollection = userCollection().copyWith(
+      id: 'c2',
+      name: 'Other Collection',
+    );
+    final collectionList = _SpyCollectionList(
+      CollectionState(
+        rawCollections: [userCollection(), otherCollection],
+        audioIdsMap: const {
+          'c1': ['a1'],
+          'c2': ['a1'],
+        },
+      ),
+    );
+    final library = _SpyAudioLibrary(
+      AudioLibraryState(audioItems: [audio('a1')]),
+    );
+    await pumpScreen(
+      tester,
+      collection: userCollection(),
+      items: [audio('a1')],
+      collectionList: collectionList,
+      audioLibrary: library,
+      locale: const Locale('zh'),
+    );
+
+    await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('删除'), findsOneWidget);
+    expect(find.text('确定要删除「a1」吗？'), findsOneWidget);
+    expect(find.text('此音频还在以下合集：Other Collection'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await tester.pumpAndSettle();
+
+    expect(library.removeItemsCalls, isEmpty);
+    expect(library.state.audioItems.map((item) => item.id), ['a1']);
+    expect(collectionList.state.audioIdsMap['c1'], isEmpty);
+    expect(collectionList.state.audioIdsMap['c2'], ['a1']);
   });
 }

@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../widgets/common/collection_content_empty_state.dart';
 import '../widgets/common/search_app_bar.dart';
 import '../widgets/common/svg_action_icon.dart';
@@ -482,7 +483,7 @@ class _CollectionDetailScreenState
           tooltip: l10n.delete,
           onPressed: selectedCount == 0
               ? null
-              : () => _confirmBatchDelete(context, l10n, currentIds),
+              : () => _confirmBatchDelete(context, currentIds),
         ),
         const SizedBox(width: 8),
       ],
@@ -528,10 +529,9 @@ class _CollectionDetailScreenState
     setState(_selectedIds.clear);
   }
 
-  /// 批量删除：弹二选一确认，执行「仅从合集移除」或「彻底删除」。
+  /// 批量从当前合集移除，并清理不再被其它合集引用的音频。
   Future<void> _confirmBatchDelete(
     BuildContext context,
-    AppLocalizations l10n,
     Set<String> currentIds,
   ) async {
     // 与当前列表求交，剔除删除前可能已失效的选中项。
@@ -540,19 +540,14 @@ class _CollectionDetailScreenState
       _exitSelection();
       return;
     }
-    final choice = await showDialog<_BatchDeleteChoice>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _BatchDeleteDialog(count: ids.length),
     );
-    if (choice == null) return;
-    switch (choice) {
-      case _BatchDeleteChoice.removeFromCollection:
-        await ref
-            .read(collectionListProvider.notifier)
-            .removeAudiosFromCollection(widget.collectionId, ids);
-      case _BatchDeleteChoice.deletePermanently:
-        await ref.read(audioLibraryProvider.notifier).removeAudioItems(ids);
-    }
+    if (confirmed != true) return;
+    await ref
+        .read(collectionListProvider.notifier)
+        .removeAudiosFromCollectionAndCleanupOrphans(widget.collectionId, ids);
     if (mounted) _exitSelection();
   }
 
@@ -814,58 +809,22 @@ class _PodcastFeedHeaderState extends State<_PodcastFeedHeader> {
   }
 }
 
-/// 批量删除的用户选择。
-enum _BatchDeleteChoice { removeFromCollection, deletePermanently }
-
-/// 批量删除确认弹窗。
-///
-/// 与单条删除弹窗（`audio_list_view.dart` 的 `_DeleteFromCollectionDialog`）保持一致：
-/// 默认「从合集移除」，勾选「彻底删除」复选框后主按钮切换为破坏色的彻底删除。
-/// 批量场景下音频可能分属多个合集，故默认不勾选彻底删除。
-class _BatchDeleteDialog extends StatefulWidget {
+/// 批量从当前合集移除，并按剩余引用自动清理孤立音频。
+class _BatchDeleteDialog extends StatelessWidget {
   const _BatchDeleteDialog({required this.count});
 
   /// 待删除音频数量。
   final int count;
 
   @override
-  State<_BatchDeleteDialog> createState() => _BatchDeleteDialogState();
-}
-
-class _BatchDeleteDialogState extends State<_BatchDeleteDialog> {
-  // 默认彻底删除：多选删除的主诉求通常是清理音频，勾掉才退化为仅移除。
-  bool _permanently = true;
-
-  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final count = widget.count;
-
     return AlertDialog(
-      title: Text(l10n.removeFromCollectionBatch(count)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 始终展示当前选择的影响范围提示，风格与单条删除弹窗一致。
-          Text(
-            _permanently
-                ? l10n.permanentlyDeleteBatchHint
-                : l10n.removeFromCollectionBatchHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 彻底删除选项：复用单条删除弹窗的紧凑可点整行。
-          PermanentlyDeleteOption(
-            value: _permanently,
-            label: l10n.permanentlyDeleteBatch(count),
-            onChanged: (v) => setState(() => _permanently = v),
-          ),
-        ],
+      title: Text(
+        l10n.removeFromCollectionBatchConfirm(count),
+        style: theme.textTheme.titleMedium,
       ),
       actions: [
         TextButton(
@@ -873,21 +832,12 @@ class _BatchDeleteDialogState extends State<_BatchDeleteDialog> {
           child: Text(l10n.cancel),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            _permanently
-                ? _BatchDeleteChoice.deletePermanently
-                : _BatchDeleteChoice.removeFromCollection,
+          onPressed: () => Navigator.pop(context, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: colorScheme.error,
+            foregroundColor: colorScheme.onError,
           ),
-          style: _permanently
-              ? FilledButton.styleFrom(
-                  backgroundColor: colorScheme.error,
-                  foregroundColor: colorScheme.onError,
-                )
-              : null,
-          child: Text(
-            _permanently ? l10n.delete : l10n.removeFromCollectionBatch(count),
-          ),
+          child: Text(l10n.delete),
         ),
       ],
     );

@@ -1173,7 +1173,8 @@ class FakeBlindListenPlayer extends BlindListenPlayer {
     int startSentenceLocalIndex = 0,
     String? settingsSlot,
     required ParagraphPlaybackDriver playbackDriver,
-    SentencePlaybackRanges playbackRanges = const SentencePlaybackRanges.disabled(),
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     lastPlaybackDriver = playbackDriver;
     final safeIndex = paragraphs.isEmpty
@@ -1244,7 +1245,8 @@ class FakeIntensiveListenPlayer extends IntensiveListenPlayer {
     IntensiveListenPlaybackDriver? playbackDriver,
     SenseGroupRangePlayback? senseGroupRangePlayback,
     bool hasVideo = false,
-    SentencePlaybackRanges playbackRanges = const SentencePlaybackRanges.disabled(),
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     testSentences = List.of(sentences);
     this.playbackDriver = playbackDriver;
@@ -1489,7 +1491,8 @@ class FakeRetellPlayer extends RetellPlayer {
     RetellSettings settings = const RetellSettings(),
     String? settingsSlot,
     required ParagraphPlaybackDriver playbackDriver,
-    SentencePlaybackRanges playbackRanges = const SentencePlaybackRanges.disabled(),
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     lastPlaybackDriver = playbackDriver;
     testParagraphs = paragraphs;
@@ -1766,7 +1769,8 @@ class FakeReviewDifficultPractice extends ReviewDifficultPractice {
     SentencePlaybackDriver? playbackDriver,
     SenseGroupRangePlayback? senseGroupRangePlayback,
     bool hasVideo = false,
-    SentencePlaybackRanges playbackRanges = const SentencePlaybackRanges.disabled(),
+    SentencePlaybackRanges playbackRanges =
+        const SentencePlaybackRanges.disabled(),
   }) async {
     testSentences = List.of(sentences);
     final validIndex = testSentences.isEmpty
@@ -2287,6 +2291,10 @@ class FakeStudyTimeService implements StudyTimeService {
   Future<int> getStudyTime(DateTime date) async => 0;
   @override
   Future<int> getTodayStudyTime() async => 0;
+  @override
+  Future<int> getNewWordCount(DateTime date) async => 0;
+  @override
+  Future<int> getTodayNewWordCount() async => 0;
   @override
   Future<void> recordActiveDuration(
     Duration duration, {

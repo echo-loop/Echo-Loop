@@ -1811,38 +1811,14 @@ abstract class AppLocalizations {
   /// No description provided for @removeFromCollection.
   ///
   /// In en, this message translates to:
-  /// **'Remove from Collection'**
+  /// **'Delete'**
   String get removeFromCollection;
 
   /// No description provided for @removeFromCollectionConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Remove \"{name}\" from this collection?'**
+  /// **'Delete \"{name}\"?'**
   String removeFromCollectionConfirm(String name);
-
-  /// No description provided for @permanentlyDeleteAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Permanently delete the audio(s)'**
-  String get permanentlyDeleteAudio;
-
-  /// No description provided for @permanentlyDeleteAudioHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove the audio(s) from all collections.'**
-  String get permanentlyDeleteAudioHint;
-
-  /// No description provided for @audioBelongsToCollections.
-  ///
-  /// In en, this message translates to:
-  /// **'Also in: {names}'**
-  String audioBelongsToCollections(String names);
-
-  /// No description provided for @audioNotInOtherCollections.
-  ///
-  /// In en, this message translates to:
-  /// **'Not in any other collection — safe to delete.'**
-  String get audioNotInOtherCollections;
 
   /// No description provided for @selectedCount.
   ///
@@ -1862,29 +1838,11 @@ abstract class AppLocalizations {
   /// **'Deselect All'**
   String get deselectAll;
 
-  /// No description provided for @removeFromCollectionBatch.
+  /// No description provided for @removeFromCollectionBatchConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Remove {count} from collection'**
-  String removeFromCollectionBatch(int count);
-
-  /// No description provided for @permanentlyDeleteBatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Permanently delete {count} audio'**
-  String permanentlyDeleteBatch(int count);
-
-  /// No description provided for @permanentlyDeleteBatchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove the audio(s) from all collections.'**
-  String get permanentlyDeleteBatchHint;
-
-  /// No description provided for @removeFromCollectionBatchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Only remove from this collection; the audio files are kept.'**
-  String get removeFromCollectionBatchHint;
+  /// **'{count, plural, =1{Delete 1 item?} other{Delete {count} items?}}'**
+  String removeFromCollectionBatchConfirm(int count);
 
   /// No description provided for @emptyCollection.
   ///

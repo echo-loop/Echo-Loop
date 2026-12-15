@@ -455,8 +455,8 @@
   "collectionNameEmpty": "Collection name cannot be empty",
   "collectionNameExists": "A collection with this name already exists",
   "addAudioToCollection": "Add Audio or Video",
-  "removeFromCollection": "Remove from Collection",
-  "removeFromCollectionConfirm": "Remove \"{name}\" from this collection?",
+  "removeFromCollection": "Delete",
+  "removeFromCollectionConfirm": "Delete \"{name}\"?",
   "@removeFromCollectionConfirm": {
     "placeholders": {
       "name": {
@@ -464,17 +464,6 @@
       }
     }
   },
-  "permanentlyDeleteAudio": "Permanently delete the audio(s)",
-  "permanentlyDeleteAudioHint": "Remove the audio(s) from all collections.",
-  "audioBelongsToCollections": "Also in: {names}",
-  "@audioBelongsToCollections": {
-    "placeholders": {
-      "names": {
-        "type": "String"
-      }
-    }
-  },
-  "audioNotInOtherCollections": "Not in any other collection \u2014 safe to delete.",
   "selectedCount": "{count} selected",
   "@selectedCount": {
     "placeholders": {
@@ -485,24 +474,14 @@
   },
   "selectAll": "Select All",
   "deselectAll": "Deselect All",
-  "removeFromCollectionBatch": "Remove {count} from collection",
-  "@removeFromCollectionBatch": {
+  "removeFromCollectionBatchConfirm": "{count, plural, =1{Delete 1 item?} other{Delete {count} items?}}",
+  "@removeFromCollectionBatchConfirm": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "permanentlyDeleteBatch": "Permanently delete {count} audio",
-  "@permanentlyDeleteBatch": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "permanentlyDeleteBatchHint": "Remove the audio(s) from all collections.",
-  "removeFromCollectionBatchHint": "Only remove from this collection; the audio files are kept.",
   "emptyCollection": "This collection has no content yet",
   "collectionSearchHint": "Search this collection",
   "collectionSearchEmpty": "No matching content",

@@ -965,28 +965,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addAudioToCollection => 'Add Audio or Video';
 
   @override
-  String get removeFromCollection => 'Remove from Collection';
+  String get removeFromCollection => 'Delete';
 
   @override
   String removeFromCollectionConfirm(String name) {
-    return 'Remove \"$name\" from this collection?';
+    return 'Delete \"$name\"?';
   }
-
-  @override
-  String get permanentlyDeleteAudio => 'Permanently delete the audio(s)';
-
-  @override
-  String get permanentlyDeleteAudioHint =>
-      'Remove the audio(s) from all collections.';
-
-  @override
-  String audioBelongsToCollections(String names) {
-    return 'Also in: $names';
-  }
-
-  @override
-  String get audioNotInOtherCollections =>
-      'Not in any other collection — safe to delete.';
 
   @override
   String selectedCount(int count) {
@@ -1000,22 +984,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deselectAll => 'Deselect All';
 
   @override
-  String removeFromCollectionBatch(int count) {
-    return 'Remove $count from collection';
+  String removeFromCollectionBatchConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Delete $count items?',
+      one: 'Delete 1 item?',
+    );
+    return '$_temp0';
   }
-
-  @override
-  String permanentlyDeleteBatch(int count) {
-    return 'Permanently delete $count audio';
-  }
-
-  @override
-  String get permanentlyDeleteBatchHint =>
-      'Remove the audio(s) from all collections.';
-
-  @override
-  String get removeFromCollectionBatchHint =>
-      'Only remove from this collection; the audio files are kept.';
 
   @override
   String get emptyCollection => 'This collection has no content yet';

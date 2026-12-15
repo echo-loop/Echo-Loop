@@ -268,8 +268,7 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
   ///
   /// 分两种上下文：
   /// - 资源库（collectionId 为空）：删除即彻底删除音频（含文件），无额外选项。
-  /// - 合集详情页：默认仅"从当前合集移除"，并提供"彻底删除该音频"复选框（默认不勾）。
-  ///   若音频还属于其它合集，弹窗列出全部所属合集，提醒彻底删除会从所有合集消失。
+  /// - 合集详情页：只移除当前合集关联；若没有其它合集引用则自动清理音频。
   Future<void> _confirmDeleteAudio(
     BuildContext context,
     WidgetRef ref,
@@ -312,115 +311,40 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
     }
   }
 
-  /// 合集上下文：默认从当前合集移除，可选彻底删除。
+  /// 合集上下文：从当前合集移除，并按剩余合集引用自动清理音频。
   Future<void> _confirmDeleteFromCollection(
     BuildContext context,
     WidgetRef ref,
     AudioItem item,
     String collectionId,
   ) async {
-    // 收集该音频所属的「其它」合集名称（排除当前合集），用于提示彻底删除的影响范围
-    // 并决定复选框默认值：仅当前合集引用时默认彻底删除，被其它合集引用时默认仅移除。
-    final collectionState = ref.read(collectionListProvider);
-    final memberCollectionIds =
-        collectionState.audioToCollectionsMap[item.id] ?? const [];
-    final otherCollectionNames = <String>[];
-    for (final cId in memberCollectionIds) {
-      if (cId == collectionId) continue;
-      final c = collectionState.rawCollections
-          .where((c) => c.id == cId)
-          .firstOrNull;
-      if (c != null) otherCollectionNames.add(c.name);
-    }
-
-    final choice = await showDialog<_DeleteAudioChoice>(
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => _DeleteFromCollectionDialog(
-        audioName: item.name,
-        otherCollectionNames: otherCollectionNames,
-      ),
+      builder: (_) => _DeleteFromCollectionDialog(audioName: item.name),
     );
-    if (choice == null) return;
-    switch (choice) {
-      case _DeleteAudioChoice.removeFromCollection:
-        await ref
-            .read(collectionListProvider.notifier)
-            .removeAudioFromCollection(collectionId, item.id);
-      case _DeleteAudioChoice.deletePermanently:
-        await ref.read(audioLibraryProvider.notifier).removeAudioItem(item.id);
-    }
+    if (confirmed != true) return;
+    await ref
+        .read(collectionListProvider.notifier)
+        .removeAudioFromCollectionAndCleanupOrphan(collectionId, item.id);
   }
 }
 
-/// 合集详情页删除音频的用户选择。
-enum _DeleteAudioChoice { removeFromCollection, deletePermanently }
-
-/// 合集上下文的删除弹窗：默认"从合集移除"，可勾选"彻底删除该音频"。
-///
-/// 复选框默认值取决于引用情况：被其它合集引用时默认仅移除（false），仅当前合集
-/// 引用时默认彻底删除（true）。弹窗以弱化的小字提示音频还属于哪些合集 / 未被其它
-/// 合集引用，帮助用户判断是否安全彻底删除。
-class _DeleteFromCollectionDialog extends StatefulWidget {
-  const _DeleteFromCollectionDialog({
-    required this.audioName,
-    required this.otherCollectionNames,
-  });
+/// 合集上下文的移除确认；是否清理音频由剩余合集引用自动决定。
+class _DeleteFromCollectionDialog extends StatelessWidget {
+  const _DeleteFromCollectionDialog({required this.audioName});
 
   final String audioName;
-
-  /// 该音频所属的「其它」合集名称（不含当前合集）。
-  final List<String> otherCollectionNames;
-
-  @override
-  State<_DeleteFromCollectionDialog> createState() =>
-      _DeleteFromCollectionDialogState();
-}
-
-class _DeleteFromCollectionDialogState
-    extends State<_DeleteFromCollectionDialog> {
-  late bool _permanently;
-
-  @override
-  void initState() {
-    super.initState();
-    // 仅当前合集引用 → 默认彻底删除；被其它合集引用 → 默认仅移除。
-    _permanently = widget.otherCollectionNames.isEmpty;
-  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final sharedByOthers = widget.otherCollectionNames.isNotEmpty;
-    final hintStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colorScheme.onSurfaceVariant,
-    );
 
     return AlertDialog(
-      title: Text(l10n.removeFromCollection),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.removeFromCollectionConfirm(widget.audioName)),
-          const SizedBox(height: 10),
-          // 弱化提示：还属于哪些合集 / 未被其它合集引用。
-          Text(
-            sharedByOthers
-                ? l10n.audioBelongsToCollections(
-                    widget.otherCollectionNames.join('、'),
-                  )
-                : l10n.audioNotInOtherCollections,
-            style: hintStyle,
-          ),
-          const SizedBox(height: 12),
-          // 彻底删除选项：紧凑的可点整行，默认值见 initState。
-          PermanentlyDeleteOption(
-            value: _permanently,
-            onChanged: (v) => setState(() => _permanently = v),
-          ),
-        ],
+      title: Text(
+        l10n.removeFromCollectionConfirm(audioName),
+        style: theme.textTheme.titleMedium,
       ),
       actions: [
         TextButton(
@@ -428,88 +352,14 @@ class _DeleteFromCollectionDialogState
           child: Text(l10n.cancel),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            _permanently
-                ? _DeleteAudioChoice.deletePermanently
-                : _DeleteAudioChoice.removeFromCollection,
+          onPressed: () => Navigator.pop(context, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: colorScheme.error,
+            foregroundColor: colorScheme.onError,
           ),
-          style: _permanently
-              ? FilledButton.styleFrom(
-                  backgroundColor: colorScheme.error,
-                  foregroundColor: colorScheme.onError,
-                )
-              : null,
-          child: Text(_permanently ? l10n.delete : l10n.removeFromCollection),
+          child: Text(l10n.delete),
         ),
       ],
-    );
-  }
-}
-
-/// 「彻底删除该音频」紧凑选项行。
-///
-/// 整行可点切换，左侧小复选框，右侧标题，风格与 app 内其它删除弹窗一致。
-/// 单条删除与合集批量删除共用，[label] 为空时用单条默认文案。
-class PermanentlyDeleteOption extends StatelessWidget {
-  const PermanentlyDeleteOption({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.label,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  /// 选项文案，为空时回退到单条删除文案 `permanentlyDeleteAudio`。
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final selected = value;
-    final accent = colorScheme.error;
-
-    return Material(
-      color: selected
-          ? accent.withValues(alpha: 0.08)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: Checkbox(
-                  value: value,
-                  onChanged: (v) => onChanged(v ?? false),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  activeColor: accent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label ?? l10n.permanentlyDeleteAudio,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: accent,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
