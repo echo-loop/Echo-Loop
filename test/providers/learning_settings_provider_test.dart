@@ -59,7 +59,7 @@ void main() {
       final settings = LearningSettings.fromPrefsSync(prefs);
       expect(settings.autoSkipRetell, isFalse);
       expect(settings.autoShowAiExplanation, isTrue);
-      expect(settings.autoShowAiAnalysis, isTrue);
+      expect(settings.autoShowAiAnalysis, isFalse);
       expect(settings.autoShowAiTranslation, isTrue);
       expect(settings.autoShowAiSenseGroups, isFalse);
       expect(settings.autoPlayRetellRecordingAfterCompletion, isFalse);
@@ -250,7 +250,9 @@ void main() {
     });
 
     test('setAutoShowAiAnalysis 写 SP + 翻转 state', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        LearningSettingsKeys.autoShowAiAnalysis: true,
+      });
       final prefs = await SharedPreferences.getInstance();
       final container = makeContainer(prefs);
       addTearDown(container.dispose);

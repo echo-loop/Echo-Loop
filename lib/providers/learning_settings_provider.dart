@@ -97,7 +97,7 @@ class LearningSettings {
   /// 是否自动显示 AI 讲解（默认 true）。
   final bool autoShowAiExplanation;
 
-  /// 是否自动显示句子解析（默认 true）。
+  /// 是否自动显示句子解析（默认 false）。
   final bool autoShowAiAnalysis;
 
   /// 是否自动显示句子翻译（默认 true）。
@@ -145,7 +145,7 @@ class LearningSettings {
     this.autoSkipRetell = false,
     this.autoExpandCachedAnnotation = true,
     this.autoShowAiExplanation = true,
-    this.autoShowAiAnalysis = true,
+    this.autoShowAiAnalysis = false,
     this.autoShowAiTranslation = true,
     this.autoShowAiSenseGroups = false,
     this.autoPlayRetellRecordingAfterCompletion = false,
@@ -175,7 +175,7 @@ class LearningSettings {
       autoShowAiExplanation:
           prefs.getBool(LearningSettingsKeys.autoShowAiExplanation) ?? true,
       autoShowAiAnalysis:
-          prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis) ?? true,
+          prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis) ?? false,
       autoShowAiTranslation:
           prefs.getBool(LearningSettingsKeys.autoShowAiTranslation) ?? true,
       autoShowAiSenseGroups:

@@ -306,7 +306,7 @@ void main() {
     SentenceAiNotifier? aiNotifier,
     bool signedIn = false,
     bool autoShowAiExplanation = true,
-    bool autoShowAiAnalysis = true,
+    bool autoShowAiAnalysis = false,
     bool autoShowAiTranslation = true,
     bool autoShowAiSenseGroups = false,
     bool? sentenceAutoShowAiExplanation,
@@ -1088,7 +1088,7 @@ void main() {
     expect(find.text('Upgrade Now'), findsOneWidget);
   });
 
-  testWidgets('默认自动显示解析和翻译，但不自动请求意群', (tester) async {
+  testWidgets('默认自动显示翻译，但不自动解析或请求意群', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
     when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
@@ -1109,7 +1109,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(aiNotifier.translationRequests, hasLength(1));
-    expect(aiNotifier.analysisRequests, 1);
+    expect(aiNotifier.analysisRequests, 0);
     expect(aiNotifier.senseGroupRequests, 0);
   });
 
@@ -1296,6 +1296,7 @@ void main() {
     required _RecordingSentenceAiNotifier aiNotifier,
     required SentenceAiCacheDao cacheDao,
     bool autoShowAiExplanation = true,
+    bool autoShowAiAnalysis = false,
   }) async {
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
     final audioItemDao = _MockAudioItemDao();
@@ -1316,6 +1317,7 @@ void main() {
       aiNotifier: aiNotifier,
       signedIn: true,
       autoShowAiExplanation: autoShowAiExplanation,
+      autoShowAiAnalysis: autoShowAiAnalysis,
       content: ValueListenableBuilder(
         valueListenable: sentenceContext,
         builder: (context, value, _) => SentenceExplanationView(
@@ -1368,6 +1370,7 @@ void main() {
       tester,
       aiNotifier: aiNotifier,
       cacheDao: cacheDao,
+      autoShowAiAnalysis: true,
     );
 
     // 编号未定时不能按无上下文翻译，但解析不依赖上下文，照常请求。

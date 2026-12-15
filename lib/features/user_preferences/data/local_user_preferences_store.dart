@@ -61,7 +61,7 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.autoSkipRetell: false,
     LearningSettingsKeys.autoExpandCachedAnnotation: true,
     LearningSettingsKeys.autoShowAiExplanation: true,
-    LearningSettingsKeys.autoShowAiAnalysis: true,
+    LearningSettingsKeys.autoShowAiAnalysis: false,
     LearningSettingsKeys.autoShowAiTranslation: true,
     LearningSettingsKeys.autoShowAiSenseGroups: false,
     LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion: false,

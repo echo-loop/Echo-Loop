@@ -32,7 +32,7 @@ void main() {
   Future<Widget> buildApp({
     bool autoSkipRetell = false,
     bool autoShowAiExplanation = true,
-    bool autoShowAiAnalysis = true,
+    bool autoShowAiAnalysis = false,
     bool autoShowAiTranslation = true,
     bool autoShowAiSenseGroups = false,
     bool autoPlayRetellRecording = false,
@@ -48,7 +48,7 @@ void main() {
       if (autoSkipRetell) LearningSettingsKeys.autoSkipRetell: true,
       if (!autoShowAiExplanation)
         LearningSettingsKeys.autoShowAiExplanation: false,
-      if (!autoShowAiAnalysis) LearningSettingsKeys.autoShowAiAnalysis: false,
+      if (autoShowAiAnalysis) LearningSettingsKeys.autoShowAiAnalysis: true,
       if (!autoShowAiTranslation)
         LearningSettingsKeys.autoShowAiTranslation: false,
       if (autoShowAiSenseGroups)
@@ -83,7 +83,7 @@ void main() {
     );
   }
 
-  testWidgets('默认显示 AI 讲解总开关 ON，解析/翻译 ON，意群 OFF', (tester) async {
+  testWidgets('默认 AI 解析关闭、AI 翻译开启、意群关闭', (tester) async {
     await tester.pumpWidget(await buildApp());
     await tester.pumpAndSettle();
 
@@ -95,6 +95,21 @@ void main() {
     );
     final autoShowTile = tester.widget<SwitchListTile>(autoShowFinder);
     expect(autoShowTile.value, isTrue);
+
+    final analysisSwitchFinder = find.descendant(
+      of: find
+          .ancestor(of: find.text('AI Analysis'), matching: find.byType(Row))
+          .first,
+      matching: find.byType(Switch),
+    );
+    final translationSwitchFinder = find.descendant(
+      of: find
+          .ancestor(of: find.text('AI Translation'), matching: find.byType(Row))
+          .first,
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(analysisSwitchFinder).value, isFalse);
+    expect(tester.widget<Switch>(translationSwitchFinder).value, isTrue);
 
     expect(find.text('AI Analysis'), findsOneWidget);
     expect(find.text('AI Translation'), findsOneWidget);
@@ -167,7 +182,7 @@ void main() {
 
     await tester.tap(find.text('AI Analysis'));
     await tester.pumpAndSettle();
-    expect(prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis), isFalse);
+    expect(prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis), isTrue);
 
     await tester.tap(find.text('AI Translation'));
     await tester.pumpAndSettle();

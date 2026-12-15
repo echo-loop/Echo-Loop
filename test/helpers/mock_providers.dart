@@ -275,7 +275,7 @@ DictionaryService _unmatchedDictionaryService() {
 List<Override> learningSettingsOverrides({
   bool autoSkipRetell = false,
   bool autoShowAiExplanation = true,
-  bool autoShowAiAnalysis = true,
+  bool autoShowAiAnalysis = false,
   bool autoShowAiTranslation = true,
   bool autoShowAiSenseGroups = false,
   bool autoPlayRetellRecordingAfterCompletion = false,

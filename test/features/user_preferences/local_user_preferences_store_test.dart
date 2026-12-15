@@ -39,6 +39,14 @@ void main() {
         isTrue,
       );
       expect(
+        (document.preferences['learning'] as Map)['autoShowAiAnalysis'],
+        isFalse,
+      );
+      expect(
+        (document.preferences['learning'] as Map)['autoShowAiTranslation'],
+        isTrue,
+      );
+      expect(
         (document.preferences['lists'] as Map)['audioSortType'],
         'nameAsc',
       );
@@ -409,7 +417,11 @@ void main() {
   });
 
   group('播放间隔设置同步', () {
-    const gapFields = ['playGapEnabled', 'playGapVideoEnabled', 'playGapAudioEnabled'];
+    const gapFields = [
+      'playGapEnabled',
+      'playGapVideoEnabled',
+      'playGapAudioEnabled',
+    ];
 
     test('本机未显式设置时快照不包含播放间隔字段，避免把默认值当作本机修改', () async {
       SharedPreferences.setMockInitialValues({});
