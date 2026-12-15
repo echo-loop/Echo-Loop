@@ -776,6 +776,7 @@
   "listenAndRepeatScopeLabel": "Repeat Scope",
   "listenAndRepeatScopeFullText": "Full Text",
   "listenAndRepeatScopeDifficultOnly": "Saved Only",
+  "listenAndRepeatNoDifficultYetHint": "No difficult sentences yet. Finish \"Listen sentence by sentence\" to mark some first, or set the repeat scope to \"Full Text\".",
   "listenAndRepeatNoSavedSentencesNoNeed": "No saved sentences",
   "listenAndRepeatBriefingSentenceCount": "{count} sentences",
   "@listenAndRepeatBriefingSentenceCount": {

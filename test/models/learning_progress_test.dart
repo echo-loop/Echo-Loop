@@ -48,67 +48,112 @@ void main() {
       expect(progress.completedReviewStages, 0);
     });
 
-    test('canSkipCurrentSubStage — v2 仅首次学习入口（精听）不可跳过', () {
-      // v2 首次学习精听（入口）→ 不可跳过
-      expect(
-        LearningProgress(
-          audioItemId: 'a1',
-          currentSubStage: SubStageType.intensiveListen,
-          updatedAt: now,
-        ).canSkipCurrentSubStage,
-        false,
+    test('firstUnhandledSubStage — 大阶段内乱序完成后指向计划顺序第一个未处理项', () {
+      final progress = LearningProgress(
+        audioItemId: 'a1',
+        currentSubStage: SubStageType.blindListen,
+        skippedSubStageKeys: {
+          '${LearningStage.firstLearn.key}:${SubStageType.listenAndRepeat.key}',
+        },
+        updatedAt: now,
       );
-      // v2 首次学习其余子步骤（含后置盲听）→ 可跳过
-      for (final sub in const [
-        SubStageType.listenAndRepeat,
-        SubStageType.blindListen,
-        SubStageType.retell,
-      ]) {
-        expect(
-          LearningProgress(
-            audioItemId: 'a1',
-            currentStage: LearningStage.firstLearn,
-            currentSubStage: sub,
-            updatedAt: now,
-          ).canSkipCurrentSubStage,
-          true,
-          reason: 'firstLearn(v2):$sub 应可跳过',
-        );
-      }
-      // 复习阶段的盲听 → 可跳过
+      // 已完成盲听、已跳过跟读 → 精听仍未处理，排在首位
+      final completed = keys([
+        (LearningStage.firstLearn, SubStageType.blindListen),
+      ]);
       expect(
-        LearningProgress(
-          audioItemId: 'a1',
-          currentStage: LearningStage.review1,
-          currentSubStage: SubStageType.blindListen,
-          updatedAt: now,
-        ).canSkipCurrentSubStage,
-        true,
+        progress.firstUnhandledSubStage(planOn, completed),
+        SubStageType.intensiveListen,
+      );
+
+      // 全部处理（完成或跳过）→ null
+      final allHandled = keys([
+        (LearningStage.firstLearn, SubStageType.blindListen),
+        (LearningStage.firstLearn, SubStageType.intensiveListen),
+        (LearningStage.firstLearn, SubStageType.retell),
+      ]);
+      expect(progress.firstUnhandledSubStage(planOn, allHandled), isNull);
+    });
+
+    test('isLastUnhandledSubStage — 仅剩当前步骤未处理时为 true', () {
+      final progress = LearningProgress(
+        audioItemId: 'a1',
+        currentSubStage: SubStageType.intensiveListen,
+        updatedAt: now,
+      );
+      final othersDone = keys([
+        (LearningStage.firstLearn, SubStageType.listenAndRepeat),
+        (LearningStage.firstLearn, SubStageType.blindListen),
+        (LearningStage.firstLearn, SubStageType.retell),
+      ]);
+      expect(progress.isLastUnhandledSubStage(planOn, othersDone), true);
+      expect(
+        progress.isLastUnhandledSubStage(
+          planOn,
+          keys([(LearningStage.firstLearn, SubStageType.retell)]),
+        ),
+        false,
       );
     });
 
-    test('canSkipCurrentSubStage — v1 仍是首次学习盲听不可跳过', () {
-      const v1 = {LearningStage.firstLearn: 1};
-      // v1 首次学习盲听（入口）→ 不可跳过
-      expect(
-        LearningProgress(
-          audioItemId: 'a1',
-          currentSubStage: SubStageType.blindListen,
-          planVersionsByStage: v1,
-          updatedAt: now,
-        ).canSkipCurrentSubStage,
-        false,
+    test('canStartSubStage — 当前大阶段未处理步骤可开始，已处理/其他阶段/复习未解锁不可', () {
+      final firstLearn = LearningProgress(
+        audioItemId: 'a1',
+        currentSubStage: SubStageType.intensiveListen,
+        updatedAt: now,
       );
-      // v1 首次学习精听 → 可跳过
+      final completed = keys([
+        (LearningStage.firstLearn, SubStageType.blindListen),
+      ]);
+      bool canStart(
+        LearningProgress p,
+        LearningStage stage,
+        SubStageType sub,
+      ) => p.canStartSubStage(stage, sub, planOn, completed, now);
+
       expect(
-        LearningProgress(
-          audioItemId: 'a1',
-          currentSubStage: SubStageType.intensiveListen,
-          planVersionsByStage: v1,
-          updatedAt: now,
-        ).canSkipCurrentSubStage,
+        canStart(firstLearn, LearningStage.firstLearn, SubStageType.retell),
         true,
       );
+      expect(
+        canStart(
+          firstLearn,
+          LearningStage.firstLearn,
+          SubStageType.blindListen,
+        ),
+        false,
+        reason: '已完成步骤只能自由练习',
+      );
+      expect(
+        canStart(firstLearn, LearningStage.review0, SubStageType.blindListen),
+        false,
+        reason: '未来大阶段不可开始',
+      );
+
+      // review0 未到解锁时间 → 不可开始
+      final lockedReview = LearningProgress(
+        audioItemId: 'a1',
+        currentStage: LearningStage.review0,
+        currentSubStage: SubStageType.reviewDifficultPractice,
+        lastStageCompletedAt: now,
+        updatedAt: now,
+      );
+      expect(
+        canStart(lockedReview, LearningStage.review0, SubStageType.blindListen),
+        false,
+      );
+    });
+
+    test('isStarted — 仅跳过了后续步骤时也视为已开始', () {
+      final progress = LearningProgress(
+        audioItemId: 'a1',
+        currentSubStage: SubStageType.intensiveListen,
+        skippedSubStageKeys: {
+          '${LearningStage.firstLearn.key}:${SubStageType.retell.key}',
+        },
+        updatedAt: now,
+      );
+      expect(progress.isStarted, true);
     });
 
     test('首次学习第 2 个子步骤进行中（v2 已完成精听，现在跟读）', () {

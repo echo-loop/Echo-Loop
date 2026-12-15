@@ -1494,6 +1494,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get listenAndRepeatScopeDifficultOnly => '仅收藏';
 
   @override
+  String get listenAndRepeatNoDifficultYetHint =>
+      '还没有难句。建议先完成「逐句精听」标记难句，或把跟读范围改为「全文」。';
+
+  @override
   String get listenAndRepeatNoSavedSentencesNoNeed => '没有收藏句';
 
   @override

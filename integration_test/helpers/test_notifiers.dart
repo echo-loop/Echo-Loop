@@ -506,9 +506,13 @@ class _AudioPreloadWrapperState extends ConsumerState<_AudioPreloadWrapper> {
       },
     );
 
-    final progressNotifier = ref.read(
-      learningProgressProvider.notifier,
-    ) as TestLearningProgressNotifier;
+    // 使用真实 LearningProgressNotifier 的用例（如乱序完成流程）自行建立进度，
+    // 这里只为测试替身预置。
+    final progressNotifier = ref.read(learningProgressProvider.notifier);
+    if (progressNotifier is! TestLearningProgressNotifier) {
+      _preloadMediaData();
+      return;
+    }
     progressNotifier.setProgress(widget.progress);
 
     // 按 (currentStage, currentSubStage) 推导已完成的 sub_stage key 集合
@@ -530,7 +534,11 @@ class _AudioPreloadWrapperState extends ConsumerState<_AudioPreloadWrapper> {
       }
     }
     progressNotifier.setCompletionKeys(progress.audioItemId, completed);
+    _preloadMediaData();
+  }
 
+  /// 预置字幕句子与音频时长。
+  void _preloadMediaData() {
     final practice =
         ref.read(listeningPracticeProvider.notifier) as TestListeningPractice;
     practice.setTestSentences(widget.sentences);

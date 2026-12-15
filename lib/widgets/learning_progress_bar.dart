@@ -41,7 +41,8 @@ class LearningProgressBar extends ConsumerWidget {
     final mutedColor = theme.colorScheme.onSurfaceVariant;
     final barColor = learningProgressColor(theme, current);
 
-    if (current == null || !current.isStarted) {
+    // 乱序完成时 currentSubStage 可能回指入口步骤，需结合完成记录判断是否已开始
+    if (current == null || (!current.isStarted && completedKeys.isEmpty)) {
       return _buildBar(
         theme,
         value: 0,

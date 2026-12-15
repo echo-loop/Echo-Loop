@@ -288,13 +288,7 @@ class _ListenAndRepeatPlayerScreenState
   }
 
   /// 获取当前步骤的上下文信息
-  ({
-    int stepIndex,
-    int totalSteps,
-    String stageName,
-    String? nextStepName,
-    bool isLastStep,
-  })
+  ({int stepIndex, int totalSteps, String stageName, bool isLastStep})
   _getStepContext() {
     final l10n = AppLocalizations.of(context)!;
     final plan = ref.read(learningPlanForAudioProvider(widget.audioItemId));
@@ -307,18 +301,18 @@ class _ListenAndRepeatPlayerScreenState
         progress?.currentSubStage ?? SubStageType.listenAndRepeat;
     final planned = plan.subStagesFor(stage);
     final currentIdx = planned.indexOf(currentSub);
-    final isLast = currentIdx < 0 || currentIdx >= planned.length - 1;
-
-    final next = plan.nextPlannedAfter(stage, currentSub);
-    final nextStepName = (next != null && _hasPlayerScreen(next.subStage))
-        ? _getSubStageName(next.subStage, l10n)
-        : null;
+    // 大阶段内可乱序完成：「最后一步」指当前大阶段最后一个未处理的子步骤
+    final isLast =
+        progress?.isLastUnhandledSubStage(
+          plan,
+          ref.read(learningProgressProvider).completionsFor(widget.audioItemId),
+        ) ??
+        false;
 
     return (
       stepIndex: currentIdx >= 0 ? currentIdx : planned.length,
       totalSteps: planned.length,
       stageName: reviewStageLabel(l10n, stage),
-      nextStepName: nextStepName,
       isLastStep: isLast,
     );
   }
@@ -396,7 +390,6 @@ class _ListenAndRepeatPlayerScreenState
       stepIndex: stepCtx.stepIndex,
       totalSteps: stepCtx.totalSteps,
       stageName: stepCtx.stageName,
-      nextStepName: stepCtx.nextStepName,
       isLastStep: stepCtx.isLastStep,
     );
 
@@ -410,7 +403,7 @@ class _ListenAndRepeatPlayerScreenState
       'ListenAndRepeatScreen',
       '完成弹窗选择 audio=${widget.audioItemId} '
           'action=${result.action.name} stage=${stepCtx.stageName} '
-          'nextStep=${stepCtx.nextStepName ?? 'none'}',
+          'isLastStep=${stepCtx.isLastStep}',
     );
 
     // 清除断点 + 标记完成
@@ -423,12 +416,7 @@ class _ListenAndRepeatPlayerScreenState
     await ctrl.exitLearningMode();
     if (!mounted) return;
 
-    if (result.action == StepCompleteAction.continueNext &&
-        stepCtx.nextStepName != null) {
-      context.pop(PracticeCompletionResult.continueNext);
-    } else {
-      context.pop(PracticeCompletionResult.completed);
-    }
+    context.pop(PracticeCompletionResult.completed);
   }
 
   /// 播放栏速度按钮与设置面板走同一更新路径，保证两处行为一致。
@@ -863,26 +851,3 @@ class _ListenAndRepeatPlayerScreenState
 
 /// 统一显示速度标签：始终保留一位小数。
 String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);
-
-/// 判断子步骤是否有专用播放器页面
-bool _hasPlayerScreen(SubStageType type) => switch (type) {
-  SubStageType.blindListen => true,
-  SubStageType.intensiveListen => true,
-  SubStageType.listenAndRepeat => true,
-  SubStageType.retell => true,
-  SubStageType.reviewDifficultPractice => true,
-  SubStageType.reviewRetellParagraph => true,
-  SubStageType.reviewRetellSummary => true,
-};
-
-/// 获取子步骤的本地化名称
-String _getSubStageName(SubStageType type, AppLocalizations l10n) =>
-    switch (type) {
-      SubStageType.blindListen => l10n.stepBlindListening,
-      SubStageType.intensiveListen => l10n.stepIntensiveListening,
-      SubStageType.listenAndRepeat => l10n.stepShadowing,
-      SubStageType.retell => l10n.stepRetelling,
-      SubStageType.reviewDifficultPractice => l10n.reviewDifficultPracticeTitle,
-      SubStageType.reviewRetellParagraph => l10n.stepRetelling,
-      SubStageType.reviewRetellSummary => l10n.stepRetelling,
-    };

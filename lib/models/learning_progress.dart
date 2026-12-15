@@ -3,8 +3,9 @@ import 'learning_plan.dart';
 
 /// 学习进度模型
 ///
-/// 封装单个音频的学习进度数据。学习流程严格线性，
-/// 完成状态由 [currentStage] + [currentSubStage] 推导。
+/// 封装单个音频的学习进度数据。大阶段之间严格线性：当前大阶段的计划子步骤
+/// 全部处理（完成或跳过）后才进入下一大阶段；大阶段内子步骤可按任意顺序完成，
+/// [currentSubStage] 指向本次正在进行（或推荐进行）的子步骤。
 /// 总子步骤数动态计算，从各阶段的 subStages 列表推导。
 class LearningProgress {
   /// 关联的音频 ID
@@ -13,7 +14,8 @@ class LearningProgress {
   /// 当前大阶段
   final LearningStage currentStage;
 
-  /// 当前子步骤
+  /// 当前子步骤：用户在计划页选中的任务，完成 / 跳过后自动指向
+  /// 按计划顺序第一个未处理的子步骤（即底部「开始学习」的推荐任务）。
   final SubStageType currentSubStage;
 
   /// 难度等级
@@ -174,7 +176,7 @@ class LearningProgress {
   /// 本 audio 首次学习计划的入口（第一个）子步骤。
   ///
   /// 由该 audio 的 plan 版本快照派生：v1 = 盲听，v2 = 逐句精听。
-  /// 用于判定「是否已开始」与「入口步骤不可跳过」，自动兼容新旧版本。
+  /// 用于判定「是否已开始」，自动兼容新旧版本。
   SubStageType get firstLearnEntrySubStage {
     final planned = LearningPlan.standard(
       stagePlanVersions: planVersionsByStage,
@@ -182,22 +184,17 @@ class LearningProgress {
     return planned.isNotEmpty ? planned.first : SubStageType.blindListen;
   }
 
-  /// 是否已开始学习
+  /// 是否已开始学习（仅基于进度行本身）。
+  ///
+  /// 大阶段内可乱序完成，先做完后续步骤时 [currentSubStage] 会回指入口步骤，
+  /// 因此还需结合真实完成记录判断，UI 请用 [LearningProgressState.isStarted]。
   bool get isStarted =>
       currentStage != LearningStage.firstLearn ||
-      currentSubStage != firstLearnEntrySubStage;
+      currentSubStage != firstLearnEntrySubStage ||
+      skippedSubStageKeys.isNotEmpty;
 
   /// 是否已完成全部学习
   bool get isCompleted => currentStage == LearningStage.completed;
-
-  /// 当前子步骤是否允许跳过。
-  ///
-  /// 首次学习的「入口子步骤」不可跳过——保证用户至少完整体验一次核心环节：
-  /// v1 入口是盲听，v2 入口是逐句精听。其余子步骤（含 v2 后置的盲听、跟读、
-  /// 复述、所有复习阶段任务含复习盲听）均可跳过。
-  bool get canSkipCurrentSubStage =>
-      !(currentStage == LearningStage.firstLearn &&
-          currentSubStage == firstLearnEntrySubStage);
 
   /// 下次复习可用时间（仅复习阶段有意义）
   ///
@@ -331,6 +328,55 @@ class LearningProgress {
   bool isSubStageSkipped(LearningStage stage, SubStageType subStage) {
     return skippedSubStageKeys.contains('${stage.key}:${subStage.key}');
   }
+
+  /// 指定子步骤是否已处理（真做完或已跳过）。
+  ///
+  /// 大阶段推进条件：当前大阶段的计划子步骤全部已处理。
+  bool isSubStageHandled(
+    LearningStage stage,
+    SubStageType subStage,
+    Set<String> completedKeys,
+  ) =>
+      isSubStageCompleted(stage, subStage, completedKeys) ||
+      isSubStageSkipped(stage, subStage);
+
+  /// 当前大阶段内按计划顺序第一个未处理的子步骤；全部已处理时返回 null。
+  SubStageType? firstUnhandledSubStage(
+    LearningPlan plan,
+    Set<String> completedKeys,
+  ) {
+    for (final sub in plan.subStagesFor(currentStage)) {
+      if (!isSubStageHandled(currentStage, sub, completedKeys)) return sub;
+    }
+    return null;
+  }
+
+  /// [currentSubStage] 是否为当前大阶段最后一个未处理的子步骤。
+  ///
+  /// 为 true 时，完成它即完成整个大阶段（完成弹窗据此显示「完成首次学习 / 复习」）。
+  bool isLastUnhandledSubStage(LearningPlan plan, Set<String> completedKeys) =>
+      plan
+          .subStagesFor(currentStage)
+          .every(
+            (sub) =>
+                sub == currentSubStage ||
+                isSubStageHandled(currentStage, sub, completedKeys),
+          );
+
+  /// 指定子步骤能否作为正式学习任务开始：属于当前大阶段计划、尚未处理、
+  /// 且当前复习轮已解锁。已处理的子步骤只能走自由练习。
+  bool canStartSubStage(
+    LearningStage stage,
+    SubStageType subStage,
+    LearningPlan plan,
+    Set<String> completedKeys,
+    DateTime now,
+  ) =>
+      !isCompleted &&
+      stage == currentStage &&
+      plan.includes(stage, subStage) &&
+      !isSubStageHandled(stage, subStage, completedKeys) &&
+      !isReviewLockedAt(now);
 
   /// 指定阶段是否为当前活跃阶段
   bool isCurrentStage(LearningStage stage) => stage.index == currentStage.index;

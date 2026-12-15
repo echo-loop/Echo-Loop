@@ -1556,6 +1556,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listenAndRepeatScopeDifficultOnly => 'Saved Only';
 
   @override
+  String get listenAndRepeatNoDifficultYetHint =>
+      'No difficult sentences yet. Finish \"Listen sentence by sentence\" to mark some first, or set the repeat scope to \"Full Text\".';
+
+  @override
   String get listenAndRepeatNoSavedSentencesNoNeed => 'No saved sentences';
 
   @override

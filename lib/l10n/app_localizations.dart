@@ -2840,6 +2840,12 @@ abstract class AppLocalizations {
   /// **'Saved Only'**
   String get listenAndRepeatScopeDifficultOnly;
 
+  /// No description provided for @listenAndRepeatNoDifficultYetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No difficult sentences yet. Finish \"Listen sentence by sentence\" to mark some first, or set the repeat scope to \"Full Text\".'**
+  String get listenAndRepeatNoDifficultYetHint;
+
   /// No description provided for @listenAndRepeatNoSavedSentencesNoNeed.
   ///
   /// In en, this message translates to:

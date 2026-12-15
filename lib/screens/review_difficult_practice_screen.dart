@@ -285,13 +285,7 @@ class _ReviewDifficultPracticeScreenState
   }
 
   /// 获取当前步骤上下文
-  ({
-    int stepIndex,
-    int totalSteps,
-    String stageName,
-    String? nextStepName,
-    bool isLastStep,
-  })
+  ({int stepIndex, int totalSteps, String stageName, bool isLastStep})
   _getStepContext() {
     final l10n = AppLocalizations.of(context)!;
     final plan = ref.read(learningPlanForAudioProvider(widget.audioItemId));
@@ -300,33 +294,23 @@ class _ReviewDifficultPracticeScreenState
         .progressMap[widget.audioItemId];
 
     if (progress == null) {
-      return (
-        stepIndex: 0,
-        totalSteps: 1,
-        stageName: '',
-        nextStepName: null,
-        isLastStep: true,
-      );
+      return (stepIndex: 0, totalSteps: 1, stageName: '', isLastStep: true);
     }
 
     final stage = progress.currentStage;
     final currentSub = progress.currentSubStage;
     final planned = plan.subStagesFor(stage);
     final currentIdx = planned.indexOf(currentSub);
-    final isLast = currentIdx < 0 || currentIdx >= planned.length - 1;
-
-    // 用 plan 找下一步：plan 末尾或不在 plan → null（弹窗只显示「完成」按钮，
-    // 修复 bug 1：关闭复述时 review0 难句补练完成后不再显示「继续：段落复述」）
-    final next = plan.nextPlannedAfter(stage, currentSub);
-    final nextStepName = next == null
-        ? null
-        : _getSubStageName(next.subStage, l10n);
+    // 大阶段内可乱序完成：「最后一步」指当前大阶段最后一个未处理的子步骤
+    final isLast = progress.isLastUnhandledSubStage(
+      plan,
+      ref.read(learningProgressProvider).completionsFor(widget.audioItemId),
+    );
 
     return (
       stepIndex: currentIdx >= 0 ? currentIdx : planned.length,
       totalSteps: planned.length,
       stageName: reviewStageLabel(l10n, stage),
-      nextStepName: nextStepName,
       isLastStep: isLast,
     );
   }
@@ -411,7 +395,6 @@ class _ReviewDifficultPracticeScreenState
       stepIndex: stepCtx.stepIndex,
       totalSteps: stepCtx.totalSteps,
       stageName: stepCtx.stageName,
-      nextStepName: stepCtx.nextStepName,
       isLastStep: stepCtx.isLastStep,
     );
 
@@ -426,7 +409,7 @@ class _ReviewDifficultPracticeScreenState
       'ReviewDifficultPracticeScreen',
       '完成弹窗选择 audio=${widget.audioItemId} '
           'action=${result.action.name} stage=${stepCtx.stageName} '
-          'nextStep=${stepCtx.nextStepName ?? 'none'}',
+          'isLastStep=${stepCtx.isLastStep}',
     );
 
     // 用户确认后：清除断点 + 标记完成
@@ -453,12 +436,7 @@ class _ReviewDifficultPracticeScreenState
     await ref.read(learningSessionProvider.notifier).exitLearningMode();
     if (!mounted) return;
 
-    if (result.action == StepCompleteAction.continueNext &&
-        stepCtx.nextStepName != null) {
-      context.pop(PracticeCompletionResult.continueNext);
-    } else {
-      context.pop(PracticeCompletionResult.completed);
-    }
+    context.pop(PracticeCompletionResult.completed);
   }
 
   @override
@@ -1091,15 +1069,3 @@ bool _isAutoBlindInterval(ReviewDifficultPracticeState state) =>
 
 /// 统一显示速度标签：始终保留一位小数。
 String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);
-
-/// 子步骤本地化名称
-String _getSubStageName(SubStageType type, AppLocalizations l10n) =>
-    switch (type) {
-      SubStageType.blindListen => l10n.stepBlindListening,
-      SubStageType.intensiveListen => l10n.stepIntensiveListening,
-      SubStageType.listenAndRepeat => l10n.stepShadowing,
-      SubStageType.retell => l10n.stepRetelling,
-      SubStageType.reviewDifficultPractice => l10n.reviewDifficultPracticeTitle,
-      SubStageType.reviewRetellParagraph => l10n.stepRetelling,
-      SubStageType.reviewRetellSummary => l10n.stepRetelling,
-    };

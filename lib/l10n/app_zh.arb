@@ -629,6 +629,7 @@
   "listenAndRepeatScopeLabel": "跟读范围",
   "listenAndRepeatScopeFullText": "全文",
   "listenAndRepeatScopeDifficultOnly": "仅收藏",
+  "listenAndRepeatNoDifficultYetHint": "还没有难句。建议先完成「逐句精听」标记难句，或把跟读范围改为「全文」。",
   "listenAndRepeatNoSavedSentencesNoNeed": "没有收藏句",
   "listenAndRepeatBriefingSentenceCount": "{count} 句",
   "@listenAndRepeatBriefingSentenceCount": {

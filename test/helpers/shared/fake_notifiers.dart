@@ -681,6 +681,32 @@ class FakeLearningProgressNotifier extends LearningProgressNotifier {
   }
 
   @override
+  Future<bool> selectSubStage(
+    String audioItemId,
+    LearningStage stage,
+    SubStageType subStage,
+  ) async {
+    // 与真实实现同守卫，仅省去持久化：把当前子步骤指向用户点选的步骤。
+    final progress = state.progressMap[audioItemId];
+    if (progress == null) return false;
+    final canStart = progress.canStartSubStage(
+      stage,
+      subStage,
+      LearningPlan.standard(stagePlanVersions: progress.planVersionsByStage),
+      state.completionsFor(audioItemId),
+      ref.read(nowProvider)(),
+    );
+    if (!canStart) return false;
+    final newMap = Map<String, LearningProgress>.from(state.progressMap);
+    newMap[audioItemId] = progress.copyWith(
+      currentSubStage: subStage,
+      updatedAt: DateTime.now(),
+    );
+    state = state.copyWith(progressMap: newMap);
+    return true;
+  }
+
+  @override
   Future<void> unlockCurrentReview(String audioItemId) async {
     // 与真实实现同守卫，仅省去持久化：写 manualUnlockAt 解除当前轮时间锁。
     final progress = state.progressMap[audioItemId];

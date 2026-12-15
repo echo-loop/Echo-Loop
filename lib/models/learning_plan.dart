@@ -155,19 +155,4 @@ class LearningPlan {
 
   /// 全部 planned 子步骤计数（跨所有阶段，用作进度比例分母）。
   int get totalPlannedCount => _stages.values.fold(0, (s, l) => s + l.length);
-
-  /// 找当前阶段 plan 内 [currentSubStage] 之后的下一个 planned 子步骤。
-  ///
-  /// - 当前阶段 plan 内有后续 → 返回 `(stage, nextSubStage)`
-  /// - 当前是 plan 末尾、不在 plan、或阶段 plan 空 → 返回 `null`
-  ({LearningStage stage, SubStageType subStage})? nextPlannedAfter(
-    LearningStage currentStage,
-    SubStageType currentSubStage,
-  ) {
-    final planned = subStagesFor(currentStage);
-    final idx = planned.indexOf(currentSubStage);
-    if (idx < 0) return null;
-    if (idx + 1 >= planned.length) return null;
-    return (stage: currentStage, subStage: planned[idx + 1]);
-  }
 }

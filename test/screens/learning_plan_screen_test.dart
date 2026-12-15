@@ -1347,6 +1347,81 @@ void main() {
       expect(find.text('Start Practicing'), findsOneWidget);
     });
 
+    testWidgets('当前大阶段内未处理的非当前步骤可直接点选开始（大阶段内不限顺序）', (tester) async {
+      final progressState = LearningProgressState(
+        progressMap: {
+          'test-1': LearningProgress(
+            audioItemId: 'test-1',
+            currentStage: LearningStage.firstLearn,
+            currentSubStage: SubStageType.intensiveListen,
+            updatedAt: DateTime(2026, 5, 1),
+          ),
+        },
+      );
+
+      await tester.pumpWidget(createTestWidget(progressState: progressState));
+      await tester.pumpAndSettle();
+
+      // 精听尚未完成，直接点第 3 步「全文盲听」。
+      final blindListenStep = find.text('Listen without subtitles');
+      await tester.ensureVisible(blindListenStep);
+      await tester.pumpAndSettle();
+      await tester.tap(blindListenStep);
+      await tester.pumpAndSettle();
+
+      // 弹出盲听段落选择弹窗，且当前任务已切换为盲听。
+      expect(find.text('Start Practicing'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LearningPlanScreen)),
+      );
+      expect(
+        container
+            .read(learningProgressProvider)
+            .progressMap['test-1']!
+            .currentSubStage,
+        SubStageType.blindListen,
+      );
+    });
+
+    testWidgets('未解锁的复习轮次步骤不可点选', (tester) async {
+      final now = DateTime(2026, 5, 1, 10);
+      final progressState = LearningProgressState(
+        progressMap: {
+          'test-1': LearningProgress(
+            audioItemId: 'test-1',
+            currentStage: LearningStage.review0,
+            currentSubStage: SubStageType.reviewDifficultPractice,
+            lastStageCompletedAt: now,
+            updatedAt: now,
+          ),
+        },
+      );
+
+      await tester.pumpWidget(
+        createTestWidget(progressState: progressState, fixedNow: now),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LearningPlanScreen)),
+      );
+      // review0 第 2 步「全文盲听」，未到解锁时间 → 点击不切换任务、不弹窗
+      final reviewBlindListenStep = find.text('Listen without subtitles').last;
+      await tester.ensureVisible(reviewBlindListenStep);
+      await tester.pumpAndSettle();
+      await tester.tap(reviewBlindListenStep, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Start Practicing'), findsNothing);
+      expect(
+        container
+            .read(learningProgressProvider)
+            .progressMap['test-1']!
+            .currentSubStage,
+        SubStageType.reviewDifficultPractice,
+      );
+    });
+
     testWidgets('无字幕时点击当前步骤卡片无反应', (tester) async {
       final progressState = LearningProgressState(
         progressMap: {
@@ -1635,22 +1710,6 @@ void main() {
       // 应弹出盲听段落选择弹窗，并保留步骤标签。
       expect(find.text('Listen without subtitles'), findsAtLeast(1));
       expect(find.text('Start Practicing'), findsOneWidget);
-    });
-
-    testWidgets('未完成盲听步骤不可点击', (tester) async {
-      await tester.pumpWidget(createTestWidget());
-      await tester.pumpAndSettle();
-
-      // 盲听步骤是当前步骤（未完成），点击不应弹出简报弹窗
-      final blindListeningCard = find.ancestor(
-        of: find.text('Listen without subtitles').first,
-        matching: find.byType(InkWell),
-      );
-      await tester.tap(blindListeningCard.first);
-      await tester.pumpAndSettle();
-
-      // 不应弹出简报弹窗（因为没有 onTap），步骤标签仍可见但不会多出弹窗标题
-      expect(find.text('Listen without subtitles'), findsOneWidget);
     });
 
     testWidgets('过去阶段跳过的复述可点击进入自由练习（重开复述后补做）', (tester) async {

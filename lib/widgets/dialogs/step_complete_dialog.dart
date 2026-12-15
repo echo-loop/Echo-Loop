@@ -8,10 +8,9 @@
 /// 3. 自定义鼓励语（可选，居中）
 /// 4. 底部操作按钮
 ///
-/// 按钮布局根据上下文分三种情况：
-/// 1. 有下一步可继续：[完成] [继续]
-/// 2. 末步骤：[完成首次学习/复习]（全宽）
-/// 3. 非末步骤但下一步不可用：[完成]（全宽）
+/// 按钮布局根据上下文分两种情况（完成后统一回到计划页，由用户自选下一项）：
+/// 1. 大阶段最后一个未处理步骤：[完成首次学习/复习]（全宽）
+/// 2. 其余步骤：[完成]（全宽）
 ///
 /// 使用 [showDialog] + `useRootNavigator: true` 显示弹窗，
 /// 弹窗挂到 root Navigator，与 GoRouter 路由栈隔离。
@@ -19,15 +18,13 @@
 library;
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import 'completion_dialog_parts.dart';
 
 /// 用户在完成对话框中的选择
 enum StepCompleteAction {
-  /// 继续下一步
-  continueNext,
-
   /// 完成当前步骤，返回计划页
   back,
 }
@@ -51,8 +48,7 @@ typedef StepCompleteStat = CompletionStat;
 /// [stepIndex] 当前完成的步骤序号（0-based），null 表示不显示步骤进度。
 /// [totalSteps] 当前阶段总步骤数。
 /// [stageName] 当前阶段名称（如"首次学习"）。
-/// [nextStepName] 下一步名称（null 表示下一步不可用或不存在）。
-/// [isLastStep] 是否为当前阶段的最后一步。
+/// [isLastStep] 完成后是否即完成当前大阶段（最后一个未处理步骤）。
 Future<StepCompleteResult?> showStepCompleteDialog({
   required BuildContext context,
   required String title,
@@ -61,7 +57,6 @@ Future<StepCompleteResult?> showStepCompleteDialog({
   int? stepIndex,
   int? totalSteps,
   String? stageName,
-  String? nextStepName,
   bool isLastStep = false,
 }) {
   return showDialog<StepCompleteResult>(
@@ -76,7 +71,6 @@ Future<StepCompleteResult?> showStepCompleteDialog({
       stepIndex: stepIndex,
       totalSteps: totalSteps,
       stageName: stageName,
-      nextStepName: nextStepName,
       isLastStep: isLastStep,
     ),
   );
@@ -102,10 +96,7 @@ class StepCompleteDialog extends StatefulWidget {
   /// 阶段名称
   final String? stageName;
 
-  /// 下一步名称（null = 不可用）
-  final String? nextStepName;
-
-  /// 是否为最后一步
+  /// 完成后是否即完成当前大阶段
   final bool isLastStep;
 
   /// 结果回调
@@ -120,7 +111,6 @@ class StepCompleteDialog extends StatefulWidget {
     this.stepIndex,
     this.totalSteps,
     this.stageName,
-    this.nextStepName,
     this.isLastStep = false,
   });
 
@@ -216,38 +206,12 @@ class _StepCompleteDialogState extends State<StepCompleteDialog> {
 
   /// 构建底部操作按钮
   ///
-  /// 三种情况：
-  /// 1. 有下一步可继续：[完成 Outlined] [继续 Filled] 同一行
-  /// 2. 末步骤：[完成首次学习/复习 Filled]（全宽）
-  /// 3. 非末步骤但下一步不可用：[完成 Filled]（全宽）
+  /// 两种情况：
+  /// 1. 大阶段最后一个未处理步骤：[完成首次学习/复习 Filled]（全宽）
+  /// 2. 其余步骤：[完成 Filled]（全宽）
   List<Widget> _buildActions(BuildContext context, AppLocalizations l10n) {
-    if (widget.nextStepName != null) {
-      // 情况 1：有下一步可继续
-      return [
-        Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: OutlinedButton(
-                onPressed: () =>
-                    widget.onResult((action: StepCompleteAction.back)),
-                child: Text(l10n.done),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.s),
-            Expanded(
-              flex: 3,
-              child: FilledButton(
-                onPressed: () =>
-                    widget.onResult((action: StepCompleteAction.continueNext)),
-                child: Text(l10n.continueButton),
-              ),
-            ),
-          ],
-        ),
-      ];
-    } else if (widget.isLastStep) {
-      // 情况 2：末步骤
+    if (widget.isLastStep) {
+      // 情况 1：大阶段最后一个未处理步骤
       final l10nCtx = AppLocalizations.of(context)!;
       final isFirstStudy = widget.stageName == l10nCtx.firstStudy;
       final completeText = isFirstStudy
@@ -264,7 +228,7 @@ class _StepCompleteDialogState extends State<StepCompleteDialog> {
         ),
       ];
     } else {
-      // 情况 3：非末步骤但下一步不可用
+      // 情况 2：其余步骤
       return [
         SizedBox(
           width: double.infinity,

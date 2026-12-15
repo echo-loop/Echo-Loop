@@ -7,6 +7,7 @@ import 'package:echo_loop/database/daos/learning_progress_dao.dart';
 import 'package:echo_loop/database/daos/stage_completion_dao.dart';
 import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/models/learning_plan.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
@@ -174,6 +175,31 @@ class _TestLearningSettingsNotifier extends Notifier<LearningSettings>
   }
 }
 
+/// 未显式给出完成记录时，按「线性学习历史」补齐：当前大阶段计划中排在
+/// currentSubStage 之前、且未跳过的子步骤视为已完成。
+///
+/// 大阶段内可乱序完成后，推进以真实完成记录为准；旧用例只构造了进度指针，
+/// 用此夹具还原「前序步骤都已做完」的前提。
+LearningProgressState withLinearHistory(LearningProgressState state) {
+  if (state.completionsByAudio.isNotEmpty) return state;
+  final completions = <String, Set<String>>{};
+  for (final entry in state.progressMap.entries) {
+    final progress = entry.value;
+    final planned = LearningPlan.standard(
+      stagePlanVersions: progress.planVersionsByStage,
+    ).subStagesFor(progress.currentStage);
+    final currentIdx = planned.indexOf(progress.currentSubStage);
+    if (currentIdx <= 0) continue;
+    final keys = planned
+        .take(currentIdx)
+        .map((sub) => '${progress.currentStage.key}:${sub.key}')
+        .where((key) => !progress.skippedSubStageKeys.contains(key))
+        .toSet();
+    if (keys.isNotEmpty) completions[entry.key] = keys;
+  }
+  return state.copyWith(completionsByAudio: completions);
+}
+
 void main() {
   late MockLearningProgressDao mockDao;
   late MockStageCompletionDao mockStageCompletionDao;
@@ -241,7 +267,7 @@ void main() {
     final container = ProviderContainer(
       overrides: dedupeOverrides([
         learningProgressProvider.overrideWith(
-          () => _TestLearningProgressNotifier(initialState),
+          () => _TestLearningProgressNotifier(withLinearHistory(initialState)),
         ),
         learningProgressDaoProvider.overrideWithValue(mockDao),
         stageCompletionDaoProvider.overrideWithValue(mockStageCompletionDao),
@@ -559,6 +585,7 @@ void main() {
         lastStageCompletedAt: completedAt,
         currentStageStartedAt: now,
         updatedAt: now,
+        planVersionsByStage: const {LearningStage.review28: 1},
       );
 
       final container = createContainer(
@@ -741,6 +768,8 @@ void main() {
         difficultPracticeSentenceIndex: 4,
         retellSentenceIndex: 6,
         updatedAt: now,
+        // 段落复述只在 v1 review1 计划内
+        planVersionsByStage: const {LearningStage.review1: 1},
       );
 
       final container = createContainer(
@@ -1041,7 +1070,7 @@ void main() {
   // ========== Group 1b: skipCurrentSubStage — 手动跳过护栏 ==========
 
   group('skipCurrentSubStage', () {
-    test('首次学习(v2) 入口精听不可跳过：无操作', () async {
+    test('首次学习(v2) 入口精听也可跳过：无难句时连带跳过跟读 → blindListen', () async {
       final now = DateTime(2026, 3, 1, 10, 0);
       final progress = LearningProgress(
         audioItemId: 'a1',
@@ -1059,10 +1088,12 @@ void main() {
       await notifier(container).skipCurrentSubStage('a1');
 
       final after = readProgress(container, 'a1')!;
-      // 位置不变，且未写入跳过集合
       expect(after.currentStage, LearningStage.firstLearn);
-      expect(after.currentSubStage, SubStageType.intensiveListen);
-      expect(after.skippedSubStageKeys, isEmpty);
+      expect(after.currentSubStage, SubStageType.blindListen);
+      expect(after.skippedSubStageKeys, {
+        'firstLearn:intensiveListen',
+        'firstLearn:listenAndRepeat',
+      });
     });
 
     test('首次学习(v2) 盲听可跳过：blindListen → retell', () async {
@@ -1677,6 +1708,8 @@ void main() {
         lastStageCompletedAt: completedAt,
         currentStageStartedAt: now,
         updatedAt: now,
+        // 段落复述只在 v1 review0 计划内
+        planVersionsByStage: const {LearningStage.review0: 1},
       );
 
       final container = createContainer(
@@ -1705,6 +1738,8 @@ void main() {
         lastStageCompletedAt: completedAt,
         currentStageStartedAt: now,
         updatedAt: now,
+        // 全文复述只在 v1 review28 计划内
+        planVersionsByStage: const {LearningStage.review28: 1},
       );
 
       final container = createContainer(
@@ -1756,6 +1791,7 @@ void main() {
         lastStageCompletedAt: now.subtract(const Duration(days: 2)),
         currentStageStartedAt: now,
         updatedAt: now,
+        planVersionsByStage: const {LearningStage.review1: 1},
       );
       final nonRetellProgress = LearningProgress(
         audioItemId: 'a3',
@@ -2589,6 +2625,141 @@ void main() {
 
       expect(result, DifficultyLevel.medium);
       verifyNever(() => mockDao.upsert(any()));
+    });
+  });
+
+  // ========== 大阶段内乱序完成 ==========
+  group('大阶段内乱序完成', () {
+    final now = DateTime(2026, 3, 1, 10, 0);
+
+    LearningProgress firstLearnAt(SubStageType subStage) => LearningProgress(
+      audioItemId: 'a1',
+      currentStage: LearningStage.firstLearn,
+      currentSubStage: subStage,
+      currentStageStartedAt: now,
+      updatedAt: now,
+    );
+
+    test('点选后续步骤并完成：只记该步完成，指针回到第一个未处理步骤，不进入下一阶段', () async {
+      final container = createContainer(
+        LearningProgressState(
+          progressMap: {'a1': firstLearnAt(SubStageType.intensiveListen)},
+        ),
+        nowGetter: () => now,
+      );
+
+      final isSelected = await notifier(container)
+          .selectSubStage('a1', LearningStage.firstLearn, SubStageType.retell);
+      expect(isSelected, isTrue);
+      expect(
+        readProgress(container, 'a1')!.currentSubStage,
+        SubStageType.retell,
+      );
+
+      await notifier(container).completeCurrentSubStage('a1');
+
+      final after = readProgress(container, 'a1')!;
+      expect(after.currentStage, LearningStage.firstLearn);
+      expect(after.currentSubStage, SubStageType.intensiveListen);
+      expect(container.read(learningProgressProvider).completionsFor('a1'), {
+        'firstLearn:retell',
+      });
+      // 指针回到入口步骤，但已有完成记录 → 仍视为已开始
+      expect(after.isStarted, isFalse);
+      expect(container.read(learningProgressProvider).isStarted('a1'), isTrue);
+    });
+
+    test('大阶段内最后一个未处理步骤完成后才进入下一大阶段', () async {
+      final container = createContainer(
+        LearningProgressState(
+          progressMap: {'a1': firstLearnAt(SubStageType.intensiveListen)},
+          completionsByAudio: const {
+            'a1': {
+              'firstLearn:listenAndRepeat',
+              'firstLearn:blindListen',
+              'firstLearn:retell',
+            },
+          },
+        ),
+        nowGetter: () => now,
+      );
+
+      await notifier(container).completeCurrentSubStage('a1');
+
+      final after = readProgress(container, 'a1')!;
+      expect(after.currentStage, LearningStage.review0);
+      expect(after.firstLearnCompletedAt, isNotNull);
+    });
+
+    test('跳过点选的步骤后指针回到第一个未处理步骤', () async {
+      final container = createContainer(
+        LearningProgressState(
+          progressMap: {'a1': firstLearnAt(SubStageType.intensiveListen)},
+        ),
+        nowGetter: () => now,
+      );
+
+      await notifier(container).selectSubStage(
+        'a1',
+        LearningStage.firstLearn,
+        SubStageType.blindListen,
+      );
+      await notifier(container).skipCurrentSubStage('a1');
+
+      final after = readProgress(container, 'a1')!;
+      expect(after.currentStage, LearningStage.firstLearn);
+      expect(after.currentSubStage, SubStageType.intensiveListen);
+      expect(after.skippedSubStageKeys, {'firstLearn:blindListen'});
+    });
+
+    test('selectSubStage 拒绝已完成步骤、非当前阶段步骤和未解锁复习', () async {
+      final container = createContainer(
+        LearningProgressState(
+          progressMap: {'a1': firstLearnAt(SubStageType.listenAndRepeat)},
+          completionsByAudio: const {
+            'a1': {'firstLearn:intensiveListen'},
+          },
+        ),
+        nowGetter: () => now,
+      );
+
+      expect(
+        await notifier(container).selectSubStage(
+          'a1',
+          LearningStage.firstLearn,
+          SubStageType.intensiveListen,
+        ),
+        isFalse,
+      );
+      expect(
+        await notifier(
+          container,
+        ).selectSubStage('a1', LearningStage.review0, SubStageType.blindListen),
+        isFalse,
+      );
+      expect(
+        readProgress(container, 'a1')!.currentSubStage,
+        SubStageType.listenAndRepeat,
+      );
+
+      final lockedReview = LearningProgress(
+        audioItemId: 'a2',
+        currentStage: LearningStage.review0,
+        currentSubStage: SubStageType.reviewDifficultPractice,
+        lastStageCompletedAt: now,
+        currentStageStartedAt: now,
+        updatedAt: now,
+      );
+      final lockedContainer = createContainer(
+        LearningProgressState(progressMap: {'a2': lockedReview}),
+        nowGetter: () => now,
+      );
+      expect(
+        await notifier(
+          lockedContainer,
+        ).selectSubStage('a2', LearningStage.review0, SubStageType.blindListen),
+        isFalse,
+      );
     });
   });
 }

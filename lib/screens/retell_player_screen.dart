@@ -1214,7 +1214,8 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
   }
 
   /// 获取当前步骤的上下文信息（按 plan 派生）
-  ({int stepIndex, int totalSteps, String stageName}) _getStepContext() {
+  ({int stepIndex, int totalSteps, String stageName, bool isLastStep})
+  _getStepContext() {
     final l10n = AppLocalizations.of(context)!;
     final plan = ref.read(learningPlanForAudioProvider(widget.audioItemId));
     final progress = ref
@@ -1225,10 +1226,18 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
     final currentSub = progress?.currentSubStage ?? SubStageType.retell;
     final planned = plan.subStagesFor(stage);
     final currentIdx = planned.indexOf(currentSub);
+    // 大阶段内可乱序完成：复述不一定是最后一步，按未处理子步骤判断
+    final isLast =
+        progress?.isLastUnhandledSubStage(
+          plan,
+          ref.read(learningProgressProvider).completionsFor(widget.audioItemId),
+        ) ??
+        false;
     return (
       stepIndex: currentIdx >= 0 ? currentIdx : planned.length,
       totalSteps: planned.length,
       stageName: reviewStageLabel(l10n, stage),
+      isLastStep: isLast,
     );
   }
 
@@ -1312,10 +1321,16 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
       stepIndex: stepCtx.stepIndex,
       totalSteps: stepCtx.totalSteps,
       stageName: stepCtx.stageName,
-      isLastStep: true,
+      isLastStep: stepCtx.isLastStep,
     );
 
     _isShowingDialog = false;
+    AppLogger.log(
+      'RetellScreen',
+      '完成弹窗选择 audio=${widget.audioItemId} '
+          'action=${result?.action.name ?? 'dismissed'} '
+          'stage=${stepCtx.stageName} isLastStep=${stepCtx.isLastStep}',
+    );
     if (!mounted) return;
 
     await ref

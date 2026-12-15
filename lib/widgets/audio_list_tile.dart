@@ -736,7 +736,9 @@ class AudioListTile extends ConsumerWidget {
     final progressForMenu = ref.read(
       learningProgressProvider.select((s) => s.progressMap[audioItem.id]),
     );
-    final hasProgress = progressForMenu?.isStarted ?? false;
+    final hasProgress = ref
+        .read(learningProgressProvider)
+        .isStarted(audioItem.id);
     final isPausedForMenu = progressForMenu?.isPaused ?? false;
 
     // 社区合集音频：name / 字幕 / 合集归属 / 文件本体都由后端决定并在 sync 时回写，

@@ -221,34 +221,4 @@ void main() {
       expect(plan.totalPlannedCount, 4 + 2 + 2 + 3 * 4 + 3);
     });
   });
-
-  group('LearningPlan.nextPlannedAfter', () {
-    final plan = LearningPlan.standard();
-
-    test('当前阶段 plan 中间项 → 返回下一项', () {
-      final next = plan.nextPlannedAfter(
-        LearningStage.firstLearn,
-        SubStageType.intensiveListen,
-      );
-      expect(next, isNotNull);
-      expect(next!.stage, LearningStage.firstLearn);
-      expect(next.subStage, SubStageType.listenAndRepeat);
-    });
-
-    test('当前阶段 plan 末尾 → 返回 null（不跨阶段引导）', () {
-      final next = plan.nextPlannedAfter(
-        LearningStage.firstLearn,
-        SubStageType.retell,
-      );
-      expect(next, isNull);
-    });
-
-    test('review1 v2 plan 中间项 → 全文盲听', () {
-      final next = plan.nextPlannedAfter(
-        LearningStage.review1,
-        SubStageType.reviewDifficultPractice,
-      );
-      expect(next?.subStage, SubStageType.blindListen);
-    });
-  });
 }

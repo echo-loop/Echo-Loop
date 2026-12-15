@@ -263,9 +263,9 @@ void intensiveListenTests() {
       expect(find.text('Intensive Listening Complete'), findsOneWidget);
       // v2：精听是第 1 步
       expect(find.textContaining('1/4'), findsOneWidget);
-      // 精听后的步骤（listenAndRepeat）有播放器，显示"完成"和"继续"两个按钮
+      // 完成后统一回计划页，由用户自选下一项：只有"完成"，没有"继续"
       expect(find.text('Done'), findsOneWidget);
-      expect(find.textContaining('Continue'), findsOneWidget);
+      expect(find.textContaining('Continue'), findsNothing);
     });
 
     testWidgets('精听中退出保存断点', (tester) async {
