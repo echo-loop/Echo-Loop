@@ -309,12 +309,23 @@ class SyncManager {
     }
     for (final handler in _handlers.values) {
       if (deferred.contains(handler.entityType)) continue;
-      await handler.project(
-        scope,
-        records.values
-            .where((record) => record.entityType == handler.entityType)
-            .toList(growable: false),
-      );
+      final handlerRecords = records.values
+          .where((record) => record.entityType == handler.entityType)
+          .toList(growable: false);
+      try {
+        await handler.project(scope, handlerRecords);
+      } on FormatException catch (error) {
+        final unsentCount = pending
+            .where((entry) => entry.firstSentAt == null)
+            .length;
+        _log(
+          '同步投影失败 event=projection_failed phase=post_pull '
+          'entityType=${handler.entityType} records=${handlerRecords.length} '
+          'pending=${pending.length} unsent=$unsentCount pushForCycle=not_reached '
+          'errorType=${error.runtimeType} detail=${error.message}',
+        );
+        rethrow;
+      }
     }
   }
 

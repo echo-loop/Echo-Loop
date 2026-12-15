@@ -236,10 +236,17 @@ final class StudyTimeSyncRegistration {
     final rows = <StudyTimeOwnerRow>[];
     for (final record in records) {
       if (record.deleted) continue;
-      final data = StudyTimeSyncData.decode(
-        entityType,
-        syncPayloadOf(record.data),
-      );
+      final StudyTimeSyncData data;
+      try {
+        data = StudyTimeSyncData.decode(entityType, syncPayloadOf(record.data));
+      } on FormatException catch (error) {
+        _log(
+          'event=projection_decode_failed entityType=$entityType '
+          'source=authoritative_projection serverVersion=${record.serverVersion} '
+          'detail=${error.message}',
+        );
+        rethrow;
+      }
       if (data.clientId == scope.clientId ||
           data.clientId == studyTimeLocalOwner) {
         continue;

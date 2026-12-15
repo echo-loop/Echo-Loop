@@ -93,7 +93,8 @@ final class StudyTimeSyncData {
         newWords: row.stage == null ? row.newWords : 0,
       );
 
-  /// 严格解码：字段必须齐全且不能有未知字段。
+  /// 解码同步载荷：基础字段必须齐全且不能有未知字段。
+  /// 每日词数在旧版本载荷中不存在，缺失时按零兼容。
   factory StudyTimeSyncData.decode(
     String entityType,
     Map<String, Object?> payload,
@@ -103,14 +104,20 @@ final class StudyTimeSyncData {
       studyTimeStageDayEntityType => true,
       _ => throw const FormatException('未知学习时长实体'),
     };
-    final expected = {
-      ..._dayFields,
+    final requiredFields = {..._dayFields, if (isStage) 'stage'};
+    final actual = payload.keys.toSet();
+    final allowedFields = {
+      ...requiredFields,
       if (!isStage) ..._dailyWordCountFields,
-      if (isStage) 'stage',
     };
-    if (payload.length != expected.length ||
-        !payload.keys.every(expected.contains)) {
-      throw const FormatException('学习时长字段不完整或包含未知字段');
+    final missing = requiredFields.difference(actual).toList()..sort();
+    final unexpected = actual.difference(allowedFields).toList()..sort();
+    if (missing.isNotEmpty || unexpected.isNotEmpty) {
+      throw FormatException(
+        '学习时长同步字段不匹配 entityType=$entityType '
+        'missingFields=${missing.isEmpty ? 'none' : missing.join(',')} '
+        'unexpectedFields=${unexpected.isEmpty ? 'none' : unexpected.join(',')}',
+      );
     }
     return StudyTimeSyncData(
       clientId: syncClientId(payload['clientId']),
@@ -119,9 +126,15 @@ final class StudyTimeSyncData {
       studyTimeMs: syncInteger(payload['studyTimeMs']),
       inputTimeMs: syncInteger(payload['inputTimeMs']),
       outputTimeMs: syncInteger(payload['outputTimeMs']),
-      inputWords: isStage ? 0 : syncInteger(payload['inputWords']),
-      outputWords: isStage ? 0 : syncInteger(payload['outputWords']),
-      newWords: isStage ? 0 : syncInteger(payload['newWords']),
+      inputWords: isStage || !payload.containsKey('inputWords')
+          ? 0
+          : syncInteger(payload['inputWords']),
+      outputWords: isStage || !payload.containsKey('outputWords')
+          ? 0
+          : syncInteger(payload['outputWords']),
+      newWords: isStage || !payload.containsKey('newWords')
+          ? 0
+          : syncInteger(payload['newWords']),
     );
   }
 

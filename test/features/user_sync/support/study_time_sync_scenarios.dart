@@ -73,6 +73,38 @@ void studyTimeSyncScenarios() {
       expect(logs.count('cycle_failed'), 0, reason: logs.describe());
     });
 
+    test('旧的每日统计记录缺少词数时仍可投影并继续上传', () async {
+      server.applyRemoteData(
+        studyTimeDayEntityType,
+        'legacy-device/2026-12-02',
+        {
+          'clientId': 'legacy-device',
+          'localDate': '2026-12-02',
+          'studyTimeMs': 18000,
+          'inputTimeMs': 6000,
+          'outputTimeMs': 12000,
+        },
+      );
+      final a = await device('A');
+      await a.study(_day, StudyStage.retell, milliseconds: 7000);
+
+      await a.start();
+      await a.sync();
+
+      expect(await a.dailyTotal(_day), 25000);
+      final projected = await a.database.dailyStudyRecordDao.getByDate(_day);
+      expect(projected!.inputWords, 0);
+      expect(projected.outputWords, 0);
+      expect(projected.newWords, 0);
+      expect(await a.pendingCount(), 0);
+      final clientId = await a.clientId();
+      expect(
+        server.dataOf(studyTimeDayEntityType, '$clientId/2026-12-02'),
+        containsPair('studyTimeMs', 7000),
+      );
+      expect(logs.count('projection_decode_failed'), 0);
+    });
+
     test('两台设备各自学习，互相同步后每日与分阶段合计为两者之和', () async {
       final a = await device('A');
       final b = await device('B');

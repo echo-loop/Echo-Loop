@@ -124,16 +124,44 @@ void main() {
     );
   });
 
-  test('每日统计词数往返编码并拒绝缺失、非整数、负数与超限值', () {
+  test('每日统计词数往返编码并兼容旧载荷缺失词数', () {
     final data = StudyTimeSyncData.decode(studyTimeDayEntityType, dayPayload());
     expect(data.toData(), dayPayload());
     expect(data.toOwnerRow().newWords, 3);
 
+    final legacyPayload = dayPayload()
+      ..remove('inputWords')
+      ..remove('outputWords')
+      ..remove('newWords');
+    final legacyData = StudyTimeSyncData.decode(
+      studyTimeDayEntityType,
+      legacyPayload,
+    );
+    expect(legacyData.inputWords, 0);
+    expect(legacyData.outputWords, 0);
+    expect(legacyData.newWords, 0);
+    expect(legacyData.toData(), {
+      ...legacyPayload,
+      'inputWords': 0,
+      'outputWords': 0,
+      'newWords': 0,
+    });
+
+    final partiallyUpgradedPayload = dayPayload()..remove('newWords');
+    final partiallyUpgradedData = StudyTimeSyncData.decode(
+      studyTimeDayEntityType,
+      partiallyUpgradedPayload,
+    );
+    expect(partiallyUpgradedData.inputWords, 12);
+    expect(partiallyUpgradedData.outputWords, 4);
+    expect(partiallyUpgradedData.newWords, 0);
+
     for (final payload in [
-      {...dayPayload()}..remove('newWords'),
       dayPayload(inputWords: -1),
       dayPayload(outputWords: 1.5),
       dayPayload(newWords: maxStudyWordCountPerDay + 1),
+      {...dayPayload()}..remove('studyTimeMs'),
+      {...dayPayload(), 'extra': 1},
     ]) {
       expect(
         () => StudyTimeSyncData.decode(studyTimeDayEntityType, payload),
