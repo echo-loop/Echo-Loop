@@ -11,6 +11,7 @@ import '../features/remote_config/remote_config_providers.dart';
 import '../features/remote_config/study_tab_banner.dart';
 import '../features/study_tab_banner/study_tab_banner_dismissals.dart';
 import '../features/usage/usage_providers.dart';
+import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../services/runtime_endpoint_router.dart';
 import '../database/daos/stage_completion_dao.dart';
 import '../database/enums.dart';
@@ -173,7 +174,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       flows: flows,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(l10n.studyTasks),
+          title: UserSyncShortcutTitle(title: l10n.studyTasks),
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.s),

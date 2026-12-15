@@ -16,6 +16,7 @@ import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
+import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../database/app_database.dart';
 import '../database/daos/bookmark_dao.dart';
 import '../database/providers.dart';
@@ -407,7 +408,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
       child: Scaffold(
         appBar: AppBar(
           actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
-          title: Text(l10n.favorites),
+          title: UserSyncShortcutTitle(title: l10n.favorites),
           actions: [
             IconButton(
               key: const Key('favorites-statistics'),

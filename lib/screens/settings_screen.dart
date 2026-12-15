@@ -116,7 +116,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settingsController = ref.read(appSettingsProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settings)),
+      appBar: AppBar(title: UserSyncShortcutTitle(title: l10n.profile)),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.m),
         children: [
