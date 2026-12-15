@@ -18,6 +18,21 @@ void main() {
     'outputTimeMs': 500,
   };
 
+  Map<String, Object?> dayPayload({
+    Object? inputWords = 12,
+    Object? outputWords = 4,
+    Object? newWords = 3,
+  }) => {
+    'clientId': 'client-a',
+    'localDate': '2026-12-02',
+    'studyTimeMs': 1000,
+    'inputTimeMs': 500,
+    'outputTimeMs': 500,
+    'inputWords': inputWords,
+    'outputWords': outputWords,
+    'newWords': newWords,
+  };
+
   test('阶段白名单与 StudyStage 枚举名一一对应，与服务端约定的列表一致', () {
     expect(StudyStage.values.map((stage) => stage.name), [
       'blindListen',
@@ -44,6 +59,9 @@ void main() {
         studyTimeMilliseconds: 3000,
         inputTimeMilliseconds: 2000,
         outputTimeMilliseconds: 1000,
+        inputWords: 24,
+        outputWords: 3,
+        newWords: 7,
       ),
     );
     expect(day.entityType, studyTimeDayEntityType);
@@ -54,6 +72,9 @@ void main() {
       'studyTimeMs': 3000,
       'inputTimeMs': 2000,
       'outputTimeMs': 1000,
+      'inputWords': 24,
+      'outputWords': 3,
+      'newWords': 7,
     });
     final stage = StudyTimeSyncData.decode(
       studyTimeStageDayEntityType,
@@ -101,5 +122,31 @@ void main() {
       ).studyTimeMs,
       maxStudyTimeDayMilliseconds,
     );
+  });
+
+  test('每日统计词数往返编码并拒绝缺失、非整数、负数与超限值', () {
+    final data = StudyTimeSyncData.decode(studyTimeDayEntityType, dayPayload());
+    expect(data.toData(), dayPayload());
+    expect(data.toOwnerRow().newWords, 3);
+
+    for (final payload in [
+      {...dayPayload()}..remove('newWords'),
+      dayPayload(inputWords: -1),
+      dayPayload(outputWords: 1.5),
+      dayPayload(newWords: maxStudyWordCountPerDay + 1),
+    ]) {
+      expect(
+        () => StudyTimeSyncData.decode(studyTimeDayEntityType, payload),
+        throwsFormatException,
+        reason: '$payload',
+      );
+    }
+
+    final stage = StudyTimeSyncData.decode(
+      studyTimeStageDayEntityType,
+      stagePayload(),
+    );
+    expect(stage.inputWords, 0);
+    expect(stage.newWords, 0);
   });
 }

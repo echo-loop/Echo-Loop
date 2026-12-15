@@ -12,6 +12,7 @@ const studyTimeEntityTypes = {
 
 /// 单日单项时长上限：48 小时（毫秒），与服务端校验一致。
 const maxStudyTimeDayMilliseconds = 172800000;
+const maxStudyWordCountPerDay = 1000000;
 
 const _dayFields = {
   'clientId',
@@ -20,6 +21,8 @@ const _dayFields = {
   'inputTimeMs',
   'outputTimeMs',
 };
+
+const _dailyWordCountFields = {'inputWords', 'outputWords', 'newWords'};
 
 final _localDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
@@ -60,10 +63,18 @@ final class StudyTimeSyncData {
     required this.studyTimeMs,
     required this.inputTimeMs,
     required this.outputTimeMs,
+    this.inputWords = 0,
+    this.outputWords = 0,
+    this.newWords = 0,
   }) : clientId = syncClientId(clientId) {
     for (final value in [studyTimeMs, inputTimeMs, outputTimeMs]) {
       if (value < 0 || value > maxStudyTimeDayMilliseconds) {
         throw const FormatException('学习时长超出协议范围');
+      }
+    }
+    for (final value in [inputWords, outputWords, newWords]) {
+      if (value < 0 || value > maxStudyWordCountPerDay) {
+        throw const FormatException('每日词数超出协议范围');
       }
     }
   }
@@ -77,6 +88,9 @@ final class StudyTimeSyncData {
         studyTimeMs: row.studyTimeMilliseconds,
         inputTimeMs: row.inputTimeMilliseconds,
         outputTimeMs: row.outputTimeMilliseconds,
+        inputWords: row.stage == null ? row.inputWords : 0,
+        outputWords: row.stage == null ? row.outputWords : 0,
+        newWords: row.stage == null ? row.newWords : 0,
       );
 
   /// 严格解码：字段必须齐全且不能有未知字段。
@@ -89,7 +103,11 @@ final class StudyTimeSyncData {
       studyTimeStageDayEntityType => true,
       _ => throw const FormatException('未知学习时长实体'),
     };
-    final expected = {..._dayFields, if (isStage) 'stage'};
+    final expected = {
+      ..._dayFields,
+      if (!isStage) ..._dailyWordCountFields,
+      if (isStage) 'stage',
+    };
     if (payload.length != expected.length ||
         !payload.keys.every(expected.contains)) {
       throw const FormatException('学习时长字段不完整或包含未知字段');
@@ -101,6 +119,9 @@ final class StudyTimeSyncData {
       studyTimeMs: syncInteger(payload['studyTimeMs']),
       inputTimeMs: syncInteger(payload['inputTimeMs']),
       outputTimeMs: syncInteger(payload['outputTimeMs']),
+      inputWords: isStage ? 0 : syncInteger(payload['inputWords']),
+      outputWords: isStage ? 0 : syncInteger(payload['outputWords']),
+      newWords: isStage ? 0 : syncInteger(payload['newWords']),
     );
   }
 
@@ -112,6 +133,9 @@ final class StudyTimeSyncData {
   final int studyTimeMs;
   final int inputTimeMs;
   final int outputTimeMs;
+  final int inputWords;
+  final int outputWords;
+  final int newWords;
 
   String get entityType =>
       stage == null ? studyTimeDayEntityType : studyTimeStageDayEntityType;
@@ -130,6 +154,11 @@ final class StudyTimeSyncData {
     'studyTimeMs': studyTimeMs,
     'inputTimeMs': inputTimeMs,
     'outputTimeMs': outputTimeMs,
+    if (stage == null) ...{
+      'inputWords': inputWords,
+      'outputWords': outputWords,
+      'newWords': newWords,
+    },
   };
 
   StudyTimeOwnerRow toOwnerRow() => StudyTimeOwnerRow(
@@ -139,5 +168,8 @@ final class StudyTimeSyncData {
     studyTimeMilliseconds: studyTimeMs,
     inputTimeMilliseconds: inputTimeMs,
     outputTimeMilliseconds: outputTimeMs,
+    inputWords: inputWords,
+    outputWords: outputWords,
+    newWords: newWords,
   );
 }

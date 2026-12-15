@@ -74,6 +74,8 @@ void main() {
     int input = 0,
     int output = 0,
     int inputWords = 0,
+    int outputWords = 0,
+    Map<String, DateTime> wordForms = const {},
   }) => StudyStatisticsDelta(
     date: date,
     stage: stage,
@@ -81,6 +83,8 @@ void main() {
     inputTimeMilliseconds: input,
     outputTimeMilliseconds: output,
     inputWords: inputWords,
+    outputWords: outputWords,
+    wordForms: wordForms,
   );
 
   StudyTimeOwnerRow row(
@@ -90,6 +94,9 @@ void main() {
     int study = 0,
     int input = 0,
     int output = 0,
+    int inputWords = 0,
+    int outputWords = 0,
+    int newWords = 0,
   }) => StudyTimeOwnerRow(
     ownerId: owner,
     date: date,
@@ -97,6 +104,9 @@ void main() {
     studyTimeMilliseconds: study,
     inputTimeMilliseconds: input,
     outputTimeMilliseconds: output,
+    inputWords: inputWords,
+    outputWords: outputWords,
+    newWords: newWords,
   );
 
   Future<void> expectMatchesLegacy(_LegacyTotals legacy) async {
@@ -171,7 +181,16 @@ void main() {
       delta(day1, StudyStage.retell, study: 1000, input: 300, output: 200),
     );
     await dao.replaceOwnerRows([
-      row('client-b', day1, null, study: 5000, input: 4000, output: 0),
+      row(
+        'client-b',
+        day1,
+        null,
+        study: 5000,
+        input: 4000,
+        inputWords: 7,
+        outputWords: 4,
+        newWords: 3,
+      ),
       row('client-b', day1, StudyStage.retell, study: 2000, input: 1000),
       row('client-b', day1, StudyStage.freePlayer, study: 3000, input: 3000),
       row('client-b', day2, null, study: 700),
@@ -182,6 +201,9 @@ void main() {
     expect(total1!.studyTimeMilliseconds, 6000);
     expect(total1.inputTimeMilliseconds, 4300);
     expect(total1.outputTimeMilliseconds, 200);
+    expect(total1.inputWords, 7);
+    expect(total1.outputWords, 4);
+    expect(total1.newWords, 3);
     final stages1 = {
       for (final stage in await db.dailyStageStudyRecordDao.getByDate(day1))
         stage.stage: stage.studyTimeMilliseconds,
@@ -199,18 +221,48 @@ void main() {
     );
   });
 
-  test('只有词数的事件不创建拥有者行，词数与打卡仍写在每日行', () async {
+  test('只有词数的事件也写入拥有者总量行并通知同步端口', () async {
     final day = DateTime(2026, 12, 1);
     final ownership = _Ownership('client-a');
     await dao.applyDelta(
       delta(day, StudyStage.intensiveListen, inputWords: 12),
       ownership: ownership,
     );
-    expect(await db.select(db.studyTimeOwnerRecords).get(), isEmpty);
-    expect(ownership.notified, isEmpty);
+    final ownerRows = await dao.ownerRowsOf('client-a');
+    expect(ownerRows, hasLength(1));
+    expect(ownerRows.single.stage, isNull);
+    expect(ownerRows.single.inputWords, 12);
+    expect(ownership.notified, hasLength(1));
+    expect(ownership.notified.single.$2.single.inputWords, 12);
     final record = await db.dailyStudyRecordDao.getByDate(day);
     expect(record!.inputWords, 12);
     expect(record.studyTimeMilliseconds, 0);
+  });
+
+  test('词形仅首次插入时增加新词数，听说词数累计到设备总量行', () async {
+    final day = DateTime(2026, 12, 1);
+    final ownership = _Ownership('client-a');
+    final first = delta(
+      day,
+      StudyStage.intensiveListen,
+      inputWords: 2,
+      outputWords: 1,
+      wordForms: {
+        'hello': DateTime(2026, 12, 1),
+        'world': DateTime(2026, 12, 1),
+      },
+    );
+    await dao.applyDelta(first, ownership: ownership);
+    await dao.applyDelta(first, ownership: ownership);
+
+    final owner = (await dao.ownerRowsOf('client-a')).single;
+    final total = await db.dailyStudyRecordDao.getByDate(day);
+    expect(owner.inputWords, 4);
+    expect(owner.outputWords, 2);
+    expect(owner.newWords, 2);
+    expect(total!.inputWords, 4);
+    expect(total.outputWords, 2);
+    expect(total.newWords, 2);
   });
 
   test('写入通知当前拥有者变化后的整行（总量行与阶段行）', () async {
@@ -257,21 +309,28 @@ void main() {
 
   test('远端行整行替换：重复投递不变，旧值覆盖新值后以最后一次为准', () async {
     final day = DateTime(2026, 12, 1);
-    final first = [row('client-b', day, null, study: 1000)];
+    final first = [
+      row('client-b', day, null, study: 1000, inputWords: 3, newWords: 2),
+    ];
     expect(await dao.replaceOwnerRows(first), (rows: 1, days: 1));
     expect(await dao.replaceOwnerRows(first), (rows: 0, days: 0));
-    await dao.replaceOwnerRows([row('client-b', day, null, study: 4000)]);
+    await dao.replaceOwnerRows([
+      row('client-b', day, null, study: 4000, inputWords: 9, newWords: 6),
+    ]);
     expect(
       (await db.dailyStudyRecordDao.getByDate(day))!.studyTimeMilliseconds,
       4000,
     );
+    final total = await db.dailyStudyRecordDao.getByDate(day);
+    expect(total!.inputWords, 9);
+    expect(total.newWords, 6);
     await expectLater(
       dao.replaceOwnerRows([row('local', day, null, study: 1)]),
       throwsArgumentError,
     );
   });
 
-  test('拥有者行全部清空后再重算，每日时长归零而词数与打卡保留', () async {
+  test('拥有者行全部清空后再重算，云端投影替换每日词数而保留打卡', () async {
     final day = DateTime(2026, 12, 1);
     await dao.applyDelta(
       delta(day, StudyStage.retell, study: 60000, inputWords: 3),
@@ -282,7 +341,7 @@ void main() {
     await dao.replaceOwnerRows([row('client-b', day, null, study: 10)]);
     final record = await db.dailyStudyRecordDao.getByDate(day);
     expect(record!.studyTimeMilliseconds, 10);
-    expect(record.inputWords, 3);
+    expect(record.inputWords, 0);
     expect(record.checkedInGoalMinutes, 1);
     expect(
       (await db.dailyStageStudyRecordDao.getByDate(day))

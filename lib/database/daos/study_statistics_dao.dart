@@ -45,13 +45,12 @@ final class StudyStatisticsDelta {
 
 /// 学习统计唯一写入 DAO。
 ///
-/// [applyDelta] 把日总量、阶段时长和词形放进同一个 Drift transaction，
+/// [applyDelta] 把日总量、阶段时长、词数和词形放进同一个 Drift transaction，
 /// 任何一步失败都会回滚整个事件。时长毫秒字段是唯一业务真值，旧秒字段
 /// 仅由历史迁移保留，不在业务写入中读取或更新。
 ///
-/// 时长的真值是拥有者行（[StudyTimeOwnerRecords]）：写入只累加当前拥有者的行，
-/// 每日与分阶段表的时长列在同一事务中重算为各拥有者之和，因此多设备同步来的
-/// 时长与本机时长不会重复计算。输入/输出词数与打卡字段仍直接写每日表。
+/// 时长和可同步词数的真值是拥有者行（[StudyTimeOwnerRecords]）：写入只累加当前
+/// 拥有者的行，每日合计在同一事务中重算为各拥有者之和。词形和打卡字段仍本机保存。
 @DriftAccessor(
   tables: [
     DailyStudyRecords,
@@ -77,26 +76,37 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
 
     final date = _dateOnly(delta.date);
     await transaction(() async {
-      await _upsertDailyCounts(date, delta);
-      if (delta.hasStageDuration) {
+      final newWords = await _upsertWordForms(delta.wordForms);
+      if (ownership == null) {
+        await _upsertDailyCounts(date, delta, newWords);
+      }
+      if (delta.hasOwnerValues || newWords > 0) {
         final owner = await ownership?.currentOwner() ?? studyTimeLocalOwner;
         // 拥有者已绑定同步身份时，先把占位拥有者的遗留行并入（例如登录前的学习）。
         final merged = owner == studyTimeLocalOwner
             ? const <StudyTimeOwnerRow>[]
             : await _mergeOwnerRows(from: studyTimeLocalOwner, to: owner);
-        await _addToOwnerRow(owner, date, studyTimeTotalStage, delta);
-        await _addToOwnerRow(owner, date, delta.stage.name, delta);
+        await _addToOwnerRow(
+          owner,
+          date,
+          studyTimeTotalStage,
+          delta,
+          newWords: newWords,
+        );
+        if (delta.hasStageDuration) {
+          await _addToOwnerRow(owner, date, delta.stage.name, delta);
+        }
         await _recomputeTotals({date, for (final row in merged) row.date});
         if (ownership != null) {
-          final changed = await _ownerRowsAt(owner, {
+          final changedKeys = <(DateTime, StudyStage?)>{
             (date, null),
-            (date, delta.stage),
+            if (delta.hasStageDuration) (date, delta.stage),
             for (final row in merged) (row.date, row.stage),
-          });
+          };
+          final changed = await _ownerRowsAt(owner, changedKeys);
           await ownership.onOwnerRowsChanged(owner, changed);
         }
       }
-      await _upsertWordForms(delta.wordForms);
     });
   }
 
@@ -148,7 +158,7 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
           final date = _dateOnly(row.date);
           final key = _ownerKey(row.ownerId, date, _stageValue(row.stage));
           final current = existing[key];
-          if (current != null && current.hasSameDurations(row)) continue;
+          if (current != null && current.hasSameValues(row)) continue;
           await into(studyTimeOwnerRecords).insertOnConflictUpdate(
             StudyTimeOwnerRecordsCompanion.insert(
               ownerId: row.ownerId,
@@ -157,6 +167,9 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
               studyTimeMilliseconds: Value(row.studyTimeMilliseconds),
               inputTimeMilliseconds: Value(row.inputTimeMilliseconds),
               outputTimeMilliseconds: Value(row.outputTimeMilliseconds),
+              inputWords: Value(row.inputWords),
+              outputWords: Value(row.outputWords),
+              newWords: Value(row.newWords),
             ),
           );
           existing[key] = row;
@@ -176,7 +189,7 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
     if (existing.isNotEmpty) {
       throw StateError('已有学习时长拥有者行，不能再从合计生成');
     }
-    await customStatement(copyTotalsToLocalOwnerSql);
+    await customStatement(copyStatisticsToLocalOwnerSql);
     await customStatement(copyStageTotalsToLocalOwnerSql);
   });
 
@@ -208,20 +221,22 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
     return updatedRows > 0;
   }
 
-  /// 每日行的词数直接累加；时长列由 [_recomputeTotals] 按拥有者行重算。
+  /// 没有同步拥有者端口时保留旧行为；时长列仍由 [_recomputeTotals] 重算。
   Future<void> _upsertDailyCounts(
     DateTime date,
     StudyStatisticsDelta delta,
+    int newWords,
   ) async {
     await customStatement(
       '''
-      INSERT INTO daily_study_records (date, input_words, output_words)
-      VALUES (?, ?, ?)
+      INSERT INTO daily_study_records (date, input_words, output_words, new_words)
+      VALUES (?, ?, ?, ?)
       ON CONFLICT(date) DO UPDATE SET
         input_words = daily_study_records.input_words + excluded.input_words,
-        output_words = daily_study_records.output_words + excluded.output_words
+        output_words = daily_study_records.output_words + excluded.output_words,
+        new_words = daily_study_records.new_words + excluded.new_words
       ''',
-      [_seconds(date), delta.inputWords, delta.outputWords],
+      [_seconds(date), delta.inputWords, delta.outputWords, newWords],
     );
   }
 
@@ -229,8 +244,9 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
     String owner,
     DateTime date,
     String stage,
-    StudyStatisticsDelta delta,
-  ) async {
+    StudyStatisticsDelta delta, {
+    int newWords = 0,
+  }) async {
     await customStatement(
       '''
       INSERT INTO study_time_owner_records (
@@ -239,10 +255,13 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
         stage,
         study_time_milliseconds,
         input_time_milliseconds,
-        output_time_milliseconds
-      ) VALUES (?, ?, ?, ?, ?, ?)
+        output_time_milliseconds,
+        input_words,
+        output_words,
+        new_words
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(date, stage, owner_id) DO UPDATE SET
-        $_addOwnerDurations
+        $_addOwnerValues
       ''',
       [
         owner,
@@ -251,6 +270,9 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
         delta.studyTimeMilliseconds,
         delta.inputTimeMilliseconds,
         delta.outputTimeMilliseconds,
+        stage.isEmpty ? delta.inputWords : 0,
+        stage.isEmpty ? delta.outputWords : 0,
+        stage.isEmpty ? newWords : 0,
       ],
     );
   }
@@ -276,14 +298,17 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
         stage,
         study_time_milliseconds,
         input_time_milliseconds,
-        output_time_milliseconds
+        output_time_milliseconds,
+        input_words,
+        output_words,
+        new_words
       )
       SELECT ?, date, stage, study_time_milliseconds, input_time_milliseconds,
-        output_time_milliseconds
+        output_time_milliseconds, input_words, output_words, new_words
       FROM study_time_owner_records
       WHERE owner_id = ?
       ON CONFLICT(date, stage, owner_id) DO UPDATE SET
-        $_addOwnerDurations
+        $_addOwnerValues
       ''',
       [to, from],
     );
@@ -312,7 +337,7 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
     ];
   }
 
-  /// 把 [dates] 的每日与分阶段时长重算为各拥有者之和。
+  /// 把 [dates] 的每日总量和分阶段时长重算为各拥有者之和。
   ///
   /// 每日行的时长取总量行之和（没有拥有者行时归零，词数与打卡保留）；分阶段行
   /// 只在有拥有者行时创建，已有但不再有拥有者行的阶段归零，
@@ -327,16 +352,22 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
           date,
           study_time_milliseconds,
           input_time_milliseconds,
-          output_time_milliseconds
-        ) VALUES (?, ?, ?, ?)
+          output_time_milliseconds,
+          input_words,
+          output_words,
+          new_words
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(date) DO UPDATE SET
-          $_replaceDurations
+          $_replaceOwnerValues
         ''',
         [
           _seconds(date),
           total?.study ?? 0,
           total?.input ?? 0,
           total?.output ?? 0,
+          total?.inputWords ?? 0,
+          total?.outputWords ?? 0,
+          total?.newWords ?? 0,
         ],
       );
       final stages = {
@@ -373,15 +404,29 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
     }
   }
 
-  Future<Map<String, ({int study, int input, int output})>> _ownerSums(
-    DateTime date,
-  ) async {
+  Future<
+    Map<
+      String,
+      ({
+        int study,
+        int input,
+        int output,
+        int inputWords,
+        int outputWords,
+        int newWords,
+      })
+    >
+  >
+  _ownerSums(DateTime date) async {
     final rows = await customSelect(
       '''
       SELECT stage,
         SUM(study_time_milliseconds) AS study,
         SUM(input_time_milliseconds) AS input,
-        SUM(output_time_milliseconds) AS output
+        SUM(output_time_milliseconds) AS output,
+        SUM(input_words) AS input_words,
+        SUM(output_words) AS output_words,
+        SUM(new_words) AS new_words
       FROM study_time_owner_records
       WHERE date = ?
       GROUP BY stage
@@ -395,11 +440,18 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
           study: row.read<int>('study'),
           input: row.read<int>('input'),
           output: row.read<int>('output'),
+          inputWords: row.read<int>('input_words'),
+          outputWords: row.read<int>('output_words'),
+          newWords: row.read<int>('new_words'),
         ),
     };
   }
 
-  Future<void> _upsertWordForms(Map<String, DateTime> wordForms) async {
+  Future<int> _upsertWordForms(Map<String, DateTime> wordForms) async {
+    if (wordForms.isEmpty) return 0;
+    final existing = await (select(
+      learnedWordForms,
+    )..where((row) => row.wordForm.isIn(wordForms.keys))).get();
     for (final entry in wordForms.entries) {
       await customStatement(
         '''
@@ -412,6 +464,7 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
         [entry.key, entry.value.millisecondsSinceEpoch ~/ 1000],
       );
     }
+    return wordForms.length - existing.length;
   }
 
   void _validateDelta(StudyStatisticsDelta delta) {
@@ -430,19 +483,31 @@ final class StudyStatisticsDao extends DatabaseAccessor<AppDatabase>
   }
 }
 
-const _addOwnerDurations = '''
+const _addOwnerValues = '''
   study_time_milliseconds = study_time_owner_records.study_time_milliseconds +
     excluded.study_time_milliseconds,
   input_time_milliseconds = study_time_owner_records.input_time_milliseconds +
     excluded.input_time_milliseconds,
   output_time_milliseconds = study_time_owner_records.output_time_milliseconds +
-    excluded.output_time_milliseconds
+    excluded.output_time_milliseconds,
+  input_words = study_time_owner_records.input_words + excluded.input_words,
+  output_words = study_time_owner_records.output_words + excluded.output_words,
+  new_words = study_time_owner_records.new_words + excluded.new_words
 ''';
 
 const _replaceDurations = '''
   study_time_milliseconds = excluded.study_time_milliseconds,
   input_time_milliseconds = excluded.input_time_milliseconds,
   output_time_milliseconds = excluded.output_time_milliseconds
+''';
+
+const _replaceOwnerValues = '''
+  study_time_milliseconds = excluded.study_time_milliseconds,
+  input_time_milliseconds = excluded.input_time_milliseconds,
+  output_time_milliseconds = excluded.output_time_milliseconds,
+  input_words = excluded.input_words,
+  output_words = excluded.output_words,
+  new_words = excluded.new_words
 ''';
 
 /// 迁移与演示数据共用：把每日表的时长记为占位拥有者的总量行（只复制有时长的行）。
@@ -458,6 +523,22 @@ const copyTotalsToLocalOwnerSql =
   WHERE study_time_milliseconds > 0
     OR input_time_milliseconds > 0
     OR output_time_milliseconds > 0
+''';
+
+/// 当前 schema 下把每日总量（时长与词数）记为占位拥有者的行。
+const copyStatisticsToLocalOwnerSql =
+    '''
+  INSERT INTO study_time_owner_records (
+    owner_id, date, stage, study_time_milliseconds, input_time_milliseconds,
+    output_time_milliseconds, input_words, output_words, new_words
+  )
+  SELECT '$studyTimeLocalOwner', date, '$studyTimeTotalStage',
+    study_time_milliseconds, input_time_milliseconds, output_time_milliseconds,
+    input_words, output_words, new_words
+  FROM daily_study_records
+  WHERE study_time_milliseconds > 0 OR input_time_milliseconds > 0
+    OR output_time_milliseconds > 0 OR input_words > 0
+    OR output_words > 0 OR new_words > 0
 ''';
 
 /// 迁移与演示数据共用：把分阶段表的时长记为占位拥有者的阶段行（阶段序号映射为枚举名）。
@@ -508,6 +589,9 @@ StudyTimeOwnerRow _ownerRowOf(StudyTimeOwnerRecord row) => StudyTimeOwnerRow(
   studyTimeMilliseconds: row.studyTimeMilliseconds,
   inputTimeMilliseconds: row.inputTimeMilliseconds,
   outputTimeMilliseconds: row.outputTimeMilliseconds,
+  inputWords: row.inputWords,
+  outputWords: row.outputWords,
+  newWords: row.newWords,
 );
 
 extension on StudyStatisticsDelta {
@@ -515,4 +599,7 @@ extension on StudyStatisticsDelta {
       studyTimeMilliseconds > 0 ||
       inputTimeMilliseconds > 0 ||
       outputTimeMilliseconds > 0;
+
+  bool get hasOwnerValues =>
+      hasStageDuration || inputWords > 0 || outputWords > 0;
 }

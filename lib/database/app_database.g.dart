@@ -10977,6 +10977,18 @@ class $DailyStudyRecordsTable extends DailyStudyRecords
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _newWordsMeta = const VerificationMeta(
+    'newWords',
+  );
+  @override
+  late final GeneratedColumn<int> newWords = GeneratedColumn<int>(
+    'new_words',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _inputTimeSecondsMeta = const VerificationMeta(
     'inputTimeSeconds',
   );
@@ -11041,6 +11053,7 @@ class $DailyStudyRecordsTable extends DailyStudyRecords
     studyTimeMilliseconds,
     inputWords,
     outputWords,
+    newWords,
     inputTimeSeconds,
     inputTimeMilliseconds,
     outputTimeSeconds,
@@ -11101,6 +11114,12 @@ class $DailyStudyRecordsTable extends DailyStudyRecords
           data['output_words']!,
           _outputWordsMeta,
         ),
+      );
+    }
+    if (data.containsKey('new_words')) {
+      context.handle(
+        _newWordsMeta,
+        newWords.isAcceptableOrUnknown(data['new_words']!, _newWordsMeta),
       );
     }
     if (data.containsKey('input_time_seconds')) {
@@ -11181,6 +11200,10 @@ class $DailyStudyRecordsTable extends DailyStudyRecords
         DriftSqlType.int,
         data['${effectivePrefix}output_words'],
       )!,
+      newWords: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}new_words'],
+      )!,
       inputTimeSeconds: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}input_time_seconds'],
@@ -11230,6 +11253,9 @@ class DailyStudyRecord extends DataClass
   /// 当日输出词数（跟读/复述了多少词）
   final int outputWords;
 
+  /// 当日首次学到的词数；启用同步时是各设备当日新增数之和。
+  final int newWords;
+
   /// 旧版当日输入时间（秒）。仅保留用于旧备份/历史迁移兼容，业务不读取。
   final int inputTimeSeconds;
 
@@ -11254,6 +11280,7 @@ class DailyStudyRecord extends DataClass
     required this.studyTimeMilliseconds,
     required this.inputWords,
     required this.outputWords,
+    required this.newWords,
     required this.inputTimeSeconds,
     required this.inputTimeMilliseconds,
     required this.outputTimeSeconds,
@@ -11269,6 +11296,7 @@ class DailyStudyRecord extends DataClass
     map['study_time_milliseconds'] = Variable<int>(studyTimeMilliseconds);
     map['input_words'] = Variable<int>(inputWords);
     map['output_words'] = Variable<int>(outputWords);
+    map['new_words'] = Variable<int>(newWords);
     map['input_time_seconds'] = Variable<int>(inputTimeSeconds);
     map['input_time_milliseconds'] = Variable<int>(inputTimeMilliseconds);
     map['output_time_seconds'] = Variable<int>(outputTimeSeconds);
@@ -11287,6 +11315,7 @@ class DailyStudyRecord extends DataClass
       studyTimeMilliseconds: Value(studyTimeMilliseconds),
       inputWords: Value(inputWords),
       outputWords: Value(outputWords),
+      newWords: Value(newWords),
       inputTimeSeconds: Value(inputTimeSeconds),
       inputTimeMilliseconds: Value(inputTimeMilliseconds),
       outputTimeSeconds: Value(outputTimeSeconds),
@@ -11311,6 +11340,7 @@ class DailyStudyRecord extends DataClass
       ),
       inputWords: serializer.fromJson<int>(json['inputWords']),
       outputWords: serializer.fromJson<int>(json['outputWords']),
+      newWords: serializer.fromJson<int>(json['newWords']),
       inputTimeSeconds: serializer.fromJson<int>(json['inputTimeSeconds']),
       inputTimeMilliseconds: serializer.fromJson<int>(
         json['inputTimeMilliseconds'],
@@ -11334,6 +11364,7 @@ class DailyStudyRecord extends DataClass
       'studyTimeMilliseconds': serializer.toJson<int>(studyTimeMilliseconds),
       'inputWords': serializer.toJson<int>(inputWords),
       'outputWords': serializer.toJson<int>(outputWords),
+      'newWords': serializer.toJson<int>(newWords),
       'inputTimeSeconds': serializer.toJson<int>(inputTimeSeconds),
       'inputTimeMilliseconds': serializer.toJson<int>(inputTimeMilliseconds),
       'outputTimeSeconds': serializer.toJson<int>(outputTimeSeconds),
@@ -11349,6 +11380,7 @@ class DailyStudyRecord extends DataClass
     int? studyTimeMilliseconds,
     int? inputWords,
     int? outputWords,
+    int? newWords,
     int? inputTimeSeconds,
     int? inputTimeMilliseconds,
     int? outputTimeSeconds,
@@ -11361,6 +11393,7 @@ class DailyStudyRecord extends DataClass
     studyTimeMilliseconds: studyTimeMilliseconds ?? this.studyTimeMilliseconds,
     inputWords: inputWords ?? this.inputWords,
     outputWords: outputWords ?? this.outputWords,
+    newWords: newWords ?? this.newWords,
     inputTimeSeconds: inputTimeSeconds ?? this.inputTimeSeconds,
     inputTimeMilliseconds: inputTimeMilliseconds ?? this.inputTimeMilliseconds,
     outputTimeSeconds: outputTimeSeconds ?? this.outputTimeSeconds,
@@ -11386,6 +11419,7 @@ class DailyStudyRecord extends DataClass
       outputWords: data.outputWords.present
           ? data.outputWords.value
           : this.outputWords,
+      newWords: data.newWords.present ? data.newWords.value : this.newWords,
       inputTimeSeconds: data.inputTimeSeconds.present
           ? data.inputTimeSeconds.value
           : this.inputTimeSeconds,
@@ -11413,6 +11447,7 @@ class DailyStudyRecord extends DataClass
           ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
           ..write('inputWords: $inputWords, ')
           ..write('outputWords: $outputWords, ')
+          ..write('newWords: $newWords, ')
           ..write('inputTimeSeconds: $inputTimeSeconds, ')
           ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
           ..write('outputTimeSeconds: $outputTimeSeconds, ')
@@ -11430,6 +11465,7 @@ class DailyStudyRecord extends DataClass
     studyTimeMilliseconds,
     inputWords,
     outputWords,
+    newWords,
     inputTimeSeconds,
     inputTimeMilliseconds,
     outputTimeSeconds,
@@ -11446,6 +11482,7 @@ class DailyStudyRecord extends DataClass
           other.studyTimeMilliseconds == this.studyTimeMilliseconds &&
           other.inputWords == this.inputWords &&
           other.outputWords == this.outputWords &&
+          other.newWords == this.newWords &&
           other.inputTimeSeconds == this.inputTimeSeconds &&
           other.inputTimeMilliseconds == this.inputTimeMilliseconds &&
           other.outputTimeSeconds == this.outputTimeSeconds &&
@@ -11460,6 +11497,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
   final Value<int> studyTimeMilliseconds;
   final Value<int> inputWords;
   final Value<int> outputWords;
+  final Value<int> newWords;
   final Value<int> inputTimeSeconds;
   final Value<int> inputTimeMilliseconds;
   final Value<int> outputTimeSeconds;
@@ -11472,6 +11510,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
     this.studyTimeMilliseconds = const Value.absent(),
     this.inputWords = const Value.absent(),
     this.outputWords = const Value.absent(),
+    this.newWords = const Value.absent(),
     this.inputTimeSeconds = const Value.absent(),
     this.inputTimeMilliseconds = const Value.absent(),
     this.outputTimeSeconds = const Value.absent(),
@@ -11485,6 +11524,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
     this.studyTimeMilliseconds = const Value.absent(),
     this.inputWords = const Value.absent(),
     this.outputWords = const Value.absent(),
+    this.newWords = const Value.absent(),
     this.inputTimeSeconds = const Value.absent(),
     this.inputTimeMilliseconds = const Value.absent(),
     this.outputTimeSeconds = const Value.absent(),
@@ -11498,6 +11538,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
     Expression<int>? studyTimeMilliseconds,
     Expression<int>? inputWords,
     Expression<int>? outputWords,
+    Expression<int>? newWords,
     Expression<int>? inputTimeSeconds,
     Expression<int>? inputTimeMilliseconds,
     Expression<int>? outputTimeSeconds,
@@ -11512,6 +11553,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
         'study_time_milliseconds': studyTimeMilliseconds,
       if (inputWords != null) 'input_words': inputWords,
       if (outputWords != null) 'output_words': outputWords,
+      if (newWords != null) 'new_words': newWords,
       if (inputTimeSeconds != null) 'input_time_seconds': inputTimeSeconds,
       if (inputTimeMilliseconds != null)
         'input_time_milliseconds': inputTimeMilliseconds,
@@ -11530,6 +11572,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
     Value<int>? studyTimeMilliseconds,
     Value<int>? inputWords,
     Value<int>? outputWords,
+    Value<int>? newWords,
     Value<int>? inputTimeSeconds,
     Value<int>? inputTimeMilliseconds,
     Value<int>? outputTimeSeconds,
@@ -11544,6 +11587,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
           studyTimeMilliseconds ?? this.studyTimeMilliseconds,
       inputWords: inputWords ?? this.inputWords,
       outputWords: outputWords ?? this.outputWords,
+      newWords: newWords ?? this.newWords,
       inputTimeSeconds: inputTimeSeconds ?? this.inputTimeSeconds,
       inputTimeMilliseconds:
           inputTimeMilliseconds ?? this.inputTimeMilliseconds,
@@ -11576,6 +11620,9 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
     }
     if (outputWords.present) {
       map['output_words'] = Variable<int>(outputWords.value);
+    }
+    if (newWords.present) {
+      map['new_words'] = Variable<int>(newWords.value);
     }
     if (inputTimeSeconds.present) {
       map['input_time_seconds'] = Variable<int>(inputTimeSeconds.value);
@@ -11610,6 +11657,7 @@ class DailyStudyRecordsCompanion extends UpdateCompanion<DailyStudyRecord> {
           ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
           ..write('inputWords: $inputWords, ')
           ..write('outputWords: $outputWords, ')
+          ..write('newWords: $newWords, ')
           ..write('inputTimeSeconds: $inputTimeSeconds, ')
           ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
           ..write('outputTimeSeconds: $outputTimeSeconds, ')
@@ -12300,6 +12348,42 @@ class $StudyTimeOwnerRecordsTable extends StudyTimeOwnerRecords
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _inputWordsMeta = const VerificationMeta(
+    'inputWords',
+  );
+  @override
+  late final GeneratedColumn<int> inputWords = GeneratedColumn<int>(
+    'input_words',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _outputWordsMeta = const VerificationMeta(
+    'outputWords',
+  );
+  @override
+  late final GeneratedColumn<int> outputWords = GeneratedColumn<int>(
+    'output_words',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _newWordsMeta = const VerificationMeta(
+    'newWords',
+  );
+  @override
+  late final GeneratedColumn<int> newWords = GeneratedColumn<int>(
+    'new_words',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     ownerId,
@@ -12308,6 +12392,9 @@ class $StudyTimeOwnerRecordsTable extends StudyTimeOwnerRecords
     studyTimeMilliseconds,
     inputTimeMilliseconds,
     outputTimeMilliseconds,
+    inputWords,
+    outputWords,
+    newWords,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -12372,6 +12459,27 @@ class $StudyTimeOwnerRecordsTable extends StudyTimeOwnerRecords
         ),
       );
     }
+    if (data.containsKey('input_words')) {
+      context.handle(
+        _inputWordsMeta,
+        inputWords.isAcceptableOrUnknown(data['input_words']!, _inputWordsMeta),
+      );
+    }
+    if (data.containsKey('output_words')) {
+      context.handle(
+        _outputWordsMeta,
+        outputWords.isAcceptableOrUnknown(
+          data['output_words']!,
+          _outputWordsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('new_words')) {
+      context.handle(
+        _newWordsMeta,
+        newWords.isAcceptableOrUnknown(data['new_words']!, _newWordsMeta),
+      );
+    }
     return context;
   }
 
@@ -12405,6 +12513,18 @@ class $StudyTimeOwnerRecordsTable extends StudyTimeOwnerRecords
         DriftSqlType.int,
         data['${effectivePrefix}output_time_milliseconds'],
       )!,
+      inputWords: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}input_words'],
+      )!,
+      outputWords: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}output_words'],
+      )!,
+      newWords: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}new_words'],
+      )!,
     );
   }
 
@@ -12433,6 +12553,15 @@ class StudyTimeOwnerRecord extends DataClass
 
   /// 输出时长（毫秒）。
   final int outputTimeMilliseconds;
+
+  /// 当日输入词数，只记在空阶段的总量行。
+  final int inputWords;
+
+  /// 当日输出词数，只记在空阶段的总量行。
+  final int outputWords;
+
+  /// 当日首次学到的本机唯一词形数，只记在空阶段的总量行。
+  final int newWords;
   const StudyTimeOwnerRecord({
     required this.ownerId,
     required this.date,
@@ -12440,6 +12569,9 @@ class StudyTimeOwnerRecord extends DataClass
     required this.studyTimeMilliseconds,
     required this.inputTimeMilliseconds,
     required this.outputTimeMilliseconds,
+    required this.inputWords,
+    required this.outputWords,
+    required this.newWords,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12450,6 +12582,9 @@ class StudyTimeOwnerRecord extends DataClass
     map['study_time_milliseconds'] = Variable<int>(studyTimeMilliseconds);
     map['input_time_milliseconds'] = Variable<int>(inputTimeMilliseconds);
     map['output_time_milliseconds'] = Variable<int>(outputTimeMilliseconds);
+    map['input_words'] = Variable<int>(inputWords);
+    map['output_words'] = Variable<int>(outputWords);
+    map['new_words'] = Variable<int>(newWords);
     return map;
   }
 
@@ -12461,6 +12596,9 @@ class StudyTimeOwnerRecord extends DataClass
       studyTimeMilliseconds: Value(studyTimeMilliseconds),
       inputTimeMilliseconds: Value(inputTimeMilliseconds),
       outputTimeMilliseconds: Value(outputTimeMilliseconds),
+      inputWords: Value(inputWords),
+      outputWords: Value(outputWords),
+      newWords: Value(newWords),
     );
   }
 
@@ -12482,6 +12620,9 @@ class StudyTimeOwnerRecord extends DataClass
       outputTimeMilliseconds: serializer.fromJson<int>(
         json['outputTimeMilliseconds'],
       ),
+      inputWords: serializer.fromJson<int>(json['inputWords']),
+      outputWords: serializer.fromJson<int>(json['outputWords']),
+      newWords: serializer.fromJson<int>(json['newWords']),
     );
   }
   @override
@@ -12494,6 +12635,9 @@ class StudyTimeOwnerRecord extends DataClass
       'studyTimeMilliseconds': serializer.toJson<int>(studyTimeMilliseconds),
       'inputTimeMilliseconds': serializer.toJson<int>(inputTimeMilliseconds),
       'outputTimeMilliseconds': serializer.toJson<int>(outputTimeMilliseconds),
+      'inputWords': serializer.toJson<int>(inputWords),
+      'outputWords': serializer.toJson<int>(outputWords),
+      'newWords': serializer.toJson<int>(newWords),
     };
   }
 
@@ -12504,6 +12648,9 @@ class StudyTimeOwnerRecord extends DataClass
     int? studyTimeMilliseconds,
     int? inputTimeMilliseconds,
     int? outputTimeMilliseconds,
+    int? inputWords,
+    int? outputWords,
+    int? newWords,
   }) => StudyTimeOwnerRecord(
     ownerId: ownerId ?? this.ownerId,
     date: date ?? this.date,
@@ -12512,6 +12659,9 @@ class StudyTimeOwnerRecord extends DataClass
     inputTimeMilliseconds: inputTimeMilliseconds ?? this.inputTimeMilliseconds,
     outputTimeMilliseconds:
         outputTimeMilliseconds ?? this.outputTimeMilliseconds,
+    inputWords: inputWords ?? this.inputWords,
+    outputWords: outputWords ?? this.outputWords,
+    newWords: newWords ?? this.newWords,
   );
   StudyTimeOwnerRecord copyWithCompanion(StudyTimeOwnerRecordsCompanion data) {
     return StudyTimeOwnerRecord(
@@ -12527,6 +12677,13 @@ class StudyTimeOwnerRecord extends DataClass
       outputTimeMilliseconds: data.outputTimeMilliseconds.present
           ? data.outputTimeMilliseconds.value
           : this.outputTimeMilliseconds,
+      inputWords: data.inputWords.present
+          ? data.inputWords.value
+          : this.inputWords,
+      outputWords: data.outputWords.present
+          ? data.outputWords.value
+          : this.outputWords,
+      newWords: data.newWords.present ? data.newWords.value : this.newWords,
     );
   }
 
@@ -12538,7 +12695,10 @@ class StudyTimeOwnerRecord extends DataClass
           ..write('stage: $stage, ')
           ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
           ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
-          ..write('outputTimeMilliseconds: $outputTimeMilliseconds')
+          ..write('outputTimeMilliseconds: $outputTimeMilliseconds, ')
+          ..write('inputWords: $inputWords, ')
+          ..write('outputWords: $outputWords, ')
+          ..write('newWords: $newWords')
           ..write(')'))
         .toString();
   }
@@ -12551,6 +12711,9 @@ class StudyTimeOwnerRecord extends DataClass
     studyTimeMilliseconds,
     inputTimeMilliseconds,
     outputTimeMilliseconds,
+    inputWords,
+    outputWords,
+    newWords,
   );
   @override
   bool operator ==(Object other) =>
@@ -12561,7 +12724,10 @@ class StudyTimeOwnerRecord extends DataClass
           other.stage == this.stage &&
           other.studyTimeMilliseconds == this.studyTimeMilliseconds &&
           other.inputTimeMilliseconds == this.inputTimeMilliseconds &&
-          other.outputTimeMilliseconds == this.outputTimeMilliseconds);
+          other.outputTimeMilliseconds == this.outputTimeMilliseconds &&
+          other.inputWords == this.inputWords &&
+          other.outputWords == this.outputWords &&
+          other.newWords == this.newWords);
 }
 
 class StudyTimeOwnerRecordsCompanion
@@ -12572,6 +12738,9 @@ class StudyTimeOwnerRecordsCompanion
   final Value<int> studyTimeMilliseconds;
   final Value<int> inputTimeMilliseconds;
   final Value<int> outputTimeMilliseconds;
+  final Value<int> inputWords;
+  final Value<int> outputWords;
+  final Value<int> newWords;
   final Value<int> rowid;
   const StudyTimeOwnerRecordsCompanion({
     this.ownerId = const Value.absent(),
@@ -12580,6 +12749,9 @@ class StudyTimeOwnerRecordsCompanion
     this.studyTimeMilliseconds = const Value.absent(),
     this.inputTimeMilliseconds = const Value.absent(),
     this.outputTimeMilliseconds = const Value.absent(),
+    this.inputWords = const Value.absent(),
+    this.outputWords = const Value.absent(),
+    this.newWords = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StudyTimeOwnerRecordsCompanion.insert({
@@ -12589,6 +12761,9 @@ class StudyTimeOwnerRecordsCompanion
     this.studyTimeMilliseconds = const Value.absent(),
     this.inputTimeMilliseconds = const Value.absent(),
     this.outputTimeMilliseconds = const Value.absent(),
+    this.inputWords = const Value.absent(),
+    this.outputWords = const Value.absent(),
+    this.newWords = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : ownerId = Value(ownerId),
        date = Value(date),
@@ -12600,6 +12775,9 @@ class StudyTimeOwnerRecordsCompanion
     Expression<int>? studyTimeMilliseconds,
     Expression<int>? inputTimeMilliseconds,
     Expression<int>? outputTimeMilliseconds,
+    Expression<int>? inputWords,
+    Expression<int>? outputWords,
+    Expression<int>? newWords,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -12612,6 +12790,9 @@ class StudyTimeOwnerRecordsCompanion
         'input_time_milliseconds': inputTimeMilliseconds,
       if (outputTimeMilliseconds != null)
         'output_time_milliseconds': outputTimeMilliseconds,
+      if (inputWords != null) 'input_words': inputWords,
+      if (outputWords != null) 'output_words': outputWords,
+      if (newWords != null) 'new_words': newWords,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -12623,6 +12804,9 @@ class StudyTimeOwnerRecordsCompanion
     Value<int>? studyTimeMilliseconds,
     Value<int>? inputTimeMilliseconds,
     Value<int>? outputTimeMilliseconds,
+    Value<int>? inputWords,
+    Value<int>? outputWords,
+    Value<int>? newWords,
     Value<int>? rowid,
   }) {
     return StudyTimeOwnerRecordsCompanion(
@@ -12635,6 +12819,9 @@ class StudyTimeOwnerRecordsCompanion
           inputTimeMilliseconds ?? this.inputTimeMilliseconds,
       outputTimeMilliseconds:
           outputTimeMilliseconds ?? this.outputTimeMilliseconds,
+      inputWords: inputWords ?? this.inputWords,
+      outputWords: outputWords ?? this.outputWords,
+      newWords: newWords ?? this.newWords,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -12666,6 +12853,15 @@ class StudyTimeOwnerRecordsCompanion
         outputTimeMilliseconds.value,
       );
     }
+    if (inputWords.present) {
+      map['input_words'] = Variable<int>(inputWords.value);
+    }
+    if (outputWords.present) {
+      map['output_words'] = Variable<int>(outputWords.value);
+    }
+    if (newWords.present) {
+      map['new_words'] = Variable<int>(newWords.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -12681,6 +12877,9 @@ class StudyTimeOwnerRecordsCompanion
           ..write('studyTimeMilliseconds: $studyTimeMilliseconds, ')
           ..write('inputTimeMilliseconds: $inputTimeMilliseconds, ')
           ..write('outputTimeMilliseconds: $outputTimeMilliseconds, ')
+          ..write('inputWords: $inputWords, ')
+          ..write('outputWords: $outputWords, ')
+          ..write('newWords: $newWords, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -25331,6 +25530,7 @@ typedef $$DailyStudyRecordsTableCreateCompanionBuilder =
       Value<int> studyTimeMilliseconds,
       Value<int> inputWords,
       Value<int> outputWords,
+      Value<int> newWords,
       Value<int> inputTimeSeconds,
       Value<int> inputTimeMilliseconds,
       Value<int> outputTimeSeconds,
@@ -25345,6 +25545,7 @@ typedef $$DailyStudyRecordsTableUpdateCompanionBuilder =
       Value<int> studyTimeMilliseconds,
       Value<int> inputWords,
       Value<int> outputWords,
+      Value<int> newWords,
       Value<int> inputTimeSeconds,
       Value<int> inputTimeMilliseconds,
       Value<int> outputTimeSeconds,
@@ -25388,6 +25589,11 @@ class $$DailyStudyRecordsTableFilterComposer
 
   ColumnFilters<int> get outputWords => $composableBuilder(
     column: $table.outputWords,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get newWords => $composableBuilder(
+    column: $table.newWords,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -25456,6 +25662,11 @@ class $$DailyStudyRecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get newWords => $composableBuilder(
+    column: $table.newWords,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get inputTimeSeconds => $composableBuilder(
     column: $table.inputTimeSeconds,
     builder: (column) => ColumnOrderings(column),
@@ -25516,6 +25727,9 @@ class $$DailyStudyRecordsTableAnnotationComposer
     column: $table.outputWords,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get newWords =>
+      $composableBuilder(column: $table.newWords, builder: (column) => column);
 
   GeneratedColumn<int> get inputTimeSeconds => $composableBuilder(
     column: $table.inputTimeSeconds,
@@ -25589,6 +25803,7 @@ class $$DailyStudyRecordsTableTableManager
                 Value<int> studyTimeMilliseconds = const Value.absent(),
                 Value<int> inputWords = const Value.absent(),
                 Value<int> outputWords = const Value.absent(),
+                Value<int> newWords = const Value.absent(),
                 Value<int> inputTimeSeconds = const Value.absent(),
                 Value<int> inputTimeMilliseconds = const Value.absent(),
                 Value<int> outputTimeSeconds = const Value.absent(),
@@ -25601,6 +25816,7 @@ class $$DailyStudyRecordsTableTableManager
                 studyTimeMilliseconds: studyTimeMilliseconds,
                 inputWords: inputWords,
                 outputWords: outputWords,
+                newWords: newWords,
                 inputTimeSeconds: inputTimeSeconds,
                 inputTimeMilliseconds: inputTimeMilliseconds,
                 outputTimeSeconds: outputTimeSeconds,
@@ -25615,6 +25831,7 @@ class $$DailyStudyRecordsTableTableManager
                 Value<int> studyTimeMilliseconds = const Value.absent(),
                 Value<int> inputWords = const Value.absent(),
                 Value<int> outputWords = const Value.absent(),
+                Value<int> newWords = const Value.absent(),
                 Value<int> inputTimeSeconds = const Value.absent(),
                 Value<int> inputTimeMilliseconds = const Value.absent(),
                 Value<int> outputTimeSeconds = const Value.absent(),
@@ -25627,6 +25844,7 @@ class $$DailyStudyRecordsTableTableManager
                 studyTimeMilliseconds: studyTimeMilliseconds,
                 inputWords: inputWords,
                 outputWords: outputWords,
+                newWords: newWords,
                 inputTimeSeconds: inputTimeSeconds,
                 inputTimeMilliseconds: inputTimeMilliseconds,
                 outputTimeSeconds: outputTimeSeconds,
@@ -25993,6 +26211,9 @@ typedef $$StudyTimeOwnerRecordsTableCreateCompanionBuilder =
       Value<int> studyTimeMilliseconds,
       Value<int> inputTimeMilliseconds,
       Value<int> outputTimeMilliseconds,
+      Value<int> inputWords,
+      Value<int> outputWords,
+      Value<int> newWords,
       Value<int> rowid,
     });
 typedef $$StudyTimeOwnerRecordsTableUpdateCompanionBuilder =
@@ -26003,6 +26224,9 @@ typedef $$StudyTimeOwnerRecordsTableUpdateCompanionBuilder =
       Value<int> studyTimeMilliseconds,
       Value<int> inputTimeMilliseconds,
       Value<int> outputTimeMilliseconds,
+      Value<int> inputWords,
+      Value<int> outputWords,
+      Value<int> newWords,
       Value<int> rowid,
     });
 
@@ -26042,6 +26266,21 @@ class $$StudyTimeOwnerRecordsTableFilterComposer
 
   ColumnFilters<int> get outputTimeMilliseconds => $composableBuilder(
     column: $table.outputTimeMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inputWords => $composableBuilder(
+    column: $table.inputWords,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outputWords => $composableBuilder(
+    column: $table.outputWords,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get newWords => $composableBuilder(
+    column: $table.newWords,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -26084,6 +26323,21 @@ class $$StudyTimeOwnerRecordsTableOrderingComposer
     column: $table.outputTimeMilliseconds,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get inputWords => $composableBuilder(
+    column: $table.inputWords,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outputWords => $composableBuilder(
+    column: $table.outputWords,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get newWords => $composableBuilder(
+    column: $table.newWords,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StudyTimeOwnerRecordsTableAnnotationComposer
@@ -26118,6 +26372,19 @@ class $$StudyTimeOwnerRecordsTableAnnotationComposer
     column: $table.outputTimeMilliseconds,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get inputWords => $composableBuilder(
+    column: $table.inputWords,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outputWords => $composableBuilder(
+    column: $table.outputWords,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get newWords =>
+      $composableBuilder(column: $table.newWords, builder: (column) => column);
 }
 
 class $$StudyTimeOwnerRecordsTableTableManager
@@ -26172,6 +26439,9 @@ class $$StudyTimeOwnerRecordsTableTableManager
                 Value<int> studyTimeMilliseconds = const Value.absent(),
                 Value<int> inputTimeMilliseconds = const Value.absent(),
                 Value<int> outputTimeMilliseconds = const Value.absent(),
+                Value<int> inputWords = const Value.absent(),
+                Value<int> outputWords = const Value.absent(),
+                Value<int> newWords = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyTimeOwnerRecordsCompanion(
                 ownerId: ownerId,
@@ -26180,6 +26450,9 @@ class $$StudyTimeOwnerRecordsTableTableManager
                 studyTimeMilliseconds: studyTimeMilliseconds,
                 inputTimeMilliseconds: inputTimeMilliseconds,
                 outputTimeMilliseconds: outputTimeMilliseconds,
+                inputWords: inputWords,
+                outputWords: outputWords,
+                newWords: newWords,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -26190,6 +26463,9 @@ class $$StudyTimeOwnerRecordsTableTableManager
                 Value<int> studyTimeMilliseconds = const Value.absent(),
                 Value<int> inputTimeMilliseconds = const Value.absent(),
                 Value<int> outputTimeMilliseconds = const Value.absent(),
+                Value<int> inputWords = const Value.absent(),
+                Value<int> outputWords = const Value.absent(),
+                Value<int> newWords = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyTimeOwnerRecordsCompanion.insert(
                 ownerId: ownerId,
@@ -26198,6 +26474,9 @@ class $$StudyTimeOwnerRecordsTableTableManager
                 studyTimeMilliseconds: studyTimeMilliseconds,
                 inputTimeMilliseconds: inputTimeMilliseconds,
                 outputTimeMilliseconds: outputTimeMilliseconds,
+                inputWords: inputWords,
+                outputWords: outputWords,
+                newWords: newWords,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

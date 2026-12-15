@@ -6,7 +6,7 @@ const studyTimeLocalOwner = 'local';
 /// 总量行使用的阶段值。
 const studyTimeTotalStage = '';
 
-/// 学习时长拥有者行：按「拥有者 × 本地日期 × 阶段」保存的时长（毫秒）。
+/// 学习统计拥有者行：按「拥有者 × 本地日期 × 阶段」保存时长和每日词数。
 ///
 /// 拥有者是写入时长的设备身份（同步客户端标识），未同步时为占位拥有者
 /// [studyTimeLocalOwner]。`daily_study_records` 与
@@ -34,6 +34,15 @@ class StudyTimeOwnerRecords extends Table {
   /// 输出时长（毫秒）。
   IntColumn get outputTimeMilliseconds =>
       integer().withDefault(const Constant(0))();
+
+  /// 当日输入词数，只记在空阶段的总量行。
+  IntColumn get inputWords => integer().withDefault(const Constant(0))();
+
+  /// 当日输出词数，只记在空阶段的总量行。
+  IntColumn get outputWords => integer().withDefault(const Constant(0))();
+
+  /// 当日首次学到的本机唯一词形数，只记在空阶段的总量行。
+  IntColumn get newWords => integer().withDefault(const Constant(0))();
 
   /// 按日期在前，重算某日合计时可直接走主键前缀。
   @override

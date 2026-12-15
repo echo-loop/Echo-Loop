@@ -108,6 +108,10 @@ class StudyTimeSyncOutbox implements StudyTimeOwnership {
     bool Function(StudyTimeSyncData data)? include,
   }) async {
     var count = 0;
+    var dailyRows = 0;
+    var inputWords = 0;
+    var outputWords = 0;
+    var newWords = 0;
     for (final row in rows) {
       final StudyTimeSyncData data;
       try {
@@ -120,6 +124,12 @@ class StudyTimeSyncOutbox implements StudyTimeOwnership {
         continue;
       }
       if (include != null && !include(data)) continue;
+      if (row.stage == null) {
+        dailyRows++;
+        inputWords += data.inputWords;
+        outputWords += data.outputWords;
+        newWords += data.newWords;
+      }
       await _repository.enqueue(
         scope: scope,
         entityType: data.entityType,
@@ -131,6 +141,13 @@ class StudyTimeSyncOutbox implements StudyTimeOwnership {
         replaceUnsent: true,
       );
       count++;
+    }
+    if (dailyRows > 0) {
+      _log(
+        'event=study_time_counts_enqueued entityType=$studyTimeDayEntityType '
+        'rows=$dailyRows '
+        'inputWords=$inputWords outputWords=$outputWords newWords=$newWords',
+      );
     }
     return count;
   }
@@ -235,6 +252,14 @@ final class StudyTimeSyncRegistration {
     _log(
       'event=progress_projected entityType=$entityType action=upsert count=${result.rows}',
     );
+    if (entityType == studyTimeDayEntityType) {
+      _log(
+        'event=study_time_counts_projected rows=${rows.length} '
+        'inputWords=${rows.fold<int>(0, (sum, row) => sum + row.inputWords)} '
+        'outputWords=${rows.fold<int>(0, (sum, row) => sum + row.outputWords)} '
+        'newWords=${rows.fold<int>(0, (sum, row) => sum + row.newWords)}',
+      );
+    }
     _log(
       'event=study_time_recomputed entityType=$entityType days=${result.days}',
     );

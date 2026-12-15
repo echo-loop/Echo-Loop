@@ -119,7 +119,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 75;
+  static const currentSchemaVersion = 76;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1016,6 +1016,52 @@ class AppDatabase extends _$AppDatabase {
             'initial_choice_deferred',
             'INTEGER NOT NULL DEFAULT 0 CHECK (initial_choice_deferred IN (0, 1))',
           );
+        }
+        // v75→v76：学习词数纳入设备拥有者统计；历史累计先归入本机占位拥有者。
+        if (from < 76) {
+          await _addColumnIfNotExists(
+            'study_time_owner_records',
+            'input_words',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
+          await _addColumnIfNotExists(
+            'study_time_owner_records',
+            'output_words',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
+          await _addColumnIfNotExists(
+            'study_time_owner_records',
+            'new_words',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
+          await _addColumnIfNotExists(
+            'daily_study_records',
+            'new_words',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
+          await customStatement('''
+            UPDATE daily_study_records
+            SET new_words = (
+              SELECT COUNT(*) FROM learned_word_forms
+              WHERE date(learned_word_forms.first_learned_at, 'unixepoch', 'localtime')
+                = date(daily_study_records.date, 'unixepoch', 'localtime')
+            )
+          ''');
+          await customStatement('''
+            INSERT INTO study_time_owner_records (
+              owner_id, date, stage, study_time_milliseconds,
+              input_time_milliseconds, output_time_milliseconds,
+              input_words, output_words, new_words
+            )
+            SELECT 'local', date, '', 0, 0, 0,
+              input_words, output_words, new_words
+            FROM daily_study_records
+            WHERE input_words > 0 OR output_words > 0 OR new_words > 0
+            ON CONFLICT(date, stage, owner_id) DO UPDATE SET
+              input_words = study_time_owner_records.input_words + excluded.input_words,
+              output_words = study_time_owner_records.output_words + excluded.output_words,
+              new_words = study_time_owner_records.new_words + excluded.new_words
+          ''');
         }
       },
     );

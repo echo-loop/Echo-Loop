@@ -374,6 +374,14 @@ class StudyTimeService {
   /// 获取今日输入词数
   Future<int> getTodayInputWords() => getInputWords(DateTime.now());
 
+  /// 获取当日多设备合计的新词数量；词形清单仍只保存在本机。
+  Future<int> getNewWordCount(DateTime date) async {
+    final record = await _afterWrites(() => _dao.getByDate(date));
+    return record?.newWords ?? 0;
+  }
+
+  Future<int> getTodayNewWordCount() => getNewWordCount(DateTime.now());
+
   // ========== 输出词数 ==========
 
   /// 获取指定日期的输出词数

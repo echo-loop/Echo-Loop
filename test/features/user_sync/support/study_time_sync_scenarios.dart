@@ -107,6 +107,9 @@ void studyTimeSyncScenarios() {
         'studyTimeMs': 300000,
         'inputTimeMs': 0,
         'outputTimeMs': 0,
+        'inputWords': 0,
+        'outputWords': 0,
+        'newWords': 0,
       });
       expect(
         server.dataOf(studyTimeStageDayEntityType, '$dayKey/retell'),
@@ -127,6 +130,82 @@ void studyTimeSyncScenarios() {
       final idle = logs.mark;
       await a.sync();
       expect(logs.count('progress_projected', from: idle), 0);
+    });
+
+    test('听说词数和设备本机新词数跨设备求和，但词形不下发', () async {
+      final a = await device('A');
+      final b = await device('B');
+      await a.start();
+      await b.start();
+
+      await a.studyTime.recordSentencePlayback(
+        duration: const Duration(seconds: 1),
+        text: 'hello world',
+        stage: StudyStage.intensiveListen,
+        date: _day,
+      );
+      await a.studyTime.recordSentencePlayback(
+        duration: const Duration(seconds: 1),
+        text: 'hello world',
+        stage: StudyStage.intensiveListen,
+        date: _day,
+      );
+      await a.studyTime.recordSpeechRecognition(
+        duration: const Duration(seconds: 2),
+        producedWordCount: 3,
+        stage: StudyStage.retell,
+        date: _day,
+      );
+      await b.studyTime.recordSentencePlayback(
+        duration: const Duration(seconds: 1),
+        text: 'echo',
+        stage: StudyStage.intensiveListen,
+        date: _day,
+      );
+      await b.studyTime.recordSpeechRecognition(
+        duration: const Duration(seconds: 2),
+        producedWordCount: 2,
+        stage: StudyStage.retell,
+        date: _day,
+      );
+
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      expect(
+        logs.count(
+          'study_time_counts_enqueued',
+          where: {'inputWords': '4', 'outputWords': '3', 'newWords': '2'},
+        ),
+        greaterThan(0),
+      );
+      expect(
+        logs.count(
+          'study_time_counts_projected',
+          where: {'inputWords': '1', 'outputWords': '2', 'newWords': '1'},
+        ),
+        greaterThan(0),
+      );
+
+      for (final item in [a, b]) {
+        final total = await item.database.dailyStudyRecordDao.getByDate(_day);
+        expect(total!.inputWords, 5, reason: item.name);
+        expect(total.outputWords, 5, reason: item.name);
+        expect(total.newWords, 3, reason: item.name);
+        expect(
+          await item.database.select(item.database.learnedWordForms).get(),
+          hasLength(item == a ? 2 : 1),
+          reason: item.name,
+        );
+      }
+
+      for (final item in [a, b]) {
+        final owner = await item.clientId();
+        expect(
+          server.dataOf(studyTimeDayEntityType, '$owner/2026-12-02'),
+          containsPair('inputWords', item == a ? 4 : 1),
+        );
+      }
     });
 
     test('远端行重复或乱序投递不重复计算，自身身份的行不接收投影', () async {
@@ -175,6 +254,9 @@ void studyTimeSyncScenarios() {
           'studyTimeMs': 999000,
           'inputTimeMs': 0,
           'outputTimeMs': 0,
+          'inputWords': 0,
+          'outputWords': 0,
+          'newWords': 0,
         },
       );
       await a.sync();
@@ -340,6 +422,9 @@ void studyTimeSyncScenarios() {
           'studyTimeMs': 1000,
           'inputTimeMs': 0,
           'outputTimeMs': 0,
+          'inputWords': 0,
+          'outputWords': 0,
+          'newWords': 0,
         },
       );
 
