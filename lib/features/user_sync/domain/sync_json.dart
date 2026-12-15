@@ -43,7 +43,6 @@ const maxPodcastKeyBytes = 2048;
 const _byteLimitedKeyEntityTypes = {
   'podcast_subscription',
   'favorite_review',
-  'favorite_review_event',
   'study_time_day',
   'study_time_stage_day',
 };

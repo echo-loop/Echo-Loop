@@ -29,10 +29,10 @@ Future<void> showInitialSyncChoice(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.userSyncScope),
-              const SizedBox(height: 12),
-              Text(l10n.userSyncCounts(state.localCount, state.cloudCount)),
+              const SizedBox(height: 8),
+              Text(l10n.userSyncDeferredSetupHint),
               if (state.hasCloudHistory || state.requiresRestoreChoice) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 RadioGroup<InitialSyncStrategy>(
                   groupValue: strategy,
                   onChanged: (value) {
@@ -54,8 +54,6 @@ Future<void> showInitialSyncChoice(
                     ],
                   ),
                 ),
-                if (strategy == InitialSyncStrategy.cloud)
-                  Text(l10n.userSyncRemovalWarning),
               ],
             ],
           ),
@@ -73,11 +71,13 @@ Future<void> showInitialSyncChoice(
       ),
     ),
   );
-  if (chosen == null || !context.mounted) return;
+  if (!context.mounted) return;
   try {
-    await ref
-        .read(userSyncServiceProvider)
-        .chooseInitialStrategy(chosen, expectedUserId: userId);
+    if (chosen == null) {
+      await service.deferInitialChoice(expectedUserId: userId);
+      return;
+    }
+    await service.chooseInitialStrategy(chosen, expectedUserId: userId);
   } catch (_) {
     if (context.mounted) {
       showAppToast(
@@ -120,7 +120,13 @@ class _UserSyncPromptListenerState
   void _offer(UserSyncState? state) {
     if (state == null) return;
     if (state.phase == SyncPhase.stopped) _offered = false;
-    if (!widget.enabled || !state.awaitingChoice || _offered || _open) return;
+    if (!widget.enabled ||
+        !state.awaitingChoice ||
+        state.initialChoiceDeferred ||
+        _offered ||
+        _open) {
+      return;
+    }
     _offered = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;

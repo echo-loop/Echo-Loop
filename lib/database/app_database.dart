@@ -119,7 +119,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 74;
+  static const currentSchemaVersion = 75;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1008,6 +1008,14 @@ class AppDatabase extends _$AppDatabase {
               await customStatement(copyStageTotalsToLocalOwnerSql);
             }
           }
+        }
+        // v74→v75：记录用户是否已推迟首次同步提示。
+        if (from < 75) {
+          await _addColumnIfNotExists(
+            'sync_client_states',
+            'initial_choice_deferred',
+            'INTEGER NOT NULL DEFAULT 0 CHECK (initial_choice_deferred IN (0, 1))',
+          );
         }
       },
     );

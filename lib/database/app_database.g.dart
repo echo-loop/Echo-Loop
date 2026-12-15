@@ -16216,6 +16216,21 @@ class $SyncClientStatesTable extends SyncClientStates
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _initialChoiceDeferredMeta =
+      const VerificationMeta('initialChoiceDeferred');
+  @override
+  late final GeneratedColumn<bool> initialChoiceDeferred =
+      GeneratedColumn<bool>(
+        'initial_choice_deferred',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("initial_choice_deferred" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   static const VerificationMeta _initialSyncPlanJsonMeta =
       const VerificationMeta('initialSyncPlanJson');
   @override
@@ -16259,6 +16274,7 @@ class $SyncClientStatesTable extends SyncClientStates
     pullCursor,
     bootstrapCompleted,
     firstSyncCompleted,
+    initialChoiceDeferred,
     initialSyncPlanJson,
     lastSuccessfulSyncAt,
     updatedAt,
@@ -16342,6 +16358,15 @@ class $SyncClientStatesTable extends SyncClientStates
         ),
       );
     }
+    if (data.containsKey('initial_choice_deferred')) {
+      context.handle(
+        _initialChoiceDeferredMeta,
+        initialChoiceDeferred.isAcceptableOrUnknown(
+          data['initial_choice_deferred']!,
+          _initialChoiceDeferredMeta,
+        ),
+      );
+    }
     if (data.containsKey('initial_sync_plan_json')) {
       context.handle(
         _initialSyncPlanJsonMeta,
@@ -16413,6 +16438,10 @@ class $SyncClientStatesTable extends SyncClientStates
         DriftSqlType.bool,
         data['${effectivePrefix}first_sync_completed'],
       )!,
+      initialChoiceDeferred: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}initial_choice_deferred'],
+      )!,
       initialSyncPlanJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}initial_sync_plan_json'],
@@ -16444,6 +16473,7 @@ class SyncClientStateRow extends DataClass
   final int pullCursor;
   final bool bootstrapCompleted;
   final bool firstSyncCompleted;
+  final bool initialChoiceDeferred;
   final String? initialSyncPlanJson;
   final DateTime? lastSuccessfulSyncAt;
   final DateTime updatedAt;
@@ -16456,6 +16486,7 @@ class SyncClientStateRow extends DataClass
     required this.pullCursor,
     required this.bootstrapCompleted,
     required this.firstSyncCompleted,
+    required this.initialChoiceDeferred,
     this.initialSyncPlanJson,
     this.lastSuccessfulSyncAt,
     required this.updatedAt,
@@ -16471,6 +16502,7 @@ class SyncClientStateRow extends DataClass
     map['pull_cursor'] = Variable<int>(pullCursor);
     map['bootstrap_completed'] = Variable<bool>(bootstrapCompleted);
     map['first_sync_completed'] = Variable<bool>(firstSyncCompleted);
+    map['initial_choice_deferred'] = Variable<bool>(initialChoiceDeferred);
     if (!nullToAbsent || initialSyncPlanJson != null) {
       map['initial_sync_plan_json'] = Variable<String>(initialSyncPlanJson);
     }
@@ -16491,6 +16523,7 @@ class SyncClientStateRow extends DataClass
       pullCursor: Value(pullCursor),
       bootstrapCompleted: Value(bootstrapCompleted),
       firstSyncCompleted: Value(firstSyncCompleted),
+      initialChoiceDeferred: Value(initialChoiceDeferred),
       initialSyncPlanJson: initialSyncPlanJson == null && nullToAbsent
           ? const Value.absent()
           : Value(initialSyncPlanJson),
@@ -16521,6 +16554,9 @@ class SyncClientStateRow extends DataClass
       pullCursor: serializer.fromJson<int>(json['pullCursor']),
       bootstrapCompleted: serializer.fromJson<bool>(json['bootstrapCompleted']),
       firstSyncCompleted: serializer.fromJson<bool>(json['firstSyncCompleted']),
+      initialChoiceDeferred: serializer.fromJson<bool>(
+        json['initialChoiceDeferred'],
+      ),
       initialSyncPlanJson: serializer.fromJson<String?>(
         json['initialSyncPlanJson'],
       ),
@@ -16542,6 +16578,7 @@ class SyncClientStateRow extends DataClass
       'pullCursor': serializer.toJson<int>(pullCursor),
       'bootstrapCompleted': serializer.toJson<bool>(bootstrapCompleted),
       'firstSyncCompleted': serializer.toJson<bool>(firstSyncCompleted),
+      'initialChoiceDeferred': serializer.toJson<bool>(initialChoiceDeferred),
       'initialSyncPlanJson': serializer.toJson<String?>(initialSyncPlanJson),
       'lastSuccessfulSyncAt': serializer.toJson<DateTime?>(
         lastSuccessfulSyncAt,
@@ -16559,6 +16596,7 @@ class SyncClientStateRow extends DataClass
     int? pullCursor,
     bool? bootstrapCompleted,
     bool? firstSyncCompleted,
+    bool? initialChoiceDeferred,
     Value<String?> initialSyncPlanJson = const Value.absent(),
     Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
     DateTime? updatedAt,
@@ -16572,6 +16610,7 @@ class SyncClientStateRow extends DataClass
     pullCursor: pullCursor ?? this.pullCursor,
     bootstrapCompleted: bootstrapCompleted ?? this.bootstrapCompleted,
     firstSyncCompleted: firstSyncCompleted ?? this.firstSyncCompleted,
+    initialChoiceDeferred: initialChoiceDeferred ?? this.initialChoiceDeferred,
     initialSyncPlanJson: initialSyncPlanJson.present
         ? initialSyncPlanJson.value
         : this.initialSyncPlanJson,
@@ -16602,6 +16641,9 @@ class SyncClientStateRow extends DataClass
       firstSyncCompleted: data.firstSyncCompleted.present
           ? data.firstSyncCompleted.value
           : this.firstSyncCompleted,
+      initialChoiceDeferred: data.initialChoiceDeferred.present
+          ? data.initialChoiceDeferred.value
+          : this.initialChoiceDeferred,
       initialSyncPlanJson: data.initialSyncPlanJson.present
           ? data.initialSyncPlanJson.value
           : this.initialSyncPlanJson,
@@ -16623,6 +16665,7 @@ class SyncClientStateRow extends DataClass
           ..write('pullCursor: $pullCursor, ')
           ..write('bootstrapCompleted: $bootstrapCompleted, ')
           ..write('firstSyncCompleted: $firstSyncCompleted, ')
+          ..write('initialChoiceDeferred: $initialChoiceDeferred, ')
           ..write('initialSyncPlanJson: $initialSyncPlanJson, ')
           ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
           ..write('updatedAt: $updatedAt')
@@ -16640,6 +16683,7 @@ class SyncClientStateRow extends DataClass
     pullCursor,
     bootstrapCompleted,
     firstSyncCompleted,
+    initialChoiceDeferred,
     initialSyncPlanJson,
     lastSuccessfulSyncAt,
     updatedAt,
@@ -16656,6 +16700,7 @@ class SyncClientStateRow extends DataClass
           other.pullCursor == this.pullCursor &&
           other.bootstrapCompleted == this.bootstrapCompleted &&
           other.firstSyncCompleted == this.firstSyncCompleted &&
+          other.initialChoiceDeferred == this.initialChoiceDeferred &&
           other.initialSyncPlanJson == this.initialSyncPlanJson &&
           other.lastSuccessfulSyncAt == this.lastSuccessfulSyncAt &&
           other.updatedAt == this.updatedAt);
@@ -16670,6 +16715,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
   final Value<int> pullCursor;
   final Value<bool> bootstrapCompleted;
   final Value<bool> firstSyncCompleted;
+  final Value<bool> initialChoiceDeferred;
   final Value<String?> initialSyncPlanJson;
   final Value<DateTime?> lastSuccessfulSyncAt;
   final Value<DateTime> updatedAt;
@@ -16683,6 +16729,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
     this.pullCursor = const Value.absent(),
     this.bootstrapCompleted = const Value.absent(),
     this.firstSyncCompleted = const Value.absent(),
+    this.initialChoiceDeferred = const Value.absent(),
     this.initialSyncPlanJson = const Value.absent(),
     this.lastSuccessfulSyncAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -16697,6 +16744,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
     this.pullCursor = const Value.absent(),
     this.bootstrapCompleted = const Value.absent(),
     this.firstSyncCompleted = const Value.absent(),
+    this.initialChoiceDeferred = const Value.absent(),
     this.initialSyncPlanJson = const Value.absent(),
     this.lastSuccessfulSyncAt = const Value.absent(),
     required DateTime updatedAt,
@@ -16713,6 +16761,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
     Expression<int>? pullCursor,
     Expression<bool>? bootstrapCompleted,
     Expression<bool>? firstSyncCompleted,
+    Expression<bool>? initialChoiceDeferred,
     Expression<String>? initialSyncPlanJson,
     Expression<DateTime>? lastSuccessfulSyncAt,
     Expression<DateTime>? updatedAt,
@@ -16731,6 +16780,8 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
       if (bootstrapCompleted != null) 'bootstrap_completed': bootstrapCompleted,
       if (firstSyncCompleted != null)
         'first_sync_completed': firstSyncCompleted,
+      if (initialChoiceDeferred != null)
+        'initial_choice_deferred': initialChoiceDeferred,
       if (initialSyncPlanJson != null)
         'initial_sync_plan_json': initialSyncPlanJson,
       if (lastSuccessfulSyncAt != null)
@@ -16749,6 +16800,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
     Value<int>? pullCursor,
     Value<bool>? bootstrapCompleted,
     Value<bool>? firstSyncCompleted,
+    Value<bool>? initialChoiceDeferred,
     Value<String?>? initialSyncPlanJson,
     Value<DateTime?>? lastSuccessfulSyncAt,
     Value<DateTime>? updatedAt,
@@ -16764,6 +16816,8 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
       pullCursor: pullCursor ?? this.pullCursor,
       bootstrapCompleted: bootstrapCompleted ?? this.bootstrapCompleted,
       firstSyncCompleted: firstSyncCompleted ?? this.firstSyncCompleted,
+      initialChoiceDeferred:
+          initialChoiceDeferred ?? this.initialChoiceDeferred,
       initialSyncPlanJson: initialSyncPlanJson ?? this.initialSyncPlanJson,
       lastSuccessfulSyncAt: lastSuccessfulSyncAt ?? this.lastSuccessfulSyncAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -16802,6 +16856,11 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
     if (firstSyncCompleted.present) {
       map['first_sync_completed'] = Variable<bool>(firstSyncCompleted.value);
     }
+    if (initialChoiceDeferred.present) {
+      map['initial_choice_deferred'] = Variable<bool>(
+        initialChoiceDeferred.value,
+      );
+    }
     if (initialSyncPlanJson.present) {
       map['initial_sync_plan_json'] = Variable<String>(
         initialSyncPlanJson.value,
@@ -16832,6 +16891,7 @@ class SyncClientStatesCompanion extends UpdateCompanion<SyncClientStateRow> {
           ..write('pullCursor: $pullCursor, ')
           ..write('bootstrapCompleted: $bootstrapCompleted, ')
           ..write('firstSyncCompleted: $firstSyncCompleted, ')
+          ..write('initialChoiceDeferred: $initialChoiceDeferred, ')
           ..write('initialSyncPlanJson: $initialSyncPlanJson, ')
           ..write('lastSuccessfulSyncAt: $lastSuccessfulSyncAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -28303,6 +28363,7 @@ typedef $$SyncClientStatesTableCreateCompanionBuilder =
       Value<int> pullCursor,
       Value<bool> bootstrapCompleted,
       Value<bool> firstSyncCompleted,
+      Value<bool> initialChoiceDeferred,
       Value<String?> initialSyncPlanJson,
       Value<DateTime?> lastSuccessfulSyncAt,
       required DateTime updatedAt,
@@ -28318,6 +28379,7 @@ typedef $$SyncClientStatesTableUpdateCompanionBuilder =
       Value<int> pullCursor,
       Value<bool> bootstrapCompleted,
       Value<bool> firstSyncCompleted,
+      Value<bool> initialChoiceDeferred,
       Value<String?> initialSyncPlanJson,
       Value<DateTime?> lastSuccessfulSyncAt,
       Value<DateTime> updatedAt,
@@ -28416,6 +28478,11 @@ class $$SyncClientStatesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get initialChoiceDeferred => $composableBuilder(
+    column: $table.initialChoiceDeferred,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get initialSyncPlanJson => $composableBuilder(
     column: $table.initialSyncPlanJson,
     builder: (column) => ColumnFilters(column),
@@ -28508,6 +28575,11 @@ class $$SyncClientStatesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get initialChoiceDeferred => $composableBuilder(
+    column: $table.initialChoiceDeferred,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get initialSyncPlanJson => $composableBuilder(
     column: $table.initialSyncPlanJson,
     builder: (column) => ColumnOrderings(column),
@@ -28566,6 +28638,11 @@ class $$SyncClientStatesTableAnnotationComposer
 
   GeneratedColumn<bool> get firstSyncCompleted => $composableBuilder(
     column: $table.firstSyncCompleted,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get initialChoiceDeferred => $composableBuilder(
+    column: $table.initialChoiceDeferred,
     builder: (column) => column,
   );
 
@@ -28648,6 +28725,7 @@ class $$SyncClientStatesTableTableManager
                 Value<int> pullCursor = const Value.absent(),
                 Value<bool> bootstrapCompleted = const Value.absent(),
                 Value<bool> firstSyncCompleted = const Value.absent(),
+                Value<bool> initialChoiceDeferred = const Value.absent(),
                 Value<String?> initialSyncPlanJson = const Value.absent(),
                 Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -28661,6 +28739,7 @@ class $$SyncClientStatesTableTableManager
                 pullCursor: pullCursor,
                 bootstrapCompleted: bootstrapCompleted,
                 firstSyncCompleted: firstSyncCompleted,
+                initialChoiceDeferred: initialChoiceDeferred,
                 initialSyncPlanJson: initialSyncPlanJson,
                 lastSuccessfulSyncAt: lastSuccessfulSyncAt,
                 updatedAt: updatedAt,
@@ -28676,6 +28755,7 @@ class $$SyncClientStatesTableTableManager
                 Value<int> pullCursor = const Value.absent(),
                 Value<bool> bootstrapCompleted = const Value.absent(),
                 Value<bool> firstSyncCompleted = const Value.absent(),
+                Value<bool> initialChoiceDeferred = const Value.absent(),
                 Value<String?> initialSyncPlanJson = const Value.absent(),
                 Value<DateTime?> lastSuccessfulSyncAt = const Value.absent(),
                 required DateTime updatedAt,
@@ -28689,6 +28769,7 @@ class $$SyncClientStatesTableTableManager
                 pullCursor: pullCursor,
                 bootstrapCompleted: bootstrapCompleted,
                 firstSyncCompleted: firstSyncCompleted,
+                initialChoiceDeferred: initialChoiceDeferred,
                 initialSyncPlanJson: initialSyncPlanJson,
                 lastSuccessfulSyncAt: lastSuccessfulSyncAt,
                 updatedAt: updatedAt,

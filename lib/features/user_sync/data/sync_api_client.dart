@@ -31,7 +31,7 @@ class SyncApiException implements Exception {
 }
 
 /// [entityTypes] 为客户端声明支持的实体类型（契约 §2.4）；为 null 时不声明，
-/// 服务端按旧客户端只返回早期的五种实体。
+/// 服务端返回全部已注册的实体类型。
 abstract interface class SyncRemoteDataSource {
   Future<SyncBootstrapResponse> bootstrap({
     String? pageToken,

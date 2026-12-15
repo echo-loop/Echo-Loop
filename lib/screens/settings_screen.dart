@@ -36,6 +36,7 @@ import '../config/app_store_config.dart';
 import '../config/client_distribution.dart';
 import '../features/auth/providers/auth_providers.dart';
 import '../features/auth/screens/account_screen.dart';
+import '../features/user_sync/application/sync_manager.dart';
 import '../features/user_sync/providers/user_sync_providers.dart';
 import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../features/profile/providers/user_profile_provider.dart';
@@ -105,6 +106,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _devTapCount = 0;
   DateTime? _lastDevTap;
+  bool _resettingUserSync = false;
 
   @override
   Widget build(BuildContext context) {
@@ -433,6 +435,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     AppLocalizations l10n,
   ) {
+    final syncState = ref.watch(userSyncStateProvider).value;
+    final syncPhase = syncState?.phase;
+    final syncing = syncPhase == SyncPhase.syncing;
+    final canStartSync =
+        syncPhase != null &&
+        syncPhase != SyncPhase.stopped &&
+        syncPhase != SyncPhase.syncing;
     return _buildSection(
       context,
       title: l10n.storage,
@@ -443,6 +452,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push(AppRoutes.backupRestore),
         ),
+        if (syncState?.awaitingChoice == true)
+          ListTile(
+            leading: UserSyncSpinningIcon(
+              spinning: syncing,
+              child: _settingsMaterialIcon(Icons.sync_rounded),
+            ),
+            title: Text(l10n.userSyncStartFromSettings),
+            enabled: canStartSync,
+            onTap: () => triggerUserSyncEntry(context, ref),
+          ),
         ListTile(
           leading: _settingsThemedSvgIcon(context, 'assets/icon/trash-bin.svg'),
           title: Text(l10n.clearCache),
@@ -714,6 +733,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       settings.timeMachineDateTime,
     );
+    final syncAvailable = ref.watch(userSyncAvailableProvider);
     return _buildSection(
       context,
       title: l10n.developer,
@@ -736,8 +756,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           },
         ),
         // 同步数据（调试用）：同步未启用（未登录或功能关闭）时隐藏。
-        if (ref.watch(userSyncAvailableProvider))
-          UserSyncTile(leading: _emojiIcon('🔄')),
+        if (syncAvailable) UserSyncTile(leading: _emojiIcon('🔄')),
+        if (syncAvailable)
+          ListTile(
+            leading: _emojiIcon('♻️'),
+            title: Text(l10n.userSyncResetStateTitle),
+            trailing: _resettingUserSync
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : null,
+            enabled: !_resettingUserSync,
+            onTap: () => _resetUserSyncState(context, ref, l10n),
+          ),
         UserRegionOverrideTile(leading: _emojiIcon('🌏')),
         ListTile(
           leading: _emojiIcon('🔧'),
@@ -888,6 +921,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(l10n.resetOnboardingDone)));
+  }
+
+  /// 清除当前账号的本机同步进度，便于重新验证首次同步流程。
+  Future<void> _resetUserSyncState(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.userSyncResetStateTitle),
+        content: Text(l10n.userSyncResetStateMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.userSyncResetStateConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final service = ref.read(userSyncServiceProvider);
+    final expectedUserId = service.activeUserId;
+    if (expectedUserId == null) return;
+
+    setState(() => _resettingUserSync = true);
+    try {
+      await service.resetSyncState(expectedUserId: expectedUserId);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.userSyncResetStateDone)),
+      );
+    } catch (error) {
+      AppLogger.log(
+        'UserSyncSession',
+        '开发者手动重置同步状态失败 errorType=${error.runtimeType}',
+      );
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.userSyncResetStateFailed)),
+      );
+    } finally {
+      if (mounted) setState(() => _resettingUserSync = false);
+    }
   }
 
   /// 显示词典查询对话框

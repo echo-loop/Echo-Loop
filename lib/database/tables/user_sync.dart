@@ -16,6 +16,8 @@ class SyncClientStates extends Table {
       boolean().withDefault(const Constant(false))();
   BoolColumn get firstSyncCompleted =>
       boolean().withDefault(const Constant(false))();
+  BoolColumn get initialChoiceDeferred =>
+      boolean().withDefault(const Constant(false))();
   TextColumn get initialSyncPlanJson => text().nullable()();
   DateTimeColumn get lastSuccessfulSyncAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime()();

@@ -38,11 +38,10 @@ class UserSyncState {
     this.userId,
     this.phase = SyncPhase.stopped,
     this.awaitingChoice = false,
+    this.initialChoiceDeferred = false,
     this.hasCloudHistory = false,
     this.requiresRestoreChoice = false,
     this.isInitializing = false,
-    this.localCount = 0,
-    this.cloudCount = 0,
     this.pendingCount = 0,
     this.lastSuccess,
     this.error,
@@ -50,11 +49,10 @@ class UserSyncState {
   final String? userId;
   final SyncPhase phase;
   final bool awaitingChoice;
+  final bool initialChoiceDeferred;
   final bool hasCloudHistory;
   final bool requiresRestoreChoice;
   final bool isInitializing;
-  final int localCount;
-  final int cloudCount;
   final int pendingCount;
   final DateTime? lastSuccess;
   final Object? error;
@@ -65,11 +63,10 @@ class UserSyncState {
       other.userId == userId &&
       other.phase == phase &&
       other.awaitingChoice == awaitingChoice &&
+      other.initialChoiceDeferred == initialChoiceDeferred &&
       other.hasCloudHistory == hasCloudHistory &&
       other.requiresRestoreChoice == requiresRestoreChoice &&
       other.isInitializing == isInitializing &&
-      other.localCount == localCount &&
-      other.cloudCount == cloudCount &&
       other.pendingCount == pendingCount &&
       other.lastSuccess == lastSuccess &&
       identical(other.error, error);
@@ -79,11 +76,10 @@ class UserSyncState {
     userId,
     phase,
     awaitingChoice,
+    initialChoiceDeferred,
     hasCloudHistory,
     requiresRestoreChoice,
     isInitializing,
-    localCount,
-    cloudCount,
     pendingCount,
     lastSuccess,
     error,
@@ -379,26 +375,7 @@ class UserSyncService {
           onLocalChanged: () => _localChanged = true,
         );
         _favoriteReviewSync = reviewSync;
-        for (final handler in [
-          reviewSync.snapshotHandler,
-          reviewSync.eventHandler,
-        ]) {
-          registrations.add((
-            handler,
-            (
-              SyncScope scope,
-              InitialSyncStrategy strategy,
-              List<SyncAuthoritativeRecord> records, {
-              required bool isUpgrade,
-            }) => reviewSync.plan(
-              handler.entityType,
-              scope,
-              strategy,
-              records,
-              isUpgrade: isUpgrade,
-            ),
-          ));
-        }
+        registrations.add((reviewSync.snapshotHandler, reviewSync.plan));
       }
       _studyTimeSync = null;
       final studyTimeOutbox = _studyTimeOutbox;
@@ -594,26 +571,49 @@ class UserSyncService {
     }
   }
 
+  /// 清除当前账号在本机的同步身份与待传状态，保留本机资料并重新初始化同步。
+  Future<void> resetSyncState({String? expectedUserId}) async {
+    final userId = _requireUser();
+    final generation = _generation;
+    if (expectedUserId != null && userId != expectedUserId) {
+      throw StateError('重置同步状态时登录身份已变化');
+    }
+    if (_resettingIdentity) throw StateError('同步身份正在重置');
+
+    _resettingIdentity = true;
+    try {
+      _log('开发者手动重置同步状态 event=manual_reset');
+      _poll?.cancel();
+      _poll = null;
+      await _manager?.stopAndWait();
+      await _settling;
+      if (!_isCurrent(generation, userId)) {
+        throw StateError('重置同步状态时登录身份已变化');
+      }
+      await _repository.inSession(
+        () => _isCurrent(generation, userId),
+        () async {
+          await _repository.deleteSyncState(userId: userId);
+          await _collections.releaseSyncOwnership(userId: userId);
+          await _podcasts?.releaseOwnership(userId: userId);
+        },
+      );
+      if (!_isCurrent(generation, userId)) {
+        throw StateError('重置同步状态时登录身份已变化');
+      }
+      _identityResets.remove(userId);
+      await _restartSession(userId);
+    } finally {
+      _resettingIdentity = false;
+    }
+  }
+
   Future<void> _updateState(int generation, String userId) async {
     final scope = _scope;
     try {
       if (scope == null || !_isCurrent(generation, userId)) return;
       final client = await _repository.requireClient(scope);
       final pending = await _repository.pendingMutations(scope);
-      final records = await _repository.authoritativeRecords(scope);
-      final locals = await _collections.subscriptions(
-        userId,
-        includeLegacy: true,
-      );
-      if (!_isCurrent(generation, userId) ||
-          _scope?.clientId != scope.clientId) {
-        return;
-      }
-      final podcastLocals = await _podcasts?.subscriptions(
-        userId,
-        includeLegacy: true,
-      );
-      if (!_isCurrent(generation, userId)) return;
       final restored = await _repository.restoredSyncStatus(userId);
       final automatic = _automaticInitialStrategy(client, restored);
       if (!_isCurrent(generation, userId) ||
@@ -624,26 +624,19 @@ class UserSyncService {
         UserSyncState(
           userId: userId,
           phase: _manager?.status.phase ?? SyncPhase.stopped,
+          // 只有同步已启用、Bootstrap 已完成、首次同步尚未完成且没有保存计划，
+          // 并且下方规则无法自动选出策略时，才进入待用户选择状态。
           awaitingChoice:
               _enabled &&
               automatic == null &&
               client.bootstrapCompleted &&
               !client.firstSyncCompleted &&
               client.initialSyncPlanJson == null,
+          initialChoiceDeferred: client.initialChoiceDeferred,
           hasCloudHistory: client.pullCursor > 0,
           requiresRestoreChoice: restored != null && automatic == null,
           isInitializing:
               !client.firstSyncCompleted && client.initialSyncPlanJson != null,
-          localCount:
-              locals.length +
-              (podcastLocals
-                      ?.where(
-                        (row) =>
-                            PodcastSubscriptionRepository.keyOf(row) != null,
-                      )
-                      .length ??
-                  0),
-          cloudCount: records.where((record) => !record.deleted).length,
           pendingCount: pending.length,
           lastSuccess: client.lastSuccessfulSyncAt,
           error: _manager?.status.error,
@@ -721,6 +714,29 @@ class UserSyncService {
     }
   }
 
+  /// 用户推迟首次同步时保持待处理状态，同时关闭后续自动弹窗。
+  Future<void> deferInitialChoice({String? expectedUserId}) async {
+    final userId = _requireUser();
+    if (expectedUserId != null && userId != expectedUserId) {
+      throw StateError('推迟首次同步选择时登录身份已变化');
+    }
+    final generation = _generation;
+    final scope = _scope;
+    if (scope == null) throw StateError('云端检查尚未完成');
+    await _repository.inSession(() => _isCurrent(generation, userId), () async {
+      final client = await _repository.requireClient(scope);
+      if (!client.bootstrapCompleted ||
+          client.firstSyncCompleted ||
+          client.initialSyncPlanJson != null) {
+        return;
+      }
+      await _repository.deferInitialChoice(scope);
+    });
+    if (!_isCurrent(generation, userId)) return;
+    _log('首次同步提示已推迟 event=initial_choice_deferred');
+    await _updateState(generation, userId);
+  }
+
   Future<void> _settleAndPrepare(int generation, String userId) async {
     await _settle(generation, userId);
     if (!_isCurrent(generation, userId) || !_shouldRun) return;
@@ -763,6 +779,12 @@ class UserSyncService {
     }
   }
 
+  /// 按云端游标和备份恢复标记决定能否安全自动选择首次同步策略：
+  /// - 云端有历史且恢复标记为 synced：自动以云端为准。
+  /// - 云端无历史，且没有恢复标记或标记为 unsynced：自动合并。
+  /// - 其余情况返回 null 并要求用户选择，包括云端有历史但没有可信的
+  ///   synced 标记、synced 标记却没有云端历史，以及 unsynced 标记但云端已有历史。
+  /// 本机与云端订阅数量相同不代表订阅集合相同，因此数量不作为安全判断依据。
   InitialSyncStrategy? _automaticInitialStrategy(
     SyncClientState client,
     RestoredSyncStatus? restored,
@@ -1299,7 +1321,7 @@ class UserSyncService {
     final reviewSync = _favoriteReviewSync;
     if (reviewSync != null &&
         projections.any((projection) => projection.changesLocalData)) {
-      // 收藏晚到：收藏投影后补投影其复习快照与事件。
+      // 收藏晚到：收藏投影后补投影其复习快照。
       await _repository.inSession(
         () => _isCurrent(generation, userId),
         () => reviewSync.reproject(scope),
@@ -1327,7 +1349,7 @@ class UserSyncService {
     if (favorites == null) return;
     _favoriteScheduleHints.addAll(await favorites.removeAllFavorites());
     await _applyFavoriteSchedules();
-    // 复习状态属于账号数据：清空收藏的调度与评分事件，重新登录后由云端下发。
+    // 复习状态属于账号数据：清空收藏调度与本机评分事件，重新登录只恢复调度。
     final cleared = await _favoriteReviews?.clearAll();
     if (cleared != null) {
       AppLogger.log(

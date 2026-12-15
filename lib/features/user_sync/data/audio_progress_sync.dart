@@ -11,6 +11,7 @@ import '../domain/initial_sync_plan.dart';
 import '../domain/payload_sync_handlers.dart';
 import '../domain/sync_entity_handler.dart';
 import '../domain/sync_local_state.dart';
+import '../domain/sync_protocol.dart';
 import '../domain/sync_snapshot_order.dart';
 import 'favorite_sync_repository.dart';
 import 'sync_repository.dart';
@@ -24,6 +25,8 @@ class AudioProgressSync {
   final AppDatabase db;
   final FavoriteSyncRepository favorites;
   final SyncRepository repository;
+  // 冲突响应只给当前版本，不含快照内容；等本机基线达到该版本后再强制恢复。
+  final Map<(String, String), int> _conflictedSnapshots = {};
   static const types = [
     audioProgressType,
     audioPositionType,
@@ -66,7 +69,7 @@ class AudioProgressSync {
             validateAudioPayload(type, p);
             return _key(type, p);
           },
-          project: (_, records) => project(records),
+          project: (_, records) => _project(records),
           onIntentFailed: _reportFailed,
         )
       else
@@ -77,7 +80,7 @@ class AudioProgressSync {
             return _key(type, p);
           },
           keyOfDelete: (p) => _key(type, p),
-          project: (_, records) => project(records),
+          project: (_, records) => _project(records),
           onIntentFailed: _reportFailed,
         ),
   ];
@@ -87,6 +90,44 @@ class AudioProgressSync {
       'UserSync',
       '媒体进度同步操作未生效 entityType=${entry.mutation.entityType} result=${entry.result.runtimeType}',
     );
+    if (entry.result is SyncMutationRejected) return;
+
+    final baseline =
+        (await repository.authoritativeRecords(
+              scope,
+              entityTypes: [entry.mutation.entityType],
+            ))
+            .where((record) => record.naturalKey == entry.mutation.naturalKey)
+            .firstOrNull;
+    if (baseline == null) {
+      AppLogger.log(
+        'UserSync',
+        '媒体进度冲突暂不能恢复 event=progress_conflict_restore_deferred reason=baseline_missing',
+      );
+      return;
+    }
+
+    final minimumVersion = switch (entry.result) {
+      SyncMutationConflict(:final currentServerVersion) => currentServerVersion,
+      _ => baseline.serverVersion,
+    };
+    _conflictedSnapshots[(baseline.entityType, baseline.naturalKey)] =
+        minimumVersion;
+    await _project([baseline]);
+  }
+
+  Future<void> _project(List<SyncAuthoritativeRecord> records) async {
+    final forceKeys = <(String, String)>{};
+    for (final record in records) {
+      final key = (record.entityType, record.naturalKey);
+      final minimumVersion = _conflictedSnapshots[key];
+      if (minimumVersion == null || record.serverVersion < minimumVersion) {
+        continue;
+      }
+      forceKeys.add(key);
+      _conflictedSnapshots.remove(key);
+    }
+    await project(records, forceKeys: forceKeys);
   }
 
   Map<String, Object?> _payload(
@@ -239,7 +280,10 @@ class AudioProgressSync {
     _attachedScope = scope;
   }
 
-  Future<void> project(List<SyncAuthoritativeRecord> records) async {
+  Future<void> project(
+    List<SyncAuthoritativeRecord> records, {
+    Set<(String, String)> forceKeys = const {},
+  }) async {
     for (final r in records) {
       final payload = syncPayloadOf(r.data);
       final identity = FavoriteAudioIdentity.decode(payload)!;
@@ -255,6 +299,7 @@ class AudioProgressSync {
       };
       switch (r.entityType) {
         case audioProgressType:
+          final force = forceKeys.contains((r.entityType, r.naturalKey));
           final query = db.select(db.learningProgresses)
             ..where((t) => t.audioItemId.equals(id));
           final local = await query.getSingleOrNull();
@@ -265,6 +310,7 @@ class AudioProgressSync {
             )..where((t) => t.audioItemId.equals(id))).go();
           } else if (!r.deleted &&
               (local == null ||
+                  force ||
                   _compare(
                         audioProgressType,
                         payload,
@@ -275,13 +321,15 @@ class AudioProgressSync {
             await db
                 .into(db.learningProgresses)
                 .insertOnConflictUpdate(
+                  // 断点等可空字段的 null 是云端明确清除，不能被 Drift 当作未提供。
                   LearningProgressesData.fromJson(
                     json,
                     serializer: _serializer,
-                  ),
+                  ).toCompanion(false),
                 );
           }
         case audioPositionType:
+          final force = forceKeys.contains((r.entityType, r.naturalKey));
           final local = await (db.select(
             db.playbackStates,
           )..where((t) => t.audioItemId.equals(id))).getSingleOrNull();
@@ -292,6 +340,7 @@ class AudioProgressSync {
             )..where((t) => t.audioItemId.equals(id))).go();
           } else if (!r.deleted &&
               (local == null ||
+                  force ||
                   _compare(
                         audioPositionType,
                         payload,

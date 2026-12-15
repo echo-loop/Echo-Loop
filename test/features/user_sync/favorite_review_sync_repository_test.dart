@@ -140,33 +140,6 @@ void main() {
     );
   }
 
-  SyncAuthoritativeRecord eventRecord(String operationId, DateTime reviewedAt) {
-    final event = FavoriteReviewEventData(
-      subject: _sentence,
-      operationId: operationId,
-      sequence: 1,
-      rating: 'hard',
-      isLapse: false,
-      reviewedAt: reviewedAt,
-      responseTimeMs: null,
-      profileId: 'fsrs-default',
-      profileVersion: 1,
-      modelId: 'fsrs',
-      modelStateVersion: 1,
-      dueBefore: reviewedAt,
-      dueAfter: reviewedAt.add(const Duration(days: 2)),
-      createdAt: reviewedAt,
-    );
-    return SyncAuthoritativeRecord(
-      entityType: favoriteReviewEventEntityType,
-      naturalKey: event.naturalKey,
-      entityId: 'server-event-$operationId',
-      serverVersion: 4,
-      deleted: false,
-      data: {...event.toData(), 'serverVersion': 4},
-    );
-  }
-
   Future<MemorySchedule> schedule() =>
       database.select(database.memorySchedules).getSingle();
 
@@ -217,42 +190,6 @@ void main() {
     expect(row.reviewCount, 3);
   });
 
-  test('评分事件按 operationId 去重，插入后按评分时间重排设备内序号', () async {
-    await addBookmark();
-    await addSchedule();
-    await addEvent('local-b', DateTime.utc(2026, 12, 1, 10), 1);
-    await addEvent('local-c', DateTime.utc(2026, 12, 1, 12), 2);
-
-    final records = [
-      eventRecord('remote-a', DateTime.utc(2026, 12, 1, 11)),
-      eventRecord('remote-z', DateTime.utc(2026, 12, 1, 9)),
-    ];
-    expect((await reviews.projectEvents(records)).applied, 2);
-    expect((await reviews.projectEvents(records)).applied, 0);
-
-    final events = await database.memoryScheduleDao.getEvents('schedule-1');
-    expect(events.map((e) => e.operationId), [
-      'remote-z',
-      'local-b',
-      'remote-a',
-      'local-c',
-    ]);
-    expect(events.map((e) => e.sequence), [1, 2, 3, 4]);
-    // 事件内容不改写。
-    final remote = events.firstWhere((e) => e.operationId == 'remote-a');
-    expect(remote.rating, 'hard');
-    expect(remote.dueAfter.toUtc(), DateTime.utc(2026, 12, 3, 11));
-  });
-
-  test('调度未建立时评分事件待挂载', () async {
-    await addBookmark();
-    final result = await reviews.projectEvents([
-      eventRecord('remote-a', DateTime.utc(2026, 12, 1, 11)),
-    ]);
-    expect(result.pending, 1);
-    expect(await database.select(database.memoryReviewEvents).get(), isEmpty);
-  });
-
   test('快照删除只在本机收藏也已删除时归档调度，重新收藏的条目不受影响', () async {
     await addBookmark();
     await addSchedule();
@@ -279,8 +216,7 @@ void main() {
     await addSchedule();
     await addEvent('local-b', DateTime.utc(2026, 12, 1, 10), 1);
     var items = await reviews.localItems();
-    expect(items.single.snapshot!.naturalKey, _sentence.naturalKey);
-    expect(items.single.events.single.operationId, 'local-b');
+    expect(items.single.naturalKey, _sentence.naturalKey);
 
     await (database.update(database.audioItems)
           ..where((row) => row.id.equals('audio-1')))

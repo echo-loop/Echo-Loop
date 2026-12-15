@@ -4,19 +4,8 @@ import 'favorite_sync_model.dart';
 import 'sync_json.dart';
 import 'sync_snapshot_order.dart';
 
-/// 收藏复习进度的同步实体（契约 §4.1、§4.2）。纯 Dart，不依赖 Drift 或 Flutter。
+/// 收藏复习进度的同步实体（契约 §4.1）。纯 Dart，不依赖 Drift 或 Flutter。
 const favoriteReviewEntityType = 'favorite_review';
-const favoriteReviewEventEntityType = 'favorite_review_event';
-
-/// 收藏复习的两个实体总是一起纳入首次计划与补录。
-const favoriteReviewEntityTypes = [
-  favoriteReviewEntityType,
-  favoriteReviewEventEntityType,
-];
-
-bool isFavoriteReviewEntityType(String entityType) =>
-    entityType == favoriteReviewEntityType ||
-    entityType == favoriteReviewEventEntityType;
 
 /// 收藏在服务端不存在时快照被拒绝的原因码（按 rejected 处理，不重试）。
 const favoriteNotFoundCode = 'FAVORITE_NOT_FOUND';
@@ -24,12 +13,8 @@ const favoriteNotFoundCode = 'FAVORITE_NOT_FOUND';
 /// 与服务端一致：调度模型状态 JSON 的上限（16 KiB，按 UTF-8 字节计）。
 const favoriteReviewModelStateMaxBytes = 16 * 1024;
 
-/// 与服务端一致：作答耗时上限（24 小时）。
-const favoriteReviewMaxResponseTimeMs = 24 * 60 * 60 * 1000;
-
 const _maxIdentifierLength = 128;
 const _phases = {'newItem', 'learning', 'review', 'relearning'};
-const _ratings = {'again', 'hard', 'good', 'easy'};
 
 /// 复习对应的收藏类别；协议名与收藏实体一一对应。
 enum FavoriteReviewKind {
@@ -208,119 +193,6 @@ final class FavoriteReviewSnapshot {
   }
 }
 
-/// 一次复习评分（追加）。operationId 是评分的幂等键，sequence 只表示设备内顺序。
-final class FavoriteReviewEventData {
-  FavoriteReviewEventData({
-    required this.subject,
-    required String operationId,
-    required int sequence,
-    required String rating,
-    required this.isLapse,
-    required DateTime reviewedAt,
-    required int? responseTimeMs,
-    required String profileId,
-    required int profileVersion,
-    required String modelId,
-    required int modelStateVersion,
-    required DateTime dueBefore,
-    required DateTime dueAfter,
-    required DateTime createdAt,
-  }) : operationId = _identifier(operationId),
-       sequence = syncInteger(sequence, minimum: 1),
-       rating = _member(rating, _ratings, '评分'),
-       reviewedAt = syncTimestamp(reviewedAt),
-       responseTimeMs = responseTimeMs == null
-           ? null
-           : _responseTime(responseTimeMs),
-       profileId = _identifier(profileId),
-       profileVersion = syncInteger(profileVersion, minimum: 1),
-       modelId = _identifier(modelId),
-       modelStateVersion = syncInteger(modelStateVersion, minimum: 1),
-       dueBefore = syncTimestamp(dueBefore),
-       dueAfter = syncTimestamp(dueAfter),
-       createdAt = syncTimestamp(createdAt) {
-    if (operationId.contains('/')) {
-      throw const FormatException('复习操作 ID 不能包含分隔符');
-    }
-  }
-
-  final FavoriteReviewSubject subject;
-  final String operationId;
-  final int sequence;
-  final String rating;
-  final bool isLapse;
-  final String reviewedAt;
-  final int? responseTimeMs;
-  final String profileId;
-  final int profileVersion;
-  final String modelId;
-  final int modelStateVersion;
-  final String dueBefore;
-  final String dueAfter;
-  final String createdAt;
-
-  /// `<favoriteKind>/<favoriteKey>/<operationId>`。
-  String get naturalKey => '${subject.naturalKey}/$operationId';
-
-  Map<String, Object?> toData() => {
-    ...subject.toFields(),
-    'operationId': operationId,
-    'sequence': sequence,
-    'rating': rating,
-    'isLapse': isLapse,
-    'reviewedAt': reviewedAt,
-    'responseTimeMs': responseTimeMs,
-    'profileId': profileId,
-    'profileVersion': profileVersion,
-    'modelId': modelId,
-    'modelStateVersion': modelStateVersion,
-    'dueBefore': dueBefore,
-    'dueAfter': dueAfter,
-    'createdAt': createdAt,
-  };
-
-  static const _fields = {
-    'favoriteKind',
-    'favoriteKey',
-    'operationId',
-    'sequence',
-    'rating',
-    'isLapse',
-    'reviewedAt',
-    'responseTimeMs',
-    'profileId',
-    'profileVersion',
-    'modelId',
-    'modelStateVersion',
-    'dueBefore',
-    'dueAfter',
-    'createdAt',
-  };
-
-  static FavoriteReviewEventData decode(Map<String, Object?> data) {
-    _requireExactFields(data, _fields);
-    final responseTimeMs = data['responseTimeMs'];
-    return FavoriteReviewEventData(
-      subject: FavoriteReviewSubject.decode(data),
-      operationId: syncString(data['operationId']),
-      sequence: syncInteger(data['sequence'], minimum: 1),
-      rating: syncString(data['rating']),
-      isLapse: syncBoolean(data['isLapse']),
-      reviewedAt: parseSyncTimestamp(data['reviewedAt']),
-      responseTimeMs: responseTimeMs == null
-          ? null
-          : syncInteger(responseTimeMs),
-      profileId: syncString(data['profileId']),
-      profileVersion: syncInteger(data['profileVersion'], minimum: 1),
-      modelId: syncString(data['modelId']),
-      modelStateVersion: syncInteger(data['modelStateVersion'], minimum: 1),
-      dueBefore: parseSyncTimestamp(data['dueBefore']),
-      dueAfter: parseSyncTimestamp(data['dueAfter']),
-      createdAt: parseSyncTimestamp(data['createdAt']),
-    );
-  }
-}
-
 /// 快照删除只携带收藏身份字段（服务端在删除收藏时级联生成）。
 FavoriteReviewSubject decodeFavoriteReviewDelete(Map<String, Object?> data) {
   _requireExactFields(data, const {'favoriteKind', 'favoriteKey'});
@@ -352,13 +224,6 @@ String _identifier(String value) =>
 
 String _member(String value, Set<String> allowed, String label) {
   if (!allowed.contains(value)) throw FormatException('未知$label');
-  return value;
-}
-
-int _responseTime(int value) {
-  if (value < 0 || value > favoriteReviewMaxResponseTimeMs) {
-    throw const FormatException('作答耗时超出范围');
-  }
   return value;
 }
 

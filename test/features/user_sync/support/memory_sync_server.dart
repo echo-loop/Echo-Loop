@@ -33,15 +33,6 @@ class _ServerRecord {
   int? version;
 }
 
-/// 未声明实体类型的旧客户端可见的实体（契约 §2.4）。
-const legacyEntityTypes = {
-  'collection_subscription',
-  'podcast_subscription',
-  'favorite_sentence',
-  'favorite_word',
-  'favorite_sense_group',
-};
-
 /// 拥有者行实体：整行替换，不接受删除（契约 §2.1）。
 const _ownerRowEntityTypes = {'study_time_day', 'study_time_stage_day'};
 
@@ -90,7 +81,7 @@ class MemoryServer implements SyncRemoteDataSource {
   /// 收藏与学习进度实体，按（实体类型，自然键）索引。
   final Map<(String, String), _DataRecord> _data = {};
 
-  /// 每次 Bootstrap 或 Pull 声明的实体类型（null 表示未声明的旧客户端）。
+  /// 每次 Bootstrap 或 Pull 声明的实体类型（null 表示未限制类型）。
   final List<Set<String>?> declaredEntityTypes = [];
 
   /// 这些合集的订阅返回 COLLECTION_NOT_SUBSCRIBABLE（已下架）。
@@ -197,7 +188,6 @@ class MemoryServer implements SyncRemoteDataSource {
   }) async {
     calls.add('bootstrap');
     declaredEntityTypes.add(entityTypes);
-    final visible = entityTypes ?? legacyEntityTypes;
     checkNetwork();
     if (pageToken != null && failBootstrapPage) throw StateError('模拟第二页失败');
     if (pageToken == null) bootstrapBase = version;
@@ -207,7 +197,8 @@ class MemoryServer implements SyncRemoteDataSource {
       'items': pageToken == null
           ? [
               for (final MapEntry(key: id, value: record) in _records.entries)
-                if (visible.contains(record.entityType))
+                if (entityTypes == null ||
+                    entityTypes.contains(record.entityType))
                   {
                     ...remoteRecord(
                       _versionOf(id)!,
@@ -218,7 +209,7 @@ class MemoryServer implements SyncRemoteDataSource {
                   },
               for (final MapEntry(key: (type, key), value: record)
                   in _data.entries)
-                if (visible.contains(type))
+                if (entityTypes == null || entityTypes.contains(type))
                   _dataRecord(type, key, record.payload, record.version),
             ]
           : [],
@@ -236,7 +227,6 @@ class MemoryServer implements SyncRemoteDataSource {
   }) async {
     calls.add('pull');
     declaredEntityTypes.add(entityTypes);
-    final visible = entityTypes ?? legacyEntityTypes;
     checkNetwork();
     if (expiredPulls > 0) {
       expiredPulls--;
@@ -252,7 +242,8 @@ class MemoryServer implements SyncRemoteDataSource {
         .where(
           (change) =>
               syncInteger(change['seq']) > cursor &&
-              visible.contains(change['entityType']),
+              (entityTypes == null ||
+                  entityTypes.contains(change['entityType'])),
         )
         .toList();
     final page = remaining.take(1).toList();
@@ -502,7 +493,7 @@ class MemoryServer implements SyncRemoteDataSource {
     'message': '模拟拒绝',
   };
 
-  /// 收藏（后写入者胜出）、收藏复习快照（排序键 LWW）、复习事件（追加）与
+  /// 收藏（后写入者胜出）、收藏复习快照（排序键 LWW）与
   /// 学习时长（拥有者行）的处理规则。
   Map<String, Object?> _processData(String clientId, SyncMutation mutation) {
     final type = mutation.entityType;
@@ -510,9 +501,6 @@ class MemoryServer implements SyncRemoteDataSource {
     final origin = (clientId, mutation.mutationId);
     final current = _data[(type, key)];
     if (mutation.action == 'delete') {
-      if (type == 'favorite_review_event') {
-        return _rejected(mutation, 'INVALID_OPERATION');
-      }
       if (_ownerRowEntityTypes.contains(type)) {
         return _rejected(mutation, 'UNSUPPORTED_ACTION');
       }
@@ -546,10 +534,6 @@ class MemoryServer implements SyncRemoteDataSource {
           return _rejected(mutation, 'FAVORITE_NOT_FOUND');
         }
         if (current != null && !_isNewerReview(payload, current.payload)) {
-          return _conflict(mutation, 'present', current.version);
-        }
-      case 'favorite_review_event':
-        if (current != null) {
           return _conflict(mutation, 'present', current.version);
         }
       case 'study_time_day' || 'study_time_stage_day':

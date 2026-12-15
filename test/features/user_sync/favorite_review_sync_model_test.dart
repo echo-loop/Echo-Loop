@@ -26,26 +26,6 @@ FavoriteReviewSnapshot _snapshot({
   updatedAt: DateTime.utc(2026, 12, 1, 8),
 );
 
-FavoriteReviewEventData _event({
-  String operationId = 'op-1',
-  int? responseTimeMs = 2500,
-}) => FavoriteReviewEventData(
-  subject: FavoriteReviewSubject(FavoriteReviewKind.word, 'serendipity'),
-  operationId: operationId,
-  sequence: 3,
-  rating: 'good',
-  isLapse: false,
-  reviewedAt: DateTime.utc(2026, 12, 1, 8),
-  responseTimeMs: responseTimeMs,
-  profileId: 'fsrs-default',
-  profileVersion: 1,
-  modelId: 'fsrs',
-  modelStateVersion: 1,
-  dueBefore: DateTime.utc(2026, 12, 1),
-  dueAfter: DateTime.utc(2026, 12, 4),
-  createdAt: DateTime.utc(2026, 12, 1, 8),
-);
-
 void main() {
   group('收藏 → 复习身份', () {
     test('三类收藏的协议名与收藏实体一一对应，键为 <类别>/<收藏键>', () {
@@ -152,44 +132,6 @@ void main() {
           'favoriteKind': 'word',
           'favoriteKey': 'run',
           'phase': 'review',
-        }),
-        throwsFormatException,
-      );
-    });
-  });
-
-  group('评分事件', () {
-    test('编解码往返一致，键为 <类别>/<收藏键>/<operationId>', () {
-      final event = _event();
-      final decoded = FavoriteReviewEventData.decode(event.toData());
-      expect(decoded.toData(), event.toData());
-      expect(decoded.naturalKey, 'word/serendipity/op-1');
-      expect(
-        FavoriteReviewEventData.decode(_event(responseTimeMs: null).toData())
-            .responseTimeMs,
-        isNull,
-      );
-    });
-
-    test('字段校验：评分、耗时范围与操作 ID 分隔符', () {
-      final data = _event().toData();
-      expect(
-        () => FavoriteReviewEventData.decode({...data, 'rating': 'perfect'}),
-        throwsFormatException,
-      );
-      expect(
-        () => FavoriteReviewEventData.decode({...data, 'sequence': 0}),
-        throwsFormatException,
-      );
-      expect(
-        () => _event(responseTimeMs: favoriteReviewMaxResponseTimeMs + 1),
-        throwsFormatException,
-      );
-      expect(() => _event(operationId: 'a/b'), throwsFormatException);
-      expect(
-        () => FavoriteReviewEventData.decode({
-          ...data,
-          'scheduleRevisionAfter': 2,
         }),
         throwsFormatException,
       );

@@ -112,7 +112,7 @@ void main() {
       'nextPageToken': null,
     };
     await api.bootstrap(
-      entityTypes: {'favorite_review_event', 'collection_subscription'},
+      entityTypes: {'favorite_review', 'collection_subscription'},
     );
     adapter.body = pullBody();
     await api.pull(
@@ -122,7 +122,7 @@ void main() {
     );
     expect(
       adapter.requests.first.queryParameters['entityTypes'],
-      'collection_subscription,favorite_review_event',
+      'collection_subscription,favorite_review',
     );
     expect(
       adapter.requests.last.queryParameters['entityTypes'],

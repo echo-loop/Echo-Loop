@@ -96,7 +96,7 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
         action: 'open_initial_sync_choice',
       );
       expect(find.textContaining('当前只同步订阅关系'), findsOneWidget);
-      expect(find.text('本机 1 个 · 云端 0 个'), findsOneWidget);
+      expect(find.text('本机订阅 1 个 · 云端订阅 0 个'), findsOneWidget);
       expect(find.text('以云端为准'), findsOneWidget);
       expect(find.text('合并两端'), findsOneWidget);
       expect(find.text('以本机为准'), findsOneWidget);

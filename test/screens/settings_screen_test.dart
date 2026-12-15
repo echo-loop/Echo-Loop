@@ -215,6 +215,49 @@ void main() {
         expect(find.text(syncTitle), findsNothing);
       });
 
+      testWidgets('首次同步待选择时数据分组显示启动同步入口，完成选择后隐藏', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: [
+              ...buildOverrides(showDeveloperOptions: false),
+              userSyncStateProvider.overrideWithValue(
+                const AsyncData(
+                  UserSyncState(
+                    userId: 'user-a',
+                    phase: SyncPhase.idle,
+                    awaitingChoice: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+        expect(find.text('Start sync'), findsOneWidget);
+
+        await tester.pumpWidget(
+          createTestScreen(
+            const SettingsScreen(),
+            overrides: [
+              ...buildOverrides(showDeveloperOptions: false),
+              userSyncStateProvider.overrideWithValue(
+                const AsyncData(
+                  UserSyncState(
+                    userId: 'user-a',
+                    phase: SyncPhase.idle,
+                    awaitingChoice: false,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Start sync'), findsNothing);
+      });
+
       testWidgets('显示主题设置项', (tester) async {
         await tester.pumpWidget(
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),

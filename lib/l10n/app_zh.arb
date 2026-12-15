@@ -2122,24 +2122,19 @@
   "usageCurrentDay": "今天",
   "usageCurrentWeek": "本周",
   "usageCurrentMonth": "本月",
-  "userSyncTitle": "同步合集与播客订阅",
+  "userSyncTitle": "开启同步",
   "userSyncDataTitle": "同步数据",
-  "userSyncScope": "同步订阅、收藏及其复习进度、学习时长，以及共享合集和播客中音视频的学习进度。媒体文件保存在本机。",
-  "userSyncCounts": "本机 {localCount} 个 · 云端 {cloudCount} 个",
-  "@userSyncCounts": {
-    "placeholders": {
-      "localCount": {
-        "type": "int"
-      },
-      "cloudCount": {
-        "type": "int"
-      }
-    }
-  },
+  "userSyncDeferredSetupHint": "稍后可在设置中继续。",
+  "userSyncStartFromSettings": "启动同步",
+  "userSyncResetStateTitle": "重置同步状态",
+  "userSyncResetStateMessage": "将清除本机的同步进度和待上传修改，保留本机资料，并重新开始同步初始化。尚未上传的修改将无法恢复。",
+  "userSyncResetStateConfirm": "重置",
+  "userSyncResetStateDone": "已重置同步状态，正在重新初始化",
+  "userSyncResetStateFailed": "重置同步状态失败，请查看日志",
+  "userSyncScope": "共享合集、播客的订阅和学习数据可同步；本地合集不会同步。",
   "userSyncCloud": "以云端为准",
   "userSyncMerge": "合并两端",
   "userSyncLocal": "以本机为准",
-  "userSyncRemovalWarning": "替换订阅或退出会移除相应的社区合集、播客及其未共享的音频和学习记录。账号同步来的收藏会从本机移除；仅本机的收藏会保留。学习记录尚未上云。",
   "userSyncStart": "开始同步",
   "userSyncLater": "稍后",
   "userSyncFailed": "同步失败，请重试；若提示版本不兼容，请更新应用",

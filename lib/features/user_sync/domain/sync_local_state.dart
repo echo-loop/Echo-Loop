@@ -20,6 +20,7 @@ class SyncClientState {
     required this.pullCursor,
     required this.bootstrapCompleted,
     required this.firstSyncCompleted,
+    required this.initialChoiceDeferred,
     required this.initialSyncPlanJson,
     required this.lastSuccessfulSyncAt,
   });
@@ -31,6 +32,7 @@ class SyncClientState {
   final int pullCursor;
   final bool bootstrapCompleted;
   final bool firstSyncCompleted;
+  final bool initialChoiceDeferred;
   final String? initialSyncPlanJson;
   final DateTime? lastSuccessfulSyncAt;
 }

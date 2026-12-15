@@ -1,10 +1,12 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/user_sync/data/audio_progress_sync.dart';
 import 'package:echo_loop/features/user_sync/data/favorite_sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
+import 'package:echo_loop/features/user_sync/domain/audio_progress_payload.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
+import 'package:echo_loop/features/user_sync/domain/sync_snapshot_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
@@ -207,4 +209,99 @@ void main() {
       );
     });
   }
+
+  test('媒体进度冲突后按最新云端快照恢复已清除的断点', () async {
+    final now = DateTime.utc(2026, 12, 14, 13, 15, 7);
+    final db = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    addTearDown(db.close);
+    await db
+        .into(db.audioItems)
+        .insert(
+          AudioItemsCompanion.insert(
+            id: 'target',
+            name: '测试材料',
+            addedDate: now,
+            updatedAt: now,
+            remoteAudioId: const Value('7b9c2d1e-5f4a-4b3c-8d2e-1f0a9b8c7d6e'),
+          ),
+        );
+    await db
+        .into(db.learningProgresses)
+        .insert(
+          LearningProgressesCompanion.insert(
+            audioItemId: 'target',
+            currentSubStage: const Value('listenAndRepeat'),
+            intensiveListenSentenceIndex: const Value(25),
+            newLearningBreakpointSavedAt: Value(now),
+            updatedAt: now.add(const Duration(minutes: 1)),
+          ),
+        );
+
+    final sync = AudioProgressSync(
+      db,
+      FavoriteSyncRepository(database: db),
+      SyncRepository(database: db),
+    );
+    final scope = (await sync.repository.getOrCreateClient('user')).scope;
+    await sync.reconcile(audioProgressType, scope, []);
+    final mutation = (await sync.repository.pendingMutations(scope))
+        .single
+        .mutation;
+    final serverData = {
+      ...mutation.data,
+      'intensiveListenSentenceIndex': null,
+      'updatedAt': syncTimestamp(now),
+      'serverVersion': 2,
+    };
+    final baseline = SyncAuthoritativeRecord(
+      entityType: audioProgressType,
+      naturalKey: mutation.naturalKey,
+      entityId: 'remote-progress',
+      serverVersion: 2,
+      deleted: false,
+      data: serverData,
+    );
+    await sync.repository.saveAuthoritativeRecord(scope, baseline);
+    final conflict = SyncMutationResult.fromJson({
+      'mutationId': mutation.mutationId,
+      'status': 'conflict',
+      'entityId': baseline.entityId,
+      'naturalKey': baseline.naturalKey,
+      'currentState': 'present',
+      'currentServerVersion': baseline.serverVersion,
+    });
+    final entry = SyncJournalEntry(
+      mutation: mutation,
+      predecessorMutationId: null,
+      createdAt: now,
+      firstSentAt: now,
+      result: conflict,
+    );
+
+    await sync.handlers
+        .singleWhere((handler) => handler.entityType == audioProgressType)
+        .onLocalIntentFailed(scope, entry);
+
+    final restored = await db.select(db.learningProgresses).getSingle();
+    expect(sync.changed, isTrue);
+    expect(restored.intensiveListenSentenceIndex, isNull);
+    expect(restored.currentSubStage, 'listenAndRepeat');
+
+    await db
+        .update(db.learningProgresses)
+        .write(
+          LearningProgressesCompanion(
+            intensiveListenSentenceIndex: const Value(25),
+            updatedAt: Value(now.subtract(const Duration(seconds: 1))),
+          ),
+        );
+    await sync.project([baseline]);
+    expect(
+      (await db.select(db.learningProgresses).getSingle())
+          .intensiveListenSentenceIndex,
+      isNull,
+    );
+  });
 }

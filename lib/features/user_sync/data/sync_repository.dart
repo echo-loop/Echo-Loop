@@ -690,6 +690,19 @@ class SyncRepository {
     )..where((row) => row.userId.equals(scope.userId))).write(
       SyncClientStatesCompanion(
         initialSyncPlanJson: Value(planJson),
+        initialChoiceDeferred: const Value(false),
+        updatedAt: Value(_now()),
+      ),
+    );
+  }
+
+  Future<void> deferInitialChoice(SyncScope scope) async {
+    await requireClient(scope);
+    await (_db.update(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(scope.userId))).write(
+      SyncClientStatesCompanion(
+        initialChoiceDeferred: const Value(true),
         updatedAt: Value(_now()),
       ),
     );
@@ -767,6 +780,7 @@ class SyncRepository {
     pullCursor: row.pullCursor,
     bootstrapCompleted: row.bootstrapCompleted,
     firstSyncCompleted: row.firstSyncCompleted,
+    initialChoiceDeferred: row.initialChoiceDeferred,
     initialSyncPlanJson:
         row.initialSyncPlanJson?.startsWith(_restorePrefix) == true
         ? null

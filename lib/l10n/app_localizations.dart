@@ -9815,7 +9815,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncTitle.
   ///
   /// In en, this message translates to:
-  /// **'Sync collections and podcasts'**
+  /// **'Enable sync'**
   String get userSyncTitle;
 
   /// No description provided for @userSyncDataTitle.
@@ -9824,17 +9824,53 @@ abstract class AppLocalizations {
   /// **'Sync data'**
   String get userSyncDataTitle;
 
+  /// No description provided for @userSyncDeferredSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue later from Settings.'**
+  String get userSyncDeferredSetupHint;
+
+  /// No description provided for @userSyncStartFromSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Start sync'**
+  String get userSyncStartFromSettings;
+
+  /// No description provided for @userSyncResetStateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset sync state'**
+  String get userSyncResetStateTitle;
+
+  /// No description provided for @userSyncResetStateMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This clears sync progress and pending uploads on this device, keeps local data, and starts sync setup again. Changes that have not reached the cloud will be lost.'**
+  String get userSyncResetStateMessage;
+
+  /// No description provided for @userSyncResetStateConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get userSyncResetStateConfirm;
+
+  /// No description provided for @userSyncResetStateDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync state reset. Sync is initializing again.'**
+  String get userSyncResetStateDone;
+
+  /// No description provided for @userSyncResetStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reset sync state. Check the logs.'**
+  String get userSyncResetStateFailed;
+
   /// No description provided for @userSyncScope.
   ///
   /// In en, this message translates to:
-  /// **'Subscriptions, favorites and their review progress, study time, and learning progress for shared collection and podcast media sync across devices. Media files stay on this device.'**
+  /// **'Subscriptions and learning data for shared collections and podcasts sync; local collections do not.'**
   String get userSyncScope;
-
-  /// No description provided for @userSyncCounts.
-  ///
-  /// In en, this message translates to:
-  /// **'On this device: {localCount} · In the cloud: {cloudCount}'**
-  String userSyncCounts(int localCount, int cloudCount);
 
   /// No description provided for @userSyncCloud.
   ///
@@ -9853,12 +9889,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use this device'**
   String get userSyncLocal;
-
-  /// No description provided for @userSyncRemovalWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Favorites synced from this account are removed from this device; favorites that exist only on this device are kept. Learning records are not backed up to the cloud.'**
-  String get userSyncRemovalWarning;
 
   /// No description provided for @userSyncStart.
   ///

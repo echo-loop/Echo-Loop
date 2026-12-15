@@ -131,7 +131,7 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
-  test('首次合并同时显示合集与播客，远端退订移除播客占位', () async {
+  test('首次合并同时同步合集与播客，远端退订移除播客占位', () async {
     await addLegacy();
     server.applyRemote(
       'https://podcasts.apple.com/podcast/id123',
@@ -140,8 +140,6 @@ void main() {
     );
     await start();
     expect(service.state.awaitingChoice, isTrue);
-    expect(service.state.localCount, 1);
-    expect(service.state.cloudCount, 1);
 
     await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final rows = await database.collectionDao.getAllActive();
@@ -160,6 +158,38 @@ void main() {
     await service.requestSync();
     expect(await database.collectionDao.getById(podcast.id), isNull);
     expect(server.isSubscribed(collectionId), isTrue);
+  });
+
+  test('首次合并对同类订阅取并集，重叠订阅不重复写入', () async {
+    const cloudOnlyId = '33333333-3333-4333-8333-333333333333';
+    await addLegacy(id: 'local-only', remoteId: collectionId);
+    await addLegacy(id: 'overlap', remoteId: otherCollectionId);
+    server.applyRemote(otherCollectionId, subscribe: true);
+    server.applyRemote(cloudOnlyId, subscribe: true);
+
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+
+    final subscriptions = await collections.subscriptions(
+      currentUser!,
+      includeLegacy: true,
+    );
+    expect(
+      subscriptions.map((row) => row.remoteId),
+      unorderedEquals([collectionId, otherCollectionId, cloudOnlyId]),
+    );
+    expect(
+      subscriptions.where((row) => row.remoteId == otherCollectionId),
+      hasLength(1),
+    );
+    expect(server.sent, hasLength(1));
+    expect(server.sent.single.naturalKey, collectionId);
+    expect(server.sent.single.action, 'subscribe');
+    expect(server.isSubscribed(collectionId), isTrue);
+    expect(server.isSubscribed(otherCollectionId), isTrue);
+    expect(server.isSubscribed(cloudOnlyId), isTrue);
   });
 
   test('离线播客订阅与待发操作一起落库，重复键不新增待发操作', () async {
@@ -407,10 +437,9 @@ void main() {
       signOut: () async => currentUser = null,
     );
 
-    expect(
-      (await database.collectionDao.getAllActive()).map((row) => row.id),
-      ['my-local'],
-    );
+    expect((await database.collectionDao.getAllActive()).map((row) => row.id), [
+      'my-local',
+    ]);
     expect(await database.select(database.savedWords).get(), isEmpty);
     expect(await database.select(database.lookupHistories).get(), isEmpty);
     expect(await repository.findClient('user-a'), isNull);
@@ -544,6 +573,31 @@ void main() {
       (await repository.requireClient(previous)).firstSyncCompleted,
       isTrue,
     );
+  });
+
+  test('推迟首次选择会跨重启保留，重置状态后恢复入口', () async {
+    server.version = 1;
+    await addLegacy();
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+
+    await service.deferInitialChoice(expectedUserId: currentUser);
+    expect(service.state.awaitingChoice, isTrue);
+    expect(service.state.initialChoiceDeferred, isTrue);
+
+    await service.dispose();
+    service = createService();
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+    expect(service.state.initialChoiceDeferred, isTrue);
+
+    await service.resetSyncState(expectedUserId: currentUser);
+    expect(service.state.awaitingChoice, isTrue);
+    expect(service.state.initialChoiceDeferred, isFalse);
+
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    expect(service.state.awaitingChoice, isFalse);
+    expect(service.state.initialChoiceDeferred, isFalse);
   });
 
   test('退出同步失败不放弃队列；明确放弃后清理账号且不生成取消操作', () async {

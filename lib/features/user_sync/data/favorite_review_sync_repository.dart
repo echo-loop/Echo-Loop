@@ -19,7 +19,7 @@ final class FavoriteReviewProjection {
     this.pending = 0,
   });
 
-  /// 写入本机的快照或事件数。
+  /// 写入本机的快照数。
   final int applied;
 
   /// 因收藏被删除而归档的调度数。
@@ -31,26 +31,11 @@ final class FavoriteReviewProjection {
   bool get changesLocalData => applied > 0 || archived > 0;
 }
 
-/// 本机一条可同步收藏的复习数据，用于首次选择、补录与会话对账。
-final class FavoriteReviewLocalItem {
-  const FavoriteReviewLocalItem({
-    required this.subject,
-    required this.snapshot,
-    required this.events,
-  });
-
-  final FavoriteReviewSubject subject;
-
-  /// 从未复习（reviewCount = 0）时为 null。
-  final FavoriteReviewSnapshot? snapshot;
-  final List<FavoriteReviewEventData> events;
-}
-
 /// 收藏复习进度的本机读写。只访问传入的 [AppDatabase]，不发起网络请求；
 /// 写入在调用方事务中执行。
 ///
 /// 收藏与调度的对应：收藏句的记忆主体即收藏键；词与意群的记忆主体由每台设备各自生成，
-/// 通过收藏行查得。投影只改调度快照与事件，不改收藏行。
+/// 通过收藏行查得。投影只改调度快照，不改收藏行。
 class FavoriteReviewSyncRepository {
   FavoriteReviewSyncRepository({
     required AppDatabase database,
@@ -113,17 +98,6 @@ class FavoriteReviewSyncRepository {
     _db.memorySchedules,
   )..where((row) => row.id.equals(id))).getSingleOrNull();
 
-  Future<MemoryReviewEvent?> eventByOperation(
-    String scheduleId,
-    String operationId,
-  ) =>
-      (_db.select(_db.memoryReviewEvents)..where(
-            (row) =>
-                row.scheduleId.equals(scheduleId) &
-                row.operationId.equals(operationId),
-          ))
-          .getSingleOrNull();
-
   FavoriteReviewSnapshot snapshotOf(
     FavoriteReviewSubject subject,
     MemorySchedule row,
@@ -143,30 +117,10 @@ class FavoriteReviewSyncRepository {
     updatedAt: row.updatedAt,
   );
 
-  FavoriteReviewEventData eventOf(
-    FavoriteReviewSubject subject,
-    MemoryReviewEvent row,
-  ) => FavoriteReviewEventData(
-    subject: subject,
-    operationId: row.operationId,
-    sequence: row.sequence,
-    rating: row.rating,
-    isLapse: row.isLapse,
-    reviewedAt: row.reviewedAt,
-    responseTimeMs: row.responseTimeMs,
-    profileId: row.profileId,
-    profileVersion: row.profileVersion,
-    modelId: row.modelId,
-    modelStateVersion: row.modelStateVersion,
-    dueBefore: row.dueBefore,
-    dueAfter: row.dueAfter,
-    createdAt: row.createdAt,
-  );
-
   /// 本机全部可同步收藏的复习数据。数据无效的条目被跳过并记录原因。
-  Future<List<FavoriteReviewLocalItem>> localItems() async {
+  Future<List<FavoriteReviewSnapshot>> localItems() async {
     final index = await _FavoriteIndex.load(_db);
-    final items = <FavoriteReviewLocalItem>[];
+    final items = <FavoriteReviewSnapshot>[];
     for (final favorite in await _favorites.syncableLocalItems()) {
       final kind = FavoriteReviewKind.ofFavoriteEntityType(favorite.entityType);
       final subjectId = index.subjectIdOf(kind, favorite.naturalKey);
@@ -177,18 +131,7 @@ class FavoriteReviewSyncRepository {
       try {
         final subject = FavoriteReviewSubject(kind, favorite.naturalKey);
         final snapshot = snapshotOf(subject, schedule);
-        final events =
-            await (_db.select(_db.memoryReviewEvents)
-                  ..where((row) => row.scheduleId.equals(schedule.id))
-                  ..orderBy([(row) => OrderingTerm.asc(row.sequence)]))
-                .get();
-        items.add(
-          FavoriteReviewLocalItem(
-            subject: subject,
-            snapshot: snapshot.isUploadable ? snapshot : null,
-            events: [for (final event in events) eventOf(subject, event)],
-          ),
-        );
+        if (snapshot.isUploadable) items.add(snapshot);
       } on FormatException catch (error) {
         AppLogger.log(
           _logTag,
@@ -247,80 +190,6 @@ class FavoriteReviewSyncRepository {
       force: true,
     );
     return outcome == _SnapshotOutcome.applied;
-  }
-
-  /// 投影权威评分事件：按 operationId 去重插入，内容不改写。插入后按 reviewedAt
-  /// （再按 operationId）重排该调度的设备内序号，保证 (scheduleId, sequence) 唯一。
-  Future<FavoriteReviewProjection> projectEvents(
-    List<SyncAuthoritativeRecord> records,
-  ) async {
-    if (records.isEmpty) return const FavoriteReviewProjection();
-    final index = await _FavoriteIndex.load(_db);
-    final known = <(String, String)>{
-      for (final row
-          in await (_db.selectOnly(_db.memoryReviewEvents)..addColumns([
-                _db.memoryReviewEvents.scheduleId,
-                _db.memoryReviewEvents.operationId,
-              ]))
-              .get())
-        (
-          row.read(_db.memoryReviewEvents.scheduleId)!,
-          row.read(_db.memoryReviewEvents.operationId)!,
-        ),
-    };
-    final touched = <String>{};
-    var applied = 0;
-    var pending = 0;
-    for (final record in records) {
-      if (record.deleted) continue;
-      final event = FavoriteReviewEventData.decode(syncPayloadOf(record.data));
-      final subjectId = index.subjectIdOf(
-        event.subject.kind,
-        event.subject.favoriteKey,
-        allowWithoutFavorite: true,
-      );
-      final schedule = subjectId == null
-          ? null
-          : index.schedules[(_namespaceOf(event.subject.kind), subjectId)];
-      if (schedule == null) {
-        pending++;
-        continue;
-      }
-      if (!known.add((schedule.id, event.operationId))) continue;
-      await _db
-          .into(_db.memoryReviewEvents)
-          .insert(
-            MemoryReviewEventsCompanion.insert(
-              id: _createId(),
-              scheduleId: schedule.id,
-              sequence: await _db.memoryScheduleDao.nextEventSequence(
-                schedule.id,
-              ),
-              operationId: event.operationId,
-              rating: event.rating,
-              isLapse: event.isLapse,
-              reviewedAt: DateTime.parse(event.reviewedAt),
-              responseTimeMs: Value(event.responseTimeMs),
-              profileId: event.profileId,
-              profileVersion: event.profileVersion,
-              modelId: event.modelId,
-              modelStateVersion: event.modelStateVersion,
-              dueBefore: DateTime.parse(event.dueBefore),
-              dueAfter: DateTime.parse(event.dueAfter),
-              // 仅本机有意义：远端事件不对应本机快照修订，取插入时的修订号。
-              scheduleRevisionAfter: schedule.revision < 1
-                  ? 1
-                  : schedule.revision,
-              createdAt: DateTime.parse(event.createdAt),
-            ),
-          );
-      touched.add(schedule.id);
-      applied++;
-    }
-    for (final scheduleId in touched) {
-      await _resequence(scheduleId);
-    }
-    return FavoriteReviewProjection(applied: applied, pending: pending);
   }
 
   /// 退出登录：清空收藏的复习调度与评分事件（事件随调度级联删除），不生成云端删除。
@@ -423,36 +292,6 @@ class FavoriteReviewSyncRepository {
           ),
         );
     return true;
-  }
-
-  /// 两步改写序号：先整体移出现有区间，再按时间顺序写回 1..n，避免中途违反唯一约束。
-  Future<void> _resequence(String scheduleId) async {
-    final events =
-        await (_db.select(_db.memoryReviewEvents)
-              ..where((row) => row.scheduleId.equals(scheduleId))
-              ..orderBy([
-                (row) => OrderingTerm.asc(row.reviewedAt),
-                (row) => OrderingTerm.asc(row.operationId),
-              ]))
-            .get();
-    final offset =
-        events.fold<int>(
-          0,
-          (max, row) => row.sequence > max ? row.sequence : max,
-        ) +
-        events.length;
-    await (_db.update(
-      _db.memoryReviewEvents,
-    )..where((row) => row.scheduleId.equals(scheduleId))).write(
-      MemoryReviewEventsCompanion.custom(
-        sequence: _db.memoryReviewEvents.sequence + Constant(offset),
-      ),
-    );
-    for (final (index, event) in events.indexed) {
-      await (_db.update(_db.memoryReviewEvents)
-            ..where((row) => row.id.equals(event.id)))
-          .write(MemoryReviewEventsCompanion(sequence: Value(index + 1)));
-    }
   }
 
   FavoriteReviewSnapshot _atLocalPrecision(FavoriteReviewSnapshot remote) {

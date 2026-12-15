@@ -61,7 +61,7 @@ void favoriteReviewSyncScenarios() {
       expect(logs.count('cycle_failed'), 0, reason: logs.describe());
     });
 
-    test('设备 A 复习收藏后，设备 B 得到相同的调度快照与评分事件', () async {
+    test('设备 A 复习收藏后，设备 B 得到相同的调度快照并独立评分', () async {
       final a = await device('A');
       await a.start();
       final subject = await a.favoriteSentence(_sentence);
@@ -70,7 +70,6 @@ void favoriteReviewSyncScenarios() {
       await a.sync();
 
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNotNull);
-      expect(server.keysOf(favoriteReviewEventEntityType), hasLength(1));
       expect(await a.pendingCount(), 0);
 
       final b = await device('B');
@@ -82,25 +81,32 @@ void favoriteReviewSyncScenarios() {
       expect(remote!.status, MemoryScheduleStatus.active);
       final eventsA = await a.eventsOf(subject);
       final eventsB = await b.eventsOf(b.sentenceSubject(_sentence));
-      expect(
-        eventsB.map((e) => e.operationId),
-        eventsA.map((e) => e.operationId),
-      );
-      expect(eventsB.single.rating, MemoryRating.good);
-      expect(eventsB.single.sequence, 1);
+      expect(eventsA, hasLength(1));
+      expect(eventsB, isEmpty);
       logs.expectInOrder([
         ('progress_projected', {'entityType': favoriteReviewEntityType}),
-        ('progress_projected', {'entityType': favoriteReviewEventEntityType}),
       ], from: mark);
-      // 声明了收藏复习实体，服务端才会下发。
+      // 当前设备声明支持复习快照。
       expect(
         server.declaredEntityTypes.last,
-        containsAll(favoriteReviewEntityTypes),
+        contains(favoriteReviewEntityType),
       );
       // 无变化的轮询不再重复投影。
       final idle = logs.mark;
       await b.sync();
       expect(logs.count('progress_projected', from: idle), 0);
+      b.now = a.now.add(const Duration(days: 1));
+      final subjectB = b.sentenceSubject(_sentence);
+      await b.review(subjectB);
+      await b.sync();
+      expect((await b.scheduleOf(subjectB))!.reviewCount, 2);
+      expect(await b.eventsOf(subjectB), hasLength(1));
+      await a.sync();
+      expectSameSchedule(
+        await a.scheduleOf(subject),
+        await b.scheduleOf(subjectB),
+      );
+      expect(await a.eventsOf(subject), hasLength(1));
     });
 
     test('单词的记忆主体各设备不同，复习仍按收藏键对应', () async {
@@ -119,10 +125,10 @@ void favoriteReviewSyncScenarios() {
         await a.scheduleOf(subject),
         await b.scheduleOf(remoteSubject),
       );
-      expect(await b.eventsOf(remoteSubject), hasLength(1));
+      expect(await b.eventsOf(remoteSubject), isEmpty);
     });
 
-    test('两台设备离线各自复习：快照取排序键较大者，评分事件全部保留并按时间排序', () async {
+    test('两台设备离线各自复习：快照取排序键较大者，评分只保留在各自设备', () async {
       final a = await device('A');
       await a.start();
       final subject = await a.favoriteSentence(_sentence);
@@ -161,25 +167,13 @@ void favoriteReviewSyncScenarios() {
 
       final eventsA = await a.eventsOf(subject);
       final eventsB = await b.eventsOf(subjectB);
-      expect(eventsA, hasLength(3));
-      expect(
-        eventsB.map((e) => e.operationId),
-        eventsA.map((e) => e.operationId),
-      );
-      expect(eventsA.map((e) => e.sequence), [1, 2, 3]);
-      expect(eventsB.map((e) => e.sequence), [1, 2, 3]);
-      // 设备内序号按评分时间重排：B 的评分时间介于 A 的两次之间。
-      expect(eventsB.map((e) => e.rating), [
-        MemoryRating.good,
-        MemoryRating.again,
-        MemoryRating.good,
-      ]);
-      expect(server.keysOf(favoriteReviewEventEntityType), hasLength(3));
+      expect(eventsA, hasLength(2));
+      expect(eventsB.single.rating, MemoryRating.again);
       expect(await a.pendingCount(), 0);
       expect(await b.pendingCount(), 0);
     });
 
-    test('A 删除收藏后：云端级联删除快照，B 归档调度并保留评分事件', () async {
+    test('A 删除收藏后：云端级联删除快照，B 归档调度且没有远端评分事件', () async {
       final a = await device('A');
       await a.start();
       final subject = await a.favoriteSentence(_sentence);
@@ -196,7 +190,6 @@ void favoriteReviewSyncScenarios() {
       await a.removeSentence(_sentence);
       await a.sync();
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNull);
-      expect(server.keysOf(favoriteReviewEventEntityType), hasLength(1));
 
       final mark = logs.mark;
       await b.sync();
@@ -209,7 +202,7 @@ void favoriteReviewSyncScenarios() {
       final archived = await b.scheduleOf(subjectB);
       expect(archived!.status, MemoryScheduleStatus.archived);
       expect(archived.reviewCount, 1);
-      expect(await b.eventsOf(subjectB), hasLength(1));
+      expect(await b.eventsOf(subjectB), isEmpty);
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
     });
 
@@ -242,10 +235,10 @@ void favoriteReviewSyncScenarios() {
         await a.scheduleOf(subject),
         await b.scheduleOf(subjectB),
       );
-      expect(await b.eventsOf(subjectB), hasLength(1));
+      expect(await b.eventsOf(subjectB), isEmpty);
     });
 
-    test('云端收藏已删除：快照被拒绝不重试，保留本机调度，评分事件仍上传', () async {
+    test('云端收藏已删除：快照被拒绝不重试，保留本机调度，评分仅保留在本机', () async {
       final a = await device('A');
       await a.start();
       final subject = await a.favoriteSentence(_sentence);
@@ -269,7 +262,6 @@ void favoriteReviewSyncScenarios() {
         ),
       ], from: mark);
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNull);
-      expect(server.keysOf(favoriteReviewEventEntityType), hasLength(1));
       expect((await a.scheduleOf(subject))!.reviewCount, 1);
       expect(await a.pendingCount(), 0);
       final pushes = server.sent.length;
@@ -348,92 +340,33 @@ void favoriteReviewSyncScenarios() {
       await a.review(subject, rating: MemoryRating.hard);
       expect(await a.pendingCount(), 0);
 
-      // 另一台设备在升级前已上传过一条评分（旧 Cursor 之前的存量）。
-      server.applyRemoteData(
-        favoriteReviewEventEntityType,
-        '$_snapshotKey/remote-op',
-        FavoriteReviewEventData(
-          subject: FavoriteReviewSubject(
-            FavoriteReviewKind.sentence,
-            _sentence,
-          ),
-          operationId: 'remote-op',
-          sequence: 1,
-          rating: 'again',
-          isLapse: false,
-          reviewedAt: a.now.subtract(const Duration(days: 1)),
-          responseTimeMs: null,
-          profileId: 'fsrs-default',
-          profileVersion: 1,
-          modelId: 'fsrs',
-          modelStateVersion: 1,
-          dueBefore: a.now,
-          dueAfter: a.now,
-          createdAt: a.now,
-        ).toData(),
-      );
-
       final mark = logs.mark;
       await a.restartService();
       await a.start();
 
       logs.expectInOrder([
-        ('entity_bootstrap', {'count': '2'}),
+        ('entity_bootstrap', {'count': '1'}),
         (
           'progress_backfill_planned',
           {'entityType': favoriteReviewEntityType, 'snapshots': '1'},
         ),
-        (
-          'progress_backfill_planned',
-          {'entityType': favoriteReviewEventEntityType, 'events': '2'},
-        ),
-        ('entity_backfill_planned', {'count': '2'}),
+        ('entity_backfill_planned', {'count': '1'}),
       ], from: mark);
       expect(
         server.dataOf(favoriteReviewEntityType, _snapshotKey)!['reviewCount'],
         2,
       );
-      expect(server.keysOf(favoriteReviewEventEntityType), hasLength(3));
-      expect(await a.eventsOf(subject), hasLength(3));
+      expect(await a.eventsOf(subject), hasLength(2));
       final plan = InitialSyncPlan.decode(
         (await a.repository.requireClient(client.scope)).initialSyncPlanJson!,
       );
-      expect(plan.entityTypes, containsAll(favoriteReviewEntityTypes));
+      expect(plan.entityTypes, contains(favoriteReviewEntityType));
 
       final pushes = server.sent.length;
       await a.restartService();
       await a.start();
       expect(server.sent.length, pushes);
       expect(logs.count('entity_bootstrap', from: mark), 1);
-    });
-
-    test('未声明实体类型的旧客户端不会收到收藏复习记录', () async {
-      final a = await device('A');
-      await a.start();
-      final subject = await a.favoriteSentence(_sentence);
-      await a.review(subject);
-      await a.sync();
-
-      final legacy = await server.bootstrap();
-      expect(
-        legacy.items.map((item) => item.entityType),
-        everyElement(isIn(legacyEntityTypes)),
-      );
-      final types = <String>{};
-      var cursor = 0;
-      var hasMore = true;
-      while (hasMore) {
-        final page = await server.pull(
-          clientId: 'legacy-client',
-          cursor: cursor,
-        );
-        types.addAll(page.changes.map((change) => change.record.entityType));
-        cursor = page.nextCursor;
-        hasMore = page.hasMore;
-      }
-      expect(types, {'favorite_sentence'});
-      // 未声明的变更不下发，但 Cursor 越过它们前进到最新。
-      expect(cursor, server.version);
     });
 
     test('退出登录清空收藏复习状态，不生成云端删除', () async {
@@ -444,12 +377,20 @@ void favoriteReviewSyncScenarios() {
       await a.sync();
       final pushes = server.sent.length;
 
+      expect(
+        await a.database.select(a.database.memoryReviewEvents).get(),
+        hasLength(1),
+      );
       await a.service.signOut(
         discardPending: false,
         signOut: () async => a.userId = null,
       );
 
       expect(await a.scheduleOf(subject), isNull);
+      expect(
+        await a.database.select(a.database.memoryReviewEvents).get(),
+        isEmpty,
+      );
       expect(server.sent.length, pushes);
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNotNull);
     });

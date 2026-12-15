@@ -53,29 +53,13 @@ class FavoriteReviewSyncOutbox implements MemoryReviewCommitListener {
     }
     // 以刚写入的行构造载荷，与投影、对账读取的本机数据完全一致。
     final scheduleRow = await _reviews.scheduleById(schedule.id);
-    final eventRow = await _reviews.eventByOperation(
-      schedule.id,
-      event.operationId,
-    );
-    if (scheduleRow == null || eventRow == null) {
-      throw StateError('评分事务内找不到刚写入的调度或事件');
+    if (scheduleRow == null) {
+      throw StateError('评分事务内找不到刚写入的调度');
     }
     try {
-      final eventData = _reviews.eventOf(subject, eventRow);
       final snapshot = _reviews.snapshotOf(subject, scheduleRow);
-      await _enqueue(
-        scope,
-        favoriteReviewEventEntityType,
-        eventData.naturalKey,
-        eventData.toData(),
-      );
       if (snapshot.isUploadable) {
-        await _enqueue(
-          scope,
-          favoriteReviewEntityType,
-          snapshot.naturalKey,
-          snapshot.toData(),
-        );
+        await _enqueue(scope, snapshot);
       }
     } on FormatException catch (error) {
       // 一条无法同步的评分不能阻断本机复习。
@@ -87,11 +71,9 @@ class FavoriteReviewSyncOutbox implements MemoryReviewCommitListener {
 
   /// 上传本机有而云端缺少（或本机更新）的复习数据。[include] 限定参与的收藏，
   /// 例如「以云端为准」时只上传云端仍存在的收藏，避免必然被拒绝的上传。
-  Future<({int snapshots, int events})> enqueueMissing(
+  Future<int> enqueueMissing(
     SyncScope scope,
     List<SyncAuthoritativeRecord> records, {
-    required bool snapshots,
-    required bool events,
     bool Function(FavoriteReviewSubject subject)? include,
   }) async {
     final cloudSnapshots = <String, SyncAuthoritativeRecord>{
@@ -99,53 +81,21 @@ class FavoriteReviewSyncOutbox implements MemoryReviewCommitListener {
         if (record.entityType == favoriteReviewEntityType && !record.deleted)
           record.naturalKey: record,
     };
-    final cloudEvents = {
-      for (final record in records)
-        if (record.entityType == favoriteReviewEventEntityType &&
-            !record.deleted)
-          record.naturalKey,
-    };
     final pending = {
       for (final entry in await _repository.pendingMutations(scope))
-        if (isFavoriteReviewEntityType(entry.mutation.entityType))
-          (entry.mutation.entityType, entry.mutation.naturalKey),
+        if (entry.mutation.entityType == favoriteReviewEntityType)
+          entry.mutation.naturalKey,
     };
     var snapshotCount = 0;
-    var eventCount = 0;
-    for (final item in await _reviews.localItems()) {
-      if (include != null && !include(item.subject)) continue;
-      final snapshot = item.snapshot;
-      if (snapshots &&
-          snapshot != null &&
-          !pending.contains((favoriteReviewEntityType, snapshot.naturalKey)) &&
+    for (final snapshot in await _reviews.localItems()) {
+      if (include != null && !include(snapshot.subject)) continue;
+      if (!pending.contains(snapshot.naturalKey) &&
           _isNewerThanCloud(snapshot, cloudSnapshots[snapshot.naturalKey])) {
-        await _enqueue(
-          scope,
-          favoriteReviewEntityType,
-          snapshot.naturalKey,
-          snapshot.toData(),
-        );
+        await _enqueue(scope, snapshot);
         snapshotCount++;
       }
-      if (!events) continue;
-      for (final event in item.events) {
-        if (cloudEvents.contains(event.naturalKey) ||
-            pending.contains((
-              favoriteReviewEventEntityType,
-              event.naturalKey,
-            ))) {
-          continue;
-        }
-        await _enqueue(
-          scope,
-          favoriteReviewEventEntityType,
-          event.naturalKey,
-          event.toData(),
-        );
-        eventCount++;
-      }
     }
-    return (snapshots: snapshotCount, events: eventCount);
+    return snapshotCount;
   }
 
   bool _isNewerThanCloud(
@@ -159,17 +109,15 @@ class FavoriteReviewSyncOutbox implements MemoryReviewCommitListener {
 
   Future<void> _enqueue(
     SyncScope scope,
-    String entityType,
-    String naturalKey,
-    Map<String, Object?> data,
+    FavoriteReviewSnapshot snapshot,
   ) async {
     await _repository.enqueue(
       scope: scope,
-      entityType: entityType,
-      naturalKey: naturalKey,
+      entityType: favoriteReviewEntityType,
+      naturalKey: snapshot.naturalKey,
       action: 'upsert',
       baseVersion: null,
-      data: data,
+      data: snapshot.toData(),
       writeLocal: (_) async {},
     );
   }
@@ -181,13 +129,11 @@ class FavoriteReviewSyncOutbox implements MemoryReviewCommitListener {
     final planJson = client?.initialSyncPlanJson;
     if (client == null || planJson == null) return null;
     final planned = InitialSyncPlan.decode(planJson).entityTypes;
-    return favoriteReviewEntityTypes.every(planned.contains)
-        ? client.scope
-        : null;
+    return planned.contains(favoriteReviewEntityType) ? client.scope : null;
   }
 }
 
-/// 收藏复习实体接入同步核心：两个 Handler、首次选择与补录规划、投影与冲突恢复。
+/// 收藏复习实体接入同步核心：首次选择与补录规划、投影与冲突恢复。
 ///
 /// 由同步服务在每个会话创建；[ensureCurrent] 在会话已失效时抛出，使所在事务回滚；
 /// [onLocalChanged] 通知本机数据已变化，由服务统一刷新界面。
@@ -214,18 +160,9 @@ final class FavoriteReviewSyncRegistration {
     onIntentFailed: _onSnapshotFailed,
   );
 
-  late final SyncEntityHandler eventHandler = PayloadSyncHandler.appendOnly(
-    entityType: favoriteReviewEventEntityType,
-    keyOfUpsert: (payload) =>
-        FavoriteReviewEventData.decode(payload).naturalKey,
-    project: _projectEvents,
-    onIntentFailed: _onEventFailed,
-  );
-
-  /// 首次选择与升级补录：复习状态按 LWW 与追加合并，不随策略删除任何一端的数据
+  /// 首次选择与升级补录：复习状态按快照顺序合并，不随策略删除任何一端的数据
   /// （契约 §5.5）。「以云端为准」时本机独有的收藏会被删除，因此只上传云端仍有的收藏。
   Future<String?> plan(
-    String entityType,
     SyncScope scope,
     InitialSyncStrategy strategy,
     List<SyncAuthoritativeRecord> records, {
@@ -241,8 +178,6 @@ final class FavoriteReviewSyncRegistration {
     final uploads = await _outbox.enqueueMissing(
       scope,
       records,
-      snapshots: entityType == favoriteReviewEntityType,
-      events: entityType == favoriteReviewEventEntityType,
       include: onlyCloudFavorites
           ? (subject) => cloudFavorites.contains((
               subject.kind.favoriteEntityType,
@@ -251,7 +186,7 @@ final class FavoriteReviewSyncRegistration {
           : null,
     );
     _log(
-      'event=progress_backfill_planned entityType=$entityType upgrade=$isUpgrade snapshots=${uploads.snapshots} events=${uploads.events}',
+      'event=progress_backfill_planned entityType=$favoriteReviewEntityType upgrade=$isUpgrade snapshots=$uploads',
     );
     return null;
   }
@@ -261,11 +196,9 @@ final class FavoriteReviewSyncRegistration {
     final uploads = await _outbox.enqueueMissing(
       scope,
       await _repository.authoritativeRecords(scope),
-      snapshots: true,
-      events: true,
     );
     _log(
-      'event=progress_reconciled entityType=$favoriteReviewEntityType snapshots=${uploads.snapshots} events=${uploads.events}',
+      'event=progress_reconciled entityType=$favoriteReviewEntityType snapshots=$uploads',
     );
   }
 
@@ -276,10 +209,6 @@ final class FavoriteReviewSyncRegistration {
       for (final record in records)
         if (record.entityType == favoriteReviewEntityType) record,
     ]);
-    await _projectEvents(scope, [
-      for (final record in records)
-        if (record.entityType == favoriteReviewEventEntityType) record,
-    ]);
   }
 
   Future<void> _projectSnapshots(
@@ -288,38 +217,22 @@ final class FavoriteReviewSyncRegistration {
   ) async {
     _ensureCurrent();
     final projection = await _reviews.projectSnapshots(
-      await _withoutPendingIntents(scope, favoriteReviewEntityType, records),
+      await _withoutPendingIntents(scope, records),
     );
     _ensureCurrent();
-    _report(favoriteReviewEntityType, projection);
-  }
-
-  Future<void> _projectEvents(
-    SyncScope scope,
-    List<SyncAuthoritativeRecord> records,
-  ) async {
-    _ensureCurrent();
-    final projection = await _reviews.projectEvents(
-      await _withoutPendingIntents(
-        scope,
-        favoriteReviewEventEntityType,
-        records,
-      ),
-    );
-    _ensureCurrent();
-    _report(favoriteReviewEventEntityType, projection);
+    _report(projection);
   }
 
   /// 本机仍有未确认的同键操作时不接收远端投影：该操作推送后成为云端结果。
   /// 已确定失败的操作不再阻挡，云端记录随后按排序键恢复本机（契约 §5.3）。
   Future<List<SyncAuthoritativeRecord>> _withoutPendingIntents(
     SyncScope scope,
-    String entityType,
     List<SyncAuthoritativeRecord> records,
   ) async {
     final pending = {
       for (final entry in await _repository.pendingMutations(scope))
-        if (entry.mutation.entityType == entityType && !entry.isFailed)
+        if (entry.mutation.entityType == favoriteReviewEntityType &&
+            !entry.isFailed)
           entry.mutation.naturalKey,
     };
     if (pending.isEmpty) return records;
@@ -329,20 +242,20 @@ final class FavoriteReviewSyncRegistration {
     ];
   }
 
-  void _report(String entityType, FavoriteReviewProjection projection) {
+  void _report(FavoriteReviewProjection projection) {
     if (projection.applied > 0) {
       _log(
-        'event=progress_projected entityType=$entityType action=upsert count=${projection.applied}',
+        'event=progress_projected entityType=$favoriteReviewEntityType action=upsert count=${projection.applied}',
       );
     }
     if (projection.archived > 0) {
       _log(
-        'event=progress_projected entityType=$entityType action=delete count=${projection.archived}',
+        'event=progress_projected entityType=$favoriteReviewEntityType action=delete count=${projection.archived}',
       );
     }
     if (projection.pending > 0) {
       _log(
-        'event=progress_pending entityType=$entityType reason=favorite-unavailable count=${projection.pending}',
+        'event=progress_pending entityType=$favoriteReviewEntityType reason=favorite-unavailable count=${projection.pending}',
       );
     }
     if (projection.changesLocalData) _onLocalChanged();
@@ -376,19 +289,5 @@ final class FavoriteReviewSyncRegistration {
     if (baseline != null && await _reviews.restoreSnapshot(baseline)) {
       _onLocalChanged();
     }
-  }
-
-  /// 事件内容由设备唯一生成，冲突或拒绝通常不会发生；保留本机事件，只记录诊断日志。
-  Future<void> _onEventFailed(SyncScope scope, SyncJournalEntry entry) async {
-    final result = entry.result;
-    if (result is SyncMutationRejected) {
-      _log(
-        'event=progress_rejected entityType=$favoriteReviewEventEntityType code=${result.code}',
-      );
-      return;
-    }
-    _log(
-      'event=progress_conflict entityType=$favoriteReviewEventEntityType currentState=${result is SyncMutationConflict ? result.currentState : 'unknown'}',
-    );
   }
 }

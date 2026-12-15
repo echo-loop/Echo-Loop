@@ -5531,19 +5531,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get usageCurrentMonth => 'Current Month';
 
   @override
-  String get userSyncTitle => 'Sync collections and podcasts';
+  String get userSyncTitle => 'Enable sync';
 
   @override
   String get userSyncDataTitle => 'Sync data';
 
   @override
-  String get userSyncScope =>
-      'Subscriptions, favorites and their review progress, study time, and learning progress for shared collection and podcast media sync across devices. Media files stay on this device.';
+  String get userSyncDeferredSetupHint => 'Continue later from Settings.';
 
   @override
-  String userSyncCounts(int localCount, int cloudCount) {
-    return 'On this device: $localCount · In the cloud: $cloudCount';
-  }
+  String get userSyncStartFromSettings => 'Start sync';
+
+  @override
+  String get userSyncResetStateTitle => 'Reset sync state';
+
+  @override
+  String get userSyncResetStateMessage =>
+      'This clears sync progress and pending uploads on this device, keeps local data, and starts sync setup again. Changes that have not reached the cloud will be lost.';
+
+  @override
+  String get userSyncResetStateConfirm => 'Reset';
+
+  @override
+  String get userSyncResetStateDone =>
+      'Sync state reset. Sync is initializing again.';
+
+  @override
+  String get userSyncResetStateFailed =>
+      'Could not reset sync state. Check the logs.';
+
+  @override
+  String get userSyncScope =>
+      'Subscriptions and learning data for shared collections and podcasts sync; local collections do not.';
 
   @override
   String get userSyncCloud => 'Use cloud subscriptions';
@@ -5553,10 +5572,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncLocal => 'Use this device';
-
-  @override
-  String get userSyncRemovalWarning =>
-      'Replacing subscriptions or signing out removes the affected shared collections and podcasts, including their unshared audio and learning records. Favorites synced from this account are removed from this device; favorites that exist only on this device are kept. Learning records are not backed up to the cloud.';
 
   @override
   String get userSyncStart => 'Start syncing';

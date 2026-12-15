@@ -5256,19 +5256,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get usageCurrentMonth => '本月';
 
   @override
-  String get userSyncTitle => '同步合集与播客订阅';
+  String get userSyncTitle => '开启同步';
 
   @override
   String get userSyncDataTitle => '同步数据';
 
   @override
-  String get userSyncScope =>
-      '同步订阅、收藏及其复习进度、学习时长，以及共享合集和播客中音视频的学习进度。媒体文件保存在本机。';
+  String get userSyncDeferredSetupHint => '稍后可在设置中继续。';
 
   @override
-  String userSyncCounts(int localCount, int cloudCount) {
-    return '本机 $localCount 个 · 云端 $cloudCount 个';
-  }
+  String get userSyncStartFromSettings => '启动同步';
+
+  @override
+  String get userSyncResetStateTitle => '重置同步状态';
+
+  @override
+  String get userSyncResetStateMessage =>
+      '将清除本机的同步进度和待上传修改，保留本机资料，并重新开始同步初始化。尚未上传的修改将无法恢复。';
+
+  @override
+  String get userSyncResetStateConfirm => '重置';
+
+  @override
+  String get userSyncResetStateDone => '已重置同步状态，正在重新初始化';
+
+  @override
+  String get userSyncResetStateFailed => '重置同步状态失败，请查看日志';
+
+  @override
+  String get userSyncScope => '共享合集、播客的订阅和学习数据可同步；本地合集不会同步。';
 
   @override
   String get userSyncCloud => '以云端为准';
@@ -5278,10 +5294,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userSyncLocal => '以本机为准';
-
-  @override
-  String get userSyncRemovalWarning =>
-      '替换订阅或退出会移除相应的社区合集、播客及其未共享的音频和学习记录。账号同步来的收藏会从本机移除；仅本机的收藏会保留。学习记录尚未上云。';
 
   @override
   String get userSyncStart => '开始同步';
