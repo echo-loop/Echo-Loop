@@ -5201,7 +5201,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioMenuExport => '导出';
 
   @override
-  String get audioMenuMoreActions => '更多操作';
+  String get audioMenuMoreActions => '更多';
 
   @override
   String get listenAndRepeatRecognitionQuotaExceeded => 'AI 积分不足，录音已保存';

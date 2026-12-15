@@ -2500,7 +2500,7 @@
   "mediaTrimFailureCancelled": "Saving cancelled",
   "mediaTrimFailureUnexpected": "Something went wrong. Please try again.",
   "audioMenuExport": "Export",
-  "audioMenuMoreActions": "More actions",
+  "audioMenuMoreActions": "More",
   "listenAndRepeatRecognitionQuotaExceeded": "Not enough AI credits. Recording saved.",
   "listenAndRepeatRecognitionAuthRequired": "Sign in to use cloud recognition. Recording saved.",
   "listenAndRepeatSignInRequiredTitle": "Sign in to use cloud recognition",

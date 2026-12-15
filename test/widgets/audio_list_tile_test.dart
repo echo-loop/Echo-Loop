@@ -1364,7 +1364,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More actions'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Episode Info'));
       await tester.pumpAndSettle();
@@ -1423,7 +1423,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More actions'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Episode Info'));
       await tester.pumpAndSettle();
@@ -1697,7 +1697,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More actions'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
 
       // 单集由 feed 统一管理，删除后刷新会重新插回，故隐藏删除项。
@@ -1843,7 +1843,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More actions'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
 
       expect(find.text('Pause'), findsOneWidget);
@@ -1868,7 +1868,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More actions'));
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
 
       expect(find.text('Resume Learning'), findsOneWidget);

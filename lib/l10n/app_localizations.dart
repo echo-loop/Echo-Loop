@@ -9713,7 +9713,7 @@ abstract class AppLocalizations {
   /// No description provided for @audioMenuMoreActions.
   ///
   /// In en, this message translates to:
-  /// **'More actions'**
+  /// **'More'**
   String get audioMenuMoreActions;
 
   /// No description provided for @listenAndRepeatRecognitionQuotaExceeded.

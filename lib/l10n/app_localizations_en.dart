@@ -5474,7 +5474,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioMenuExport => 'Export';
 
   @override
-  String get audioMenuMoreActions => 'More actions';
+  String get audioMenuMoreActions => 'More';
 
   @override
   String get listenAndRepeatRecognitionQuotaExceeded =>

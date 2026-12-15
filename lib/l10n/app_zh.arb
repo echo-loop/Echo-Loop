@@ -2098,7 +2098,7 @@
   "mediaTrimFailureCancelled": "已取消保存",
   "mediaTrimFailureUnexpected": "出现未知错误，请重试",
   "audioMenuExport": "导出",
-  "audioMenuMoreActions": "更多操作",
+  "audioMenuMoreActions": "更多",
   "listenAndRepeatRecognitionQuotaExceeded": "AI 积分不足，录音已保存",
   "listenAndRepeatRecognitionAuthRequired": "登录后可使用云端识别，录音已保存",
   "listenAndRepeatSignInRequiredTitle": "登录后使用云端识别",
