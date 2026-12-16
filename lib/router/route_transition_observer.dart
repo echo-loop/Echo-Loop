@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
+
+import '../services/app_logger.dart';
 
 /// 为调用方提供 root Navigator 指定路由的退场动画完成信号。
 class RouteTransitionObserver extends RouteObserver<ModalRoute<void>> {
@@ -42,8 +45,57 @@ class RouteTransitionObserver extends RouteObserver<ModalRoute<void>> {
     super.didPush(route, previousRoute);
   }
 
+  // go_router 会转发分支事件，按实际持有路由的 Navigator 区分出栈来源。
+  void _logPageExit(
+    String action,
+    Route<dynamic> route,
+    Route<dynamic>? previousRoute,
+  ) {
+    final root = navigator;
+    if (root == null || route is! PageRoute<dynamic>) return;
+    final source = route.navigator == root ? 'root' : 'branch';
+    final from = route.settings.name ?? '未命名页';
+    final previous = previousRoute?.settings.name ?? '未命名页或空栈';
+    AppLogger.log(
+      'Navigation',
+      '页面$action navigator=$source from=$from previous=$previous',
+    );
+
+    // 等待同一帧的两层导航都更新完，再读取实际匹配的路由模板。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!root.mounted) return;
+      final configuration = GoRouter.maybeOf(root.context)
+          ?.routerDelegate
+          .currentConfiguration;
+      if (configuration == null) return;
+      final paths = <String>[];
+      void collectPaths(List<RouteMatchBase> matches) {
+        for (final match in matches) {
+          if (match is ShellRouteMatch) {
+            collectPaths(match.matches);
+          } else if (match is RouteMatch) {
+            paths.add(match.route.path);
+          }
+        }
+      }
+
+      collectPaths(configuration.matches);
+      AppLogger.log(
+        'Navigation',
+        '返回后 navigator=$source from=$from stack=$paths',
+      );
+    });
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _logPageExit('移除', route, previousRoute);
+    super.didRemove(route, previousRoute);
+  }
+
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _logPageExit('出栈', route, previousRoute);
     _lastPoppedIsPopup = route is PopupRoute<dynamic>;
     _lastPoppedRoute = route;
     for (final transition in List<RoutePopTransition>.of(_pendingTransitions)) {

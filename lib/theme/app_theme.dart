@@ -241,6 +241,14 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      // Flutter #188018：被全屏页覆盖的分支仍可能接收预测式返回，
+      // 导致合集和上层页面一起出栈。暂由 Router 将返回交给最上层页面。
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...const PageTransitionsTheme().builders,
+          TargetPlatform.android: const ZoomPageTransitionsBuilder(),
+        },
+      ),
       colorScheme: colorScheme,
       scaffoldBackgroundColor: isLight ? _scaffoldBg : _pureBlack,
 

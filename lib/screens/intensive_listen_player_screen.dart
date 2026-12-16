@@ -186,6 +186,7 @@ class _IntensiveListenPlayerScreenState
 
   /// 加载或失败阶段直接取消并返回，不保存尚未开始的断点。
   Future<void> _handleMediaStartupExit() async {
+    AppLogger.log('Navigation', '精听取消媒体启动，跳过断点保存');
     await widget.mediaStartup?.cancel();
     if (mounted) context.pop();
   }
@@ -202,55 +203,63 @@ class _IntensiveListenPlayerScreenState
   /// 确认后保存断点和难句，再退出。
   Future<void> _handleExit() async {
     // 词典面板开着时本次返回只关面板，不退出页面
-    if (_dictPanelHostKey.currentState?.closeIfOpen() ?? false) return;
+    if (_dictPanelHostKey.currentState?.closeIfOpen() ?? false) {
+      AppLogger.log('Navigation', '精听仅关闭词典面板');
+      return;
+    }
+    AppLogger.log('Navigation', '精听请求退出');
     _isExiting = true;
     final player = ref.read(intensiveListenPlayerProvider.notifier);
     await player.pause();
     if (!mounted) return;
 
     final session = ref.read(learningSessionProvider);
-    if (session.isFreePlay) {
-      await _saveSentenceProgress(isFreePlay: true);
+    final isFreePlay = session.isFreePlay;
+    if (!isFreePlay) {
+      final l10n = AppLocalizations.of(context)!;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l10n.exitIntensiveListenTitle),
+          content: Text(l10n.exitIntensiveListenMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.confirmExit),
+            ),
+          ],
+        ),
+      );
 
-      // 保存难句书签
+      AppLogger.log('Navigation', '精听退出确认 confirm=$confirm mounted=$mounted');
+      if (confirm != true || !mounted) {
+        _isExiting = false;
+        return;
+      }
+    }
+
+    var step = '保存断点';
+    var completed = false;
+    try {
+      AppLogger.log('Navigation', '精听开始保存 freePlay=$isFreePlay');
+      await _saveSentenceProgress(isFreePlay: isFreePlay);
+      if (!mounted) return;
+      step = '保存难句';
       await _saveDifficultSentences();
-
+      if (!mounted) return;
+      step = '退出学习模式';
       await ref.read(learningSessionProvider.notifier).exitLearningMode();
-      if (mounted) context.pop();
-      return;
+      completed = true;
+    } finally {
+      AppLogger.log(
+        'Navigation',
+        '精听退出流程 step=$step completed=$completed mounted=$mounted',
+      );
     }
-
-    final l10n = AppLocalizations.of(context)!;
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.exitIntensiveListenTitle),
-        content: Text(l10n.exitIntensiveListenMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.confirmExit),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true || !mounted) {
-      _isExiting = false;
-      return;
-    }
-
-    // 保存断点 + 难句 + 难句数快照
-    await _saveSentenceProgress(isFreePlay: false);
-    await _saveDifficultSentences();
-
-    // 先 exitLearningMode 同步书签到 LP，再 pop 页面
-    // （pop 后 widget 销毁，ref.read 可能失效）
-    await ref.read(learningSessionProvider.notifier).exitLearningMode();
     if (mounted) context.pop();
   }
 
@@ -677,6 +686,10 @@ class _IntensiveListenPlayerScreenState
           child: PopScope(
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
+              AppLogger.log(
+                'Navigation',
+                '精听返回回调 didPop=$didPop mediaReady=$mediaReady',
+              );
               if (didPop) return;
               if (mediaReady) {
                 _handleExit();
