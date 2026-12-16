@@ -11,17 +11,19 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:universal_io/io.dart';
-import '../utils/app_data_dir.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
+
 import '../features/audio_import/audio_finalization_service.dart';
 import '../features/audio_import/audio_import_cancel.dart';
 import '../features/audio_import/audio_import_file_copy.dart';
 import '../features/audio_import/audio_import_models.dart';
 import '../features/audio_import/audio_registration_service.dart';
+import '../features/audio_import/gallery_video_picker.dart';
 import '../features/audio_import/local_audio_file_picker.dart';
 import '../features/audio_import/subtitle_pairing.dart';
 import '../models/audio_item.dart';
@@ -29,6 +31,7 @@ import '../providers/collection_provider.dart';
 import '../providers/audio_library_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_logger.dart';
+import '../utils/app_data_dir.dart';
 import '../utils/transcript_picker.dart';
 import 'import_audio_selection_list.dart';
 
@@ -79,6 +82,7 @@ class AddAudioDialog extends ConsumerStatefulWidget {
 
   /// 面板创建后是否立即唤起文件选择器（用于「点入口即选择」的流程）。
   final bool autoPickOnStart;
+  final GalleryVideoPicker? galleryPicker;
 
   /// 通知嵌入式导入流程的宿主：本地文件处理是否正在运行。
   final ValueChanged<bool>? onImportingChanged;
@@ -93,6 +97,7 @@ class AddAudioDialog extends ConsumerStatefulWidget {
     this.importSourceType = AudioImportSourceType.local,
     this.preferDownloadsDirectory = true,
     this.autoPickOnStart = false,
+    this.galleryPicker,
     this.onImportingChanged,
     this.onPickerDismissedEmpty,
   });
@@ -141,6 +146,7 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
 
   /// 文件选择器是否正在唤起中（用于展示占位加载态）
   bool _isPicking = false;
+  String? _gallerySelectionId;
 
   @override
   void initState() {
@@ -234,7 +240,11 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
         width: double.infinity,
         child: FilledButton(
           onPressed: _isPicking ? null : _pickAudioFiles,
-          child: Text(l10n.selectAudioFile),
+          child: Text(
+            widget.galleryPicker == null
+                ? l10n.selectAudioFile
+                : l10n.selectVideo,
+          ),
         ),
       );
     }
@@ -411,9 +421,8 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          textStyle: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          textStyle: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
         icon: const Icon(Icons.audio_file_outlined),
         label: Text(
@@ -543,15 +552,36 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
   /// 选择器放行「音频 + 字幕」并集，用户一次把成对的音频和字幕都选上；App 在选中集合内
   /// 按去扩展名同名把字幕配对到音频，导入时一并入库，免去逐个手动上传字幕。
   Future<void> _pickAudioFiles() async {
-    if (mounted) setState(() => _isPicking = true);
+    if (!mounted || _isPicking) return;
+    setState(() => _isPicking = true);
+    final galleryPicker = widget.galleryPicker;
+    final timer = Stopwatch()..start();
+    final selectionId = timer.hashCode.toRadixString(16);
+    var stage = '系统选择';
+    void logGallery(String message) {
+      if (galleryPicker == null) return;
+      AppLogger.log(
+        'AudioImportLocal',
+        '相册视频 selection=$selectionId stage=$stage $message '
+            'elapsed_ms=${timer.elapsedMilliseconds}',
+      );
+    }
+
+    logGallery('打开选择器');
     try {
-      final result = await _showAudioFilePicker();
+      final result = await (galleryPicker ?? _showAudioFilePicker)();
+      if (!mounted) {
+        logGallery('面板已关闭，忽略选择结果');
+        return;
+      }
       if (result == null || result.files.isEmpty) {
+        logGallery('用户取消选择');
         // 未选中任何文件：若当前也无已选文件，通知上层退回来源选择页。
         if (_pickedFiles.isEmpty) widget.onPickerDismissedEmpty?.call();
         return;
       }
 
+      stage = '格式校验';
       // 1. 建立文件名 → 文件映射，并按扩展名分类（音频 / 字幕 / 不支持）。
       final byName = <String, PlatformFile>{
         for (final f in result.files) f.name: f,
@@ -615,11 +645,20 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
         ));
       }
 
-      AppLogger.log(
-        'AudioImport',
-        'picked audios=${audioFiles.length} subtitles=${subtitleFiles.length} '
-            'matched=$matchedCount rejected=${rejectedExts.length}',
-      );
+      if (galleryPicker != null) {
+        final video = result.files.single;
+        final ext = _extOf(video.name);
+        logGallery(
+          '校验完成 格式=${videoFileExtensions.contains(ext) ? ext : '不支持'} '
+          'bytes=${video.size} 可导入=${picked.isNotEmpty}',
+        );
+      } else {
+        AppLogger.log(
+          'AudioImport',
+          'picked audios=${audioFiles.length} subtitles=${subtitleFiles.length} '
+              'matched=$matchedCount rejected=${rejectedExts.length}',
+        );
+      }
 
       if (!mounted) return;
       if (rejectedExts.isNotEmpty) {
@@ -645,6 +684,7 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
       }
       if (picked.isNotEmpty) {
         setState(() {
+          if (galleryPicker != null) _gallerySelectionId = selectionId;
           _pickedFiles = picked;
           _processedCount = 0;
           _importStatuses.clear();
@@ -655,12 +695,18 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
         });
       }
     } catch (e) {
+      logGallery(
+        '选择失败 error=${e.runtimeType} '
+        'code=${e is PlatformException ? e.code : '-'}',
+      );
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
         _showInlineError(
           _InlineError(
             _AudioErrorKind.generic,
-            '${l10n.pickAudioFileFailed}: $e',
+            widget.galleryPicker == null
+                ? '${l10n.pickAudioFileFailed}: $e'
+                : l10n.pickVideoFailed,
           ),
         );
       }
@@ -951,7 +997,8 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
     widget.onImportingChanged?.call(true);
     AppLogger.log(
       'AudioImportLocal',
-      'start trace=$traceId files=${selectedFiles.length} '
+      '开始导入 trace=$traceId 来源=${widget.galleryPicker == null ? '文件' : '相册'} '
+          'selection=${_gallerySelectionId ?? '-'} 指定合集=${collectionId != null} files=${selectedFiles.length} '
           'bytes=${selectedFiles.fold<int>(0, (sum, item) => sum + item.file.file.size)}',
     );
 

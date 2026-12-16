@@ -7535,31 +7535,37 @@ abstract class AppLocalizations {
   /// No description provided for @importAudio.
   ///
   /// In en, this message translates to:
-  /// **'Import Audio'**
+  /// **'Import Media'**
   String get importAudio;
 
   /// No description provided for @importAudioFromFile.
   ///
   /// In en, this message translates to:
-  /// **'Import from File'**
+  /// **'Import from Files'**
   String get importAudioFromFile;
 
-  /// No description provided for @importAudioFromUrl.
+  /// No description provided for @importVideoFromGallery.
   ///
   /// In en, this message translates to:
-  /// **'Import from Link'**
-  String get importAudioFromUrl;
+  /// **'Import from Gallery'**
+  String get importVideoFromGallery;
 
-  /// No description provided for @importAudioFromUrlDescription.
+  /// No description provided for @selectVideo.
   ///
   /// In en, this message translates to:
-  /// **'Paste a direct audio link and download it'**
-  String get importAudioFromUrlDescription;
+  /// **'Select Video'**
+  String get selectVideo;
+
+  /// No description provided for @pickVideoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the video. Check photo library access and try again.'**
+  String get pickVideoFailed;
 
   /// No description provided for @importAudioFromCloudDrive.
   ///
   /// In en, this message translates to:
-  /// **'Import from Cloud Storage'**
+  /// **'Import from Cloud Drive'**
   String get importAudioFromCloudDrive;
 
   /// No description provided for @baiduNetdisk.
@@ -7688,59 +7694,11 @@ abstract class AppLocalizations {
   /// **'Import ({audioCount, plural, =0{} =1{1 item} other{{audioCount} items}}{subtitleCount, plural, =0{} =1{, 1 subtitle} other{, {subtitleCount} subtitles}})'**
   String importAudioAndSubtitleCount(int audioCount, int subtitleCount);
 
-  /// No description provided for @audioUrlLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Audio link'**
-  String get audioUrlLabel;
-
-  /// No description provided for @audioUrlHint.
-  ///
-  /// In en, this message translates to:
-  /// **'https://example.com/audio.mp3'**
-  String get audioUrlHint;
-
-  /// No description provided for @pasteAudioLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste Link'**
-  String get pasteAudioLink;
-
-  /// No description provided for @audioClipboardNoValidLink.
-  ///
-  /// In en, this message translates to:
-  /// **'Clipboard does not have a valid link'**
-  String get audioClipboardNoValidLink;
-
-  /// No description provided for @downloadAndImportAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'Download and Import'**
-  String get downloadAndImportAudio;
-
-  /// No description provided for @audioUrlInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a valid audio link'**
-  String get audioUrlInvalid;
-
   /// No description provided for @audioUrlUnsupported.
   ///
   /// In en, this message translates to:
   /// **'This link is not a supported audio format'**
   String get audioUrlUnsupported;
-
-  /// No description provided for @audioUrlNotDirectAudio.
-  ///
-  /// In en, this message translates to:
-  /// **'This link is not a direct audio file'**
-  String get audioUrlNotDirectAudio;
-
-  /// No description provided for @audioUrlDuplicate.
-  ///
-  /// In en, this message translates to:
-  /// **'An audio file with this name already exists'**
-  String get audioUrlDuplicate;
 
   /// No description provided for @audioDownloadFailed.
   ///

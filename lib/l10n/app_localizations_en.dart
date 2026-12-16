@@ -4247,20 +4247,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discard => 'Discard';
 
   @override
-  String get importAudio => 'Import Audio';
+  String get importAudio => 'Import Media';
 
   @override
-  String get importAudioFromFile => 'Import from File';
+  String get importAudioFromFile => 'Import from Files';
 
   @override
-  String get importAudioFromUrl => 'Import from Link';
+  String get importVideoFromGallery => 'Import from Gallery';
 
   @override
-  String get importAudioFromUrlDescription =>
-      'Paste a direct audio link and download it';
+  String get selectVideo => 'Select Video';
 
   @override
-  String get importAudioFromCloudDrive => 'Import from Cloud Storage';
+  String get pickVideoFailed =>
+      'Could not read the video. Check photo library access and try again.';
+
+  @override
+  String get importAudioFromCloudDrive => 'Import from Cloud Drive';
 
   @override
   String get baiduNetdisk => 'Baidu Netdisk';
@@ -4344,32 +4347,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get audioUrlLabel => 'Audio link';
-
-  @override
-  String get audioUrlHint => 'https://example.com/audio.mp3';
-
-  @override
-  String get pasteAudioLink => 'Paste Link';
-
-  @override
-  String get audioClipboardNoValidLink =>
-      'Clipboard does not have a valid link';
-
-  @override
-  String get downloadAndImportAudio => 'Download and Import';
-
-  @override
-  String get audioUrlInvalid => 'Enter a valid audio link';
-
-  @override
   String get audioUrlUnsupported => 'This link is not a supported audio format';
-
-  @override
-  String get audioUrlNotDirectAudio => 'This link is not a direct audio file';
-
-  @override
-  String get audioUrlDuplicate => 'An audio file with this name already exists';
 
   @override
   String get audioDownloadFailed => 'Failed to download audio';

@@ -4029,16 +4029,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discard => '放弃';
 
   @override
-  String get importAudio => '导入音频';
+  String get importAudio => '导入音视频';
 
   @override
-  String get importAudioFromFile => '从本地文件导入';
+  String get importAudioFromFile => '从文件导入';
 
   @override
-  String get importAudioFromUrl => '从链接导入';
+  String get importVideoFromGallery => '从相册导入';
 
   @override
-  String get importAudioFromUrlDescription => '粘贴音频直链，下载后加入资源库';
+  String get selectVideo => '选择视频';
+
+  @override
+  String get pickVideoFailed => '无法读取视频，请检查相册权限后重试';
 
   @override
   String get importAudioFromCloudDrive => '从网盘导入';
@@ -4122,31 +4125,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get audioUrlLabel => '音频链接';
-
-  @override
-  String get audioUrlHint => 'https://example.com/audio.mp3';
-
-  @override
-  String get pasteAudioLink => '粘贴链接';
-
-  @override
-  String get audioClipboardNoValidLink => '剪切板中没有可用链接';
-
-  @override
-  String get downloadAndImportAudio => '下载并导入';
-
-  @override
-  String get audioUrlInvalid => '请输入有效的音频链接';
-
-  @override
   String get audioUrlUnsupported => '链接不是支持的音频格式';
-
-  @override
-  String get audioUrlNotDirectAudio => '该链接不是可直接下载的音频文件';
-
-  @override
-  String get audioUrlDuplicate => '已存在同名音频';
 
   @override
   String get audioDownloadFailed => '下载音频失败';
