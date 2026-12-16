@@ -3,6 +3,7 @@
 // 「我的合集」列表、创建 / 编辑合集表单共用，保证两处外形一致。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../models/collection.dart';
 import 'collection_cover_store.dart';
@@ -112,10 +113,35 @@ class LocalCollectionCover extends ConsumerWidget {
       ref.watch(appDataDirectoryPathProvider).value,
       collection.localCoverPath,
     );
+    if (file == null && collection.isCloudDrive) {
+      return BaiduNetdiskCollectionCover(size: size);
+    }
     return CollectionCoverImage(
       name: collection.name,
       size: size,
       image: file == null ? null : FileImage(file),
+    );
+  }
+}
+
+class BaiduNetdiskCollectionCover extends StatelessWidget {
+  const BaiduNetdiskCollectionCover({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      key: const ValueKey('baidu-netdisk-default-cover'),
+      borderRadius: BorderRadius.circular(kCollectionCoverRadius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: SvgPicture.asset(
+          'assets/icon/baidu-netdisk.svg',
+          fit: BoxFit.contain,
+        ),
+      ),
     );
   }
 }

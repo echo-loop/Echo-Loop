@@ -14,6 +14,8 @@ import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 
 import '../database/enums.dart';
+import '../features/cloud_drive/cloud_failure.dart';
+import '../widgets/import_audio_sheet.dart' show reconnectCloudDrive;
 import '../models/practice_completion_result.dart';
 import '../features/community_collections/models/community_collection_models.dart';
 import '../features/community_collections/widgets/community_difficulty_badge.dart';
@@ -533,6 +535,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       // 确保学习进度记录存在
       ref
           .read(learningProgressProvider.notifier)
@@ -559,6 +562,20 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         if (previous is! MediaNotDownloaded) {
           unawaited(ref.read(mediaEnsurerProvider).ensure(widget.audioItemId));
         }
+      case MediaFailed(error: CloudFailure.authorization):
+        if (previous == null) {
+          // 失败状态可能来自上一次打开，期间用户可能已在其他页面完成授权。
+          unawaited(ref.read(mediaEnsurerProvider).ensure(widget.audioItemId));
+        } else if (!_connectionPrompted) {
+          _connectionPrompted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+            if (ref.read(mediaReadinessProvider(widget.audioItemId))
+                case MediaFailed(error: CloudFailure.authorization)) {
+              unawaited(_connectCloud());
+            }
+          });
+        }
       case MediaChecking() ||
           MediaDownloading() ||
           MediaQueued() ||
@@ -568,6 +585,22 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           MediaItemMissing():
         break;
     }
+  }
+
+  bool _connectionPrompted = false;
+
+  Future<void> _connectCloud() async {
+    final id = widget.audioItemId;
+    final url = ref
+        .read(audioLibraryProvider.notifier)
+        .getItemById(id)
+        ?.podcastEnclosureUrl;
+    final connected = await reconnectCloudDrive(
+      context,
+      expectedAccount: Uri.tryParse(url ?? '')?.pathSegments.firstOrNull,
+    );
+    if (!mounted || connected != true || widget.audioItemId != id) return;
+    await ref.read(mediaEnsurerProvider).ensure(id);
   }
 
   /// 媒体已就绪：加载音频与字幕到学习引擎，并懒检测内容有效性。
@@ -1835,6 +1868,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       return Scaffold(
         appBar: AppBar(titleSpacing: 0, title: Text(audioItem.name)),
         body: MediaPreparingView(
+          onConnect: _connectCloud,
           audioItemId: widget.audioItemId,
           name: audioItem.name,
         ),

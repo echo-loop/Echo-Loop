@@ -9,6 +9,7 @@ import '../../../theme/app_theme.dart';
 /// 设计目标：用最小占位直接传达语义，无需用户解读图标。
 /// - 本地：深蓝圆角胶囊 + 白色"本地"文字
 /// - 社区：绿色圆角胶囊 + 白色"共享"文字
+/// - 网盘：深橙圆角胶囊 + 白色"网盘"文字
 /// - 播客：深紫圆角胶囊 + 白色"播客"文字
 /// - 已下架：灰色圆角胶囊 + 白色"已下架"文字
 ///
@@ -71,6 +72,7 @@ class CollectionSourceCornerBadge extends StatelessWidget {
     return switch (source) {
       CollectionSource.local => l10n.localCollectionBadge,
       CollectionSource.community => l10n.communityBadge,
+      CollectionSource.cloudDrive => l10n.cloudBadge,
       CollectionSource.podcast => l10n.podcastCollectionBadge,
     };
   }
@@ -82,6 +84,7 @@ class CollectionSourceCornerBadge extends StatelessWidget {
     return switch (source) {
       CollectionSource.local => AppTheme.localCollectionBadgeColor,
       CollectionSource.community => AppTheme.communityBadgeColor,
+      CollectionSource.cloudDrive => AppTheme.cloudCollectionBadgeColor,
       CollectionSource.podcast => AppTheme.podcastCollectionBadgeColor,
     };
   }

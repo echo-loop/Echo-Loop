@@ -169,7 +169,37 @@ void main() {
     expect(coverFile(collection.localCoverPath!).existsSync(), isFalse);
   });
 
-  test('非本地合集不允许编辑封面', () async {
+  test('网盘合集编辑封面后重载保留订阅，移除封面只清理本地图片', () async {
+    const folder = (provider: 'baidu', accountId: '1', path: '/English');
+    await notifier.createPodcastCollection(
+      Collection(
+        id: 'drive',
+        name: 'English',
+        createdDate: DateTime(2026),
+        source: CollectionSource.cloudDrive,
+        cloudFolder: folder,
+      ),
+    );
+    await notifier.updateLocalCollection(
+      'drive',
+      name: 'Daily',
+      cover: CollectionCoverReplaced(_coverA),
+    );
+    await notifier.loadCollections();
+    final file = coverFile(single().localCoverPath!);
+    expect(await file.readAsBytes(), _coverA);
+    expect(single().name, 'Daily');
+    expect(single().isCloudDrive, isTrue);
+    expect(single().cloudFolder, folder);
+    await notifier.updateLocalCollection(
+      'drive',
+      name: 'Daily',
+      cover: const CollectionCoverRemoved(),
+    );
+    expect(await file.exists(), isFalse);
+    expect(single().cloudFolder, folder);
+  });
+  test('播客合集不允许编辑封面', () async {
     final now = DateTime(2026, 11, 17);
     final podcast = Collection(
       id: 'p1',

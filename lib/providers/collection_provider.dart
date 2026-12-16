@@ -79,7 +79,7 @@ class CollectionState {
           .where((c) => c.id == collectionId)
           .firstOrNull;
       if (collection != null &&
-          (collection.isCommunity || collection.isPodcast)) {
+          (collection.isCommunity || collection.isSubscription)) {
         return collection;
       }
     }
@@ -196,6 +196,18 @@ class CollectionList extends _$CollectionList {
               deprecatedAt: row.deprecatedAt,
               localCoverPath: row.localCoverPath,
               podcastInputUrl: row.podcastInputUrl,
+              cloudFolder: switch ((
+                row.cloudProvider,
+                row.cloudAccountId,
+                row.cloudFolderPath,
+              )) {
+                (final provider?, final accountId?, final path?) => (
+                  provider: provider,
+                  accountId: accountId,
+                  path: path,
+                ),
+                _ => null,
+              },
               podcastFeedUrl: row.podcastFeedUrl,
               podcastMetaJson: row.podcastMetaJson,
               podcastLastRefreshedAt: row.podcastLastRefreshedAt,
@@ -274,7 +286,7 @@ class CollectionList extends _$CollectionList {
     ref.read(analyticsServiceProvider).track(Events.collectionCreate);
   }
 
-  /// 编辑本地合集的名称与封面（合集菜单「编辑」）。
+  /// 编辑本地与网盘合集的名称与封面（合集菜单「编辑」）。
   ///
   /// 换图时新文件写入成功且数据库更新后才删除旧文件；写库失败则删除新文件、保留旧封面。
   /// 名称与封面都未变化时不写库，也不刷新「更新于」时间。
@@ -287,8 +299,8 @@ class CollectionList extends _$CollectionList {
     if (current == null) {
       throw StateError('合集不存在: $id');
     }
-    if (!current.isLocal) {
-      throw ArgumentError.value(id, 'id', '只有本地合集可以编辑封面');
+    if (!current.canEditCover) {
+      throw ArgumentError.value(id, 'id', '此合集不支持编辑封面');
     }
     if (name == current.name && cover is CollectionCoverUnchanged) {
       AppLogger.log('CollectionCover', 'update skipped, unchanged: id=$id');
@@ -564,6 +576,9 @@ class CollectionList extends _$CollectionList {
         deprecatedAt: Value(collection.deprecatedAt),
         localCoverPath: Value(collection.localCoverPath),
         podcastInputUrl: Value(collection.podcastInputUrl),
+        cloudProvider: Value(collection.cloudFolder?.provider),
+        cloudAccountId: Value(collection.cloudFolder?.accountId),
+        cloudFolderPath: Value(collection.cloudFolder?.path),
         podcastFeedUrl: Value(collection.podcastFeedUrl),
         podcastMetaJson: Value(collection.podcastMetaJson),
         podcastLastRefreshedAt: Value(collection.podcastLastRefreshedAt),

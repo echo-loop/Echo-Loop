@@ -50,6 +50,7 @@ class BaiduNetdiskImportState {
     this.entries = const <CloudDriveEntry>[],
     this.selectedFsIds = const <int>{},
     this.errorMessage,
+    this.failureKind,
     this.accountProfile,
     this.accountProfileLoading = false,
     this.accountProfileFailed = false,
@@ -73,6 +74,7 @@ class BaiduNetdiskImportState {
 
   /// 错误消息。
   final String? errorMessage;
+  final BaiduNetdiskFileErrorKind? failureKind;
 
   /// 当前授权账户资料。
   final BaiduAccountProfile? accountProfile;
@@ -125,6 +127,7 @@ class BaiduNetdiskImportState {
     List<CloudDriveEntry>? entries,
     Set<int>? selectedFsIds,
     Object? errorMessage = _sentinel,
+    BaiduNetdiskFileErrorKind? failureKind,
     Object? accountProfile = _sentinel,
     bool? accountProfileLoading,
     bool? accountProfileFailed,
@@ -134,6 +137,9 @@ class BaiduNetdiskImportState {
       currentPath: currentPath ?? this.currentPath,
       entries: entries ?? this.entries,
       selectedFsIds: selectedFsIds ?? this.selectedFsIds,
+      failureKind:
+          failureKind ??
+          (identical(errorMessage, _sentinel) ? this.failureKind : null),
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage
           : errorMessage as String?,
@@ -160,23 +166,20 @@ final baiduNetdiskImportControllerProvider =
       );
     });
 
-/// 百度网盘浏览 Controller。
+/// 登录账号与合集绑定的账号不一致。
+class BaiduAccountMismatch implements Exception {
+  const BaiduAccountMismatch();
+}
+
 class BaiduNetdiskImportController
     extends StateNotifier<BaiduNetdiskImportState> {
-  /// 目录分页请求的条数上限（百度文档建议不超过 1000）。目录可能超过单页数量，需翻页取全。
-  static const int _directoryPageLimit = 1000;
-
   /// 构造 Controller。
   BaiduNetdiskImportController({
-    required BaiduCredentialRepository credentialRepository,
-    required BaiduNetdiskApi api,
-    required BaiduOAuthLauncher launcher,
-    TargetPlatform? platform,
-  }) : _credentialRepository = credentialRepository,
-       _api = api,
-       _launcher = launcher,
-       _platform = platform,
-       super(const BaiduNetdiskImportState.idle());
+    required this._credentialRepository,
+    required this._api,
+    required this._launcher,
+    this._platform,
+  }) : super(const BaiduNetdiskImportState.idle());
 
   final BaiduCredentialRepository _credentialRepository;
   final BaiduNetdiskApi _api;
@@ -186,10 +189,31 @@ class BaiduNetdiskImportController
   /// 会话序号，用于丢弃已过期的授权与账户资料回调。
   int _sessionId = 0;
 
+  Future<String?> _readToken() async {
+    state = state.copyWith(
+      phase: BaiduNetdiskImportPhase.loading,
+      errorMessage: null,
+    );
+    try {
+      return await _credentialRepository.getValidAccessToken();
+    } on BaiduReauthorizationRequiredException {
+      return null;
+    } catch (error) {
+      if (mounted) {
+        state = state.copyWith(
+          phase: BaiduNetdiskImportPhase.failed,
+          errorMessage: _messageForError(error),
+        );
+      }
+      return null;
+    }
+  }
+
   /// 初始化并加载根目录；无凭证时进入授权态。
   Future<void> loadInitial() async {
     if (state.isBusy) return;
-    final accessToken = await _credentialRepository.getValidAccessToken();
+    final accessToken = await _readToken();
+    if (!mounted || state.phase == BaiduNetdiskImportPhase.failed) return;
     if (accessToken == null) {
       state = state.copyWith(
         phase: BaiduNetdiskImportPhase.authorizationRequired,
@@ -207,7 +231,8 @@ class BaiduNetdiskImportController
   /// 加载指定目录。
   Future<void> loadDirectory(String path) async {
     if (state.isBusy) return;
-    final accessToken = await _credentialRepository.getValidAccessToken();
+    final accessToken = await _readToken();
+    if (!mounted || state.phase == BaiduNetdiskImportPhase.failed) return;
     if (accessToken == null) {
       state = state.copyWith(
         phase: BaiduNetdiskImportPhase.authorizationRequired,
@@ -220,7 +245,10 @@ class BaiduNetdiskImportController
   }
 
   /// 打开百度授权并轮询完成结果。
-  Future<void> authorizeAndLoad() async {
+  Future<void> authorizeAndLoad({
+    bool authorizationOnly = false,
+    String? expectedAccount,
+  }) async {
     if (state.isBusy) return;
     _sessionId++;
     final sid = _sessionId;
@@ -229,7 +257,10 @@ class BaiduNetdiskImportController
       errorMessage: null,
     );
     try {
-      final session = await _credentialRepository.createSession(_platformName);
+      final session = await _credentialRepository.createSession(
+        _platformName,
+        forceLogin: expectedAccount != null,
+      );
       await _launcher.open(session.authorizationUri);
       while (mounted && sid == _sessionId) {
         await Future<void>.delayed(session.pollInterval);
@@ -241,11 +272,28 @@ class BaiduNetdiskImportController
             continue;
           case BaiduOAuthSessionPhase.completed:
             final credential = status.credential!;
+            if (!mounted || sid != _sessionId) return;
+            if (expectedAccount != null) {
+              final profile = await _api.fetchAccountProfile(
+                accessToken: credential.accessToken,
+              );
+              if (!mounted || sid != _sessionId) return;
+              // 先核对账号，避免错误登录覆盖其他合集仍在使用的凭据。
+              if (profile.uk.toString() != expectedAccount) {
+                state = const BaiduNetdiskImportState.idle();
+                throw const BaiduAccountMismatch();
+              }
+            }
             await _credentialRepository.persistCompletedSession(
               session: session,
               credential: credential,
             );
             await _credentialRepository.consumeForceLoginOnce();
+            if (!mounted || sid != _sessionId) return;
+            if (authorizationOnly) {
+              state = const BaiduNetdiskImportState.idle();
+              return;
+            }
             _loadAccountProfile(accessToken: credential.accessToken, sid: sid);
             await _loadDirectoryWithToken(
               path: state.currentPath,
@@ -269,8 +317,10 @@ class BaiduNetdiskImportController
             return;
         }
       }
+    } on BaiduAccountMismatch {
+      rethrow;
     } catch (error) {
-      if (sid != _sessionId) return;
+      if (!mounted || sid != _sessionId) return;
       state = state.copyWith(
         phase: BaiduNetdiskImportPhase.failed,
         errorMessage: _messageForError(error),
@@ -293,21 +343,16 @@ class BaiduNetdiskImportController
             accountProfileLoading: false,
             accountProfileFailed: false,
           );
-          AppLogger.log(
-            'BAIDU-NETDISK',
-            '授权用户: uk=${profile.uk} '
-                'baidu_name=${profile.baiduName ?? "(empty)"} '
-                'netdisk_name=${profile.netdiskName ?? "(empty)"} '
-                'vip_type=${profile.vipType ?? "(unknown)"} '
-                'membership=${profile.membershipLabel} '
-                'avatar_url=${profile.avatarUrl ?? "(empty)"}',
-          );
+          AppLogger.log('BAIDU-NETDISK', '授权账户验证成功');
         })
         .catchError((Object error) {
           if (!mounted || sid != _sessionId) return;
           state = state.copyWith(
             accountProfileLoading: false,
             accountProfileFailed: true,
+            failureKind: error is BaiduNetdiskFileException
+                ? error.kind
+                : BaiduNetdiskFileErrorKind.unknown,
           );
           AppLogger.log(
             'BAIDU-NETDISK',
@@ -373,7 +418,7 @@ class BaiduNetdiskImportController
       selectedFsIds: const <int>{},
     );
     try {
-      final entries = await _listAllDirectoryEntries(
+      final entries = await _api.listAllDirectoryEntries(
         path: path,
         accessToken: accessToken,
       );
@@ -395,35 +440,13 @@ class BaiduNetdiskImportController
       state = previous.copyWith(
         phase: BaiduNetdiskImportPhase.failed,
         errorMessage: error.message,
+        failureKind: error.kind,
       );
     } catch (error) {
       state = previous.copyWith(
         phase: BaiduNetdiskImportPhase.failed,
         errorMessage: _messageForError(error),
       );
-    }
-  }
-
-  /// 按分页取全目录条目，直到返回空页为止。
-  ///
-  /// 百度不返回总数或「是否还有下一页」，服务端单页条数也可能小于请求的 limit，
-  /// 因此不能用条数判断末尾。任一页失败都向上抛出，不返回部分结果，避免列表静默缺文件。
-  Future<List<CloudDriveEntry>> _listAllDirectoryEntries({
-    required String path,
-    required String accessToken,
-  }) async {
-    final entries = <CloudDriveEntry>[];
-    var start = 0;
-    while (true) {
-      final page = await _api.listDirectory(
-        accessToken: accessToken,
-        dir: path,
-        start: start,
-        limit: _directoryPageLimit,
-      );
-      if (page.entries.isEmpty) return entries;
-      entries.addAll(page.entries);
-      start = page.nextStart;
     }
   }
 

@@ -112,7 +112,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 72;
+  static const currentSchemaVersion = 73;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -952,6 +952,16 @@ class AppDatabase extends _$AppDatabase {
         // v71→v72：删除已停用的 TTS 合成缓存索引表。
         if (from < 72) {
           await customStatement('DROP TABLE IF EXISTS tts_cache');
+        }
+        // v72→v73：为网盘订阅新增独立的来源字段。
+        if (from < 73) {
+          for (final column in [
+            'cloud_provider',
+            'cloud_account_id',
+            'cloud_folder_path',
+          ]) {
+            await _addColumnIfNotExists('collections', column, 'TEXT');
+          }
         }
       },
     );

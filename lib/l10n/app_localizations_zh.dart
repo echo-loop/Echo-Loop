@@ -1918,6 +1918,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get overwrite => '覆盖';
 
   @override
+  String get importCloudSubtitle => '从网盘导入匹配字幕';
+
+  @override
   String get downloadPodcastSubtitle => '下载播客字幕';
 
   @override
@@ -4045,6 +4048,69 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importAudioFromCloudDrive => '从网盘导入';
+
+  @override
+  String get cloudBadge => '网盘';
+
+  @override
+  String get cloudConnectHint => '连接后，选择一个文件夹作为合集。新增的音视频会自动出现在合集中，点按时才下载。';
+
+  @override
+  String get cloudCreate => '从网盘创建';
+
+  @override
+  String get cloudSubscribe => '订阅此文件夹';
+
+  @override
+  String get cloudRefreshHint => '双击标题刷新合集';
+
+  @override
+  String get cloudEmpty => '此文件夹暂无音视频';
+
+  @override
+  String get cloudError => '无法读取网盘文件夹，请稍后重试';
+
+  @override
+  String get cloudConnected => '已连接';
+
+  @override
+  String get cloudDisconnected => '未连接';
+
+  @override
+  String get cloudBoundAccount => '绑定账号';
+
+  @override
+  String get cloudLoginHint => '请使用下方账号登录百度网盘。登录其他账号不会更改此合集。';
+
+  @override
+  String get cloudDisconnectHint => '断开后，本设备上的所有百度网盘合集将暂停同步。已下载的文件会保留。';
+
+  @override
+  String get cloudDisconnectFailed => '断开失败，请重试';
+
+  @override
+  String get cloudWrongLogin => '登录的账号与合集不匹配，请用下方账号重试。';
+
+  @override
+  String get cloudReconnect => '请连接创建此合集时使用的百度网盘账号。';
+
+  @override
+  String get cloudNetwork => '网盘连接失败，请检查网络后重试';
+
+  @override
+  String get cloudMissingFolder => '找不到网盘文件夹，请确认文件夹是否已移动或删除';
+
+  @override
+  String get cloudRateLimited => '网盘请求过于频繁，请稍后重试';
+
+  @override
+  String get cloudAccountChanged => '当前网盘账号与合集不匹配，请切换回原账号';
+
+  @override
+  String get cloudAuthFailed => '百度网盘授权未完成，请重新连接';
+
+  @override
+  String get cloudRemove => '将删除合集内的本地记录和下载文件，网盘文件不受影响。';
 
   @override
   String get baiduNetdisk => '百度网盘';

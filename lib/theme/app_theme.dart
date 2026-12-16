@@ -180,6 +180,9 @@ class AppTheme {
   /// 语义色：共享合集角标（绿色，配白字）。
   static const Color communityBadgeColor = successColor;
 
+  /// 网盘合集角标（深橙，配白字）。
+  static const Color cloudCollectionBadgeColor = Color(0xFF9A3412);
+
   /// 语义色：Podcast 合集角标（深紫，配白字）。
   static const Color podcastCollectionBadgeColor = Color(0xFF6A1B9A);
 

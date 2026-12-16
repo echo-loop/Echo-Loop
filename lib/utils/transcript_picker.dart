@@ -4,6 +4,7 @@
 // 供音频列表项菜单和合集详情页共用。
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:charset_converter/charset_converter.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:universal_io/io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:flutter_riverpod/misc.dart';
+
 import '../database/providers.dart';
 import '../features/audio_import/subtitle_pairing.dart'
     show subtitleImportExtensions;
@@ -196,8 +198,10 @@ Future<void> _importLocalSubtitleWithRead(
     srt: srt,
     wordTimestampsJson: wordTimestampsJson,
   );
-  read(audioLibraryProvider.notifier).updateAudioItem(
-    item.copyWith(
+  final library = read(audioLibraryProvider.notifier);
+  final latest = library.getItemById(item.id) ?? item;
+  await library.updateAudioItem(
+    latest.copyWith(
       transcriptPath: null,
       sentenceCount: stats.$1,
       wordCount: stats.$2,

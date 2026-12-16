@@ -20,6 +20,7 @@ import '../analytics/analytics_providers.dart';
 import '../analytics/models/event_names.dart';
 import '../services/runtime_endpoint_router.dart';
 import '../database/providers.dart';
+import '../features/cloud_drive/cloud_subscriptions.dart';
 import '../features/podcast/podcast_refresh_controller.dart';
 import '../features/daily_goal_check_in/providers/daily_check_in_share_provider.dart';
 import '../features/daily_goal_check_in/providers/daily_goal_check_in_provider.dart';
@@ -230,6 +231,10 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void initState() {
     super.initState();
+    _cloudTimer = Timer.periodic(
+      const Duration(minutes: 10),
+      (_) => unawaited(ref.read(cloudSubscriptionsProvider).refreshDue()),
+    );
     WidgetsBinding.instance.addObserver(this);
     activeStartupTrace?.mark('main_shell_init_state');
     // 缓存 controller，避免 dispose 阶段从已卸载的 ConsumerState ref 读取 provider。
@@ -487,8 +492,10 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
+  late final Timer _cloudTimer;
   @override
   void dispose() {
+    _cloudTimer.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (_observedRoute != null) {
       rootRouteObserver.unsubscribe(this);
@@ -707,6 +714,7 @@ class _MainShellState extends ConsumerState<MainShell>
   /// 使用统一控制器静默刷新已订阅播客。
   Future<void> _refreshSubscribedPodcastsInBackground() async {
     try {
+      unawaited(ref.read(cloudSubscriptionsProvider).refreshDue());
       await ref.read(podcastRefreshControllerProvider).refreshIfStale();
     } catch (error, stackTrace) {
       AppLogger.log(

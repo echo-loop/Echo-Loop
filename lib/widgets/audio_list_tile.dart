@@ -445,7 +445,9 @@ class AudioListTile extends ConsumerWidget {
     );
     // CC 徽章已下沉到元信息行（与时长/日期同排），不再触发标签行。
     final hasCc =
-        showTranscriptBadge && audioItem.hasTranscript && !isTranscribing;
+        showTranscriptBadge &&
+        (audioItem.hasTranscript || audioItem.hasCloudSubtitle) &&
+        !isTranscribing;
     final hasBadgeRow =
         isTranscribing ||
         contentWarningLabel != null ||
@@ -746,6 +748,9 @@ class AudioListTile extends ConsumerWidget {
     // manageTags 也一并隐藏（社区内容场景下打 tag 诉求极低）。
     // 仅保留 pin（纯本地 UI 偏好）+ resetProgress（学习进度重置）。
     final isCommunity = audioItem.remoteAudioId != null;
+    // 订阅条目的文件名由网盘维护，下载到本地后也保留网盘来源。
+    final isCloudDriveFile =
+        audioItem.podcastEnclosureUrl?.startsWith('cloud://') == true;
     // 播客单集由 RSS feed 统一管理：单集是 feed 的占位行，删除后下次刷新会按
     // guid 去重重新插回（_importEpisodes 只比对活跃音频的 guid，查不到已删行），
     // 造成「删了又回来」。故与社区合集一致隐藏删除项，移除请退订整个播客合集。
@@ -857,7 +862,7 @@ class AudioListTile extends ConsumerWidget {
               ),
               label: l10n.mediaTrimMenu,
             ),
-          if (!isCommunity)
+          if (!isCommunity && !isCloudDriveFile)
             menuItem(
               value: 'rename',
               icon: const SvgActionIcon(
@@ -961,7 +966,7 @@ class AudioListTile extends ConsumerWidget {
                     label: l10n.resetLearningProgress,
                     destructive: true,
                   ),
-                if (audioItem.podcastEpisodeGuid != null)
+                if (isPodcastEpisode && !isCloudDriveFile)
                   menuItem(
                     value: 'podcastEpisodeInfo',
                     icon: const Icon(Icons.info_outline, size: 20),

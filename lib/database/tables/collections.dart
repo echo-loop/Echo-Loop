@@ -58,13 +58,18 @@ class Collections extends Table {
   /// source='local' 永远为 null。
   DateTimeColumn get deprecatedAt => dateTime().nullable()();
 
-  // ── Podcast 字段（source='podcast' 时有效）────────────────────────────
+  // ── 订阅字段（播客和网盘）────────────────────────────
 
   /// 用户输入的原始 URL（Apple Podcasts 链接或直接 RSS 链接）
   TextColumn get podcastInputUrl => text().nullable()();
 
   /// 解析后的 RSS Feed URL（Apple 链接经 iTunes lookup 后得到；直接 RSS 直通）
   TextColumn get podcastFeedUrl => text().nullable()();
+
+  /// 网盘订阅按服务商、账号和目录定位，账号标识按字符串保存。
+  TextColumn get cloudProvider => text().nullable()();
+  TextColumn get cloudAccountId => text().nullable()();
+  TextColumn get cloudFolderPath => text().nullable()();
 
   /// Feed 元信息 JSON（title / author / imageUrl / description 等）
   TextColumn get podcastMetaJson => text().nullable()();

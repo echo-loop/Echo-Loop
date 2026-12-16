@@ -9,6 +9,9 @@ import '../../providers/collection_provider.dart';
 import '../../providers/download_clock_provider.dart';
 import '../../providers/download_provider.dart';
 import '../../services/download_speed_meter.dart';
+import '../../services/app_logger.dart';
+import '../cloud_drive/cloud_source.dart';
+import '../cloud_drive/cloud_failure.dart';
 import 'audio_import_models.dart';
 import 'audio_import_service.dart';
 
@@ -17,6 +20,7 @@ part 'audio_import_provider.g.dart';
 @riverpod
 AudioImportService audioImportService(Ref ref) {
   return AudioImportService(
+    cloudSources: ref.watch(cloudSourcesProvider),
     backgroundDownloader: ref.watch(backgroundFileDownloadServiceProvider),
   );
 }
@@ -155,6 +159,8 @@ class PodcastDownloadController extends _$PodcastDownloadController {
 
     final sid = ++_sessionCounter;
     final cancelToken = CancelToken();
+    final isCloudDrive = enclosureUrl.startsWith('cloud://');
+    if (isCloudDrive) AppLogger.log('CloudDrive', '开始下载 条目=${item.id}');
     _active[item.id] = _PodcastDownload(sid, cancelToken);
     // 立即进入下载态，保证行内进度条第一时间出现（不定进度）。
     _put(
@@ -194,7 +200,14 @@ class PodcastDownloadController extends _$PodcastDownloadController {
 
       // 解码失败（durationSeconds==0）不再回退 RSS 时长：宁可不显示，也不展示
       // 假时长。内容检测另用 FFmpeg 短解码和波形判断，不依赖此时长。
-      final downloadedItem = item.copyWith(
+      final latest = ref
+          .read(audioLibraryProvider.notifier)
+          .getItemById(item.id);
+      if (latest == null && isCloudDrive) {
+        await service.discardDownloadedAudio(result);
+        return false;
+      }
+      final downloadedItem = (latest ?? item).copyWith(
         audioPath: result.relativePath,
         totalDuration: result.durationSeconds,
         audioSha256: result.audioSha256,
@@ -206,6 +219,7 @@ class PodcastDownloadController extends _$PodcastDownloadController {
       // 音频已写回资源库；provider 若已销毁则不再写 state（结果已持久化，无需回滚）。
       if (!ref.mounted) return true;
       _remove(item.id);
+      if (isCloudDrive) AppLogger.log('CloudDrive', '下载入库完成 条目=${item.id}');
       // 后台检测内容有效性（复用已算出的解码时长，不阻塞返回）。
       unawaited(
         ref
@@ -218,17 +232,27 @@ class PodcastDownloadController extends _$PodcastDownloadController {
       return true;
     } on AudioImportException catch (e) {
       if (_isStale(item.id, sid)) return false;
+      if (isCloudDrive) {
+        AppLogger.log('CloudDrive', '下载失败 条目=${item.id} 类型=${e.code}');
+      }
       _put(item.id, AudioImportFailed(e, audioItemId: item.id));
       return false;
     } catch (e) {
       if (_isStale(item.id, sid)) return false;
+      final cause = isCloudDrive ? CloudFailure.from(e) : e;
+      if (isCloudDrive) {
+        AppLogger.log(
+          'CloudDrive',
+          '下载失败 条目=${item.id} 原因=$cause 类型=${e.runtimeType}',
+        );
+      }
       _put(
         item.id,
         AudioImportFailed(
           AudioImportException(
             AudioImportFailureCode.unknown,
-            'Podcast episode download failed',
-            e,
+            isCloudDrive ? '' : 'Podcast episode download failed',
+            cause,
           ),
           audioItemId: item.id,
         ),

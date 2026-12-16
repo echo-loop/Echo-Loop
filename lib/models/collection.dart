@@ -1,7 +1,7 @@
 /// 合集来源。
 ///
 /// 决定 UI（社区 badge、菜单裁剪）与业务流程（enroll / remove / sync）。
-/// 字段值对齐 Drift `collections.source` 列的字符串：`local` / `community`。
+/// 字段值对齐 Drift `collections.source` 列的字符串。
 enum CollectionSource {
   /// 用户在本地自建的合集
   local,
@@ -10,13 +10,15 @@ enum CollectionSource {
   community,
 
   /// 用户订阅的 Podcast RSS 合集（本机私有，不同步后端）
-  podcast;
+  podcast,
+  cloudDrive;
 
   /// 反序列化辅助；未知字符串回退到 [local] 避免炸。
   static CollectionSource fromString(String? raw) {
     return switch (raw) {
       'community' => CollectionSource.community,
       'official' => CollectionSource.community,
+      'cloudDrive' => CollectionSource.cloudDrive,
       'podcast' => CollectionSource.podcast,
       _ => CollectionSource.local,
     };
@@ -25,9 +27,13 @@ enum CollectionSource {
   String get storageValue => switch (this) {
     CollectionSource.local => 'local',
     CollectionSource.community => 'community',
+    CollectionSource.cloudDrive => 'cloudDrive',
     CollectionSource.podcast => 'podcast',
   };
 }
+
+/// 用完整的目录身份区分不同服务商或账号下的同名目录。
+typedef CloudFolder = ({String provider, String accountId, String path});
 
 /// 合集数据模型
 ///
@@ -39,9 +45,10 @@ enum CollectionSource {
 /// - [coverUrlChina]：后端提供的中国 CDN 封面镜像地址
 /// - [deprecatedAt]：后端下架后的本地标记时间
 ///
-/// 本地合集字段（source=local 时有效）：
+/// 本地与网盘合集字段：
 /// - [localCoverPath]：用户自定义封面，相对应用数据目录的路径
 ///
+/// 网盘订阅使用 [cloudFolder]，与播客共用最后刷新时间与错误字段。
 /// Podcast 合集字段（source=podcast 时有效）：
 /// - [podcastInputUrl]：用户输入的原始 URL（Apple Podcasts 或 RSS 直链）
 /// - [podcastFeedUrl]：解析后的 RSS Feed URL
@@ -87,6 +94,8 @@ class Collection {
   /// 用户输入的原始 URL（Apple Podcasts 链接或直接 RSS 链接）
   final String? podcastInputUrl;
 
+  final CloudFolder? cloudFolder;
+
   /// 解析后的 RSS Feed URL
   final String? podcastFeedUrl;
 
@@ -115,6 +124,7 @@ class Collection {
     this.deprecatedAt,
     this.localCoverPath,
     this.podcastInputUrl,
+    this.cloudFolder,
     this.podcastFeedUrl,
     this.podcastMetaJson,
     this.podcastLastRefreshedAt,
@@ -127,7 +137,10 @@ class Collection {
   /// 方便判断：是否为社区合集。
   bool get isCommunity => source == CollectionSource.community;
 
-  /// 方便判断：是否为 podcast 合集
+  /// 网盘和播客共享按需下载、刷新与退订行为。
+  bool get isCloudDrive => source == CollectionSource.cloudDrive;
+  bool get canEditCover => isLocal || isCloudDrive;
+  bool get isSubscription => isPodcast || isCloudDrive;
   bool get isPodcast => source == CollectionSource.podcast;
 
   /// 方便判断：社区合集是否已下架
@@ -192,6 +205,7 @@ class Collection {
     String? localCoverPath,
     bool clearLocalCoverPath = false,
     String? podcastInputUrl,
+    CloudFolder? cloudFolder,
     String? podcastFeedUrl,
     String? podcastMetaJson,
     DateTime? podcastLastRefreshedAt,
@@ -216,6 +230,7 @@ class Collection {
           ? null
           : localCoverPath ?? this.localCoverPath,
       podcastInputUrl: podcastInputUrl ?? this.podcastInputUrl,
+      cloudFolder: cloudFolder ?? this.cloudFolder,
       podcastFeedUrl: podcastFeedUrl ?? this.podcastFeedUrl,
       podcastMetaJson: podcastMetaJson ?? this.podcastMetaJson,
       podcastLastRefreshedAt:

@@ -42,7 +42,7 @@ Future<void> showLocalCollectionDialog(
   BuildContext context, {
   Collection? collection,
 }) {
-  assert(collection == null || collection.isLocal, '只有本地合集可以编辑封面');
+  assert(collection == null || collection.canEditCover, '此合集不支持编辑封面');
   return showDialog<void>(
     context: context,
     builder: (_) => _LocalCollectionDialog(collection: collection),
@@ -91,6 +91,20 @@ class _LocalCollectionDialogState
         null => null,
       },
     };
+  }
+
+  Widget _coverPreview(double size, String? dataDirectoryPath) {
+    final image = _previewImage(dataDirectoryPath);
+    if (image == null &&
+        widget.collection?.isCloudDrive == true &&
+        _cover is CollectionCoverUnchanged) {
+      return BaiduNetdiskCollectionCover(size: size);
+    }
+    return CollectionCoverImage(
+      name: _nameController.text,
+      size: size,
+      image: image,
+    );
   }
 
   bool get _hasCover => switch (_cover) {
@@ -254,12 +268,9 @@ class _LocalCollectionDialogState
                   ? l10n.collectionCoverChange
                   : l10n.collectionCoverAdd,
               onTap: _pickCover,
-              cover: CollectionCoverImage(
-                name: _nameController.text,
-                size: coverSize,
-                image: _previewImage(
-                  ref.watch(appDataDirectoryPathProvider).value,
-                ),
+              cover: _coverPreview(
+                coverSize,
+                ref.watch(appDataDirectoryPathProvider).value,
               ),
             ),
             // 点封面即可添加或更换；只有已有封面时才需要单独的「移除」入口。

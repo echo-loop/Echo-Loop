@@ -2223,6 +2223,39 @@ class $CollectionsTable extends Collections
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cloudProviderMeta = const VerificationMeta(
+    'cloudProvider',
+  );
+  @override
+  late final GeneratedColumn<String> cloudProvider = GeneratedColumn<String>(
+    'cloud_provider',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cloudAccountIdMeta = const VerificationMeta(
+    'cloudAccountId',
+  );
+  @override
+  late final GeneratedColumn<String> cloudAccountId = GeneratedColumn<String>(
+    'cloud_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cloudFolderPathMeta = const VerificationMeta(
+    'cloudFolderPath',
+  );
+  @override
+  late final GeneratedColumn<String> cloudFolderPath = GeneratedColumn<String>(
+    'cloud_folder_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _podcastMetaJsonMeta = const VerificationMeta(
     'podcastMetaJson',
   );
@@ -2276,6 +2309,9 @@ class $CollectionsTable extends Collections
     deprecatedAt,
     podcastInputUrl,
     podcastFeedUrl,
+    cloudProvider,
+    cloudAccountId,
+    cloudFolderPath,
     podcastMetaJson,
     podcastLastRefreshedAt,
     podcastLastRefreshError,
@@ -2432,6 +2468,33 @@ class $CollectionsTable extends Collections
         ),
       );
     }
+    if (data.containsKey('cloud_provider')) {
+      context.handle(
+        _cloudProviderMeta,
+        cloudProvider.isAcceptableOrUnknown(
+          data['cloud_provider']!,
+          _cloudProviderMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cloud_account_id')) {
+      context.handle(
+        _cloudAccountIdMeta,
+        cloudAccountId.isAcceptableOrUnknown(
+          data['cloud_account_id']!,
+          _cloudAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cloud_folder_path')) {
+      context.handle(
+        _cloudFolderPathMeta,
+        cloudFolderPath.isAcceptableOrUnknown(
+          data['cloud_folder_path']!,
+          _cloudFolderPathMeta,
+        ),
+      );
+    }
     if (data.containsKey('podcast_meta_json')) {
       context.handle(
         _podcastMetaJsonMeta,
@@ -2540,6 +2603,18 @@ class $CollectionsTable extends Collections
         DriftSqlType.string,
         data['${effectivePrefix}podcast_feed_url'],
       ),
+      cloudProvider: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cloud_provider'],
+      ),
+      cloudAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cloud_account_id'],
+      ),
+      cloudFolderPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cloud_folder_path'],
+      ),
       podcastMetaJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}podcast_meta_json'],
@@ -2624,6 +2699,11 @@ class Collection extends DataClass implements Insertable<Collection> {
   /// 解析后的 RSS Feed URL（Apple 链接经 iTunes lookup 后得到；直接 RSS 直通）
   final String? podcastFeedUrl;
 
+  /// 网盘订阅按服务商、账号和目录定位，账号标识按字符串保存。
+  final String? cloudProvider;
+  final String? cloudAccountId;
+  final String? cloudFolderPath;
+
   /// Feed 元信息 JSON（title / author / imageUrl / description 等）
   final String? podcastMetaJson;
 
@@ -2651,6 +2731,9 @@ class Collection extends DataClass implements Insertable<Collection> {
     this.deprecatedAt,
     this.podcastInputUrl,
     this.podcastFeedUrl,
+    this.cloudProvider,
+    this.cloudAccountId,
+    this.cloudFolderPath,
     this.podcastMetaJson,
     this.podcastLastRefreshedAt,
     this.podcastLastRefreshError,
@@ -2697,6 +2780,15 @@ class Collection extends DataClass implements Insertable<Collection> {
     }
     if (!nullToAbsent || podcastFeedUrl != null) {
       map['podcast_feed_url'] = Variable<String>(podcastFeedUrl);
+    }
+    if (!nullToAbsent || cloudProvider != null) {
+      map['cloud_provider'] = Variable<String>(cloudProvider);
+    }
+    if (!nullToAbsent || cloudAccountId != null) {
+      map['cloud_account_id'] = Variable<String>(cloudAccountId);
+    }
+    if (!nullToAbsent || cloudFolderPath != null) {
+      map['cloud_folder_path'] = Variable<String>(cloudFolderPath);
     }
     if (!nullToAbsent || podcastMetaJson != null) {
       map['podcast_meta_json'] = Variable<String>(podcastMetaJson);
@@ -2756,6 +2848,15 @@ class Collection extends DataClass implements Insertable<Collection> {
       podcastFeedUrl: podcastFeedUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(podcastFeedUrl),
+      cloudProvider: cloudProvider == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cloudProvider),
+      cloudAccountId: cloudAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cloudAccountId),
+      cloudFolderPath: cloudFolderPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cloudFolderPath),
       podcastMetaJson: podcastMetaJson == null && nullToAbsent
           ? const Value.absent()
           : Value(podcastMetaJson),
@@ -2792,6 +2893,9 @@ class Collection extends DataClass implements Insertable<Collection> {
       deprecatedAt: serializer.fromJson<DateTime?>(json['deprecatedAt']),
       podcastInputUrl: serializer.fromJson<String?>(json['podcastInputUrl']),
       podcastFeedUrl: serializer.fromJson<String?>(json['podcastFeedUrl']),
+      cloudProvider: serializer.fromJson<String?>(json['cloudProvider']),
+      cloudAccountId: serializer.fromJson<String?>(json['cloudAccountId']),
+      cloudFolderPath: serializer.fromJson<String?>(json['cloudFolderPath']),
       podcastMetaJson: serializer.fromJson<String?>(json['podcastMetaJson']),
       podcastLastRefreshedAt: serializer.fromJson<DateTime?>(
         json['podcastLastRefreshedAt'],
@@ -2823,6 +2927,9 @@ class Collection extends DataClass implements Insertable<Collection> {
       'deprecatedAt': serializer.toJson<DateTime?>(deprecatedAt),
       'podcastInputUrl': serializer.toJson<String?>(podcastInputUrl),
       'podcastFeedUrl': serializer.toJson<String?>(podcastFeedUrl),
+      'cloudProvider': serializer.toJson<String?>(cloudProvider),
+      'cloudAccountId': serializer.toJson<String?>(cloudAccountId),
+      'cloudFolderPath': serializer.toJson<String?>(cloudFolderPath),
       'podcastMetaJson': serializer.toJson<String?>(podcastMetaJson),
       'podcastLastRefreshedAt': serializer.toJson<DateTime?>(
         podcastLastRefreshedAt,
@@ -2852,6 +2959,9 @@ class Collection extends DataClass implements Insertable<Collection> {
     Value<DateTime?> deprecatedAt = const Value.absent(),
     Value<String?> podcastInputUrl = const Value.absent(),
     Value<String?> podcastFeedUrl = const Value.absent(),
+    Value<String?> cloudProvider = const Value.absent(),
+    Value<String?> cloudAccountId = const Value.absent(),
+    Value<String?> cloudFolderPath = const Value.absent(),
     Value<String?> podcastMetaJson = const Value.absent(),
     Value<DateTime?> podcastLastRefreshedAt = const Value.absent(),
     Value<String?> podcastLastRefreshError = const Value.absent(),
@@ -2884,6 +2994,15 @@ class Collection extends DataClass implements Insertable<Collection> {
     podcastFeedUrl: podcastFeedUrl.present
         ? podcastFeedUrl.value
         : this.podcastFeedUrl,
+    cloudProvider: cloudProvider.present
+        ? cloudProvider.value
+        : this.cloudProvider,
+    cloudAccountId: cloudAccountId.present
+        ? cloudAccountId.value
+        : this.cloudAccountId,
+    cloudFolderPath: cloudFolderPath.present
+        ? cloudFolderPath.value
+        : this.cloudFolderPath,
     podcastMetaJson: podcastMetaJson.present
         ? podcastMetaJson.value
         : this.podcastMetaJson,
@@ -2934,6 +3053,15 @@ class Collection extends DataClass implements Insertable<Collection> {
       podcastFeedUrl: data.podcastFeedUrl.present
           ? data.podcastFeedUrl.value
           : this.podcastFeedUrl,
+      cloudProvider: data.cloudProvider.present
+          ? data.cloudProvider.value
+          : this.cloudProvider,
+      cloudAccountId: data.cloudAccountId.present
+          ? data.cloudAccountId.value
+          : this.cloudAccountId,
+      cloudFolderPath: data.cloudFolderPath.present
+          ? data.cloudFolderPath.value
+          : this.cloudFolderPath,
       podcastMetaJson: data.podcastMetaJson.present
           ? data.podcastMetaJson.value
           : this.podcastMetaJson,
@@ -2967,6 +3095,9 @@ class Collection extends DataClass implements Insertable<Collection> {
           ..write('deprecatedAt: $deprecatedAt, ')
           ..write('podcastInputUrl: $podcastInputUrl, ')
           ..write('podcastFeedUrl: $podcastFeedUrl, ')
+          ..write('cloudProvider: $cloudProvider, ')
+          ..write('cloudAccountId: $cloudAccountId, ')
+          ..write('cloudFolderPath: $cloudFolderPath, ')
           ..write('podcastMetaJson: $podcastMetaJson, ')
           ..write('podcastLastRefreshedAt: $podcastLastRefreshedAt, ')
           ..write('podcastLastRefreshError: $podcastLastRefreshError')
@@ -2994,6 +3125,9 @@ class Collection extends DataClass implements Insertable<Collection> {
     deprecatedAt,
     podcastInputUrl,
     podcastFeedUrl,
+    cloudProvider,
+    cloudAccountId,
+    cloudFolderPath,
     podcastMetaJson,
     podcastLastRefreshedAt,
     podcastLastRefreshError,
@@ -3020,6 +3154,9 @@ class Collection extends DataClass implements Insertable<Collection> {
           other.deprecatedAt == this.deprecatedAt &&
           other.podcastInputUrl == this.podcastInputUrl &&
           other.podcastFeedUrl == this.podcastFeedUrl &&
+          other.cloudProvider == this.cloudProvider &&
+          other.cloudAccountId == this.cloudAccountId &&
+          other.cloudFolderPath == this.cloudFolderPath &&
           other.podcastMetaJson == this.podcastMetaJson &&
           other.podcastLastRefreshedAt == this.podcastLastRefreshedAt &&
           other.podcastLastRefreshError == this.podcastLastRefreshError);
@@ -3044,6 +3181,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
   final Value<DateTime?> deprecatedAt;
   final Value<String?> podcastInputUrl;
   final Value<String?> podcastFeedUrl;
+  final Value<String?> cloudProvider;
+  final Value<String?> cloudAccountId;
+  final Value<String?> cloudFolderPath;
   final Value<String?> podcastMetaJson;
   final Value<DateTime?> podcastLastRefreshedAt;
   final Value<String?> podcastLastRefreshError;
@@ -3067,6 +3207,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.deprecatedAt = const Value.absent(),
     this.podcastInputUrl = const Value.absent(),
     this.podcastFeedUrl = const Value.absent(),
+    this.cloudProvider = const Value.absent(),
+    this.cloudAccountId = const Value.absent(),
+    this.cloudFolderPath = const Value.absent(),
     this.podcastMetaJson = const Value.absent(),
     this.podcastLastRefreshedAt = const Value.absent(),
     this.podcastLastRefreshError = const Value.absent(),
@@ -3091,6 +3234,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.deprecatedAt = const Value.absent(),
     this.podcastInputUrl = const Value.absent(),
     this.podcastFeedUrl = const Value.absent(),
+    this.cloudProvider = const Value.absent(),
+    this.cloudAccountId = const Value.absent(),
+    this.cloudFolderPath = const Value.absent(),
     this.podcastMetaJson = const Value.absent(),
     this.podcastLastRefreshedAt = const Value.absent(),
     this.podcastLastRefreshError = const Value.absent(),
@@ -3118,6 +3264,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Expression<DateTime>? deprecatedAt,
     Expression<String>? podcastInputUrl,
     Expression<String>? podcastFeedUrl,
+    Expression<String>? cloudProvider,
+    Expression<String>? cloudAccountId,
+    Expression<String>? cloudFolderPath,
     Expression<String>? podcastMetaJson,
     Expression<DateTime>? podcastLastRefreshedAt,
     Expression<String>? podcastLastRefreshError,
@@ -3142,6 +3291,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       if (deprecatedAt != null) 'deprecated_at': deprecatedAt,
       if (podcastInputUrl != null) 'podcast_input_url': podcastInputUrl,
       if (podcastFeedUrl != null) 'podcast_feed_url': podcastFeedUrl,
+      if (cloudProvider != null) 'cloud_provider': cloudProvider,
+      if (cloudAccountId != null) 'cloud_account_id': cloudAccountId,
+      if (cloudFolderPath != null) 'cloud_folder_path': cloudFolderPath,
       if (podcastMetaJson != null) 'podcast_meta_json': podcastMetaJson,
       if (podcastLastRefreshedAt != null)
         'podcast_last_refreshed_at': podcastLastRefreshedAt,
@@ -3170,6 +3322,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Value<DateTime?>? deprecatedAt,
     Value<String?>? podcastInputUrl,
     Value<String?>? podcastFeedUrl,
+    Value<String?>? cloudProvider,
+    Value<String?>? cloudAccountId,
+    Value<String?>? cloudFolderPath,
     Value<String?>? podcastMetaJson,
     Value<DateTime?>? podcastLastRefreshedAt,
     Value<String?>? podcastLastRefreshError,
@@ -3194,6 +3349,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       deprecatedAt: deprecatedAt ?? this.deprecatedAt,
       podcastInputUrl: podcastInputUrl ?? this.podcastInputUrl,
       podcastFeedUrl: podcastFeedUrl ?? this.podcastFeedUrl,
+      cloudProvider: cloudProvider ?? this.cloudProvider,
+      cloudAccountId: cloudAccountId ?? this.cloudAccountId,
+      cloudFolderPath: cloudFolderPath ?? this.cloudFolderPath,
       podcastMetaJson: podcastMetaJson ?? this.podcastMetaJson,
       podcastLastRefreshedAt:
           podcastLastRefreshedAt ?? this.podcastLastRefreshedAt,
@@ -3260,6 +3418,15 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     if (podcastFeedUrl.present) {
       map['podcast_feed_url'] = Variable<String>(podcastFeedUrl.value);
     }
+    if (cloudProvider.present) {
+      map['cloud_provider'] = Variable<String>(cloudProvider.value);
+    }
+    if (cloudAccountId.present) {
+      map['cloud_account_id'] = Variable<String>(cloudAccountId.value);
+    }
+    if (cloudFolderPath.present) {
+      map['cloud_folder_path'] = Variable<String>(cloudFolderPath.value);
+    }
     if (podcastMetaJson.present) {
       map['podcast_meta_json'] = Variable<String>(podcastMetaJson.value);
     }
@@ -3300,6 +3467,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
           ..write('deprecatedAt: $deprecatedAt, ')
           ..write('podcastInputUrl: $podcastInputUrl, ')
           ..write('podcastFeedUrl: $podcastFeedUrl, ')
+          ..write('cloudProvider: $cloudProvider, ')
+          ..write('cloudAccountId: $cloudAccountId, ')
+          ..write('cloudFolderPath: $cloudFolderPath, ')
           ..write('podcastMetaJson: $podcastMetaJson, ')
           ..write('podcastLastRefreshedAt: $podcastLastRefreshedAt, ')
           ..write('podcastLastRefreshError: $podcastLastRefreshError, ')
@@ -17249,6 +17419,9 @@ typedef $$CollectionsTableCreateCompanionBuilder =
       Value<DateTime?> deprecatedAt,
       Value<String?> podcastInputUrl,
       Value<String?> podcastFeedUrl,
+      Value<String?> cloudProvider,
+      Value<String?> cloudAccountId,
+      Value<String?> cloudFolderPath,
       Value<String?> podcastMetaJson,
       Value<DateTime?> podcastLastRefreshedAt,
       Value<String?> podcastLastRefreshError,
@@ -17274,6 +17447,9 @@ typedef $$CollectionsTableUpdateCompanionBuilder =
       Value<DateTime?> deprecatedAt,
       Value<String?> podcastInputUrl,
       Value<String?> podcastFeedUrl,
+      Value<String?> cloudProvider,
+      Value<String?> cloudAccountId,
+      Value<String?> cloudFolderPath,
       Value<String?> podcastMetaJson,
       Value<DateTime?> podcastLastRefreshedAt,
       Value<String?> podcastLastRefreshError,
@@ -17406,6 +17582,21 @@ class $$CollectionsTableFilterComposer
 
   ColumnFilters<String> get podcastFeedUrl => $composableBuilder(
     column: $table.podcastFeedUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cloudProvider => $composableBuilder(
+    column: $table.cloudProvider,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cloudAccountId => $composableBuilder(
+    column: $table.cloudAccountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cloudFolderPath => $composableBuilder(
+    column: $table.cloudFolderPath,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17549,6 +17740,21 @@ class $$CollectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cloudProvider => $composableBuilder(
+    column: $table.cloudProvider,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cloudAccountId => $composableBuilder(
+    column: $table.cloudAccountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cloudFolderPath => $composableBuilder(
+    column: $table.cloudFolderPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get podcastMetaJson => $composableBuilder(
     column: $table.podcastMetaJson,
     builder: (column) => ColumnOrderings(column),
@@ -17648,6 +17854,21 @@ class $$CollectionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get cloudProvider => $composableBuilder(
+    column: $table.cloudProvider,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cloudAccountId => $composableBuilder(
+    column: $table.cloudAccountId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cloudFolderPath => $composableBuilder(
+    column: $table.cloudFolderPath,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get podcastMetaJson => $composableBuilder(
     column: $table.podcastMetaJson,
     builder: (column) => column,
@@ -17736,6 +17957,9 @@ class $$CollectionsTableTableManager
                 Value<DateTime?> deprecatedAt = const Value.absent(),
                 Value<String?> podcastInputUrl = const Value.absent(),
                 Value<String?> podcastFeedUrl = const Value.absent(),
+                Value<String?> cloudProvider = const Value.absent(),
+                Value<String?> cloudAccountId = const Value.absent(),
+                Value<String?> cloudFolderPath = const Value.absent(),
                 Value<String?> podcastMetaJson = const Value.absent(),
                 Value<DateTime?> podcastLastRefreshedAt = const Value.absent(),
                 Value<String?> podcastLastRefreshError = const Value.absent(),
@@ -17759,6 +17983,9 @@ class $$CollectionsTableTableManager
                 deprecatedAt: deprecatedAt,
                 podcastInputUrl: podcastInputUrl,
                 podcastFeedUrl: podcastFeedUrl,
+                cloudProvider: cloudProvider,
+                cloudAccountId: cloudAccountId,
+                cloudFolderPath: cloudFolderPath,
                 podcastMetaJson: podcastMetaJson,
                 podcastLastRefreshedAt: podcastLastRefreshedAt,
                 podcastLastRefreshError: podcastLastRefreshError,
@@ -17784,6 +18011,9 @@ class $$CollectionsTableTableManager
                 Value<DateTime?> deprecatedAt = const Value.absent(),
                 Value<String?> podcastInputUrl = const Value.absent(),
                 Value<String?> podcastFeedUrl = const Value.absent(),
+                Value<String?> cloudProvider = const Value.absent(),
+                Value<String?> cloudAccountId = const Value.absent(),
+                Value<String?> cloudFolderPath = const Value.absent(),
                 Value<String?> podcastMetaJson = const Value.absent(),
                 Value<DateTime?> podcastLastRefreshedAt = const Value.absent(),
                 Value<String?> podcastLastRefreshError = const Value.absent(),
@@ -17807,6 +18037,9 @@ class $$CollectionsTableTableManager
                 deprecatedAt: deprecatedAt,
                 podcastInputUrl: podcastInputUrl,
                 podcastFeedUrl: podcastFeedUrl,
+                cloudProvider: cloudProvider,
+                cloudAccountId: cloudAccountId,
+                cloudFolderPath: cloudFolderPath,
                 podcastMetaJson: podcastMetaJson,
                 podcastLastRefreshedAt: podcastLastRefreshedAt,
                 podcastLastRefreshError: podcastLastRefreshError,

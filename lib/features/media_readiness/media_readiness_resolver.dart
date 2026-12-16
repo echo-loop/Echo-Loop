@@ -3,6 +3,7 @@ import '../audio_import/audio_import_models.dart';
 import '../audio_import/podcast_audio_uri.dart';
 import '../community_collections/download/download_progress.dart';
 import 'media_readiness.dart';
+import '../cloud_drive/cloud_failure.dart';
 
 /// 条目对应的下载资源 key；没有下载来源时为 null。与下载时提交的 key 一致。
 String? downloadResourceKeyFor(AudioItem item) {
@@ -126,6 +127,9 @@ Object? _ownFailure(
     return null;
   }
   final state = podcast;
-  if (state is AudioImportFailed) return state.error;
+  if (state is AudioImportFailed) {
+    final cause = state.error.cause;
+    return cause is CloudFailure ? cause : state.error;
+  }
   return null;
 }

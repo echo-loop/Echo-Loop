@@ -62,6 +62,29 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets('未下载的网盘视频显示视频图标', (tester) async {
+      final artwork = buildCollectionAudioArtwork(
+        audio: AudioItem(
+          id: 'cloud-video',
+          name: 'Exam time.mp4',
+          audioPath: null,
+          podcastEnclosureUrl: 'cloud://baidu/925418573/12345.mp4',
+          addedDate: DateTime(2026, 12, 17),
+        ),
+        coverCollection: null,
+        isChinaUser: true,
+        dataDirectoryPath: null,
+        size: 56,
+      );
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: artwork)));
+
+      expect(
+        tester.widget<MediaTypeIcon>(find.byType(MediaTypeIcon)).isVideo,
+        isTrue,
+      );
+    });
   });
 
   group('resolveSubscribedArtworkUrl', () {

@@ -322,7 +322,7 @@ class DefaultBaiduNetdiskApi implements BaiduNetdiskApi {
   }
 
   void _throwIfBaiduError(Map<dynamic, dynamic> data) {
-    final errno = _errnoOf(data['errno']);
+    final errno = _errnoOf(data['errno']) ?? _errnoOf(data['error_code']);
     if (errno == null || errno == 0) return;
     final message =
         data['errmsg'] as String? ??
@@ -443,3 +443,29 @@ const _baiduUserAgent = 'pan.baidu.com';
 /// 单次 filemetas 请求最多携带的 fs_id 数量。
 /// 数值取自百度文件元信息接口的单次上限（未在本地实测），超过时需要调整。
 const _downloadLinkBatchSize = 100;
+
+extension BaiduDirectoryListing on BaiduNetdiskApi {
+  /// 按分页取全目录条目，直到返回空页为止。
+  ///
+  /// 百度不返回总数或「是否还有下一页」，服务端单页条数也可能小于请求的 limit，
+  /// 因此不能用条数判断末尾。任一页失败都向上抛出，不返回部分结果，避免列表静默缺文件。
+  Future<List<CloudDriveEntry>> listAllDirectoryEntries({
+    required String path,
+    required String accessToken,
+  }) async {
+    final entries = <CloudDriveEntry>[];
+    var start = 0;
+    while (true) {
+      final page = await listDirectory(
+        accessToken: accessToken,
+        dir: path,
+        start: start,
+        limit: 1000,
+      );
+      if (page.entries.isEmpty) return entries;
+      if (page.nextStart <= start) throw StateError("网盘分页未前进");
+      entries.addAll(page.entries);
+      start = page.nextStart;
+    }
+  }
+}

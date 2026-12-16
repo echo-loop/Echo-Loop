@@ -25,7 +25,10 @@ class BaiduReauthorizationRequiredException implements Exception {
 /// 百度凭证仓库抽象。
 abstract interface class BaiduCredentialRepository {
   /// 创建 OAuth 会话。
-  Future<BaiduOAuthSession> createSession(BaiduNetdiskPlatform platform);
+  Future<BaiduOAuthSession> createSession(
+    BaiduNetdiskPlatform platform, {
+    bool forceLogin = false,
+  });
 
   /// 消费本次 OAuth 已完成或已取消的一次性强制登录标志。
   Future<void> consumeForceLoginOnce();
@@ -53,24 +56,32 @@ abstract interface class BaiduCredentialRepository {
 class DefaultBaiduCredentialRepository implements BaiduCredentialRepository {
   /// 构造仓库。
   DefaultBaiduCredentialRepository({
-    required BaiduOAuthApi api,
-    required BaiduCredentialStore store,
+    required this._api,
+    required this._store,
     Clock? clock,
-  }) : _api = api,
-       _store = store,
-       _clock = clock ?? const Clock();
+  }) : _clock = clock ?? const Clock();
 
   final BaiduOAuthApi _api;
   final BaiduCredentialStore _store;
   final Clock _clock;
 
   Future<BaiduCredentialBundle>? _refreshInFlight;
+  int _generation = 0;
+
+  // 切换或断开账号后，旧请求不能写回凭据，也不能清除新账号。
+  void _invalidateRefresh() {
+    _generation++;
+    _refreshInFlight = null;
+  }
 
   @override
-  Future<BaiduOAuthSession> createSession(BaiduNetdiskPlatform platform) async {
+  Future<BaiduOAuthSession> createSession(
+    BaiduNetdiskPlatform platform, {
+    bool forceLogin = false,
+  }) async {
     return _api.createSession(
       platform,
-      forceLogin: await _store.readForceLoginOnce(),
+      forceLogin: forceLogin || await _store.readForceLoginOnce(),
     );
   }
 
@@ -92,6 +103,7 @@ class DefaultBaiduCredentialRepository implements BaiduCredentialRepository {
     required BaiduOAuthSession session,
     required BaiduCredentialBundle credential,
   }) async {
+    _invalidateRefresh();
     await _store.write(credential);
     await _api.acknowledge(
       sessionId: session.sessionId,
@@ -101,7 +113,9 @@ class DefaultBaiduCredentialRepository implements BaiduCredentialRepository {
 
   @override
   Future<String?> getValidAccessToken() async {
+    final generation = _generation;
     final credential = await _store.read();
+    if (generation != _generation) return null;
     if (credential == null) return null;
     if (credential.isAccessTokenUsable(_clock.now())) {
       return credential.accessToken;
@@ -112,19 +126,20 @@ class DefaultBaiduCredentialRepository implements BaiduCredentialRepository {
 
   @override
   Future<void> clearCredential() async {
+    _invalidateRefresh();
     await _store.clear();
   }
 
   @override
   Future<void> disconnect() async {
-    await _store.clear();
+    await clearCredential();
     await _store.writeForceLoginOnce();
   }
 
   Future<BaiduCredentialBundle> _refreshSingleFlight(String refreshToken) {
     final existing = _refreshInFlight;
     if (existing != null) return existing;
-    final future = _refreshCredential(refreshToken);
+    final future = _refreshCredential(refreshToken, _generation);
     _refreshInFlight = future;
     future.then(
       (_) => _clearRefreshFuture(future),
@@ -139,14 +154,20 @@ class DefaultBaiduCredentialRepository implements BaiduCredentialRepository {
     }
   }
 
-  Future<BaiduCredentialBundle> _refreshCredential(String refreshToken) async {
+  Future<BaiduCredentialBundle> _refreshCredential(
+    String refreshToken,
+    int generation,
+  ) async {
     try {
       final refreshed = await _api.refresh(refreshToken: refreshToken);
+      if (generation != _generation) {
+        throw const BaiduReauthorizationRequiredException();
+      }
       await _store.write(refreshed);
       return refreshed;
     } on BaiduNetdiskApiError catch (error) {
       if (error.code == BaiduNetdiskOAuthErrorCode.reauthorizationRequired) {
-        await _store.clear();
+        if (generation == _generation) await clearCredential();
         throw const BaiduReauthorizationRequiredException();
       }
       rethrow;

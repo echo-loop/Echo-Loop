@@ -13,6 +13,9 @@ import '../features/collection_cover/local_collection_dialog.dart';
 import '../features/community_collections/models/community_asset_url.dart';
 import '../features/community_collections/providers/community_enrollment_provider.dart';
 import '../features/community_collections/widgets/community_badge.dart';
+import '../widgets/import_audio_sheet.dart';
+import '../features/remote_config/remote_config.dart';
+import '../features/remote_config/remote_config_providers.dart';
 import '../features/podcast/podcast_info_sheet.dart';
 import '../features/user_region/user_region_providers.dart';
 import '../models/collection.dart';
@@ -189,29 +192,52 @@ void showCreateCollectionDialog(BuildContext context) {
   );
 }
 
-class _CreateCollectionTypeSheet extends StatelessWidget {
+class _CreateCollectionTypeSheet extends StatefulWidget {
   const _CreateCollectionTypeSheet();
+  @override
+  State<_CreateCollectionTypeSheet> createState() =>
+      _CreateCollectionTypeSheetState();
+}
+
+class _CreateCollectionTypeSheetState
+    extends State<_CreateCollectionTypeSheet> {
+  bool choosingDrive = false;
+
+  Future<void> _chooseBaiduFolder() async {
+    final id = await chooseCloudFolder(context);
+    if (!mounted || id == null) return;
+    final router = GoRouter.of(context);
+    Navigator.pop(context);
+    router.push(AppRoutes.collectionDetail(id));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _CollectionSheetHeader(
-              title: l10n.createCollection,
+              title: choosingDrive ? l10n.cloudCreate : l10n.createCollection,
+              onBack: choosingDrive
+                  ? () => setState(() => choosingDrive = false)
+                  : null,
               onClose: () => Navigator.pop(context),
             ),
             const SizedBox(height: AppSpacing.s),
-            _CollectionTypePanel(
-              key: const ValueKey('choose-collection-type'),
-              onLocal: () => _openLocalCollectionDialog(context),
-              onDiscover: () => _openDiscoverResources(context),
-            ),
+            if (choosingDrive)
+              CloudDriveSourcePanel(onBaiduNetdisk: _chooseBaiduFolder)
+            else
+              _CollectionTypePanel(
+                onCloud: () => setState(() => choosingDrive = true),
+                key: const ValueKey('choose-collection-type'),
+                onLocal: () => _openLocalCollectionDialog(context),
+                onDiscover: () => _openDiscoverResources(context),
+              ),
           ],
         ),
       ),
@@ -233,10 +259,15 @@ class _CreateCollectionTypeSheet extends StatelessWidget {
 }
 
 class _CollectionSheetHeader extends StatelessWidget {
-  const _CollectionSheetHeader({required this.title, required this.onClose});
+  const _CollectionSheetHeader({
+    required this.title,
+    required this.onClose,
+    this.onBack,
+  });
 
   final String title;
   final VoidCallback onClose;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -248,11 +279,14 @@ class _CollectionSheetHeader extends StatelessWidget {
           SizedBox(
             width: 40,
             height: 40,
-            child: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: onClose,
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            ),
+            child: onBack != null
+                ? BackButton(onPressed: onBack)
+                : IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: onClose,
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                  ),
           ),
           Expanded(
             child: Text(
@@ -274,10 +308,12 @@ class _CollectionTypePanel extends StatelessWidget {
     super.key,
     required this.onLocal,
     required this.onDiscover,
+    required this.onCloud,
   });
 
   final VoidCallback onLocal;
   final VoidCallback onDiscover;
+  final VoidCallback onCloud;
 
   @override
   Widget build(BuildContext context) {
@@ -299,6 +335,22 @@ class _CollectionTypePanel extends StatelessWidget {
           icon: Icons.create_new_folder_outlined,
           title: l10n.newCollectionOptionTitle,
           onTap: onLocal,
+        ),
+        Consumer(
+          builder: (context, ref, _) =>
+              ref.watch(
+                remoteFeatureEnabledProvider(RemoteFeature.cloudDriveImport),
+              )
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _CollectionOptionTile(
+                    key: const ValueKey('collection-option-cloud'),
+                    icon: Icons.cloud_outlined,
+                    title: l10n.cloudCreate,
+                    onTap: onCloud,
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
       ],
     );
@@ -500,7 +552,7 @@ class _CollectionListTile extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    itemBuilder: (context) => collection.isPodcast
+                    itemBuilder: (context) => collection.isSubscription
                         ? _buildPodcastMenuItems(
                             context,
                             collection,
@@ -571,11 +623,11 @@ class _CollectionListTile extends ConsumerWidget {
   /// 左侧 leading（尺寸 / 样式与 Discover 卡片完全一致）：
   /// - 社区合集且有 coverUrl：网络封面图（BoxFit.contain）
   /// - Podcast 合集且有 coverUrl：网络封面图（BoxFit.cover）
-  /// - 本地合集：用户设置的封面，未设置时渐变背景 + 合集名首字
+  /// - 本地与网盘合集：用户设置的封面，未设置时渐变背景 + 合集名首字
   /// - 其它情况：渐变背景 + 合集名首字母或 Podcast 图标
   Widget _buildLeadingIcon(ThemeData theme, bool isChinaUser) {
     const size = 56.0;
-    if (collection.isLocal) {
+    if (collection.canEditCover) {
       return LocalCollectionCover(collection: collection, size: size);
     }
     final coverUrl = collection.isCommunity
@@ -904,16 +956,19 @@ List<PopupMenuEntry<String>> _buildPodcastMenuItems(
     ),
     appPopupMenuItem(
       context,
-      value: 'rename',
+      value: collection.canEditCover ? 'edit' : 'rename',
       icon: const SvgActionIcon(assetName: 'assets/icon/edit.svg', size: 20),
-      label: l10n.renameCollection,
+      label: collection.canEditCover
+          ? l10n.editCollection
+          : l10n.renameCollection,
     ),
-    appPopupMenuItem(
-      context,
-      value: 'podcastDetails',
-      icon: const Icon(Icons.info_outline, size: 20),
-      label: l10n.podcastDetails,
-    ),
+    if (collection.isPodcast)
+      appPopupMenuItem(
+        context,
+        value: 'podcastDetails',
+        icon: const Icon(Icons.info_outline, size: 20),
+        label: l10n.podcastDetails,
+      ),
     const PopupMenuDivider(height: 10),
     appPopupMenuItem(
       context,
@@ -939,7 +994,9 @@ void _showPodcastUnsubscribeDialog(
   final confirmed = await showConfirmDialog(
     context: context,
     title: l10n.podcastUnsubscribeConfirmTitle(collection.name),
-    message: l10n.podcastUnsubscribeConfirmMessage,
+    message: collection.isCloudDrive
+        ? l10n.cloudRemove
+        : l10n.podcastUnsubscribeConfirmMessage,
     icon: Icons.warning_amber_rounded,
     isDestructive: true,
     confirmLabel: l10n.podcastUnsubscribe,

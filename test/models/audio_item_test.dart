@@ -449,25 +449,22 @@ void main() {
       });
     });
 
-    test(
-      'fromJson 处理缺失 transcriptSource/audioSha256/originalAudioSha256/transcriptLanguage 字段',
-      () {
-        final json = {
-          'id': 'audio-1',
-          'name': '测试',
-          'audioPath': 'audios/test.mp3',
-          'transcriptPath': null,
-          'addedDate': now.toIso8601String(),
-          'totalDuration': 60,
-          // 无新增字段
-        };
-        final item = AudioItem.fromJson(json);
-        expect(item.transcriptSource, isNull);
-        expect(item.audioSha256, isNull);
-        expect(item.originalAudioSha256, isNull);
-        expect(item.transcriptLanguage, isNull);
-      },
-    );
+    test('fromJson 处理缺失 transcriptSource/audioSha256/originalAudioSha256/transcriptLanguage 字段', () {
+      final json = {
+        'id': 'audio-1',
+        'name': '测试',
+        'audioPath': 'audios/test.mp3',
+        'transcriptPath': null,
+        'addedDate': now.toIso8601String(),
+        'totalDuration': 60,
+        // 无新增字段
+      };
+      final item = AudioItem.fromJson(json);
+      expect(item.transcriptSource, isNull);
+      expect(item.audioSha256, isNull);
+      expect(item.originalAudioSha256, isNull);
+      expect(item.transcriptLanguage, isNull);
+    });
 
     test('默认 transcriptSource, audioSha256, transcriptLanguage 为 null', () {
       final item = AudioItem(
@@ -699,6 +696,16 @@ void main() {
       test('AudioItem.isVideo：audioPath 为 null 时为 false', () {
         final item = createSample().copyWith(audioPath: null);
         expect(item.isVideo, isFalse);
+      });
+
+      test('AudioItem.isVideo：未下载的网盘视频按来源扩展名判定', () {
+        final item = createSample().copyWith(
+          audioPath: null,
+          podcastEnclosureUrl: 'cloud://baidu/925418573/12345.mp4',
+        );
+
+        expect(item.isVideo, isTrue);
+        expect(item.mediaType, MediaType.video);
       });
     });
   });

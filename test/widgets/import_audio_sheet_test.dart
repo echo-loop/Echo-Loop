@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/theme/app_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/baidu_netdisk/data/baidu_credential_repository.dart';
 import 'package:echo_loop/features/baidu_netdisk/data/baidu_netdisk_api.dart';
@@ -54,7 +58,10 @@ class _TokenCredentialRepository implements BaiduCredentialRepository {
   }
 
   @override
-  Future<BaiduOAuthSession> createSession(BaiduNetdiskPlatform platform) {
+  Future<BaiduOAuthSession> createSession(
+    BaiduNetdiskPlatform platform, {
+    bool forceLogin = false,
+  }) {
     throw UnimplementedError();
   }
 
@@ -390,6 +397,88 @@ Widget _buildApp({
 }
 
 void main() {
+  for (final (size, dark, scale) in [
+    (const Size(375, 667), false, 1.0),
+    (const Size(667, 375), true, 2.0),
+    (const Size(1024, 768), false, 1.0),
+    (const Size(430, 932), true, 1.0),
+    (const Size(768, 1024), true, 3.2),
+  ]) {
+    testWidgets('网盘授权弹窗留白、滚动和关闭 $size 字号 $scale', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final theme = dark ? AppTheme.dark() : AppTheme.light();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            baiduCredentialRepositoryProvider.overrideWithValue(
+              _NoTokenCredentialRepository(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: true,
+                padding: const EdgeInsets.only(bottom: 24),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => chooseCloudFolder(context),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('/'), findsNothing);
+      expect(find.text('从网盘创建'), findsOneWidget);
+      expect(find.text('连接百度网盘'), findsOneWidget);
+      final button = find.byType(FilledButton);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      final rect = tester.getRect(button);
+      expect(rect.left - sheet.left, greaterThanOrEqualTo(20));
+      expect(sheet.right - rect.right, greaterThanOrEqualTo(20));
+      expect(rect.height, greaterThanOrEqualTo(48));
+      expect(rect.bottom, lessThanOrEqualTo(size.height - 24));
+      if (scale == 1) expect(sheet.height, lessThan(400));
+      final colors = theme.colorScheme;
+      final bg =
+          (theme.bottomSheetTheme.modalBackgroundColor ??
+                  theme.bottomSheetTheme.backgroundColor ??
+                  colors.surfaceContainerLow)
+              .computeLuminance();
+      for (final color in [colors.onSurface, colors.onSurfaceVariant]) {
+        final fg = color.computeLuminance();
+        expect(
+          (fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05)),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+      final close = find.byTooltip(
+        MaterialLocalizations.of(tester.element(button)).closeButtonTooltip,
+      );
+      await tester.ensureVisible(close);
+      await tester.pumpAndSettle();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('导入列表在固定高度内滚动且不溢出', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

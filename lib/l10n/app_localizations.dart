@@ -3620,6 +3620,12 @@ abstract class AppLocalizations {
   /// **'Overwrite'**
   String get overwrite;
 
+  /// No description provided for @importCloudSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from cloud drive'**
+  String get importCloudSubtitle;
+
   /// No description provided for @downloadPodcastSubtitle.
   ///
   /// In en, this message translates to:
@@ -7567,6 +7573,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Import from Cloud Drive'**
   String get importAudioFromCloudDrive;
+
+  /// No description provided for @cloudBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get cloudBadge;
+
+  /// No description provided for @cloudConnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder to create a collection. New audio and video appear automatically. Files download only when you tap them.'**
+  String get cloudConnectHint;
+
+  /// No description provided for @cloudCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create from Cloud Drive'**
+  String get cloudCreate;
+
+  /// No description provided for @cloudSubscribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe to this folder'**
+  String get cloudSubscribe;
+
+  /// No description provided for @cloudRefreshHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-click the title to refresh'**
+  String get cloudRefreshHint;
+
+  /// No description provided for @cloudEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No audio or video in this folder yet'**
+  String get cloudEmpty;
+
+  /// No description provided for @cloudError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the cloud folder. Try again later.'**
+  String get cloudError;
+
+  /// No description provided for @cloudConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get cloudConnected;
+
+  /// No description provided for @cloudDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get cloudDisconnected;
+
+  /// No description provided for @cloudBoundAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked account'**
+  String get cloudBoundAccount;
+
+  /// No description provided for @cloudLoginHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Baidu Netdisk with the account below. A different account cannot replace it.'**
+  String get cloudLoginHint;
+
+  /// No description provided for @cloudDisconnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'All Baidu Netdisk collections on this device will stop syncing. Downloaded files will stay on this device.'**
+  String get cloudDisconnectHint;
+
+  /// No description provided for @cloudDisconnectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not disconnect. Try again.'**
+  String get cloudDisconnectFailed;
+
+  /// No description provided for @cloudWrongLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong account. Sign in with the account below.'**
+  String get cloudWrongLogin;
+
+  /// No description provided for @cloudReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect the Baidu Netdisk account used to create this collection.'**
+  String get cloudReconnect;
+
+  /// No description provided for @cloudNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the drive. Check your network and retry.'**
+  String get cloudNetwork;
+
+  /// No description provided for @cloudMissingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder not found. Check whether it was moved or deleted.'**
+  String get cloudMissingFolder;
+
+  /// No description provided for @cloudRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again later.'**
+  String get cloudRateLimited;
+
+  /// No description provided for @cloudAccountChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch back to the account used to create this collection.'**
+  String get cloudAccountChanged;
+
+  /// No description provided for @cloudAuthFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization incomplete. Reconnect Baidu Netdisk.'**
+  String get cloudAuthFailed;
+
+  /// No description provided for @cloudRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove local records and downloads? Cloud files will be kept.'**
+  String get cloudRemove;
 
   /// No description provided for @baiduNetdisk.
   ///

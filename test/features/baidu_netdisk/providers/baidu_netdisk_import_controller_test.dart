@@ -36,7 +36,10 @@ class _FakeCredentialRepository implements BaiduCredentialRepository {
   }
 
   @override
-  Future<BaiduOAuthSession> createSession(BaiduNetdiskPlatform platform) async {
+  Future<BaiduOAuthSession> createSession(
+    BaiduNetdiskPlatform platform, {
+    bool forceLogin = false,
+  }) async {
     return BaiduOAuthSession(
       sessionId: 'sid',
       pollToken: 'poll',
@@ -218,6 +221,22 @@ void main() {
         controller.state.phase,
         BaiduNetdiskImportPhase.authorizationRequired,
       );
+    });
+
+    test('合集重新连接成功后不加载根目录', () async {
+      credentialRepository.authorizationStatus = BaiduOAuthSessionStatus(
+        phase: BaiduOAuthSessionPhase.completed,
+        credential: BaiduCredentialBundle(
+          accessToken: 'test',
+          refreshToken: 'test-refresh',
+          expiresAt: DateTime.utc(2030),
+          scope: 'netdisk',
+        ),
+      );
+      await controller.authorizeAndLoad(authorizationOnly: true);
+      expect(controller.state.phase, BaiduNetdiskImportPhase.idle);
+      expect(credentialRepository.consumedForceLoginCount, 1);
+      expect(api.requestedStarts, isEmpty);
     });
 
     test('授权取消时消费一次性强制登录标志', () async {

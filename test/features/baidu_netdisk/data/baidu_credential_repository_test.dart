@@ -102,11 +102,10 @@ void main() {
         when(() => store.write(any())).thenAnswer((_) async {
           calls.add('write');
         });
-        when(
-          () => api.acknowledge(sessionId: 'sid', pollToken: 'poll'),
-        ).thenAnswer((_) async {
-          calls.add('ack');
-        });
+        when(() => api.acknowledge(sessionId: 'sid', pollToken: 'poll'))
+            .thenAnswer((_) async {
+              calls.add('ack');
+            });
 
         await repository.persistCompletedSession(
           session: session(),
@@ -162,14 +161,36 @@ void main() {
       expect(savedCredential.refreshToken, 'refresh2');
     });
 
+    test('断开连接后迟到的刷新响应不能恢复旧账号', () async {
+      final started = Completer<void>();
+      final pending = Completer<BaiduCredentialBundle>();
+      when(() => store.read()).thenAnswer(
+        (_) async => credential(expiresAt: DateTime.utc(2026, 7, 18, 12)),
+      );
+      when(() => store.clear()).thenAnswer((_) async {});
+      when(() => store.writeForceLoginOnce()).thenAnswer((_) async {});
+      when(() => api.refresh(refreshToken: 'refresh')).thenAnswer((_) {
+        started.complete();
+        return pending.future;
+      });
+      final result = expectLater(
+        repository.getValidAccessToken(),
+        throwsA(isA<BaiduReauthorizationRequiredException>()),
+      );
+      await started.future;
+      await repository.disconnect();
+      pending.complete(credential());
+      await result;
+      verifyNever(() => store.write(any()));
+    });
+
     test('并发 refresh 共享同一个 Future', () async {
       final completer = Completer<BaiduCredentialBundle>();
       when(() => store.read()).thenAnswer(
         (_) async => credential(expiresAt: DateTime.utc(2026, 7, 18, 12, 4)),
       );
-      when(
-        () => api.refresh(refreshToken: 'refresh'),
-      ).thenAnswer((_) => completer.future);
+      when(() => api.refresh(refreshToken: 'refresh'))
+          .thenAnswer((_) => completer.future);
       when(() => store.write(any())).thenAnswer((_) async {});
 
       final first = repository.getValidAccessToken();

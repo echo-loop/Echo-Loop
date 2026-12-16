@@ -131,7 +131,7 @@ AudioArtwork buildCollectionAudioArtwork({
   if (audio == null || coverCollection == null) {
     return AudioArtwork(imageUrl: null, isVideo: isVideo, size: size);
   }
-  if (coverCollection.isLocal) {
+  if (coverCollection.canEditCover) {
     return AudioArtwork(
       imageUrl: null,
       localImageFile: resolveCollectionCoverFile(

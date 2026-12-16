@@ -122,7 +122,8 @@ class AudioMetaLine extends StatelessWidget {
 
     return Row(
       children: [
-        if (showTranscriptBadge && audio.hasTranscript) ...[
+        if (showTranscriptBadge &&
+            (audio.hasTranscript || audio.hasCloudSubtitle)) ...[
           TranscriptCcBadge(
             containerKey: const Key('audio_meta_line_transcript_badge'),
             label: l10n.transcript,

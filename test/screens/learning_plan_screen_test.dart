@@ -1,6 +1,12 @@
 // 学习计划表页面测试
 import 'dart:async';
 
+import 'package:dio/dio.dart' show CancelToken;
+import 'package:echo_loop/features/audio_import/audio_import_models.dart';
+import 'package:echo_loop/features/audio_import/audio_import_provider.dart';
+import 'package:echo_loop/features/audio_import/audio_import_service.dart';
+import 'package:echo_loop/features/cloud_drive/cloud_failure.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,6 +95,22 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
     await tester.pump();
   }
   expect(finder, findsOneWidget);
+}
+
+class _UnauthorizedDrive extends Fake implements AudioImportService {
+  final urls = <String>[];
+
+  @override
+  Future<DownloadedAudio> downloadEpisodeToSandbox({
+    required String url,
+    required String displayName,
+    String? enclosureType,
+    CancelToken? cancelToken,
+    AudioImportProgressCallback? onProgress,
+  }) async {
+    urls.add(url);
+    throw CloudFailure.authorization;
+  }
 }
 
 void main() {
@@ -384,6 +406,23 @@ void main() {
   }
 
   group('LearningPlanScreen', () {
+    testWidgets('网盘匹配字幕后仍从原添加字幕按钮进入管理字幕', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          audioItem: testAudioItemNoTranscript.copyWith(
+            podcastEnclosureUrl: 'cloud://baidu/1/2.mp3',
+            podcastTranscriptUrl: 'cloud://baidu/1/3.lrc',
+            podcastTranscriptFormat: 'lrc',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Subtitle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Import from cloud drive'), findsOneWidget);
+      expect(find.text('Download Subtitles'), findsOneWidget);
+    });
+
     testWidgets('AppBar 显示所属合集名，进度卡片标题显示文件名', (tester) async {
       await tester.pumpWidget(
         createTestWidget(extraOverrides: [_collectionOverride()]),
@@ -2595,6 +2634,38 @@ void main() {
       expect(listening.loadAudioCalls.map((item) => item.id), [
         notDownloaded.id,
       ]);
+    });
+
+    testWidgets('网盘未授权时直接连接，取消后可手动重连，重试不循环弹窗', (tester) async {
+      const url = 'cloud://baidu/1/2.mp3';
+      final drive = _UnauthorizedDrive();
+      await tester.pumpWidget(
+        createTestWidget(
+          audioItem: AudioItem(
+            id: 'test-1',
+            name: 'Test',
+            addedDate: DateTime(2026),
+            podcastEnclosureUrl: url,
+          ),
+          extraOverrides: [audioImportServiceProvider.overrideWithValue(drive)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byKey(const Key('media_preparing_retry')), findsNothing);
+      expect(
+        find.textContaining('Podcast episode download failed'),
+        findsNothing,
+      );
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(drive.urls, [url]);
+      await tester.tap(find.text('Connect Baidu Netdisk'));
+      await tester.pumpAndSettle();
+      Navigator.pop(tester.element(find.byType(BottomSheet)), true);
+      await tester.pumpAndSettle();
+      expect(drive.urls, [url, url]);
+      expect(find.byType(BottomSheet), findsNothing);
     });
 
     testWidgets('下载失败显示错误并支持重试再次发起下载', (tester) async {

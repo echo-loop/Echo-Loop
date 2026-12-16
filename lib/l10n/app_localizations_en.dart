@@ -2017,6 +2017,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get overwrite => 'Overwrite';
 
   @override
+  String get importCloudSubtitle => 'Import from cloud drive';
+
+  @override
   String get downloadPodcastSubtitle => 'Download Podcast Subtitles';
 
   @override
@@ -4264,6 +4267,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importAudioFromCloudDrive => 'Import from Cloud Drive';
+
+  @override
+  String get cloudBadge => 'Cloud';
+
+  @override
+  String get cloudConnectHint =>
+      'Choose a folder to create a collection. New audio and video appear automatically. Files download only when you tap them.';
+
+  @override
+  String get cloudCreate => 'Create from Cloud Drive';
+
+  @override
+  String get cloudSubscribe => 'Subscribe to this folder';
+
+  @override
+  String get cloudRefreshHint => 'Double-click the title to refresh';
+
+  @override
+  String get cloudEmpty => 'No audio or video in this folder yet';
+
+  @override
+  String get cloudError => 'Could not read the cloud folder. Try again later.';
+
+  @override
+  String get cloudConnected => 'Connected';
+
+  @override
+  String get cloudDisconnected => 'Disconnected';
+
+  @override
+  String get cloudBoundAccount => 'Linked account';
+
+  @override
+  String get cloudLoginHint =>
+      'Sign in to Baidu Netdisk with the account below. A different account cannot replace it.';
+
+  @override
+  String get cloudDisconnectHint =>
+      'All Baidu Netdisk collections on this device will stop syncing. Downloaded files will stay on this device.';
+
+  @override
+  String get cloudDisconnectFailed => 'Could not disconnect. Try again.';
+
+  @override
+  String get cloudWrongLogin =>
+      'Wrong account. Sign in with the account below.';
+
+  @override
+  String get cloudReconnect =>
+      'Connect the Baidu Netdisk account used to create this collection.';
+
+  @override
+  String get cloudNetwork =>
+      'Could not connect to the drive. Check your network and retry.';
+
+  @override
+  String get cloudMissingFolder =>
+      'Folder not found. Check whether it was moved or deleted.';
+
+  @override
+  String get cloudRateLimited => 'Too many requests. Try again later.';
+
+  @override
+  String get cloudAccountChanged =>
+      'Switch back to the account used to create this collection.';
+
+  @override
+  String get cloudAuthFailed =>
+      'Authorization incomplete. Reconnect Baidu Netdisk.';
+
+  @override
+  String get cloudRemove =>
+      'Remove local records and downloads? Cloud files will be kept.';
 
   @override
   String get baiduNetdisk => 'Baidu Netdisk';

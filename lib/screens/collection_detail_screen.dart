@@ -2,10 +2,12 @@
 //
 // 展示合集中的音频列表，复用 AudioListView 和 AudioSortButton。
 // 支持上传音频到合集。
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../widgets/common/search_app_bar.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../models/audio_item.dart';
@@ -20,6 +22,10 @@ import '../providers/audio_list_settings_provider.dart';
 import '../widgets/audio_list_view.dart';
 import '../widgets/guide_flow.dart';
 import '../widgets/import_audio_sheet.dart';
+import '../widgets/cloud_account_button.dart';
+import '../features/baidu_netdisk/providers/baidu_connection.dart';
+import '../features/cloud_drive/cloud_subscriptions.dart';
+import '../features/cloud_drive/cloud_failure.dart';
 import '../features/podcast/podcast_repository.dart';
 import '../features/podcast/podcast_models.dart';
 import '../features/podcast/podcast_info_sheet.dart';
@@ -46,6 +52,7 @@ class CollectionDetailScreen extends ConsumerStatefulWidget {
 
 class _CollectionDetailScreenState
     extends ConsumerState<CollectionDetailScreen> {
+  final _cloudRefreshKey = GlobalKey<RefreshIndicatorState>();
   final _keyUpload = GlobalKey();
   final _keyAudioMenu = GlobalKey();
   _PodcastRefreshViewState? _podcastRefreshState;
@@ -128,7 +135,8 @@ class _CollectionDetailScreenState
         : audioItems;
 
     // 仅用户自建合集允许多选删除；社区 / 播客合集音频由后端 / RSS 管理，禁止增删。
-    final canMultiSelect = !collection.isCommunity && !collection.isPodcast;
+    final canMultiSelect =
+        !collection.isCommunity && !collection.isSubscription;
     // 当前可见列表的 id 集合，用于全选判断与剔除已失效选中项；搜索时「全选」即全选搜索结果。
     final currentIds = visibleItems.map((a) => a.id).toSet();
 
@@ -145,7 +153,7 @@ class _CollectionDetailScreenState
       flows: [
         GuideFlow(
           flowId: GuideFlowIds.collectionDetailUpload,
-          shouldRun: !collection.isCommunity && !collection.isPodcast,
+          shouldRun: !collection.isCommunity && !collection.isSubscription,
           steps: [stepUpload],
         ),
         GuideFlow(
@@ -179,10 +187,7 @@ class _CollectionDetailScreenState
                   onCancel: _exitSearch,
                 )
               : AppBar(
-                  title: Text(
-                    collection.name,
-                    style: collectionTitleStyle(Theme.of(context)),
-                  ),
+                  title: _collectionTitle(collection, l10n),
                   actions: [
                     IconButton(
                       key: _keySearchButton,
@@ -200,8 +205,14 @@ class _CollectionDetailScreenState
                       )
                     else
                       const AudioSortButton(),
+                    if (collection.isCloudDrive &&
+                        collection.cloudFolder != null)
+                      CloudAccountButton(
+                        folder: collection.cloudFolder!,
+                        onConnected: () => _refreshCloud(allowReconnect: false),
+                      ),
                     // 社区合集 / podcast 合集禁止手动添加/删除音频，按钮隐藏
-                    if (!collection.isCommunity && !collection.isPodcast)
+                    if (!collection.isCommunity && !collection.isSubscription)
                       GuideTarget(
                         step: stepUpload,
                         child: IconButton(
@@ -215,14 +226,17 @@ class _CollectionDetailScreenState
                     const SizedBox(width: 8),
                   ],
                 ),
-          body: collection.isPodcast
+          body: collection.isSubscription
               ? _PodcastCollectionBody(
+                  refreshKey: collection.isCloudDrive ? _cloudRefreshKey : null,
                   collection: collection,
                   audioItems: visibleItems,
                   guideFirstAudioMenu: hasAudioItems,
                   menuGuideStep: stepAudioMenu,
                   refreshState: _podcastRefreshState,
-                  onRefresh: () => _refreshPodcastFeed(force: true),
+                  onRefresh: () => collection.isCloudDrive
+                      ? _refreshCloud()
+                      : _refreshPodcastFeed(force: true),
                   isSearching: _isSearching,
                   searchQuery: _searchQuery,
                   scrollController: _listScrollController,
@@ -518,6 +532,74 @@ class _CollectionDetailScreenState
     if (mounted) _exitSelection();
   }
 
+  Widget _collectionTitle(Collection collection, AppLocalizations l10n) {
+    final title = Text(
+      collection.name,
+      style: collectionTitleStyle(Theme.of(context)),
+    );
+    if (!collection.isCloudDrive) return title;
+    void refresh() {
+      _cloudRefreshKey.currentState?.show(atTop: true);
+    }
+
+    return Tooltip(
+      message: l10n.cloudRefreshHint,
+      child: Semantics(
+        onTap: refresh,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onDoubleTap: refresh,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Align(widthFactor: 1, child: title),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _refreshCloud({bool allowReconnect = true}) async {
+    try {
+      await ref.read(cloudSubscriptionsProvider).refresh(widget.collectionId);
+      if (mounted) ref.invalidate(baiduConnectionProvider);
+    } catch (error) {
+      if (!mounted) return;
+      ref.invalidate(baiduConnectionProvider);
+      final failure = CloudFailure.from(error);
+      if (failure == CloudFailure.authorization && allowReconnect) {
+        // 先结束下拉刷新动画，避免等待用户授权期间一直转圈。
+        unawaited(_reconnectAndRefresh());
+        return;
+      }
+      final message = cloudFailureMessage(
+        AppLocalizations.of(context)!,
+        failure,
+      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _reconnectAndRefresh() async {
+    final accountId = ref
+        .read(collectionListProvider)
+        .rawCollections
+        .where((c) => c.id == widget.collectionId)
+        .firstOrNull
+        ?.cloudFolder
+        ?.accountId;
+    final connected = await reconnectCloudDrive(
+      context,
+      expectedAccount: accountId,
+    );
+    if (mounted && connected == true) {
+      await _refreshCloud(allowReconnect: false);
+    }
+  }
+
   /// 刷新 podcast feed。
   ///
   /// 进入页面时走普通刷新，交给 repository 的通用刷新策略节流；
@@ -597,7 +679,9 @@ class _PodcastCollectionBody extends StatelessWidget {
   /// 搜索有关键词但无匹配时的空状态；为 null 时沿用原有空状态。
   final Widget? searchEmptyState;
 
+  final GlobalKey<RefreshIndicatorState>? refreshKey;
   const _PodcastCollectionBody({
+    this.refreshKey,
     required this.collection,
     required this.audioItems,
     required this.guideFirstAudioMenu,
@@ -614,13 +698,14 @@ class _PodcastCollectionBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return RefreshIndicator(
+      key: refreshKey,
       onRefresh: onRefresh,
       child: AudioListView(
         items: audioItems,
         collectionId: collection.id,
         guideFirstAudioMenu: guideFirstAudioMenu,
         menuGuideStep: menuGuideStep,
-        header: isSearching
+        header: isSearching || collection.isCloudDrive
             ? null
             : _PodcastFeedHeader(
                 collection: collection,
@@ -638,7 +723,9 @@ class _PodcastCollectionBody extends StatelessWidget {
                   height: MediaQuery.of(context).size.height * 0.5,
                   child: Center(
                     child: Text(
-                      l10n.communityCollectionEmpty,
+                      collection.isCloudDrive
+                          ? l10n.cloudEmpty
+                          : l10n.communityCollectionEmpty,
                       textAlign: TextAlign.center,
                     ),
                   ),

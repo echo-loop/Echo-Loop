@@ -1619,6 +1619,23 @@ void main() {
       expect(find.text('Edit subtitles'), findsNothing);
     });
 
+    testWidgets('已下载的网盘素材菜单隐藏重命名', (tester) async {
+      final item = baseItem.copyWith(
+        audioPath: 'audio/cloud.mp3',
+        podcastEnclosureUrl: 'cloud://baidu/1/2.mp3',
+      );
+      await tester.pumpWidget(
+        buildCompactTile(AudioLibraryState(audioItems: [item])),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rename'), findsNothing);
+      expect(find.text('Subtitles'), findsOneWidget);
+    });
+
     testWidgets('用户音频有字幕时仅显示统一字幕菜单', (tester) async {
       final item = baseItem.copyWith(transcriptPath: 'transcripts/user.srt');
       await tester.pumpWidget(
@@ -1629,6 +1646,7 @@ void main() {
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
       await tester.pumpAndSettle();
 
+      expect(find.text('Rename'), findsOneWidget);
       expect(find.text('Subtitles'), findsOneWidget);
       expect(find.text('Edit subtitles'), findsNothing);
     });

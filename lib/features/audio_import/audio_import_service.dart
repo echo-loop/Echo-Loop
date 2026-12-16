@@ -14,14 +14,17 @@ import '../../utils/app_data_dir.dart';
 import '../../utils/media_duration.dart';
 import 'audio_finalization_service.dart';
 import 'audio_import_cancel.dart';
+import '../cloud_drive/cloud_source.dart';
 import 'audio_import_models.dart';
 import 'podcast_audio_uri.dart';
 import 'audio_registration_service.dart';
 import 'audio_transcode_service.dart';
 import 'subtitle_pairing.dart';
 
-typedef AudioImportProgressCallback =
-    void Function(int receivedBytes, int? totalBytes);
+typedef AudioImportProgressCallback = void Function(
+  int receivedBytes,
+  int? totalBytes,
+);
 
 /// 链接音频导入服务。
 ///
@@ -30,7 +33,9 @@ typedef AudioImportProgressCallback =
 class AudioImportService {
   static const _logTag = 'AudioImport';
 
+  final Map<String, CloudSource> cloudSources;
   AudioImportService({
+    this.cloudSources = const {},
     Dio? dio,
     Uuid? uuid,
     Future<Directory> Function()? resolveDataDir,
@@ -162,7 +167,9 @@ class AudioImportService {
         'Invalid audio URL',
       );
     }
-    if (uri.scheme != 'http' && uri.scheme != 'https') {
+    if (uri.scheme != 'http' &&
+        uri.scheme != 'https' &&
+        !(uri.scheme == 'cloud' && cloudSources.containsKey(uri.host))) {
       throw const AudioImportException(
         AudioImportFailureCode.unsupportedScheme,
         'Only http and https URLs are supported',
@@ -170,6 +177,15 @@ class AudioImportService {
     }
 
     final normalizedUri = normalizePodcastAudioUri(uri);
+    if (uri.scheme == 'cloud' &&
+        !isImportablePrimaryMediaExtension(
+          p.extension(uri.path).replaceFirst('.', ''),
+        )) {
+      throw const AudioImportException(
+        AudioImportFailureCode.invalidUrl,
+        '网盘文件格式无效',
+      );
+    }
     final extension =
         _extensionFromUri(normalizedUri) ??
         _extensionFromMimeType(enclosureType) ??
@@ -311,14 +327,24 @@ class AudioImportService {
     );
     try {
       try {
-        await _backgroundDownloader.download(
-          uri: resolved.uri,
-          savePath: downloadedFile.path,
-          resourceKey: resourceKeyForUrl(resolved.uri),
-          displayName: resolved.displayName,
-          cancelToken: cancelToken,
-          onProgress: (received, total) => onProgress?.call(received, total),
-        );
+        if (resolved.uri.scheme == 'cloud') {
+          await cloudSources[resolved.uri.host]!.download(
+            resolved.uri,
+            downloadedFile.path,
+            resolved.displayName,
+            cancelToken,
+            onProgress,
+          );
+        } else {
+          await _backgroundDownloader.download(
+            uri: resolved.uri,
+            savePath: downloadedFile.path,
+            resourceKey: resourceKeyForUrl(resolved.uri),
+            displayName: resolved.displayName,
+            cancelToken: cancelToken,
+            onProgress: (received, total) => onProgress?.call(received, total),
+          );
+        }
       } catch (error) {
         // 用户主动取消立即释放已落盘的部分文件；自然失败则保留，供下次继续。
         if (error is BackgroundFileDownloadException && error.isCanceled) {
@@ -364,7 +390,12 @@ class AudioImportService {
     return _finalizationService.finalize(
       dataDir: dataDir,
       tempRelativePath: tempRelativePath,
-      targetSubdir: p.join('audios', 'imported'),
+      targetSubdir:
+          isVideoImportExtension(
+            p.extension(tempRelativePath).replaceFirst('.', ''),
+          )
+          ? 'videos'
+          : p.join('audios', 'imported'),
       cancelToken: cancelToken,
     );
   }

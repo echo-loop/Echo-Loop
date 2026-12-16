@@ -232,6 +232,7 @@ flutter:
     - assets/icon/unlock.svg
     # 媒体类型图标（音频默认图标 / 视频条目图标，资源库卡片区分音/视频）
     - assets/icon/waveform.svg
+    - assets/icon/waveform-6.svg
     - assets/icon/video-2.svg
     # 今日一刻分享弹窗图标（currentColor 随 colorFilter 着色）
     - assets/icon/shuffle.svg

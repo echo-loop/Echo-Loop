@@ -331,6 +331,16 @@ void main() {
           find.byKey(const ValueKey('collection-option-discover')),
           findsOneWidget,
         );
+        expect(
+          find.byKey(const ValueKey('collection-option-cloud')),
+          findsOneWidget,
+        );
+        expect(find.text('Baidu Netdisk'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('collection-option-cloud')));
+        await tester.pumpAndSettle();
+        expect(find.text('Baidu Netdisk'), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
         expect(find.text('New Local Collection'), findsOneWidget);
         final discoverTile = find.byKey(
           const ValueKey('collection-option-discover'),
@@ -524,6 +534,64 @@ void main() {
         expect(collectionList.state.audioIdsMap['2'], ['a1']);
         expect(audioLib.state.audioItems, [sharedAudio]);
         keepAudioLibraryAlive.close();
+      });
+
+      testWidgets('网盘与播客标题对齐、角标颜色不同，网盘可编辑封面', (tester) async {
+        final drive =
+            createTestCollection(
+              id: 'drive',
+              name: 'English Drive',
+              isPinned: true,
+            ).copyWith(
+              source: CollectionSource.cloudDrive,
+              cloudFolder: (
+                provider: 'baidu',
+                accountId: '1',
+                path: '/English',
+              ),
+            );
+        final podcast = createTestCollection(
+          id: 'podcast',
+          name: 'English Podcast',
+        ).copyWith(source: CollectionSource.podcast);
+        await tester.pumpWidget(
+          createTestScreen(
+            const LibraryScreen(),
+            overrides: dedupeOverrides([
+              collectionListProvider.overrideWith(
+                () => TestCollectionList(
+                  CollectionState(rawCollections: [drive, podcast]),
+                ),
+              ),
+            ]),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.text(drive.name)).dx,
+          tester.getTopLeft(find.text(podcast.name)).dx,
+        );
+        Color? badgeColor(String label) {
+          final badge = tester.widget<Container>(
+            find
+                .ancestor(
+                  of: find.text(label),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          return (badge.decoration as BoxDecoration).color;
+        }
+
+        expect(badgeColor('Cloud'), isNot(badgeColor('Podcast')));
+        await tester.tap(
+          find.byKey(const Key('collection_list_menu_hit_area')).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit'));
+        await tester.pumpAndSettle();
+        expect(find.text('Edit Collection'), findsOneWidget);
+        expect(find.byTooltip('Add cover'), findsOneWidget);
       });
 
       testWidgets('Podcast 合集菜单显示重命名和详情，不显示刷新', (tester) async {

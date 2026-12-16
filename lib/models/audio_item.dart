@@ -238,8 +238,17 @@ class AudioItem {
   /// 媒体文件是否已就绪（在本地可播）。音视频通用。
   bool get isAudioReady => audioPath != null && audioPath!.isNotEmpty;
 
-  /// 媒体类型（按 audioPath 扩展名派生的计算属性，不落库）
-  MediaType get mediaType => mediaTypeForPath(audioPath);
+  /// 媒体类型（按本地路径或网盘来源扩展名派生，不落库）。
+  MediaType get mediaType {
+    final localPath = audioPath;
+    if (localPath != null) return mediaTypeForPath(localPath);
+
+    final enclosureUrl = podcastEnclosureUrl;
+    if (enclosureUrl?.startsWith('cloud://') == true) {
+      return mediaTypeForPath(Uri.tryParse(enclosureUrl!)?.path);
+    }
+    return MediaType.audio;
+  }
 
   /// 是否为视频条目
   bool get isVideo => mediaType == MediaType.video;
@@ -249,6 +258,11 @@ class AudioItem {
 
   /// 是否为社区合集媒体条目。
   bool get isCommunity => remoteAudioId != null;
+
+  /// 已匹配网盘字幕，不代表字幕内容已入库。
+  bool get hasCloudSubtitle =>
+      podcastTranscriptUrl?.startsWith('cloud://') == true &&
+      podcastTranscriptFormat != null;
 
   /// 是否有字幕。
   ///

@@ -306,30 +306,35 @@ void main() {
       expect(captured[1]['fsids'], '[101]');
     });
 
-    test('百度 errno -6 映射为 unauthorized', () async {
-      when(
-        () => metadataDio.get<Object?>(
-          '/rest/2.0/xpan/file',
-          queryParameters: any(named: 'queryParameters'),
-          options: any(named: 'options'),
-        ),
-      ).thenAnswer(
-        (_) async =>
-            jsonResponse({'errno': -6, 'errmsg': 'invalid access token'}),
-      );
-
-      expect(
-        api.listDirectory(accessToken: 'bad'),
-        throwsA(
-          isA<BaiduNetdiskFileException>().having(
-            (error) => error.kind,
-            'kind',
-            BaiduNetdiskFileErrorKind.unauthorized,
+    for (final (field, code) in [
+      ('errno', -6),
+      ('error_code', 110),
+      ('error_code', 111),
+    ]) {
+      test('百度 $field $code 映射为 unauthorized', () async {
+        when(
+          () => metadataDio.get<Object?>(
+            '/rest/2.0/xpan/file',
+            queryParameters: any(named: 'queryParameters'),
+            options: any(named: 'options'),
           ),
-        ),
-      );
-    });
+        ).thenAnswer(
+          (_) async =>
+              jsonResponse({field: code, 'errmsg': 'invalid access token'}),
+        );
 
+        expect(
+          api.listDirectory(accessToken: 'bad'),
+          throwsA(
+            isA<BaiduNetdiskFileException>().having(
+              (error) => error.kind,
+              'kind',
+              BaiduNetdiskFileErrorKind.unauthorized,
+            ),
+          ),
+        );
+      });
+    }
     test('downloadToFile 给 dlink 补 access_token 并带百度 UA，不依赖元数据大小', () async {
       final savePath = '${tempDirectory.path}/lesson.mp3';
       await api.downloadToFile(
