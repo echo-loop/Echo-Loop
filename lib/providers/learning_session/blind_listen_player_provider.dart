@@ -750,6 +750,12 @@ class BlindListenPlayer extends _$BlindListenPlayer {
   /// 标记全文盲听页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
 
+  /// 暂停完成弹窗期间的页面学习计时。
+  void pauseStudySession() => _studySessionTimer?.pause();
+
+  /// 恢复完成弹窗关闭或重新练习后的页面学习计时。
+  void resumeStudySession() => _studySessionTimer?.resume();
+
   /// 将实际音频播放状态同步给页面级学习计时器，避免播放中被误判为空闲。
   void _setStudyPlaybackActive(bool active) {
     _studySessionTimer?.setPlaybackActive(active);

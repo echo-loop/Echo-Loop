@@ -430,8 +430,11 @@ class RetellPlayer extends _$RetellPlayer {
       studyTimeService: _studyTimeService,
       stage: StudyStage.retell,
       activityGate: ref.read(studyActivityGateProvider),
+      // 自动流程在后台（含桌面窗口失焦或被遮挡）仍会继续播放，播放期间照常计时。
+      allowBackgroundPlayback: true,
       idleTimeout: const Duration(minutes: 2),
       hasOngoingActivity: _hasOngoingStudyActivity,
+      isMediaPlaying: _isStudyMediaPlaying,
       logScope: 'RetellTimer',
     );
     _studySessionTimer = timer;
@@ -1026,6 +1029,9 @@ class RetellPlayer extends _$RetellPlayer {
 
   /// 标记复述页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 媒体是否实际在播放；后台只在播放期间累计学习时长。
+  bool _isStudyMediaPlaying() => ref.mounted && state.isPlaying;
 
   /// 页面是否仍在自动播放、复述倒计时或录音；自动流程不需要手势，空闲判断不能截断它。
   bool _hasOngoingStudyActivity() {

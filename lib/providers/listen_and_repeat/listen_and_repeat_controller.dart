@@ -392,8 +392,11 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       studyTimeService: _studyTimeService,
       stage: StudyStage.listenAndRepeat,
       activityGate: ref.read(studyActivityGateProvider),
+      // 自动流程在后台（含桌面窗口失焦或被遮挡）仍会继续播放，播放期间照常计时。
+      allowBackgroundPlayback: true,
       idleTimeout: const Duration(minutes: 2),
       hasOngoingActivity: _hasOngoingStudyActivity,
+      isMediaPlaying: _isStudyMediaPlaying,
       logScope: 'ListenAndRepeatTimer',
     );
     _studySessionTimer = timer;
@@ -638,6 +641,9 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
 
   /// 标记跟读页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 媒体是否实际在播放；后台只在播放期间累计学习时长。
+  bool _isStudyMediaPlaying() => ref.mounted && state.phase is PlayingPrompt;
 
   /// 页面是否仍在自动播放、录音或遍间倒计时；自动流程不需要手势，空闲判断不能截断它。
   bool _hasOngoingStudyActivity() {

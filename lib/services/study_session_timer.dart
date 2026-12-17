@@ -24,6 +24,7 @@ final class StudySessionTimer {
     this.checkpointInterval = const Duration(seconds: 30),
     this.idleTimeout,
     this.hasOngoingActivity,
+    this.isMediaPlaying,
     String? logScope,
   }) : _studyTimeService = studyTimeService,
        _stage = stage,
@@ -51,8 +52,8 @@ final class StudySessionTimer {
 
   /// 由具体学习任务声明是否允许实际播放在后台继续累计统计。
   ///
-  /// 该开关只对 [_playbackActive] 为 true 的状态生效；后台暂停时仍必须停止
-  /// 总学习时长，避免把后台驻留误记为用户学习活动。
+  /// 该开关只对实际播放（[setPlaybackActive] 或 [isMediaPlaying]）生效；
+  /// 后台没有播放时仍必须停止总学习时长，避免把后台驻留误记为用户学习活动。
   final bool allowBackgroundPlayback;
   final Duration checkpointInterval;
   final Duration? idleTimeout;
@@ -62,6 +63,12 @@ final class StudySessionTimer {
   /// 自动流程可以全程不需要手势，空闲到期时只要仍在进行就继续计时；
   /// 由页面控制器按自身状态提供，未提供时只看用户操作与 [setPlaybackActive]。
   final bool Function()? hasOngoingActivity;
+
+  /// 页面媒体当前是否实际在播放，只用于判断后台能否继续累计总学习时长。
+  ///
+  /// 与 [setPlaybackActive] 不同，它不驱动输入时长：这类页面按句自行记录输入。
+  /// 后台只认实际播放，不认倒计时，避免系统挂起 App 时把挂起时间计入学习。
+  final bool Function()? isMediaPlaying;
   final Stopwatch _studyStopwatch;
   final Stopwatch _inputStopwatch;
   final String _logScope;
@@ -103,10 +110,10 @@ final class StudySessionTimer {
 
   /// 标记一次用户活动，并在 idle 后自动恢复总学习时长。
   void markActivity() {
-    if (!_started ||
-        _stopped ||
-        _manuallyPaused ||
-        !_activityGate.isForeground) {
+    if (!_started || _stopped || _manuallyPaused) return;
+    if (!_activityGate.isForeground) {
+      // 后台没有用户手势，页面状态变化只用来跟随实际播放启停计时。
+      _syncBackgroundPlayback();
       return;
     }
     final resumesFromIdle = !_studyActive;
@@ -139,10 +146,7 @@ final class StudySessionTimer {
     }
     _inputStopwatch.stop();
     if (!_activityGate.isForeground) {
-      if (allowBackgroundPlayback) {
-        _studyActive = false;
-        unawaited(_flushFromActivityChange());
-      }
+      _syncBackgroundPlayback();
       return;
     }
     // 播放结束本身是一次学习会话事件，为用户继续思考保留 idle 窗口。
@@ -289,12 +293,16 @@ final class StudySessionTimer {
   void _onActivityChanged(bool isForeground) {
     if (!_started || _stopped || _manuallyPaused) return;
     if (isForeground) {
-      if (_studyActive || _playbackActive) _startTiming();
+      if (_studyActive || _playbackActive) {
+        _startTiming();
+        // 后台播放期间计时未中断时 _startTiming 不会重建空闲定时器，回到前台需重新开始空闲判定。
+        _scheduleIdleTimeout();
+      }
       AppLogger.log(_logScope, 'session.resume stage=${_stage.name}');
     } else {
       _idleTimer?.cancel();
       _idleTimer = null;
-      if (allowBackgroundPlayback && _playbackActive) {
+      if (_isBackgroundPlaybackActive) {
         AppLogger.log(
           _logScope,
           'session.backgroundPlayback stage=${_stage.name}',
@@ -325,9 +333,28 @@ final class StudySessionTimer {
     }
   }
 
+  /// 后台只跟随实际播放启停总学习时长：播放停下立即暂停，不保留空闲窗口。
+  void _syncBackgroundPlayback() {
+    if (!allowBackgroundPlayback) return;
+    if (_isBackgroundPlaybackActive) {
+      if (_studyStopwatch.isRunning) return;
+      _studyActive = true;
+      _startTiming();
+      AppLogger.log(
+        _logScope,
+        'session.backgroundPlayback stage=${_stage.name}',
+      );
+      return;
+    }
+    _studyActive = false;
+    if (_studyStopwatch.isRunning) unawaited(_flushFromActivityChange());
+  }
+
   void _scheduleIdleTimeout() {
     final timeout = idleTimeout;
+    // 空闲判定依赖用户手势，只在前台进行；后台由 [_syncBackgroundPlayback] 跟随播放启停。
     if (timeout == null ||
+        !_activityGate.isForeground ||
         !_canAccumulateStudyTime ||
         _playbackActive ||
         !_studyActive) {
@@ -368,6 +395,10 @@ final class StudySessionTimer {
   ///
   /// 后台资格只由实际播放激活；暂停后的页面不能因为计时器仍存活而继续累计。
   bool get _canAccumulateStudyTime =>
-      _activityGate.isForeground ||
-      (allowBackgroundPlayback && _playbackActive);
+      _activityGate.isForeground || _isBackgroundPlaybackActive;
+
+  /// 允许后台播放的任务当前是否有媒体实际在播放。
+  bool get _isBackgroundPlaybackActive =>
+      allowBackgroundPlayback &&
+      (_playbackActive || (isMediaPlaying?.call() ?? false));
 }

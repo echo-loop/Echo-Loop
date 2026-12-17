@@ -362,8 +362,11 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       studyTimeService: _studyTimeService,
       stage: StudyStage.reviewDifficultPractice,
       activityGate: ref.read(studyActivityGateProvider),
+      // 自动流程在后台（含桌面窗口失焦或被遮挡）仍会继续播放，播放期间照常计时。
+      allowBackgroundPlayback: true,
       idleTimeout: const Duration(minutes: 2),
       hasOngoingActivity: _hasOngoingStudyActivity,
+      isMediaPlaying: _isStudyMediaPlaying,
       logScope: 'ReviewDifficultPracticeTimer',
     );
     _studySessionTimer = timer;
@@ -377,6 +380,9 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
 
   /// 标记页面上的用户活动，供 [StudyActivityDetector] 调用。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 媒体是否实际在播放；后台只在播放期间累计学习时长。
+  bool _isStudyMediaPlaying() => ref.mounted && state.isPlaying;
 
   /// 页面是否仍在自动播放、倒计时或录音；自动流程不需要手势，空闲判断不能截断它。
   bool _hasOngoingStudyActivity() {

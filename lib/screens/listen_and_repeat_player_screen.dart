@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../widgets/common/cloud_recognition_guide.dart';
 import '../features/auth/sign_in_required_dialog.dart';
 import '../widgets/speech_permission_dialog.dart';
@@ -834,6 +835,7 @@ class _ListenAndRepeatPlayerScreenState
                                 onPrevious: _handlePrevious,
                                 onNext: _handleNext,
                                 onCenter: _handleCenter,
+                                studyElapsed: () => ctrl.elapsed,
                                 isManualMode: isManualMode,
                                 playCountText: formatPracticePlayCount(
                                   l10n,

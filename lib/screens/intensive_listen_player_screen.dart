@@ -490,6 +490,9 @@ class _IntensiveListenPlayerScreenState
   Future<void> _handleCompleted() async {
     if (_isShowingDialog || _isExiting || !mounted) return;
     _isShowingDialog = true;
+    // 自动播完与末句点完成都走这里。完成弹窗期间不计学习时长；关闭弹窗或
+    // 重新练习时恢复，确认完成后随页面退出停止。
+    ref.read(intensiveListenPlayerProvider.notifier).pauseStudySession();
 
     final session = ref.read(learningSessionProvider);
     final playerState = ref.read(intensiveListenPlayerProvider);
@@ -519,7 +522,9 @@ class _IntensiveListenPlayerScreenState
         ],
         message: l10n.intensiveListenCompleteHint,
         onStudyAgain: () async {
-          ref.read(intensiveListenPlayerProvider.notifier).resetToStart();
+          final player = ref.read(intensiveListenPlayerProvider.notifier);
+          player.resumeStudySession();
+          player.resetToStart();
         },
         onExit: () async {
           _isExiting = true;
@@ -540,6 +545,10 @@ class _IntensiveListenPlayerScreenState
           if (mounted) context.pop();
         },
       );
+      // 弹窗被关闭按钮或系统返回关闭时继续留在页面学习，恢复计时。
+      if (!_isExiting && mounted) {
+        ref.read(intensiveListenPlayerProvider.notifier).resumeStudySession();
+      }
       _isShowingDialog = false;
       return;
     }
@@ -578,7 +587,9 @@ class _IntensiveListenPlayerScreenState
       isLastStep: stepCtx.isLastStep,
     );
 
-    if (!mounted || result == null) {
+    if (!mounted) return;
+    if (result == null) {
+      ref.read(intensiveListenPlayerProvider.notifier).resumeStudySession();
       _isShowingDialog = false;
       return;
     }
@@ -975,6 +986,7 @@ class _IntensiveListenPlayerScreenState
                                       onPrevious: _handlePrevious,
                                       onNext: _handleNext,
                                       onCenter: _handleCenter,
+                                      studyElapsed: () => player.elapsed,
                                       isManualMode:
                                           playerState.settings.isManualMode,
                                       playCountText: formatPracticePlayCount(

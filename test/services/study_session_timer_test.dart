@@ -49,7 +49,9 @@ void main() {
 
   setUp(() {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    db = AppDatabase(NativeDatabase.memory(setup: configureAppDatabaseConnection));
+    db = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
     activityGate = StudyActivityGate();
   });
 
@@ -326,6 +328,63 @@ void main() {
 
         expect(timer.isRunning, isTrue);
         expect(timer.elapsed, greaterThan(elapsedBeforeActivity));
+
+        final dispose = timer.dispose();
+        async.flushMicrotasks();
+        var disposeCompleted = false;
+        dispose.then((_) => disposeCompleted = true);
+        async.flushMicrotasks();
+        expect(disposeCompleted, isTrue);
+      });
+    });
+  });
+
+  test('允许后台播放时，后台只在媒体实际播放期间累计学习时长，不计入输入时长', () {
+    fakeAsync((async) {
+      withClock(async.getClock(DateTime(2026, 9, 8)), () {
+        final service = _RecordingStudyTimeService(db);
+        var isMediaPlaying = true;
+        final timer = StudySessionTimer(
+          studyTimeService: service,
+          stage: StudyStage.intensiveListen,
+          activityGate: activityGate,
+          allowBackgroundPlayback: true,
+          idleTimeout: const Duration(minutes: 2),
+          isMediaPlaying: () => isMediaPlaying,
+        );
+
+        timer.start();
+        async.elapse(const Duration(seconds: 1));
+        // 桌面窗口被遮挡或手机切到后台，自动播放仍在继续。
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        async.elapse(const Duration(seconds: 3));
+        expect(timer.isRunning, isTrue);
+        expect(timer.elapsed, const Duration(seconds: 4));
+
+        // 句间停顿：后台没有手势，播放停下立即暂停，不保留空闲窗口。
+        isMediaPlaying = false;
+        timer.markActivity();
+        async.elapse(const Duration(seconds: 5));
+        async.flushMicrotasks();
+        expect(timer.isRunning, isFalse);
+        expect(timer.elapsed, const Duration(seconds: 4));
+
+        // 下一句开始播放，继续累计。
+        isMediaPlaying = true;
+        timer.markActivity();
+        async.elapse(const Duration(seconds: 2));
+        expect(timer.elapsed, const Duration(seconds: 6));
+
+        // 回到前台后播放结束且不再有活动，空闲超时后暂停。
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        isMediaPlaying = false;
+        async.elapse(const Duration(minutes: 3));
+        async.flushMicrotasks();
+        expect(timer.isRunning, isFalse);
+        expect(timer.elapsed, const Duration(minutes: 2, seconds: 6));
+        expect(timer.inputElapsed, Duration.zero);
 
         final dispose = timer.dispose();
         async.flushMicrotasks();

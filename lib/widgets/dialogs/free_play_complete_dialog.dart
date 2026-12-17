@@ -10,7 +10,10 @@
 /// `barrierDismissible: true`，点击外部或右上角关闭按钮返回 null。
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import 'completion_dialog_parts.dart';
@@ -60,7 +63,7 @@ Future<bool?> showFreePlayCompleteDialog({
 /// 显示自由练习完成弹窗并处理结果
 ///
 /// - `null`（关闭/dismiss）→ 留在页面，不做任何操作
-/// - `false`（再来一遍）→ 调用 [onStudyAgain]
+/// - `false`（再来一遍）→ 启动 [onStudyAgain]，不等待重播结束
 /// - `true`（完成退出）→ 调用 [onExit]
 Future<void> handleFreePlayComplete({
   required BuildContext context,
@@ -92,8 +95,10 @@ Future<void> handleFreePlayComplete({
   }
   if (result == false) {
     debugPrint('[FreePlayDialog] calling onStudyAgain...');
-    await onStudyAgain();
-    debugPrint('[FreePlayDialog] onStudyAgain done');
+    // 只负责启动新一遍练习：重播的 Future 可能要到整遍播完才结束，若在这里等待，
+    // 调用方的「弹窗显示中」标记会一直不复位，重播期间点完成就不会再弹窗。
+    unawaited(onStudyAgain());
+    debugPrint('[FreePlayDialog] onStudyAgain started');
   } else {
     debugPrint('[FreePlayDialog] calling onExit...');
     await onExit();

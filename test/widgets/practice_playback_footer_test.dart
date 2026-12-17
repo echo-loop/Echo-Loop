@@ -4,6 +4,7 @@ import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:echo_loop/widgets/common/practice_playback_footer.dart';
 import 'package:echo_loop/widgets/practice/practice_play_count_label.dart';
+import 'package:echo_loop/widgets/study/study_elapsed_label.dart';
 
 import '../helpers/test_app.dart';
 
@@ -28,6 +29,58 @@ void main() {
     );
 
     expect(find.text('手动 · 第 1/1 遍'), findsOneWidget);
+  });
+
+  testWidgets('标签行末尾显示本次学习时长，并随计时器每秒刷新', (tester) async {
+    var elapsed = const Duration(minutes: 5, seconds: 32);
+    await tester.pumpWidget(
+      createTestApp(
+        Builder(
+          builder: (context) {
+            final l10n = AppLocalizations.of(context)!;
+            return Column(
+              children: [
+                const Spacer(),
+                PracticePlaybackFooter(
+                  canGoPrev: true,
+                  isLast: false,
+                  centerIcon: PlaybackToggleIcon.play,
+                  onPrevious: _noop,
+                  onNext: _noop,
+                  onCenter: _noop,
+                  isManualMode: false,
+                  playCountText: formatPracticePlayCount(
+                    l10n,
+                    currentCount: 1,
+                    totalCount: 2,
+                  ),
+                  statusSuffixText: '0.6x',
+                  studyElapsed: () => elapsed,
+                  l10n: l10n,
+                  theme: Theme.of(context),
+                ),
+              ],
+            );
+          },
+        ),
+        locale: const Locale('zh'),
+      ),
+    );
+
+    expect(find.text('自动 · 第 1/2 遍 · 0.6x'), findsOneWidget);
+    expect(find.text('05:32'), findsOneWidget);
+
+    elapsed = const Duration(minutes: 5, seconds: 33);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('05:33'), findsOneWidget);
+  });
+
+  test('学习时长满 1 小时后显示小时位', () {
+    expect(formatStudyElapsed(const Duration(seconds: 59)), '00:59');
+    expect(
+      formatStudyElapsed(const Duration(hours: 1, minutes: 2, seconds: 3)),
+      '1:02:03',
+    );
   });
 
   testWidgets('禁用的上一句按钮不响应点击', (tester) async {

@@ -1963,6 +1963,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                   onPrevious: _goToPreviousParagraph,
                   onNext: _goToNextParagraph,
                   onCenter: () => unawaited(_handleMainPlaybackTap()),
+                  studyElapsed: () => notifier.elapsed,
                   isManualMode: state.settings.isManualMode,
                   playCountText: formatPracticePlayCount(
                     l10n,

@@ -276,7 +276,6 @@ class _ReviewDifficultPracticeScreenState
 
     if (prev != null && !_isExiting) {
       if (!prev.stepFinished && next.stepFinished) {
-        ref.read(reviewDifficultPracticeProvider.notifier).pauseStudySession();
         shortenIdleTimeout(5);
         unawaited(_handleCompleted());
       }
@@ -328,6 +327,9 @@ class _ReviewDifficultPracticeScreenState
   Future<void> _handleCompleted() async {
     if (_isShowingDialog || _isExiting || !mounted) return;
     _isShowingDialog = true;
+    // 自动播完与末句点完成都走这里。完成弹窗期间不计学习时长；关闭弹窗或
+    // 重新练习时恢复，确认完成后随页面退出停止。
+    ref.read(reviewDifficultPracticeProvider.notifier).pauseStudySession();
 
     // 完成时释放录音
     await ref.read(speechRecordingControllerProvider.notifier).fullReset();
@@ -381,7 +383,9 @@ class _ReviewDifficultPracticeScreenState
         },
       );
       // 自由练习完成弹窗也可能被系统返回键关闭，关闭后继续累计页面学习时长。
-      ref.read(reviewDifficultPracticeProvider.notifier).resumeStudySession();
+      if (!_isExiting && mounted) {
+        ref.read(reviewDifficultPracticeProvider.notifier).resumeStudySession();
+      }
       _isShowingDialog = false;
       return;
     }
@@ -803,6 +807,7 @@ class _ReviewDifficultPracticeScreenState
                                     _handlePrevious(source: 'footer'),
                                 onNext: () => _handleNext(source: 'footer'),
                                 onCenter: _handleCenter,
+                                studyElapsed: () => player.elapsed,
                                 isManualMode: playerState.isManualMode,
                                 playCountText: _buildPlayCountText(
                                   playerState,

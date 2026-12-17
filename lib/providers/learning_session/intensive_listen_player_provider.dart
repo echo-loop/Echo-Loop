@@ -272,8 +272,11 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       studyTimeService: _studyTimeService,
       stage: StudyStage.intensiveListen,
       activityGate: ref.read(studyActivityGateProvider),
+      // 自动流程在后台（含桌面窗口失焦或被遮挡）仍会继续播放，播放期间照常计时。
+      allowBackgroundPlayback: true,
       idleTimeout: const Duration(minutes: 2),
       hasOngoingActivity: _hasOngoingStudyActivity,
+      isMediaPlaying: _isStudyMediaPlaying,
       logScope: 'IntensiveListenTimer',
     );
     _studySessionTimer = timer;
@@ -823,6 +826,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
   /// 标记逐句精听页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 暂停完成弹窗期间的页面学习计时。
+  void pauseStudySession() => _studySessionTimer?.pause();
+
+  /// 恢复完成弹窗关闭或重新练习后的页面学习计时。
+  void resumeStudySession() => _studySessionTimer?.resume();
+
+  /// 媒体是否实际在播放；后台只在播放期间累计学习时长。
+  bool _isStudyMediaPlaying() => ref.mounted && state.isPlaying;
 
   /// 页面是否仍在自动播放或句间倒计时；自动流程不需要手势，空闲判断不能截断它。
   bool _hasOngoingStudyActivity() {

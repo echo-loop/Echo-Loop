@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../study/study_elapsed_label.dart';
 
 /// 收藏复习页的低强调会话状态条，只在自身范围内刷新计时显示。
 class ReviewStatusBar extends StatefulWidget {
@@ -47,18 +49,11 @@ class _ReviewStatusBarState extends State<ReviewStatusBar> {
   Widget build(BuildContext context) {
     final hasBottomSafeArea = MediaQuery.viewPaddingOf(context).bottom > 0;
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(
-        context,
-      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.68),
+      color: Theme.of(context).colorScheme.onSurfaceVariant
+          .withValues(alpha: 0.68),
       fontSize: 11,
     );
-    final duration = widget.elapsed();
-    final minutes = duration.inMinutes.toString().padLeft(2, '0');
-    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    final hours = duration.inHours;
-    final time = hours > 0
-        ? '$hours:${duration.inMinutes.remainder(60).toString().padLeft(2, '0')}:$seconds'
-        : '$minutes:$seconds';
+    final time = formatStudyElapsed(widget.elapsed());
     final timeStyle = style?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );

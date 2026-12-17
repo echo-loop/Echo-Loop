@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/widgets/dialogs/completion_dialog_parts.dart';
 import 'package:echo_loop/widgets/dialogs/free_play_complete_dialog.dart';
@@ -55,6 +57,52 @@ void main() {
       const Size(160, 160),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点再听一遍只启动重新练习，不等整遍播完就结束弹窗流程', (tester) async {
+    // 重新练习的 Future 要等整遍播完才结束；弹窗流程若等待它，页面的
+    // 「弹窗显示中」标记会一直不复位，重播期间点完成不再弹窗。
+    final replay = Completer<void>();
+    var studyAgainCalls = 0;
+    var flowCompleted = false;
+
+    await tester.pumpWidget(
+      createTestApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              await handleFreePlayComplete(
+                context: context,
+                title: 'Practice complete',
+                onStudyAgain: () {
+                  studyAgainCalls++;
+                  return replay.future;
+                },
+                onExit: () async {},
+              );
+              flowCompleted = true;
+            },
+            child: const Text('open'),
+          ),
+        ),
+        locale: const Locale('en'),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(FreePlayCompleteDialog)),
+    )!;
+    await tester.tap(find.text(l10n.listenAgain));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(studyAgainCalls, 1);
+    expect(flowCompleted, isTrue);
+    replay.complete();
   });
 
   testWidgets('宽屏下卡片宽度有上限，不随窗口无限拉宽', (tester) async {

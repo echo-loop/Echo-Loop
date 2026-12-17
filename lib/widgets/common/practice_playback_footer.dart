@@ -9,10 +9,15 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../guide_flow.dart';
 import '../practice/practice_play_count_label.dart';
+import '../study/study_elapsed_label.dart';
 import 'playback_controls.dart';
 
 const kPracticePlaybackFooterLabelKey = ValueKey(
   'practice-playback-footer-label',
+);
+
+const kPracticePlaybackFooterStudyElapsedKey = ValueKey(
+  'practice-playback-footer-study-elapsed',
 );
 
 /// 练习页面共享底部控制区
@@ -66,6 +71,9 @@ class PracticePlaybackFooter extends StatelessWidget {
   /// 可选：绕在中间按钮外侧的环形倒计时，透传给 [PlaybackControls.centerRing]。
   final Widget? centerRing;
 
+  /// 可选：本次学习时长，读取页面学习计时器；提供时在标签行末尾显示。
+  final Duration Function()? studyElapsed;
+
   const PracticePlaybackFooter({
     super.key,
     required this.canGoPrev,
@@ -84,6 +92,7 @@ class PracticePlaybackFooter extends StatelessWidget {
     this.playbackSpeed,
     this.onPlaybackSpeedChanged,
     this.centerRing,
+    this.studyElapsed,
   });
 
   @override
@@ -126,16 +135,47 @@ class PracticePlaybackFooter extends StatelessWidget {
   /// 遍数标签；无遍数文本时输出同字体的空行，保持与有标签时相同的底部高度。
   Widget _buildCountSlot() {
     final countText = playCountText;
-    if (countText == null) {
+    final elapsed = studyElapsed;
+    if (countText == null && elapsed == null) {
       return Text(' ', style: theme.textTheme.bodySmall);
     }
-    return PracticePlayCountLabel(
-      key: kPracticePlaybackFooterLabelKey,
-      isManualMode: isManualMode,
-      playCountText: countText,
-      statusSuffixText: statusSuffixText,
-      l10n: l10n,
-      theme: theme,
+    final countLabel = countText == null
+        ? null
+        : PracticePlayCountLabel(
+            key: kPracticePlaybackFooterLabelKey,
+            isManualMode: isManualMode,
+            playCountText: countText,
+            statusSuffixText: statusSuffixText,
+            l10n: l10n,
+            theme: theme,
+          );
+    if (elapsed == null) return countLabel!;
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (countLabel != null) ...[
+          Flexible(child: countLabel),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
+            child: SizedBox(
+              height: 12,
+              child: VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: style?.color,
+              ),
+            ),
+          ),
+        ],
+        StudyElapsedLabel(
+          key: kPracticePlaybackFooterStudyElapsedKey,
+          elapsed: elapsed,
+          style: style,
+        ),
+      ],
     );
   }
 }
