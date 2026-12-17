@@ -217,6 +217,8 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     );
     _blindEngine = _createBlindEngine();
 
+    // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
+    listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
       _blindEngine.dispose();
       _annotationCountdown.cancel();
@@ -271,6 +273,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       stage: StudyStage.intensiveListen,
       activityGate: ref.read(studyActivityGateProvider),
       idleTimeout: const Duration(minutes: 2),
+      hasOngoingActivity: _hasOngoingStudyActivity,
       logScope: 'IntensiveListenTimer',
     );
     _studySessionTimer = timer;
@@ -820,6 +823,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
   /// 标记逐句精听页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 页面是否仍在自动播放或句间倒计时；自动流程不需要手势，空闲判断不能截断它。
+  bool _hasOngoingStudyActivity() {
+    if (!ref.mounted) return false;
+    final current = state;
+    return current.isPlaying ||
+        ((current.isPauseBetweenPlays || current.isPauseBetweenSentences) &&
+            !current.isCountdownPaused);
+  }
 
   /// 逐句精听页面累计的有效学习时长，供退出埋点复用。
   Duration get elapsed => _studySessionTimer?.elapsed ?? Duration.zero;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -591,6 +592,68 @@ void main() {
   });
 
   group('ReviewDifficultPractice 新学习统计', () {
+    test('自动连续播放超过空闲超时，学习时长仍持续累计', () {
+      fakeAsync((async) {
+        final playback = _RecordingPlaybackDriver(
+          playbackDelay: const Duration(seconds: 5),
+        );
+        final statistics = _RecordingStudyTimeService();
+        final container = ProviderContainer(
+          overrides: dedupeOverrides([
+            foregroundAudioEngineProvider.overrideWith(
+              () => _ReplayTestAudioEngine(),
+            ),
+            learningSessionProvider.overrideWith(
+              () => _PassiveLearningSession(
+                const LearningSessionState(
+                  learningMode: LearningMode.reviewDifficultPractice,
+                  audioItemId: 'audio-stats',
+                ),
+              ),
+            ),
+            learningProgressProvider.overrideWith(
+              () => _RecordingLearningProgressNotifier(
+                const LearningProgressState(),
+              ),
+            ),
+            analyticsOverride(),
+            ...studyTimeOverrides(
+              studyTimeService: statistics,
+              speechControllerFactory: TestSpeechRecordingController.new,
+            ),
+          ]),
+        );
+        addTearDown(container.dispose);
+        _listenToReviewDifficultPractice(container);
+        final notifier = container.read(
+          reviewDifficultPracticeProvider.notifier,
+        );
+        unawaited(
+          notifier.initialize(
+            createTestSentences(count: 40),
+            // 句间倒计时按真实时间计算，虚拟时间推不动；停顿设为 0 只验证连续播放。
+            settings: const DifficultPracticeSettings(
+              pauseMode: PauseMode.fixed,
+              fixedPauseSeconds: 0,
+            ),
+            playbackDriver: playback,
+          ),
+        );
+        async.flushMicrotasks();
+        unawaited(notifier.startPlaying());
+        // 全程无手势：自动播放与句间停顿都算页面活动，不能在 2 分钟空闲超时后停止计时。
+        async.elapse(const Duration(minutes: 3));
+        unawaited(notifier.disposePlayer());
+        async.flushMicrotasks();
+
+        final total = statistics.sessionDurations.fold(
+          Duration.zero,
+          (sum, record) => sum + record.studyDuration,
+        );
+        expect(total, greaterThanOrEqualTo(const Duration(minutes: 3)));
+      });
+    });
+
     test('完整播放写入输入统计，退出刷写页面学习时长', () async {
       final playback = _RecordingPlaybackDriver();
       final statistics = _RecordingStudyTimeService();

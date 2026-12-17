@@ -2269,6 +2269,12 @@ class FakeStudyTimeService implements StudyTimeService {
   Stream<DateTime> get studySessionRecorded => const Stream<DateTime>.empty();
 
   @override
+  Stream<StudyStage> get studySessionEnded => const Stream<StudyStage>.empty();
+
+  @override
+  void notifySessionEnded(StudyStage stage) {}
+
+  @override
   Future<void> dispose() async {}
 
   @override

@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -273,6 +274,28 @@ class _RecordingLearningProgressNotifier extends TestLearningProgressNotifier {
     );
     state = state.copyWith(progressMap: newMap);
   }
+}
+
+/// 每句按固定时长播完的引擎，用于在虚拟时间里模拟无人操作的自动连续播放。
+class _TimedPlaybackAudioEngine extends TestAudioEngine {
+  _TimedPlaybackAudioEngine(this.sentenceDuration);
+
+  final Duration sentenceDuration;
+  int _playbackSessionId = 0;
+
+  @override
+  int newSession() => ++_playbackSessionId;
+
+  @override
+  bool isActiveSession(int playbackSessionId) =>
+      playbackSessionId == _playbackSessionId;
+
+  @override
+  Future<void> playClipOnce(
+    Sentence sentence,
+    int playbackSessionId, {
+    Duration? startAt,
+  }) => Future<void>.delayed(sentenceDuration);
 }
 
 /// 记录逐句精听统计调用的测试服务，避免测试依赖真实数据库。
@@ -792,6 +815,39 @@ void main() {
         studyTimeService.sentencePlaybacks.single.stage,
         StudyStage.intensiveListen,
       );
+    });
+
+    test('自动连续播放超过空闲超时，学习时长仍持续累计', () {
+      fakeAsync((async) {
+        container = createContainer(
+          audioEngine: _TimedPlaybackAudioEngine(const Duration(seconds: 5)),
+        );
+        final notifier = container.read(intensiveListenPlayerProvider.notifier);
+        unawaited(
+          _initializeWithTestAudio(
+            container,
+            notifier,
+            createTestSentences(count: 40),
+            // 句间倒计时按真实时间计算，虚拟时间推不动；停顿设为 0 只验证连续播放。
+            settings: const IntensiveListenSettings(
+              pauseMode: PauseMode.fixed,
+              fixedPauseSeconds: 0,
+            ),
+          ),
+        );
+        async.flushMicrotasks();
+        unawaited(notifier.startPlaying());
+        // 全程无手势：自动播放与句间停顿都算页面活动，不能在 2 分钟空闲超时后停止计时。
+        async.elapse(const Duration(minutes: 3));
+        unawaited(notifier.disposePlayer());
+        async.flushMicrotasks();
+
+        final total = studyTimeService.sessionDurations.fold(
+          Duration.zero,
+          (sum, record) => sum + record.studyDuration,
+        );
+        expect(total, greaterThanOrEqualTo(const Duration(minutes: 3)));
+      });
     });
 
     test('页面退出刷写逐句精听总学习时长且不写入输入时长', () async {

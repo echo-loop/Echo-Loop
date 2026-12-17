@@ -27,6 +27,8 @@ class StudyTimeService {
   final List<_StudyWriteFailure> _failures = <_StudyWriteFailure>[];
   final StreamController<DateTime> _sessionRecordedController =
       StreamController<DateTime>.broadcast();
+  final StreamController<StudyStage> _sessionEndedController =
+      StreamController<StudyStage>.broadcast();
 
   StudyTimeService(
     this._dao,
@@ -43,8 +45,24 @@ class StudyTimeService {
   Stream<DateTime> get studySessionRecorded =>
       _sessionRecordedController.stream;
 
+  /// 学习任务结束且本次会话记录过时长时发出该阶段。
+  ///
+  /// 学习过程中的时长只写本机，多端同步在任务结束时批量上传，避免学习中频繁请求。
+  Stream<StudyStage> get studySessionEnded => _sessionEndedController.stream;
+
+  /// 由学习会话计时器在会话结束、最后增量落库后调用。
+  void notifySessionEnded(StudyStage stage) {
+    if (_sessionEndedController.isClosed) return;
+    _sessionEndedController.add(stage);
+  }
+
   /// 释放事件流；随 Provider 销毁或数据库切换时调用。
-  Future<void> dispose() => _sessionRecordedController.close();
+  Future<void> dispose() async {
+    await Future.wait([
+      _sessionRecordedController.close(),
+      _sessionEndedController.close(),
+    ]);
+  }
 
   /// 记录一次学习会话的总学习时长和输入时长。
   ///

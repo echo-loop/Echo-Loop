@@ -10,7 +10,8 @@ import 'study_time_service.dart';
 /// 统计一个固定阶段的有效学习会话，并以增量方式定期落库。
 ///
 /// 会话的生命周期由学习页面控制，而不是由播放器控制。播放暂停或结束
-/// 只会停止输入时长；只要页面仍有用户活动，总学习时长仍会继续累计。
+/// 只会停止输入时长；只要页面仍有用户操作或自动进行中的活动（播放、倒计时、
+/// 录音等），总学习时长就继续累计，全部停下超过 [idleTimeout] 才暂停。
 /// 计时器实例一经创建只属于一个 [StudyStage]；阶段切换必须先 dispose
 /// 旧实例再创建新实例。checkpoint 与 stop 共用串行落库操作，失败时
 /// 不推进已持久化游标，下一次 checkpoint 或 stop 会重试同一增量。
@@ -22,6 +23,7 @@ final class StudySessionTimer {
     this.allowBackgroundPlayback = false,
     this.checkpointInterval = const Duration(seconds: 30),
     this.idleTimeout,
+    this.hasOngoingActivity,
     String? logScope,
   }) : _studyTimeService = studyTimeService,
        _stage = stage,
@@ -54,11 +56,20 @@ final class StudySessionTimer {
   final bool allowBackgroundPlayback;
   final Duration checkpointInterval;
   final Duration? idleTimeout;
+
+  /// 页面当前是否仍有自动进行中的活动（播放、倒计时、录音等）。
+  ///
+  /// 自动流程可以全程不需要手势，空闲到期时只要仍在进行就继续计时；
+  /// 由页面控制器按自身状态提供，未提供时只看用户操作与 [setPlaybackActive]。
+  final bool Function()? hasOngoingActivity;
   final Stopwatch _studyStopwatch;
   final Stopwatch _inputStopwatch;
   final String _logScope;
   Timer? _checkpointTimer;
   Timer? _idleTimer;
+
+  /// 最后一次活动时间；空闲时长从这里起算。
+  DateTime? _lastActivityAt;
   Future<void>? _checkpointOperation;
   int _persistedStudyMilliseconds = 0;
   int _persistedInputMilliseconds = 0;
@@ -99,6 +110,10 @@ final class StudySessionTimer {
       return;
     }
     final resumesFromIdle = !_studyActive;
+    _lastActivityAt = clock.now();
+    // 已在计时窗口内时只刷新最后活动时间：页面状态变化可能很频繁，
+    // 不必每次重建空闲定时器，到期时再按最后活动时间顺延。
+    if (!resumesFromIdle && _idleTimer != null) return;
     _studyActive = true;
     _startTiming();
     _scheduleIdleTimeout();
@@ -217,6 +232,10 @@ final class StudySessionTimer {
       'session.stop stage=${_stage.name} '
       'totalMs=${_studyStopwatch.elapsedMilliseconds}',
     );
+    // 只有本次会话确实记录了时长才通知，打开又立即离开的页面不触发同步。
+    if (_persistedStudyMilliseconds > 0 || _persistedInputMilliseconds > 0) {
+      _studyTimeService.notifySessionEnded(_stage);
+    }
   }
 
   /// 停止失败也必须释放生命周期资源。
@@ -316,6 +335,7 @@ final class StudySessionTimer {
       _idleTimer = null;
       return;
     }
+    _lastActivityAt = clock.now();
     _idleTimer?.cancel();
     _idleTimer = Timer(timeout, _onIdleTimeout);
   }
@@ -325,9 +345,18 @@ final class StudySessionTimer {
     if (!_started || _stopped || !_canAccumulateStudyTime) {
       return;
     }
-    if (_playbackActive) {
+    if (_playbackActive || (hasOngoingActivity?.call() ?? false)) {
       _scheduleIdleTimeout();
       return;
+    }
+    final timeout = idleTimeout!;
+    final lastActivityAt = _lastActivityAt;
+    if (lastActivityAt != null) {
+      final sinceLastActivity = clock.now().difference(lastActivityAt);
+      if (sinceLastActivity < timeout) {
+        _idleTimer = Timer(timeout - sinceLastActivity, _onIdleTimeout);
+        return;
+      }
     }
     _studyActive = false;
     _stopTiming();

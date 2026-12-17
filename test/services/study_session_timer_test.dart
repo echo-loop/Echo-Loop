@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +19,11 @@ class _RecordingStudyTimeService extends StudyTimeService {
   final List<Duration> recordedStudy = <Duration>[];
   final List<Duration> recordedInput = <Duration>[];
   final List<StudyStage> recordedStages = <StudyStage>[];
+  final List<StudyStage> endedStages = <StudyStage>[];
   bool failNextRecord = false;
+
+  @override
+  void notifySessionEnded(StudyStage stage) => endedStages.add(stage);
 
   @override
   Future<void> recordSessionDurations({
@@ -72,6 +78,37 @@ void main() {
         expect(service.recordedStages, [StudyStage.savedSentencesReview]);
         timer.dispose();
         async.flushMicrotasks();
+      });
+    });
+  });
+
+  test('学习任务结束且记录过时长时通知一次，未计时的会话不通知', () {
+    fakeAsync((async) {
+      withClock(async.getClock(DateTime(2026, 9, 8)), () {
+        final service = _RecordingStudyTimeService(db);
+        final studied = StudySessionTimer(
+          studyTimeService: service,
+          stage: StudyStage.retell,
+          activityGate: activityGate,
+        );
+        studied.start();
+        async.elapse(const Duration(milliseconds: 1100));
+        studied.stop();
+        async.flushMicrotasks();
+        studied.dispose();
+        async.flushMicrotasks();
+        expect(service.endedStages, [StudyStage.retell]);
+
+        final idle = StudySessionTimer(
+          studyTimeService: service,
+          stage: StudyStage.blindListen,
+          activityGate: activityGate,
+        );
+        idle.stop();
+        async.flushMicrotasks();
+        idle.dispose();
+        async.flushMicrotasks();
+        expect(service.endedStages, [StudyStage.retell]);
       });
     });
   });
@@ -407,6 +444,68 @@ void main() {
         dispose.then((_) => disposeCompleted = true);
         async.flushMicrotasks();
         expect(disposeCompleted, isTrue);
+      });
+    });
+  });
+
+  test('页面仍有自动进行中的活动时不进入空闲，活动结束超过空闲时长后才暂停', () {
+    fakeAsync((async) {
+      withClock(async.getClock(DateTime(2026, 9, 8)), () {
+        final service = _RecordingStudyTimeService(db);
+        var hasOngoingActivity = true;
+        final timer = StudySessionTimer(
+          studyTimeService: service,
+          stage: StudyStage.intensiveListen,
+          activityGate: activityGate,
+          idleTimeout: const Duration(seconds: 2),
+          hasOngoingActivity: () => hasOngoingActivity,
+        );
+
+        timer.start();
+        async.elapse(const Duration(seconds: 10));
+        expect(timer.isRunning, isTrue);
+        expect(timer.elapsed, const Duration(seconds: 10));
+
+        // 自动流程停下（例如进入等待用户）后，从最后一次活动起算空闲时长。
+        hasOngoingActivity = false;
+        timer.markActivity();
+        async.elapse(const Duration(seconds: 3));
+        async.flushMicrotasks();
+        expect(timer.isRunning, isFalse);
+        expect(timer.elapsed, const Duration(seconds: 12));
+
+        unawaited(timer.dispose());
+        async.flushMicrotasks();
+      });
+    });
+  });
+
+  test('空闲时长从最后一次活动起算，连续活动不会提前暂停', () {
+    fakeAsync((async) {
+      withClock(async.getClock(DateTime(2026, 9, 8)), () {
+        final service = _RecordingStudyTimeService(db);
+        final timer = StudySessionTimer(
+          studyTimeService: service,
+          stage: StudyStage.intensiveListen,
+          activityGate: activityGate,
+          idleTimeout: const Duration(seconds: 2),
+        );
+
+        timer.start();
+        for (var i = 0; i < 10; i++) {
+          async.elapse(const Duration(milliseconds: 1500));
+          timer.markActivity();
+        }
+        expect(timer.isRunning, isTrue);
+        async.elapse(const Duration(milliseconds: 1900));
+        expect(timer.isRunning, isTrue);
+        async.elapse(const Duration(milliseconds: 200));
+        async.flushMicrotasks();
+        expect(timer.isRunning, isFalse);
+        expect(timer.elapsed, const Duration(seconds: 17));
+
+        unawaited(timer.dispose());
+        async.flushMicrotasks();
       });
     });
   });

@@ -138,6 +138,8 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       }
     });
 
+    // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
+    listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
       _playback.unbindLockScreen();
       _engine.dispose();
@@ -391,6 +393,7 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       stage: StudyStage.listenAndRepeat,
       activityGate: ref.read(studyActivityGateProvider),
       idleTimeout: const Duration(minutes: 2),
+      hasOngoingActivity: _hasOngoingStudyActivity,
       logScope: 'ListenAndRepeatTimer',
     );
     _studySessionTimer = timer;
@@ -635,6 +638,16 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
 
   /// 标记跟读页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 页面是否仍在自动播放、录音或遍间倒计时；自动流程不需要手势，空闲判断不能截断它。
+  bool _hasOngoingStudyActivity() {
+    if (!ref.mounted) return false;
+    return switch (state.phase) {
+      PlayingPrompt() || Recording() => true,
+      WaitingInterval(:final isPaused) => !isPaused,
+      _ => false,
+    };
+  }
 
   /// 暂停完成弹窗期间的页面计时，不影响跟读流程状态。
   void pauseStudySession() => _studySessionTimer?.pause();

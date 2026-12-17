@@ -263,6 +263,8 @@ class RetellPlayer extends _$RetellPlayer {
     final lifecycleListener = AppLifecycleListener(
       onStateChange: _handleAppLifecycleChange,
     );
+    // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
+    listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
       _initializationGeneration += 1;
       lifecycleListener.dispose();
@@ -429,6 +431,7 @@ class RetellPlayer extends _$RetellPlayer {
       stage: StudyStage.retell,
       activityGate: ref.read(studyActivityGateProvider),
       idleTimeout: const Duration(minutes: 2),
+      hasOngoingActivity: _hasOngoingStudyActivity,
       logScope: 'RetellTimer',
     );
     _studySessionTimer = timer;
@@ -1023,6 +1026,16 @@ class RetellPlayer extends _$RetellPlayer {
 
   /// 标记复述页面仍有用户活动，使页面级学习计时器恢复计时。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 页面是否仍在自动播放、复述倒计时或录音；自动流程不需要手势，空闲判断不能截断它。
+  bool _hasOngoingStudyActivity() {
+    if (!ref.mounted) return false;
+    final current = state;
+    return current.isPlaying ||
+        (current.isRetellCountdown && !current.isCountdownPaused) ||
+        ref.read(retellRecordingControllerProvider).phase !=
+            RetellRecordingPhase.idle;
+  }
 
   /// 暂停完成弹窗期间的页面学习计时。
   void pauseStudySession() => _studySessionTimer?.pause();

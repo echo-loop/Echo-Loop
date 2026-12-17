@@ -283,6 +283,8 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     // 监听录音状态变化 → 桥接到跟读引擎
     ref.listen(speechRecordingControllerProvider, _onRecordingStateChanged);
 
+    // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
+    listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
       unawaited(_disposePlayerOnProviderDispose());
     });
@@ -361,6 +363,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       stage: StudyStage.reviewDifficultPractice,
       activityGate: ref.read(studyActivityGateProvider),
       idleTimeout: const Duration(minutes: 2),
+      hasOngoingActivity: _hasOngoingStudyActivity,
       logScope: 'ReviewDifficultPracticeTimer',
     );
     _studySessionTimer = timer;
@@ -374,6 +377,21 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
 
   /// 标记页面上的用户活动，供 [StudyActivityDetector] 调用。
   void markStudyActivity() => _studySessionTimer?.markActivity();
+
+  /// 页面是否仍在自动播放、倒计时或录音；自动流程不需要手势，空闲判断不能截断它。
+  bool _hasOngoingStudyActivity() {
+    if (!ref.mounted) return false;
+    final current = state;
+    final isCountingDown =
+        current.isPauseBetweenPlays ||
+        current.isPauseBetweenSentences ||
+        current.isPostEvalCountdown;
+    final recordingPhase = ref.read(speechRecordingControllerProvider).phase;
+    return current.isPlaying ||
+        (isCountingDown && !current.isCountdownPaused) ||
+        recordingPhase == SpeechRecordingPhase.awaitingSpeech ||
+        recordingPhase == SpeechRecordingPhase.speaking;
+  }
 
   /// 暂停完成弹窗期间的页面学习计时。
   void pauseStudySession() => _studySessionTimer?.pause();
