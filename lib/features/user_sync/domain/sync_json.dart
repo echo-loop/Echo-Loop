@@ -36,12 +36,13 @@ String syncString(Object? value, {int? maxLength}) {
   return value;
 }
 
-const maxPodcastKeyBytes = 2048;
+const maxNaturalKeyBytes = 2048;
 
-/// 按 UTF-8 字节限制键长（上限 [maxPodcastKeyBytes]）的实体：播客订阅与学习进度实体
+/// 按 UTF-8 字节限制键长（上限 [maxNaturalKeyBytes]）的实体：播客与网盘订阅、学习进度实体
 /// （契约 §2.3）。收藏复习的键由收藏键加前缀组成，可能超过旧实体的 256 字符上限。
 const _byteLimitedKeyEntityTypes = {
   'podcast_subscription',
+  'cloud_drive_subscription',
   'favorite_review',
   'study_time_day',
   'study_time_stage_day',
@@ -52,7 +53,7 @@ String syncNaturalKey(Object? value, String entityType) {
     return syncString(value, maxLength: 256);
   }
   final key = syncString(value);
-  if (utf8.encode(key).length > maxPodcastKeyBytes) {
+  if (utf8.encode(key).length > maxNaturalKeyBytes) {
     throw const FormatException('同步自然键超出协议范围');
   }
   return key;

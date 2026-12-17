@@ -2126,9 +2126,67 @@
   "userSyncStart": "开始同步",
   "userSyncLater": "稍后",
   "userSyncFailed": "同步失败，请重试；若提示版本不兼容，请更新应用",
-  "userSyncSignOutWarning": "退出登录会清除本机的收藏（含回收站）、学习统计、查词历史，以及社区合集和播客订阅；其中收藏、复习进度、学习时长、订阅和对应材料的学习进度会在下次登录时从云端重新同步。本地合集及其材料会保留。查词历史以及学习统计中的词数、打卡记录不上云，退出后无法恢复。",
-  "userSyncBeforeSignOut": "退出前处理待同步修改",
-  "userSyncSignOutAfterSync": "同步后退出",
-  "userSyncDiscardSignOut": "放弃修改并退出",
-  "userSyncCollectionPending": "共享合集（资料待补全）"
+  "userSyncCollectionPending": "共享合集（资料待补全）",
+  "userSyncSettingsTitle": "多端同步",
+  "userSyncSettingsOn": "已开启",
+  "userSyncSettingsOff": "未开启",
+  "userSyncMasterSwitchTitle": "开启多端同步",
+  "userSyncMasterSwitchSubtitle": "在登录同一账号的设备间同步学习数据",
+  "userSyncMembersOnlySubtitle": "会员功能，开通后可在多台设备间同步",
+  "userSyncMembersOnlyTitle": "多端同步是会员功能",
+  "userSyncMembersOnlyMessage": "开通会员后，即可在多台设备间同步订阅、收藏、学习进度和学习时长。",
+  "userSyncViewMembership": "了解会员",
+  "userSyncSignInRequiredTitle": "登录后开启同步",
+  "userSyncSignInRequiredMessage": "多端同步需要登录账号。",
+  "userSyncMembershipPaused": "会员已到期，同步已暂停。续费后自动恢复。",
+  "userSyncContentSection": "同步内容",
+  "userSyncCategoryCollections": "订阅的合集",
+  "userSyncCategoryCollectionsSubtitle": "社区共享合集、播客和网盘合集",
+  "userSyncCategoryFavorites": "收藏",
+  "userSyncCategoryFavoritesSubtitle": "句子、单词、意群及其复习进度",
+  "userSyncCategoryLearningProgress": "学习进度",
+  "userSyncCategoryLearningProgressSubtitle": "共享合集与播客材料的学习进度和播放位置",
+  "userSyncCategoryStudyTime": "学习时长",
+  "userSyncCategoryStudyTimeSubtitle": "每日学习时长与学习词数",
+  "userSyncContentFooter": "本地合集和导入的音频只保存在本机。关闭某项后不再同步该项，本机数据保留；重新开启时与云端合并。",
+  "userSyncStatusSection": "同步状态",
+  "userSyncNeverSynced": "尚未同步",
+  "userSyncNow": "立即同步",
+  "userSyncSyncingNow": "正在同步…",
+  "userSyncRetrying": "同步暂时失败，将自动重试",
+  "userSyncSignInExpired": "登录已失效，请重新登录",
+  "userSyncSignOutPendingMessage": "部分学习数据尚未同步至云端。建议同步完成后再退出登录。",
+  "userSyncSyncAndSignOut": "同步并退出",
+  "userSyncSignOutDirectly": "直接退出",
+  "userSyncSignOutSyncFailed": "同步未完成，请检查网络后重试",
+  "authWelcomeBackTitle": "欢迎回来",
+  "authWelcomeBackSubtitle": "登录账号，继续你的英语学习",
+  "authLastSignedInAccount": "上次登录的账号",
+  "authContinueSignIn": "继续登录",
+  "authUseAnotherAccount": "使用其他账号登录",
+  "authSwitchAccountTitle": "使用其他账号登录",
+  "authSwitchAccountMessage": "登录其他账号会清空本机的所有学习数据（合集、音频、收藏和学习记录等），恢复到刚安装时的状态，且无法撤销。尚未同步到云端的数据将会丢失。",
+  "authSwitchAccountConfirm": "继续",
+  "authAccountMismatchTitle": "切换账号",
+  "authAccountMismatchMessage": "当前登录的账号与上次登录的账号（{account}）不同。继续使用该账号将清空本机的所有学习数据，恢复到刚安装时的状态，且无法撤销。",
+  "@authAccountMismatchMessage": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "authAccountMismatchConfirm": "清空并继续",
+  "authAccountMismatchCancel": "取消登录",
+  "authResettingLocalData": "正在清空本机数据…",
+  "authResetLocalDataDone": "已切换账号，本机数据已清空",
+  "authResetLocalDataFailed": "清空本机数据失败，已退出新账号，请重试",
+  "userSyncLastSynced": "上次同步：{time}",
+  "@userSyncLastSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

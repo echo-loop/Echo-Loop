@@ -321,6 +321,11 @@ class SyncRepository {
             ))
             .getSingleOrNull();
     if (previous != null && previous.serverVersion >= record.serverVersion) {
+      _log(
+        '权威记录版本检查 event=record_version_check entityType=${record.entityType} '
+        'incomingVersion=${record.serverVersion} currentVersion=${previous.serverVersion} '
+        'decision=ignored deleted=${record.deleted}',
+      );
       return false;
     }
     await _db
@@ -336,6 +341,11 @@ class SyncRepository {
             deleted: record.deleted,
           ),
         );
+    _log(
+      '权威记录版本检查 event=record_version_check entityType=${record.entityType} '
+      'incomingVersion=${record.serverVersion} currentVersion=${previous?.serverVersion} '
+      'decision=applied deleted=${record.deleted}',
+    );
     return true;
   });
 
@@ -366,6 +376,10 @@ class SyncRepository {
 
   /// 业务投影与 Cursor、水位共用事务；会话守卫在提交之前再次检查。
   ///
+  /// [replacedEntityTypes] 非 null 表示本页是这些实体的完整快照（Bootstrap）：只替换
+  /// 这些实体的基线，快照中没有的记录按已删除保留版本；其它实体（未声明拉取的关闭
+  /// 类别）的基线不受影响。null 表示增量 Pull。
+  ///
   /// [appliedMutations] 是本页中由本机操作产生的变更（Mutation ID → 权威记录），
   /// 用于恢复响应丢失操作的准确结果；[onIntentFailed] 在本机意图确定未生效时、
   /// 业务投影之前调用，由 Handler 决定如何保留本机资料。
@@ -375,7 +389,7 @@ class SyncRepository {
     required int cursor,
     required int? serverLastMutationId,
     required int? acknowledgedMutationId,
-    required bool replaceBaseline,
+    required Set<String>? replacedEntityTypes,
     required Map<int, SyncAuthoritativeRecord> appliedMutations,
     required bool Function(SyncAuthoritativeRecord?, SyncMutation)
     matchesIntent,
@@ -390,7 +404,7 @@ class SyncRepository {
     if (!isCurrent()) throw StateError('同步会话已失效');
     final client = await requireClient(scope);
     syncInteger(cursor);
-    if (!replaceBaseline && cursor < client.pullCursor) {
+    if (replacedEntityTypes == null && cursor < client.pullCursor) {
       throw StateError('同步 Cursor 不允许倒退');
     }
     final committed = serverLastMutationId ?? client.committedMutationId;
@@ -423,8 +437,11 @@ class SyncRepository {
         newlyCommitted.any((entry) => entry.firstSentAt == null)) {
       throw const SyncIdentityException('服务端确认了缺失或未发送的操作');
     }
-    if (replaceBaseline) {
-      final previous = await authoritativeRecords(scope);
+    if (replacedEntityTypes != null) {
+      final previous = await authoritativeRecords(
+        scope,
+        entityTypes: replacedEntityTypes,
+      );
       final replacement = <(String, String), SyncAuthoritativeRecord>{
         for (final record in previous)
           (record.entityType, record.naturalKey): SyncAuthoritativeRecord(
@@ -444,9 +461,12 @@ class SyncRepository {
         }
       }
       records = replacement.values.toList();
-      await (_db.delete(
-        _db.syncAuthoritativeRecords,
-      )..where((row) => row.userId.equals(scope.userId))).go();
+      await (_db.delete(_db.syncAuthoritativeRecords)..where(
+            (row) =>
+                row.userId.equals(scope.userId) &
+                row.entityType.isIn(replacedEntityTypes),
+          ))
+          .go();
     }
     for (final record in records) {
       await saveAuthoritativeRecord(scope, record);
@@ -494,7 +514,11 @@ class SyncRepository {
             ),
           );
       _log(
-        '响应丢失的操作已对账 event=reconciled mutationId=${entry.mutation.mutationId} outcome=${resolution.name}',
+        '响应丢失的操作已对账 event=reconciled '
+        'mutationId=${entry.mutation.mutationId} '
+        'entityType=${entry.mutation.entityType} action=${entry.mutation.action} '
+        'baseVersion=${entry.mutation.baseVersion} '
+        'observedVersion=${matching?.serverVersion} outcome=${resolution.name}',
       );
       if (resolution == SyncReconciliation.intentNotPresent) {
         await onIntentFailed(

@@ -4,7 +4,9 @@ import 'package:echo_loop/database/app_database.dart'
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_schedule.dart';
 import 'package:echo_loop/features/user_sync/domain/favorite_review_sync_model.dart';
+import 'package:echo_loop/features/user_sync/domain/favorite_sync_model.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
+import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'memory_sync_server.dart';
@@ -206,6 +208,42 @@ void favoriteReviewSyncScenarios() {
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
     });
 
+    test('A 取消订阅合集：随音频删除的收藏句同步删除，B 移除收藏，音频再到达也不恢复', () async {
+      const collectionRemoteId = '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e';
+      final a = await device('A');
+      await a.addCommunityCollection('collection-a', collectionRemoteId);
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+
+      final mark = logs.mark;
+      await a.service.unsubscribe('collection-a');
+      // 收藏句随音频级联删除，删除前已入队云端删除。
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      logs.expectInOrder([
+        ('favorite_audio_removal_enqueued', {'audios': '1', 'deletes': '1'}),
+      ], from: mark);
+      await a.sync();
+      expect(server.dataOf('favorite_sentence', _sentence), isNull);
+      expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNull);
+      expect(await a.pendingCount(), 0);
+
+      await b.sync();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(
+        (await b.scheduleOf(b.sentenceSubject(_sentence)))!.status,
+        MemoryScheduleStatus.archived,
+      );
+
+      // A 重新订阅、音频再次到达：云端已无该收藏，不会被待挂载补投影复活。
+      await a.addAudio();
+      await a.sync();
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+    });
+
     test('收藏尚未到达时复习进度待挂载，音频到达后随收藏补投影', () async {
       final a = await device('A');
       await a.start();
@@ -369,7 +407,108 @@ void favoriteReviewSyncScenarios() {
       expect(logs.count('entity_bootstrap', from: mark), 1);
     });
 
-    test('退出登录清空收藏复习状态，不生成云端删除', () async {
+    test('计划残留已关闭的收藏实体：会话建立时移出计划，新收藏与对账都只留本机，重新开启后补传', () async {
+      const second = '5b6f0c1a-2d3e-4f5a-8b9c-0d1e2f3a4b5c';
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+
+      // 早于类别开关的旧计划包含全部实体，设置却只开启合集：重启时不经过 setCategories。
+      a.categories = {UserSyncCategory.collections};
+      final mark = logs.mark;
+      await a.restartService();
+      await a.start();
+      logs.expectInOrder([
+        ('entities_excluded', {'count': '4'}),
+        ('session_start', {}),
+      ], from: mark);
+      final client = await a.repository.getOrCreateClient('user-a');
+      expect(
+        InitialSyncPlan.decode(client.initialSyncPlanJson!).entityTypes,
+        isNot(contains(favoriteSentenceEntityType)),
+      );
+
+      await a.favoriteSentence(second);
+      expect(await a.pendingCount(), 0);
+      // 重启后的会话对账同样不能上传关闭类别的本机数据。
+      await a.restartService();
+      await a.start();
+      await a.sync();
+      expect(await a.pendingCount(), 0);
+      expect(server.dataOf(favoriteSentenceEntityType, second), isNull);
+
+      a.categories = UserSyncCategory.values.toSet();
+      await a.restartService();
+      await a.start();
+      await a.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, second), isNotNull);
+      expect(await a.pendingCount(), 0);
+    });
+
+    test('重新开启收藏同步只补拉收藏实体，其它类别的基线与 Cursor 不受影响', () async {
+      const collection = '0d6f3c2a-8b1e-4c5d-9a7f-2e3b4c5d6e7f';
+      const second = '5b6f0c1a-2d3e-4f5a-8b9c-0d1e2f3a4b5c';
+      server.applyRemote(collection, subscribe: true);
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+
+      a.categories = {UserSyncCategory.collections};
+      await a.restartService();
+      await a.start();
+      // 关闭期间其它设备新增收藏，A 的共享 Cursor 越过这条变化。
+      final b = await device('B');
+      await b.start();
+      await b.favoriteSentence(second);
+      await b.sync();
+      await a.sync();
+      final scope = (await a.repository.getOrCreateClient('user-a')).scope;
+      Future<(int, bool)> baselineOf(String entityType, String key) async {
+        final record = (await a.repository.authoritativeRecords(scope))
+            .singleWhere(
+              (record) =>
+                  record.entityType == entityType && record.naturalKey == key,
+            );
+        return (record.serverVersion, record.deleted);
+      }
+
+      final collectionBaseline = await baselineOf(
+        'collection_subscription',
+        collection,
+      );
+      final cursor = (await a.repository.requireClient(scope)).pullCursor;
+      final bootstraps = server.bootstrapEntityTypes.length;
+      final pushes = server.sent.length;
+
+      a.categories = UserSyncCategory.values.toSet();
+      await a.restartService();
+      await a.start();
+      await a.sync();
+
+      expect(server.bootstrapEntityTypes.sublist(bootstraps), [
+        UserSyncCategory.favorites.entityTypes,
+      ]);
+      expect(
+        (await a.repository.requireClient(scope)).pullCursor,
+        greaterThanOrEqualTo(cursor),
+      );
+      expect(
+        await baselineOf('collection_subscription', collection),
+        collectionBaseline,
+      );
+      expect(
+        (await baselineOf(favoriteSentenceEntityType, second)).$2,
+        isFalse,
+      );
+      expect(await a.scheduleOf(a.sentenceSubject(second)), isNotNull);
+      expect(server.sent.length, pushes);
+      expect(await a.pendingCount(), 0);
+    });
+
+    test('退出登录只清凭证，保留收藏复习状态，不生成云端删除', () async {
       final a = await device('A');
       await a.start();
       final subject = await a.favoriteSentence(_sentence);
@@ -377,19 +516,15 @@ void favoriteReviewSyncScenarios() {
       await a.sync();
       final pushes = server.sent.length;
 
-      expect(
-        await a.database.select(a.database.memoryReviewEvents).get(),
-        hasLength(1),
-      );
       await a.service.signOut(
-        discardPending: false,
+        syncFirst: false,
         signOut: () async => a.userId = null,
       );
 
-      expect(await a.scheduleOf(subject), isNull);
+      expect(await a.scheduleOf(subject), isNotNull);
       expect(
         await a.database.select(a.database.memoryReviewEvents).get(),
-        isEmpty,
+        hasLength(1),
       );
       expect(server.sent.length, pushes);
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNotNull);

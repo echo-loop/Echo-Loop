@@ -7,7 +7,6 @@ import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
-import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
@@ -42,7 +41,6 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
     final server = MemoryServer()..version = hasCloudHistory ? 3 : 0;
     final service = UserSyncService(
       repository: repository,
-      accountStudyData: AccountStudyDataCleaner(database: database),
       collections: collections,
       createRemote: (_) => server,
       currentUserId: () => 'user-a',

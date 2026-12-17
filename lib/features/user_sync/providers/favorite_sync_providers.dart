@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../database/providers.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
-import '../../remote_config/remote_config.dart';
-import '../../remote_config/remote_config_providers.dart';
+import 'user_sync_settings_providers.dart';
 import '../application/favorite_review_sync.dart';
 import '../application/favorite_sync_outbox.dart';
 import '../data/favorite_review_sync_repository.dart';
@@ -18,14 +17,13 @@ final favoriteSyncRepositoryProvider = Provider<FavoriteSyncRepository>((ref) {
 
 /// 收藏本机变化的出站入口。生命周期 provider 只依赖本文件，不依赖同步服务的启动流程。
 final favoriteSyncOutboxProvider = Provider<FavoriteSyncOutbox>((ref) {
-  final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
   return FavoriteSyncOutbox(
     repository: SyncRepository(database: ref.watch(appDatabaseProvider)),
     favorites: ref.watch(favoriteSyncRepositoryProvider),
     activeUserId: () => ref.read(supabaseSdkReadyProvider)
         ? ref.read(supabaseAuthClientProvider).currentUser?.id
         : null,
-    isSyncEnabled: () => ref.read(enabledFlag),
+    isSyncEnabled: () => ref.read(userSyncRunEnabledProvider),
   );
 });
 
@@ -42,13 +40,12 @@ final favoriteReviewSyncRepositoryProvider =
 final favoriteReviewSyncOutboxProvider = Provider<FavoriteReviewSyncOutbox>((
   ref,
 ) {
-  final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
   return FavoriteReviewSyncOutbox(
     repository: SyncRepository(database: ref.watch(appDatabaseProvider)),
     reviews: ref.watch(favoriteReviewSyncRepositoryProvider),
     activeUserId: () => ref.read(supabaseSdkReadyProvider)
         ? ref.read(supabaseAuthClientProvider).currentUser?.id
         : null,
-    isSyncEnabled: () => ref.read(enabledFlag),
+    isSyncEnabled: () => ref.read(userSyncRunEnabledProvider),
   );
 });

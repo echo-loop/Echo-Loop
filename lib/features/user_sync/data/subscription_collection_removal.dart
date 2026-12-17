@@ -60,6 +60,25 @@ class SubscriptionCollectionRemoval {
     await cleanupRemovedFiles();
   }
 
+  /// 移除合集时会被删除的音频：只属于本合集、不被其它合集引用的音频。
+  ///
+  /// 本机发起的取消订阅在删除前据此入队收藏句的云端删除（收藏句随音频级联删除）。
+  Future<Set<String>> audioIdsRemovedWith(String localCollectionId) async {
+    final audioIds = (await _db.collectionDao.getAudioIds(localCollectionId))
+        .toSet();
+    if (audioIds.isEmpty) return const {};
+    final sharedAudioIds = {
+      for (final row in await (_db.select(_db.collectionAudioItems)..where(
+            (row) =>
+                row.audioItemId.isIn(audioIds) &
+                row.collectionId.equals(localCollectionId).not(),
+          ))
+          .get())
+        row.audioItemId,
+    };
+    return audioIds.difference(sharedAudioIds);
+  }
+
   /// 在一个事务内移除合集。素材按批量语句处理：先解除本合集的全部关联，再一次性清理
   /// 不再被任何合集引用的素材及其学习数据，避免逐条查询和删除造成大量数据库往返。
   Future<void> removeDatabase(String localCollectionId) async {
@@ -67,15 +86,10 @@ class SubscriptionCollectionRemoval {
     await _db.transaction(() async {
       final audioIds = (await _db.collectionDao.getAudioIds(localCollectionId))
           .toSet();
+      final orphanIds = await audioIdsRemovedWith(localCollectionId);
       await _db.collectionDao.removeAudios(localCollectionId, audioIds);
       if (audioIds.isNotEmpty) {
-        final stillLinked = {
-          for (final row in await (_db.select(
-            _db.collectionAudioItems,
-          )..where((row) => row.audioItemId.isIn(audioIds))).get())
-            row.audioItemId,
-        };
-        final orphanIds = audioIds.difference(stillLinked);
+        final stillLinked = audioIds.difference(orphanIds);
         AppLogger.log(
           'SubscriptionCollectionRemoval',
           '已确定订阅合集音频删除范围 event=collection_audio_removal_planned '

@@ -13,14 +13,12 @@ import '../../../providers/study_stats_provider.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
+import '../../local_account/providers/local_account_providers.dart';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/data/community_sync_service.dart';
-import '../../remote_config/remote_config.dart';
-import '../../remote_config/remote_config_providers.dart';
 import '../application/favorite_schedule_sync.dart';
 import '../application/sync_manager.dart';
-import '../data/account_study_data_cleaner.dart';
 import 'audio_progress_sync_providers.dart';
 import '../../../providers/learning_progress_provider.dart';
 import 'favorite_sync_providers.dart';
@@ -28,16 +26,26 @@ import 'study_time_sync_providers.dart';
 import '../application/user_sync_service.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
+import '../data/cloud_drive_subscription_repository.dart';
 import '../data/podcast_subscription_repository.dart';
 import '../data/subscription_collection_removal.dart';
+import '../domain/user_sync_settings.dart';
+import 'user_sync_settings_providers.dart';
 import '../../memory_scheduler/providers/memory_scheduler_providers.dart';
 import '../../podcast/podcast_repository.dart';
+import '../../cloud_drive/cloud_subscriptions.dart';
 
 final userSyncServiceProvider = Provider<UserSyncService>((ref) {
   final database = ref.watch(appDatabaseProvider);
-  String? currentUserId() => ref.mounted && ref.read(supabaseSdkReadyProvider)
-      ? ref.read(supabaseAuthClientProvider).currentUser?.id
-      : null;
+  // 只有本机数据归属的账号才视为同步账号；登录其它账号、等待确认清空本机数据期间不同步。
+  String? currentUserId() {
+    if (!ref.mounted || !ref.read(supabaseSdkReadyProvider)) return null;
+    final userId = ref.read(supabaseAuthClientProvider).currentUser?.id;
+    return userId != null &&
+            ref.read(localAccountProvider).owner?.userId == userId
+        ? userId
+        : null;
+  }
   Future<void> refreshLocal() async {
     if (!ref.mounted) return;
     await Future.wait([
@@ -53,13 +61,12 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     ref.invalidate(dailyStudyTimeProvider);
   }
 
-  final enabledFlag = remoteFeatureEnabledProvider(RemoteFeature.userSync);
   final repository = SyncRepository(database: database);
   final service = UserSyncService(
     audioProgress: ref.watch(audioProgressSyncProvider),
-    enabled: ref.read(enabledFlag),
+    enabled: ref.read(userSyncRunEnabledProvider),
+    categories: ref.read(userSyncSettingsProvider).categories,
     repository: repository,
-    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: ref.watch(communityCollectionRepositoryProvider),
     podcasts: PodcastSubscriptionRepository(
       database,
@@ -92,6 +99,14 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       }
 
       await Future.wait([refreshNext(), refreshNext()]);
+    },
+    cloudDrives: CloudDriveSubscriptionRepository(
+      database,
+      ref.watch(subscriptionCollectionRemovalProvider),
+    ),
+    refreshCloudDrives: () async {
+      if (!ref.mounted) return;
+      await ref.read(cloudSubscriptionsProvider).refreshPending();
     },
     favorites: ref.watch(favoriteSyncRepositoryProvider),
     favoriteOutbox: ref.watch(favoriteSyncOutboxProvider),
@@ -128,9 +143,13 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       if (outcome is CommunitySyncCompleted) await refreshLocal();
     },
   );
-  ref.listen<bool>(enabledFlag, (_, enabled) {
+  ref.listen<bool>(userSyncRunEnabledProvider, (_, enabled) {
     unawaited(service.setEnabled(enabled));
   });
+  ref.listen<Set<UserSyncCategory>>(
+    userSyncSettingsProvider.select((settings) => settings.categories),
+    (_, categories) => unawaited(service.setCategories(categories)),
+  );
   final connectivity = Connectivity().onConnectivityChanged.listen(
     (_) {
       unawaited(service.requestSync(reason: 'network'));

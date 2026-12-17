@@ -14,6 +14,10 @@ import '../../../l10n/app_localizations.dart';
 import '../../../router/app_router.dart';
 import '../../../services/app_logger.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/dialogs/confirm_dialog.dart';
+import '../../local_account/domain/last_signed_in_account.dart';
+import '../../local_account/providers/local_account_providers.dart';
+import '../auth_display_provider.dart';
 import '../auth_form_utils.dart';
 import '../google_services_availability.dart';
 import '../providers/auth_providers.dart';
@@ -41,6 +45,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   static const int _passwordEntryTapTarget = 5;
 
   bool _isBusy = false;
+
+  /// 有上次登录账号时默认显示快捷登录；用户改用其它方式后显示全部登录方式。
+  bool _showAllMethods = false;
   bool? _isAppleSignInAvailable;
   bool? _isGoogleSignInAvailable;
   int _logoTapCount = 0;
@@ -292,11 +299,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _finishAuthAttempt(result);
   }
 
-  Future<void> _openEmailSignIn() async {
+  Future<void> _openEmailSignIn({String? initialEmail}) async {
     _trackLoginMethod('email');
-    final result = await context.push<AuthAttemptResult>(AppRoutes.emailSignIn);
+    final result = await context.push<AuthAttemptResult>(
+      AppRoutes.emailSignIn,
+      extra: initialEmail,
+    );
     if (!mounted || result == null) return;
     _finishAuthAttempt(result);
+  }
+
+  /// 用上次的登录方式继续登录同一账号；当前设备不支持该方式时展开全部登录方式。
+  /// 第三方登录可能选到另一个账号，登录后由账号切换确认兜底。
+  Future<void> _continueWithLastAccount(LastSignedInAccount account) async {
+    AppLogger.log(
+      'AuthQuickLogin',
+      '继续登录上次账号 event=quick_login method=${account.method.name}',
+    );
+    final email = account.email;
+    switch (account.method) {
+      case AuthDisplayProvider.apple when _isAppleSignInSupported:
+        await _signInWithApple();
+      case AuthDisplayProvider.google when _isGoogleSignInSupported:
+        await _signInWithGoogle();
+      case AuthDisplayProvider.email when email != null && email.isNotEmpty:
+        await _openEmailSignIn(initialEmail: email);
+      default:
+        setState(() => _showAllMethods = true);
+    }
+  }
+
+  /// 使用其它账号登录会清空本机数据，先确认；确认后登录成功即清空，不再二次确认。
+  Future<void> _useAnotherAccount() async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: l10n.authSwitchAccountTitle,
+      message: l10n.authSwitchAccountMessage,
+      isDestructive: true,
+      confirmLabel: l10n.authSwitchAccountConfirm,
+      cancelLabel: l10n.cancel,
+    );
+    if (confirmed != true || !mounted) return;
+    ref.read(localAccountProvider.notifier).confirmSwitch();
+    setState(() => _showAllMethods = true);
   }
 
   /// 仅记录用户选择的认证入口，不采集认证结果或表单操作。
@@ -318,6 +364,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final lastAccount = ref.watch(
+      localAccountProvider.select((state) => state.owner),
+    );
+    if (lastAccount != null && !_showAllMethods) {
+      return AuthScaffold(
+        title: l10n.authWelcomeBackTitle,
+        subtitle: l10n.authWelcomeBackSubtitle,
+        showPolicyNotice: true,
+        onTermsTap: () => _openPolicy('/terms'),
+        onPrivacyTap: () => _openPolicy('/privacy'),
+        onBack: () => _goBack(context),
+        onLogoTap: _handleLogoTap,
+        child: _LastAccountSignIn(
+          account: lastAccount,
+          isBusy: _isBusy,
+          onContinue: () => _continueWithLastAccount(lastAccount),
+          onUseAnotherAccount: _useAnotherAccount,
+        ),
+      );
+    }
 
     return AuthScaffold(
       title: l10n.authSignInTitle,
@@ -380,6 +446,123 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 快捷登录：展示上次登录的账号，继续登录或改用其它账号。
+class _LastAccountSignIn extends StatelessWidget {
+  const _LastAccountSignIn({
+    required this.account,
+    required this.isBusy,
+    required this.onContinue,
+    required this.onUseAnotherAccount,
+  });
+
+  final LastSignedInAccount account;
+  final bool isBusy;
+  final VoidCallback onContinue;
+  final VoidCallback onUseAnotherAccount;
+
+  String _accountLabel(AppLocalizations l10n) {
+    final email = account.email;
+    if (email != null && email.isNotEmpty) return maskAccountEmail(email);
+    return switch (account.method) {
+      AuthDisplayProvider.apple => l10n.authAppleAccount,
+      AuthDisplayProvider.google => l10n.authGoogleAccount,
+      _ => l10n.account,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: isBusy ? null : onContinue,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.s,
+                vertical: AppSpacing.m,
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    child: Icon(
+                      Icons.person_outline_rounded,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _accountLabel(l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.authLastSignedInAccount,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: colorScheme.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.l),
+        FilledButton(
+          onPressed: isBusy ? null : onContinue,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(56),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          child: isBusy
+              ? SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colorScheme.onPrimary,
+                  ),
+                )
+              : Text(
+                  l10n.authContinueSignIn,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colorScheme.onPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        TextButton(
+          onPressed: isBusy ? null : onUseAnotherAccount,
+          child: Text(l10n.authUseAnotherAccount),
+        ),
+      ],
     );
   }
 }

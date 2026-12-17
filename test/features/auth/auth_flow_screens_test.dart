@@ -7,6 +7,7 @@ import 'package:echo_loop/features/account_usage/providers/account_usage_provide
 import 'package:echo_loop/features/account_usage/screens/account_usage_screen.dart';
 import 'package:echo_loop/features/auth/screens/email_sign_in_screen.dart';
 import 'package:echo_loop/features/auth/screens/login_screen.dart';
+import 'package:echo_loop/features/auth/auth_display_provider.dart';
 import 'package:echo_loop/features/auth/screens/account_screen.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';

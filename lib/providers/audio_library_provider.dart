@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/app_database.dart' as db;
 import '../database/providers.dart';
+import '../features/user_sync/providers/favorite_sync_providers.dart';
 import '../models/audio_item.dart';
 import '../services/app_logger.dart';
 import '../utils/audio_content_check.dart';
@@ -271,7 +272,14 @@ class AudioLibrary extends _$AudioLibrary {
     );
 
     final stopwatch = Stopwatch()..start();
-    await ref.read(audioItemDaoProvider).hardDeleteManyWithLearningCleanup(ids);
+    // 收藏句随音频级联删除，先在同一事务内入队其云端删除（社区、播客音频的收藏）。
+    final outbox = ref.read(favoriteSyncOutboxProvider);
+    await ref.read(appDatabaseProvider).transaction(() async {
+      await outbox.sentencesRemovedWithAudios(ids);
+      await ref
+          .read(audioItemDaoProvider)
+          .hardDeleteManyWithLearningCleanup(ids);
+    });
     AppLogger.log(
       'AudioLib',
       '音频删除已提交 event=audio_removal_committed '

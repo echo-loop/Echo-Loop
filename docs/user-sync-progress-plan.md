@@ -97,7 +97,7 @@
 
 ### 4.2 本地评分记录
 
-评分明细仅在本机用于统计与幂等检查。退出登录时随账号调度清理，重新登录只能恢复调度快照。
+评分明细仅在本机用于统计与幂等检查。退出登录时保留；清空本机数据（登录其它账号）后，重新登录只能恢复调度快照。
 
 ### 4.3 study_time_day（拥有者行）
 
@@ -160,7 +160,7 @@
 - 写入只更新本机拥有者行，合计由同一事务重算。
 - 同步身份创建时，把 `local` 拥有者行改名为新设备标识，并入队上传。
 - 身份重置（设备标识更换）后，旧拥有者行保留在本机，不再上传新增；新增写入记入新拥有者。
-- 退出登录清空学习统计时，清空全部拥有者行；重新登录后由云端重新下发。
+- 退出登录保留学习统计与拥有者行；清空本机数据（登录其它账号）后由云端重新下发。
 - 每日目标打卡字段不参与合计，保持本机行为。
 - 客户端实现细化（阶段 2）：
   - 本机拥有者行的总量行阶段为空串，阶段行取 `StudyStage` 枚举名；日期与每日表的日期编码一致。时长写入更新总量与阶段行；词数写入只更新总量行。
@@ -181,7 +181,7 @@
 
 ### 5.6 退出登录与账号切换
 
-- 明确退出：清空本机学习统计（含拥有者行）、音频进度、断点、阶段完成记录、收藏复习状态。与收藏一致，不生成云端删除。
+- 明确退出：只清除凭证，学习统计、音频进度、断点、阶段完成记录与收藏复习状态保留在本机，不生成云端删除；同一账号再次登录后继续同步。登录其它账号前清空本机数据（见实施计划 §7）。
 - 非主动失效：保留本机数据与待传队列，与现有规则一致。
 - 切换账号：清理其它账号的投影，与现有规则一致。
 
@@ -201,10 +201,10 @@
 - `progress_pending entityType= reason=audio-unavailable|favorite-unavailable count=`
 - `progress_local_only entityType= reason=unsyncable|invalid`
 - `progress_backfill_planned entityType= upgrade= snapshots= events=` / `progress_reconciled` / `progress_cleared`
-- `entity_bootstrap count=`（计划缺少新实体，本次同步改为完整 Bootstrap）
+- `entity_bootstrap count=` / `entity_bootstrap_done baseCursor= cursor= records=`（计划缺少新实体，只为这些实体单独 Bootstrap，共享 Cursor 不变）
 - `study_time_recomputed entityType= days=`
 - `study_time_owner_renamed from=local|renewed rows=`
-- 学习时长的补录与对账使用 `progress_backfill_planned entityType= upgrade= rows=`、`progress_reconciled entityType= rows=`；退出登录清空记录 `progress_cleared entityType=study_time_day`
+- 学习时长的补录与对账使用 `progress_backfill_planned entityType= upgrade= rows=`、`progress_reconciled entityType= rows=`
 - `mutation_coalesced mutationId= action=`（同键未发送操作被改写）
 
 ## 8. 测试要求
@@ -212,7 +212,7 @@
 - 服务端：各实体的校验、键推导、排序键与冲突规则、变更日志写入条件；纯函数单元测试覆盖全部分支。数据库层与真实后端联调需在有测试库时执行，未执行时在验收记录中注明。
 - 客户端：
   - 单元测试：排序键、身份键、载荷规范化、学习时长合计。
-  - 集成测试（多设备场景，沿用 `test/features/user_sync/support` 的内存服务端）：两台设备复习同一收藏并互相同步；离线冲突后恢复；学习时长跨设备合计；音频晚到时的待挂载与补投影；清空进度的删除冲突；身份重置后的时长不重复计算；退出登录后清空。
+  - 集成测试（多设备场景，沿用 `test/features/user_sync/support` 的内存服务端）：两台设备复习同一收藏并互相同步；离线冲突后恢复；学习时长跨设备合计；音频晚到时的待挂载与补投影；清空进度的删除冲突；身份重置后的时长不重复计算；退出登录后保留并在重新登录后继续同步。
   - 特征测试：`userSync` 关闭时，学习统计与进度的本机行为与改动前一致。
 
 ## 9. 待确认（已按此默认实现）
@@ -226,7 +226,7 @@
 
 ### 阶段 1：共享基础设施与收藏复习进度（2026-12-03）
 
-- 协议：`SyncRemoteDataSource.bootstrap/pull` 新增 `entityTypes`，`SyncManager` 以已注册 Handler 声明；计划缺少实体时改为完整 Bootstrap（§2.4）。
+- 协议：`SyncRemoteDataSource.bootstrap/pull` 新增 `entityTypes`，`SyncManager` 以已注册 Handler 声明；计划缺少实体时只为这些实体单独 Bootstrap（§2.4）。
 - 共享：`domain/sync_snapshot_order.dart`（排序键、规范化 JSON、毫秒时间格式）；`domain/payload_sync_handlers.dart`（快照与追加实体的通用 Handler，后续阶段复用）。
 - 收藏复习：`domain/favorite_review_sync_model.dart`（载荷、键、校验）、`data/favorite_review_sync_repository.dart`（本机映射、投影、退出清理）、`application/favorite_review_sync.dart`（评分出站、补录与对账、Handler 接入）。出站入口是记忆调度评分事务内的 `MemoryReviewCommitListener`，不依赖调用方。
 - 测试：单元（排序键、模型、本机投影、评分事务观察者、请求参数）与多设备场景（场景结束时要求没有任何同步循环失败）（`test/features/user_sync/support/favorite_review_sync_scenarios.dart`，同时接入 `integration_test/user_sync_test.dart`）。

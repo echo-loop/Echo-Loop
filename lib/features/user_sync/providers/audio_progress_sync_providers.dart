@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../database/providers.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
-import '../../remote_config/remote_config.dart';
-import '../../remote_config/remote_config_providers.dart';
+import 'user_sync_settings_providers.dart';
 import '../data/audio_progress_sync.dart';
 import '../data/sync_repository.dart';
 import 'favorite_sync_providers.dart';
@@ -18,12 +17,12 @@ final audioProgressSyncProvider = Provider<AudioProgressSync>((ref) {
   );
 });
 
-/// 未登录或同步关闭时保留进度重置的本机语义。
+/// 未登录或同步未运行时保留进度重置的本机语义；学习进度未纳入同步计划时同样只清本机。
 final clearSyncedAudioProgressProvider =
     Provider<Future<void> Function(String, Future<void> Function())>((ref) {
       return (id, clearLocal) async {
         if (!ref.read(supabaseSdkReadyProvider) ||
-            !ref.read(remoteFeatureEnabledProvider(RemoteFeature.userSync))) {
+            !ref.read(userSyncRunEnabledProvider)) {
           return clearLocal();
         }
         final userId = ref.read(supabaseAuthClientProvider).currentUser?.id;

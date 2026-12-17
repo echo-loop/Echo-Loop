@@ -5287,18 +5287,155 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncFailed => '同步失败，请重试；若提示版本不兼容，请更新应用';
 
   @override
-  String get userSyncSignOutWarning =>
-      '退出登录会清除本机的收藏（含回收站）、学习统计、查词历史，以及社区合集和播客订阅；其中收藏、复习进度、学习时长、订阅和对应材料的学习进度会在下次登录时从云端重新同步。本地合集及其材料会保留。查词历史以及学习统计中的词数、打卡记录不上云，退出后无法恢复。';
-
-  @override
-  String get userSyncBeforeSignOut => '退出前处理待同步修改';
-
-  @override
-  String get userSyncSignOutAfterSync => '同步后退出';
-
-  @override
-  String get userSyncDiscardSignOut => '放弃修改并退出';
-
-  @override
   String get userSyncCollectionPending => '共享合集（资料待补全）';
+
+  @override
+  String get userSyncSettingsTitle => '多端同步';
+
+  @override
+  String get userSyncSettingsOn => '已开启';
+
+  @override
+  String get userSyncSettingsOff => '未开启';
+
+  @override
+  String get userSyncMasterSwitchTitle => '开启多端同步';
+
+  @override
+  String get userSyncMasterSwitchSubtitle => '在登录同一账号的设备间同步学习数据';
+
+  @override
+  String get userSyncMembersOnlySubtitle => '会员功能，开通后可在多台设备间同步';
+
+  @override
+  String get userSyncMembersOnlyTitle => '多端同步是会员功能';
+
+  @override
+  String get userSyncMembersOnlyMessage => '开通会员后，即可在多台设备间同步订阅、收藏、学习进度和学习时长。';
+
+  @override
+  String get userSyncViewMembership => '了解会员';
+
+  @override
+  String get userSyncSignInRequiredTitle => '登录后开启同步';
+
+  @override
+  String get userSyncSignInRequiredMessage => '多端同步需要登录账号。';
+
+  @override
+  String get userSyncMembershipPaused => '会员已到期，同步已暂停。续费后自动恢复。';
+
+  @override
+  String get userSyncContentSection => '同步内容';
+
+  @override
+  String get userSyncCategoryCollections => '订阅的合集';
+
+  @override
+  String get userSyncCategoryCollectionsSubtitle => '社区共享合集、播客和网盘合集';
+
+  @override
+  String get userSyncCategoryFavorites => '收藏';
+
+  @override
+  String get userSyncCategoryFavoritesSubtitle => '句子、单词、意群及其复习进度';
+
+  @override
+  String get userSyncCategoryLearningProgress => '学习进度';
+
+  @override
+  String get userSyncCategoryLearningProgressSubtitle => '共享合集与播客材料的学习进度和播放位置';
+
+  @override
+  String get userSyncCategoryStudyTime => '学习时长';
+
+  @override
+  String get userSyncCategoryStudyTimeSubtitle => '每日学习时长与学习词数';
+
+  @override
+  String get userSyncContentFooter =>
+      '本地合集和导入的音频只保存在本机。关闭某项后不再同步该项，本机数据保留；重新开启时与云端合并。';
+
+  @override
+  String get userSyncStatusSection => '同步状态';
+
+  @override
+  String get userSyncNeverSynced => '尚未同步';
+
+  @override
+  String get userSyncNow => '立即同步';
+
+  @override
+  String get userSyncSyncingNow => '正在同步…';
+
+  @override
+  String get userSyncRetrying => '同步暂时失败，将自动重试';
+
+  @override
+  String get userSyncSignInExpired => '登录已失效，请重新登录';
+
+  @override
+  String get userSyncSignOutPendingMessage => '部分学习数据尚未同步至云端。建议同步完成后再退出登录。';
+
+  @override
+  String get userSyncSyncAndSignOut => '同步并退出';
+
+  @override
+  String get userSyncSignOutDirectly => '直接退出';
+
+  @override
+  String get userSyncSignOutSyncFailed => '同步未完成，请检查网络后重试';
+
+  @override
+  String get authWelcomeBackTitle => '欢迎回来';
+
+  @override
+  String get authWelcomeBackSubtitle => '登录账号，继续你的英语学习';
+
+  @override
+  String get authLastSignedInAccount => '上次登录的账号';
+
+  @override
+  String get authContinueSignIn => '继续登录';
+
+  @override
+  String get authUseAnotherAccount => '使用其他账号登录';
+
+  @override
+  String get authSwitchAccountTitle => '使用其他账号登录';
+
+  @override
+  String get authSwitchAccountMessage =>
+      '登录其他账号会清空本机的所有学习数据（合集、音频、收藏和学习记录等），恢复到刚安装时的状态，且无法撤销。尚未同步到云端的数据将会丢失。';
+
+  @override
+  String get authSwitchAccountConfirm => '继续';
+
+  @override
+  String get authAccountMismatchTitle => '切换账号';
+
+  @override
+  String authAccountMismatchMessage(String account) {
+    return '当前登录的账号与上次登录的账号（$account）不同。继续使用该账号将清空本机的所有学习数据，恢复到刚安装时的状态，且无法撤销。';
+  }
+
+  @override
+  String get authAccountMismatchConfirm => '清空并继续';
+
+  @override
+  String get authAccountMismatchCancel => '取消登录';
+
+  @override
+  String get authResettingLocalData => '正在清空本机数据…';
+
+  @override
+  String get authResetLocalDataDone => '已切换账号，本机数据已清空';
+
+  @override
+  String get authResetLocalDataFailed => '清空本机数据失败，已退出新账号，请重试';
+
+  @override
+  String userSyncLastSynced(String time) {
+    return '上次同步：$time';
+  }
 }

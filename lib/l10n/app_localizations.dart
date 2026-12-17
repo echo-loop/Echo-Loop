@@ -9878,35 +9878,299 @@ abstract class AppLocalizations {
   /// **'Sync failed. Retry, or update the app if the protocol is unsupported.'**
   String get userSyncFailed;
 
-  /// No description provided for @userSyncSignOutWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, subscriptions, and progress for their media sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.'**
-  String get userSyncSignOutWarning;
-
-  /// No description provided for @userSyncBeforeSignOut.
-  ///
-  /// In en, this message translates to:
-  /// **'Unsynced changes'**
-  String get userSyncBeforeSignOut;
-
-  /// No description provided for @userSyncSignOutAfterSync.
-  ///
-  /// In en, this message translates to:
-  /// **'Sync and sign out'**
-  String get userSyncSignOutAfterSync;
-
-  /// No description provided for @userSyncDiscardSignOut.
-  ///
-  /// In en, this message translates to:
-  /// **'Discard changes and sign out'**
-  String get userSyncDiscardSignOut;
-
   /// No description provided for @userSyncCollectionPending.
   ///
   /// In en, this message translates to:
   /// **'Shared collection (details pending)'**
   String get userSyncCollectionPending;
+
+  /// No description provided for @userSyncSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-device sync'**
+  String get userSyncSettingsTitle;
+
+  /// No description provided for @userSyncSettingsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get userSyncSettingsOn;
+
+  /// No description provided for @userSyncSettingsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get userSyncSettingsOff;
+
+  /// No description provided for @userSyncMasterSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync across devices'**
+  String get userSyncMasterSwitchTitle;
+
+  /// No description provided for @userSyncMasterSwitchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep learning data in sync on devices signed in to this account'**
+  String get userSyncMasterSwitchSubtitle;
+
+  /// No description provided for @userSyncMembersOnlySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A Plus feature. Upgrade to sync across your devices'**
+  String get userSyncMembersOnlySubtitle;
+
+  /// No description provided for @userSyncMembersOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-device sync is a Plus feature'**
+  String get userSyncMembersOnlyTitle;
+
+  /// No description provided for @userSyncMembersOnlyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade to Plus to sync subscriptions, favorites, learning progress, and study time across your devices.'**
+  String get userSyncMembersOnlyMessage;
+
+  /// No description provided for @userSyncViewMembership.
+  ///
+  /// In en, this message translates to:
+  /// **'See Plus'**
+  String get userSyncViewMembership;
+
+  /// No description provided for @userSyncSignInRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to sync'**
+  String get userSyncSignInRequiredTitle;
+
+  /// No description provided for @userSyncSignInRequiredMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-device sync requires an account.'**
+  String get userSyncSignInRequiredMessage;
+
+  /// No description provided for @userSyncMembershipPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Plus membership has ended, so sync is paused. It resumes when you renew.'**
+  String get userSyncMembershipPaused;
+
+  /// No description provided for @userSyncContentSection.
+  ///
+  /// In en, this message translates to:
+  /// **'What to sync'**
+  String get userSyncContentSection;
+
+  /// No description provided for @userSyncCategoryCollections.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribed collections'**
+  String get userSyncCategoryCollections;
+
+  /// No description provided for @userSyncCategoryCollectionsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared collections, podcasts, and cloud drive collections'**
+  String get userSyncCategoryCollectionsSubtitle;
+
+  /// No description provided for @userSyncCategoryFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get userSyncCategoryFavorites;
+
+  /// No description provided for @userSyncCategoryFavoritesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sentences, words, phrases, and their review progress'**
+  String get userSyncCategoryFavoritesSubtitle;
+
+  /// No description provided for @userSyncCategoryLearningProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning progress'**
+  String get userSyncCategoryLearningProgress;
+
+  /// No description provided for @userSyncCategoryLearningProgressSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress and playback position for shared collections and podcasts'**
+  String get userSyncCategoryLearningProgressSubtitle;
+
+  /// No description provided for @userSyncCategoryStudyTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Study time'**
+  String get userSyncCategoryStudyTime;
+
+  /// No description provided for @userSyncCategoryStudyTimeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily study time and word counts'**
+  String get userSyncCategoryStudyTimeSubtitle;
+
+  /// No description provided for @userSyncContentFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Local collections and imported audio stay on this device. Turning an item off stops syncing it and keeps your data here; turning it back on merges it with the cloud.'**
+  String get userSyncContentFooter;
+
+  /// No description provided for @userSyncStatusSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get userSyncStatusSection;
+
+  /// No description provided for @userSyncNeverSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get userSyncNeverSynced;
+
+  /// No description provided for @userSyncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get userSyncNow;
+
+  /// No description provided for @userSyncSyncingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get userSyncSyncingNow;
+
+  /// No description provided for @userSyncRetrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed. Retrying automatically.'**
+  String get userSyncRetrying;
+
+  /// No description provided for @userSyncSignInExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired. Please sign in again.'**
+  String get userSyncSignInExpired;
+
+  /// No description provided for @userSyncSignOutPendingMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Some learning data hasn\'t synced to the cloud yet. We recommend syncing before you sign out.'**
+  String get userSyncSignOutPendingMessage;
+
+  /// No description provided for @userSyncSyncAndSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync and sign out'**
+  String get userSyncSyncAndSignOut;
+
+  /// No description provided for @userSyncSignOutDirectly.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out anyway'**
+  String get userSyncSignOutDirectly;
+
+  /// No description provided for @userSyncSignOutSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync didn\'t finish. Check your connection and try again.'**
+  String get userSyncSignOutSyncFailed;
+
+  /// No description provided for @authWelcomeBackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get authWelcomeBackTitle;
+
+  /// No description provided for @authWelcomeBackSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue learning English'**
+  String get authWelcomeBackSubtitle;
+
+  /// No description provided for @authLastSignedInAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Last signed-in account'**
+  String get authLastSignedInAccount;
+
+  /// No description provided for @authContinueSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get authContinueSignIn;
+
+  /// No description provided for @authUseAnotherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another account'**
+  String get authUseAnotherAccount;
+
+  /// No description provided for @authSwitchAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with another account'**
+  String get authSwitchAccountTitle;
+
+  /// No description provided for @authSwitchAccountMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in with another account erases all learning data on this device (collections, audio, favorites, and study records) and restores it to a fresh install. This cannot be undone, and data not yet synced to the cloud will be lost.'**
+  String get authSwitchAccountMessage;
+
+  /// No description provided for @authSwitchAccountConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get authSwitchAccountConfirm;
+
+  /// No description provided for @authAccountMismatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch account'**
+  String get authAccountMismatchTitle;
+
+  /// No description provided for @authAccountMismatchMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is different from the one you last signed in with ({account}). Continuing will erase all learning data on this device and restore it to a fresh install. This cannot be undone.'**
+  String authAccountMismatchMessage(String account);
+
+  /// No description provided for @authAccountMismatchConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase and continue'**
+  String get authAccountMismatchConfirm;
+
+  /// No description provided for @authAccountMismatchCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel sign-in'**
+  String get authAccountMismatchCancel;
+
+  /// No description provided for @authResettingLocalData.
+  ///
+  /// In en, this message translates to:
+  /// **'Erasing data on this device…'**
+  String get authResettingLocalData;
+
+  /// No description provided for @authResetLocalDataDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched accounts. Data on this device was erased.'**
+  String get authResetLocalDataDone;
+
+  /// No description provided for @authResetLocalDataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t erase data on this device. Signed out of the new account; please try again.'**
+  String get authResetLocalDataFailed;
+
+  /// No description provided for @userSyncLastSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced: {time}'**
+  String userSyncLastSynced(String time);
 }
 
 class _AppLocalizationsDelegate

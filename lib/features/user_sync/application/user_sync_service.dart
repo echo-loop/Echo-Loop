@@ -4,16 +4,18 @@ import '../../../database/daos/study_statistics_dao.dart';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
 import '../../community_collections/models/community_collection_models.dart';
-import '../data/account_study_data_cleaner.dart';
 import '../data/audio_progress_sync.dart';
+import '../data/cloud_drive_subscription_repository.dart';
+import '../data/keyed_subscription_repository.dart';
 import '../data/podcast_subscription_repository.dart';
-import '../../podcast/podcast_sync_key.dart';
 import '../../../models/collection.dart';
 import '../data/sync_api_client.dart';
 import '../data/sync_repository.dart';
 import '../data/favorite_review_sync_repository.dart';
 import '../data/favorite_sync_repository.dart';
+import '../domain/cloud_drive_subscription_sync_handler.dart';
 import '../domain/collection_subscription_sync_handler.dart';
+import '../domain/favorite_review_sync_model.dart';
 import '../domain/favorite_sync_handler.dart';
 import '../domain/favorite_sync_model.dart';
 import 'favorite_review_sync.dart';
@@ -24,6 +26,7 @@ import '../domain/podcast_subscription_sync_handler.dart';
 import '../domain/sync_entity_handler.dart';
 import '../domain/sync_local_state.dart';
 import '../domain/sync_protocol.dart';
+import '../domain/user_sync_settings.dart';
 import 'sync_manager.dart';
 
 typedef _InitialEntityPlanner = Future<String?> Function(
@@ -93,8 +96,10 @@ Future<void> resetUserSyncForRestoredDatabase({
   required SyncRepository repository,
   required CommunityCollectionRepository collections,
   PodcastSubscriptionRepository? podcasts,
+  CloudDriveSubscriptionRepository? cloudDrives,
   String? userId,
 }) => repository.inSession(() => true, () async {
+  final keyed = <KeyedSubscriptionRepository>[?podcasts, ?cloudDrives];
   var status = RestoredSyncStatus.unknown;
   if (userId != null) {
     final old = await repository.findClient(userId);
@@ -110,23 +115,32 @@ Future<void> resetUserSyncForRestoredDatabase({
         userId,
         includeLegacy: true,
       );
-      final podcastRows =
-          await podcasts?.subscriptions(userId, includeLegacy: true) ?? [];
+      // 可同步的播客与网盘订阅都已归属该账号且在计划内，才算已同步。
+      var keyedSynced = true;
+      for (final source in keyed) {
+        for (final row in await source.subscriptions(
+          userId,
+          includeLegacy: true,
+        )) {
+          if (source.syncKeyOf(row) != null &&
+              !(types.contains(source.entityType) &&
+                  row.syncOwnerUserId == userId)) {
+            keyedSynced = false;
+          }
+        }
+      }
       if (types.contains('collection_subscription') &&
           communityRows.every((row) => row.syncOwnerUserId == userId) &&
-          podcastRows.every(
-            (row) =>
-                types.contains('podcast_subscription') &&
-                    row.syncOwnerUserId == userId ||
-                PodcastSubscriptionRepository.keyOf(row) == null,
-          )) {
+          keyedSynced) {
         status = RestoredSyncStatus.synced;
       }
     }
   }
   await repository.deleteSyncState();
   await collections.releaseSyncOwnership();
-  await podcasts?.releaseOwnership();
+  for (final source in keyed) {
+    await source.releaseOwnership();
+  }
   if (userId != null) {
     final client = await repository.getOrCreateClient(userId);
     await repository.saveRestoredSyncStatus(client.scope, status);
@@ -142,10 +156,12 @@ class UserSyncService {
     required this._currentUserId,
     required this._refreshLocal,
     required this._refreshContent,
-    required this._accountStudyData,
     this._enabled = true,
+    Set<UserSyncCategory> categories = const {...UserSyncCategory.values},
     this._podcasts,
     this._refreshPodcasts,
+    this._cloudDrives,
+    this._refreshCloudDrives,
     this._favorites,
     this._favoriteOutbox,
     this._favoriteSchedules,
@@ -154,7 +170,7 @@ class UserSyncService {
     this._studyTimeOutbox,
     this._studyStatistics,
     this._audioProgress,
-  });
+  }) : _categories = Set.unmodifiable(categories);
 
   final FavoriteSyncRepository? _favorites;
   final FavoriteReviewSyncRepository? _favoriteReviews;
@@ -178,8 +194,17 @@ class UserSyncService {
   bool _favoritesReconciled = false;
   final PodcastSubscriptionRepository? _podcasts;
   final Future<void> Function()? _refreshPodcasts;
+  final CloudDriveSubscriptionRepository? _cloudDrives;
+
+  /// 补全其它设备同步来、尚未拉取过文件列表的网盘合集。
+  final Future<void> Function()? _refreshCloudDrives;
+
+  /// 以客户端派生键同步的订阅来源（播客、网盘目录），未注入的来源不参与同步。
+  List<KeyedSubscriptionRepository> get _keyedSubscriptions => [
+    ?_podcasts,
+    ?_cloudDrives,
+  ];
   final SyncRepository _repository;
-  final AccountStudyDataCleaner _accountStudyData;
   final CommunityCollectionRepository _collections;
   final SyncRemoteDataSource Function(String) _createRemote;
   final String? Function() _currentUserId;
@@ -192,6 +217,30 @@ class UserSyncService {
   UserSyncState get state => _state;
   String? get activeUserId => _userId;
   bool get syncEnabled => _enabled;
+
+  /// 用户开启同步的内容；只有这些类别的实体会被拉取、投影、规划和上传。
+  Set<UserSyncCategory> _categories;
+
+  /// 可注册 Handler 的实体类型，由注入的依赖决定；未提供依赖的类别（例如测试设备）不在其中。
+  Set<String> get _registeredEntityTypes => {
+    'collection_subscription',
+    for (final source in _keyedSubscriptions) source.entityType,
+    if (_favorites != null) ...{
+      favoriteSentenceEntityType,
+      favoriteWordEntityType,
+      favoriteSenseGroupEntityType,
+      if (_favoriteReviews != null && _favoriteReviewOutbox != null)
+        favoriteReviewEntityType,
+    },
+    if (_studyTimeOutbox != null && _studyStatistics != null)
+      ...UserSyncCategory.studyTime.entityTypes,
+    if (_audioProgress != null) ...AudioProgressSync.types,
+  };
+
+  /// 当前参与同步的实体类型：用户开启的类别与已注册实体的交集。
+  Set<String> get _activeEntityTypes => {
+    for (final category in _categories) ...category.entityTypes,
+  }.intersection(_registeredEntityTypes);
   Stream<UserSyncState> get states => _states.stream;
   SyncManager? _manager;
   SyncRemoteDataSource? _remote;
@@ -220,7 +269,9 @@ class UserSyncService {
   final Set<String> _identityResets = {};
   bool _resettingIdentity = false;
 
-  bool get _shouldRun => _foreground && _enabled;
+  /// 没有任何参与同步的实体时不运行：空声明会被服务端当作「全部实体」。
+  bool get _shouldRun =>
+      _foreground && _enabled && _activeEntityTypes.isNotEmpty;
 
   void _log(String message) => AppLogger.log('UserSyncSession', message);
 
@@ -275,13 +326,19 @@ class UserSyncService {
           isCurrent: () => _isCurrent(generation, userId),
         );
       }
-      await _podcasts?.clearOwners(
-        except: userId,
-        isCurrent: () => _isCurrent(generation, userId),
-      );
+      for (final source in _keyedSubscriptions) {
+        await source.clearOwners(
+          except: userId,
+          isCurrent: () => _isCurrent(generation, userId),
+        );
+      }
       if (!_isCurrent(generation, userId)) return;
       await _refreshLocal();
-      final client = await _repository.getOrCreateClient(userId);
+      final client = await _excludeDisabledEntities(
+        await _repository.getOrCreateClient(userId),
+        generation,
+        userId,
+      );
       if (!_isCurrent(generation, userId)) return;
       _scope = client.scope;
       _localChanged = true;
@@ -327,30 +384,16 @@ class UserSyncService {
           ),
           _planCommunity,
         ),
-        if (_podcasts case final podcasts?)
+        for (final source in _keyedSubscriptions)
           (
-            PodcastSubscriptionSyncHandler(
-              (scope, keys) async {
-                if (!_isCurrent(generation, userId)) {
-                  throw StateError('同步账号已变化');
-                }
-                if (await podcasts.project(scope.userId, keys)) {
-                  _localChanged = true;
-                }
-                if (!_isCurrent(generation, userId)) {
-                  throw StateError('同步账号已变化');
-                }
-              },
-              (scope, key) async {
-                if (!_isCurrent(generation, userId)) {
-                  throw StateError('同步账号已变化');
-                }
-                if (await podcasts.detach(scope.userId, key)) {
-                  _localChanged = true;
-                }
-              },
+            _keyedSubscriptionHandler(source, generation, userId),
+            (scope, strategy, records, {required isUpgrade}) => _planKeyed(
+              source,
+              scope,
+              strategy,
+              records,
+              isUpgrade: isUpgrade,
             ),
-            _planPodcasts,
           ),
       ];
       final favorites = _favorites;
@@ -421,14 +464,28 @@ class UserSyncService {
           ));
         }
       }
+      final registered = {
+        for (final (handler, _) in registrations) handler.entityType,
+      };
+      if (registered.length != _registeredEntityTypes.length ||
+          !registered.containsAll(_registeredEntityTypes)) {
+        throw StateError('同步实体注册与依赖不一致');
+      }
+      final active = _activeEntityTypes;
+      // 所有 Handler 都注册，以便发送关闭某类同步前已入队的操作；只有开启的类别参与
+      // 首次选择与补录规划，关闭的类别不在计划中，出站入口据此只写本机。
       _entityPlanners = {
         for (final (handler, planner) in registrations)
-          handler.entityType: planner,
+          if (active.contains(handler.entityType)) handler.entityType: planner,
       };
+      _log(
+        '同步内容 event=session_categories active=${active.length} registered=${_registeredEntityTypes.length} categories=${_categoryNames(_categories)}',
+      );
       final manager = SyncManager(
         repository: _repository,
         remote: api,
         handlers: [for (final (handler, _) in registrations) handler],
+        activeEntityTypes: active,
         prepareEntities: (scope, complete) =>
             _prepareAddedEntities(generation, userId, scope, complete),
       );
@@ -487,7 +544,9 @@ class UserSyncService {
         () async {
           await _repository.deleteSyncState(userId: userId);
           await _collections.releaseSyncOwnership(userId: userId);
-          await _podcasts?.releaseOwnership(userId: userId);
+          for (final source in _keyedSubscriptions) {
+            await source.releaseOwnership(userId: userId);
+          }
         },
       );
       if (!_isCurrent(generation, userId)) return;
@@ -514,12 +573,83 @@ class UserSyncService {
   }
 
   /// 远程配置开关；关闭时不请求同步、不提示首次选择，本地操作仍正常入队。
+  ///
+  /// 同步开关由远程配置、用户总开关和会员权益共同决定。关闭期间收藏与学习时长不入队，
+  /// 重新开启时要求再做一次会话对账，补传关闭期间的本机变化。
   Future<void> setEnabled(bool enabled) async {
     if (_enabled == enabled || _disposed) return;
     _enabled = enabled;
+    if (enabled) _favoritesReconciled = false;
     _log('同步开关变化 event=sync_enabled_changed enabled=$enabled');
     await _applyRunState();
   }
+
+  /// 调整参与同步的内容。
+  ///
+  /// 会话随之重建，重建时关闭的类别移出首次计划（见 [_excludeDisabledEntities]）：
+  /// 出站入口据此只写本机，同步不再拉取和投影该类实体，关闭前已入队的操作仍会发送。
+  /// 重新开启的类别不在计划中，下一次同步只为该类单独拉取完整快照，并以合并方式补录
+  /// 本机数据（与升级新增实体相同）；其它类别的基线和 Cursor 不受影响。
+  Future<void> setCategories(Set<UserSyncCategory> categories) async {
+    if (_disposed) return;
+    final next = Set<UserSyncCategory>.unmodifiable(categories);
+    if (next.length == _categories.length && next.containsAll(_categories)) {
+      return;
+    }
+    _log(
+      '同步内容变化 event=sync_categories_changed from=${_categoryNames(_categories)} to=${_categoryNames(next)}',
+    );
+    _categories = next;
+    final userId = _userId;
+    final generation = _generation;
+    if (userId == null || _loggingOut) return;
+    try {
+      _poll?.cancel();
+      _poll = null;
+      await _manager?.stopAndWait();
+      await _settling;
+      if (!_isCurrent(generation, userId)) return;
+      await _restartSession(userId);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace, generation, userId);
+    }
+  }
+
+  /// 计划只保留开启类别的实体。关闭的类别不在 Pull 声明中，若仍留在计划里，出站入口和
+  /// 会话对账会继续为它入队，而这些操作的结果永远不会经 Pull 写回基线，每次回到前台都
+  /// 重复上传同一批数据。早于类别开关的旧计划、未登录时关闭的类别都在会话建立时收敛。
+  Future<SyncClientState> _excludeDisabledEntities(
+    SyncClientState client,
+    int generation,
+    String userId,
+  ) async {
+    final planJson = client.initialSyncPlanJson;
+    // 首次选择前该列可能保存备份恢复来源，不是计划。
+    if (planJson == null ||
+        await _repository.restoredSyncStatus(userId) != null) {
+      return client;
+    }
+    final plan = InitialSyncPlan.decode(planJson);
+    final disabledTypes = {
+      for (final category in UserSyncCategory.values.toSet().difference(
+        _categories,
+      ))
+        ...category.entityTypes,
+    };
+    final excluded = plan.excludeEntities(disabledTypes);
+    if (excluded.entityTypes.length == plan.entityTypes.length) return client;
+    await _repository.inSession(
+      () => _isCurrent(generation, userId),
+      () => _repository.saveInitialPlan(client.scope, excluded.encode()),
+    );
+    _log(
+      '已停止同步的实体移出计划 event=entities_excluded count=${plan.entityTypes.length - excluded.entityTypes.length}',
+    );
+    return _repository.requireClient(client.scope);
+  }
+
+  static String _categoryNames(Set<UserSyncCategory> categories) =>
+      (categories.map((category) => category.name).toList()..sort()).join(',');
 
   Future<void> _applyRunState() async {
     final userId = _userId;
@@ -595,7 +725,9 @@ class UserSyncService {
         () async {
           await _repository.deleteSyncState(userId: userId);
           await _collections.releaseSyncOwnership(userId: userId);
-          await _podcasts?.releaseOwnership(userId: userId);
+          for (final source in _keyedSubscriptions) {
+            await source.releaseOwnership(userId: userId);
+          }
         },
       );
       if (!_isCurrent(generation, userId)) {
@@ -844,10 +976,22 @@ class UserSyncService {
       }
       if (!_isCurrent(generation, userId)) return;
       if (!_favoritesReconciled && client.firstSyncCompleted) {
-        await _favoriteOutbox?.reconcile(scope);
-        await _favoriteReviewSync?.reconcile(scope);
+        // 只对账计划中的实体；未纳入计划的类别（用户关闭或尚待补录）只写本机。
+        final planned = InitialSyncPlan.decode(client.initialSyncPlanJson!)
+            .entityTypes;
+        if (planned.containsAll({
+          favoriteSentenceEntityType,
+          favoriteWordEntityType,
+          favoriteSenseGroupEntityType,
+        })) {
+          await _favoriteOutbox?.reconcile(scope);
+        }
+        if (planned.contains(favoriteReviewEntityType)) {
+          await _favoriteReviewSync?.reconcile(scope);
+        }
         final studyTimeSync = _studyTimeSync;
-        if (studyTimeSync != null) {
+        if (studyTimeSync != null &&
+            planned.containsAll(UserSyncCategory.studyTime.entityTypes)) {
           await _repository.inSession(
             () => _isCurrent(generation, userId),
             () => studyTimeSync.reconcile(scope),
@@ -883,6 +1027,7 @@ class UserSyncService {
         return;
       }
       if (_refreshPodcasts != null) unawaited(_refreshPodcasts());
+      if (_refreshCloudDrives != null) unawaited(_refreshCloudDrives());
       // 详情补全失败由现有内容同步结果暴露，不阻止关系同步 Cursor。
       // 本地数据变化（含其它设备订阅的投影）只补全待补全的合集，不触发全量同步。
       final pendingIds = await _collections.pendingContentIds(userId);
@@ -894,6 +1039,25 @@ class UserSyncService {
     } catch (error, stackTrace) {
       _report(error, stackTrace, generation, userId);
     }
+  }
+
+  static const _communityEntityType = 'collection_subscription';
+
+  /// 本机修改是否随同步入队：首次选择前照常入队（选择时以本机快照重建队列），
+  /// 之后取决于首次计划是否纳入该实体，即用户是否开启了对应类别。
+  Future<bool> _syncsEntity(String userId, String entityType) async {
+    final planJson = (await _repository.findClient(userId))?.initialSyncPlanJson;
+    return planJson == null ||
+        InitialSyncPlan.decode(planJson).entityTypes.contains(entityType);
+  }
+
+  /// 本机取消订阅会删除只属于该合集的音频，其收藏句随之级联删除；删除前在同一事务内
+  /// 入队云端删除，其它设备同步移除。必须在订阅的入队之前调用：订阅入队的本地写入
+  /// 回调内不能再入队（两者会分到同一个操作编号）。
+  Future<void> _favoriteSentencesRemovedWithAudios(
+    Set<String> audioItemIds,
+  ) async {
+    await _favoriteOutbox?.sentencesRemovedWithAudios(audioItemIds);
   }
 
   String _requireUser() {
@@ -946,6 +1110,16 @@ class UserSyncService {
           remoteId: remoteId,
           localId: existing.id,
         );
+      }
+      if (!await _syncsEntity(userId, _communityEntityType)) {
+        id = await _collections.createSubscription(
+          userId: userId,
+          remoteId: remoteId,
+          metadata: metadata,
+          localOnly: true,
+        );
+        _log('社区合集同步已关闭，订阅只保存在本机 event=subscribe_local_only');
+        return;
       }
       final records = await _repository.authoritativeRecords(client.scope);
       final baseline = records
@@ -1013,10 +1187,19 @@ class UserSyncService {
                   local.syncOwnerUserId != userId) {
             throw StateError('社区订阅不存在或属于其它账号');
           }
+          await _favoriteSentencesRemovedWithAudios(
+            await _collections.audioIdsRemovedWith(localId),
+          );
           if (local.syncOwnerUserId == null) {
             // 仅本机合集（首次同步前的旧订阅或未能同步的订阅）不在云端，直接删除本机资料。
             await _collections.removeDatabase(localId);
             _log('移除仅本机合集，不生成云端取消 event=local_only_removed');
+            return true;
+          }
+          if (!await _syncsEntity(userId, _communityEntityType)) {
+            // 社区合集同步已关闭：只移除本机，重新开启时按合并补录。
+            await _collections.removeDatabase(localId);
+            _log('社区合集同步已关闭，只移除本机订阅 event=unsubscribe_local_only');
             return true;
           }
           final baseline = (await _repository.authoritativeRecords(
@@ -1061,7 +1244,8 @@ class UserSyncService {
     List<SyncAuthoritativeRecord> records, {
     required bool isUpgrade,
   }) async {
-    if (isUpgrade) throw StateError('社区订阅应已纳入旧同步计划');
+    // 重新开启社区合集同步属于补录：两端合并，不删除任一端的订阅。
+    if (isUpgrade) strategy = InitialSyncStrategy.merge;
     final userId = scope.userId;
     final locals = await _collections.subscriptions(
       userId,
@@ -1111,38 +1295,68 @@ class UserSyncService {
     return 'local=${local.length} cloud=${cloud.length} uploads=$uploads cancels=$cancels localOnly=${localOnly.length} claimed=$claimed';
   }
 
-  Future<String?> _planPodcasts(
+  /// 播客与网盘订阅的投影入口；投影与解除归属都校验会话仍属当前账号。
+  SyncEntityHandler _keyedSubscriptionHandler(
+    KeyedSubscriptionRepository source,
+    int generation,
+    String userId,
+  ) {
+    void ensureCurrent() {
+      if (!_isCurrent(generation, userId)) throw StateError('同步账号已变化');
+    }
+
+    Future<void> write(SyncScope scope, Set<String> keys) async {
+      ensureCurrent();
+      if (await source.project(scope.userId, keys)) _localChanged = true;
+      ensureCurrent();
+    }
+
+    Future<void> detach(SyncScope scope, String key) async {
+      ensureCurrent();
+      if (await source.detach(scope.userId, key)) _localChanged = true;
+    }
+
+    return switch (source) {
+      PodcastSubscriptionRepository() => PodcastSubscriptionSyncHandler(
+        write,
+        detach,
+      ),
+      CloudDriveSubscriptionRepository() => CloudDriveSubscriptionSyncHandler(
+        write,
+        detach,
+      ),
+      _ => throw StateError('未知订阅来源：${source.source}'),
+    };
+  }
+
+  Future<String?> _planKeyed(
+    KeyedSubscriptionRepository source,
     SyncScope scope,
     InitialSyncStrategy strategy,
     List<SyncAuthoritativeRecord> records, {
     required bool isUpgrade,
   }) async {
-    final podcasts = _podcasts;
-    if (podcasts == null) return null;
     final pendingKeys = isUpgrade
         ? {
             for (final entry in await _repository.pendingMutations(scope))
-              if (entry.mutation.entityType == 'podcast_subscription')
+              if (entry.mutation.entityType == source.entityType)
                 entry.mutation.naturalKey,
           }
         : const <String>{};
     final local = <String>{};
-    for (final row in await podcasts.subscriptions(
+    for (final row in await source.subscriptions(
       scope.userId,
       includeLegacy: true,
     )) {
-      final key = PodcastSubscriptionRepository.keyOf(row);
-      if (key == null ||
-          pendingKeys.contains(key.value) ||
-          !local.add(key.value)) {
+      final key = source.syncKeyOf(row);
+      if (key == null || pendingKeys.contains(key) || !local.add(key)) {
         continue;
       }
-      if (!isUpgrade) await podcasts.setOwner(row.id, scope.userId);
+      if (!isUpgrade) await source.setOwner(row.id, scope.userId);
     }
     final baseline = {
       for (final record in records)
-        if (record.entityType == 'podcast_subscription')
-          record.naturalKey: record,
+        if (record.entityType == source.entityType) record.naturalKey: record,
     };
     final cloud = {
       for (final record in baseline.values)
@@ -1153,7 +1367,8 @@ class UserSyncService {
         : initialSubscriptionTarget(strategy, local, cloud);
     for (final key in {...target, ...cloud}) {
       if (target.contains(key) == cloud.contains(key)) continue;
-      await _enqueuePodcast(
+      await _enqueueKeyed(
+        source,
         scope,
         key,
         target.contains(key),
@@ -1161,7 +1376,7 @@ class UserSyncService {
         () async {},
       );
     }
-    if (!isUpgrade) await podcasts.project(scope.userId, target);
+    if (!isUpgrade) await source.project(scope.userId, target);
     return null;
   }
 
@@ -1343,22 +1558,6 @@ class UserSyncService {
     if (apply != null) await apply(changes);
   }
 
-  /// 账号退出：删除本机全部收藏（含仅本机收藏），记忆调度随之归档。
-  Future<void> _clearAccountFavorites() async {
-    final favorites = _favorites;
-    if (favorites == null) return;
-    _favoriteScheduleHints.addAll(await favorites.removeAllFavorites());
-    await _applyFavoriteSchedules();
-    // 复习状态属于账号数据：清空收藏调度与本机评分事件，重新登录只恢复调度。
-    final cleared = await _favoriteReviews?.clearAll();
-    if (cleared != null) {
-      AppLogger.log(
-        'UserSyncProgress',
-        'event=progress_cleared entityType=favorite_review count=$cleared',
-      );
-    }
-  }
-
   Future<Set<String>> _prepareAddedEntities(
     int generation,
     String userId,
@@ -1387,7 +1586,8 @@ class UserSyncService {
     return const {};
   }
 
-  Future<SyncMutation> _enqueuePodcast(
+  Future<SyncMutation> _enqueueKeyed(
+    KeyedSubscriptionRepository source,
     SyncScope scope,
     String key,
     bool subscribed,
@@ -1395,24 +1595,47 @@ class UserSyncService {
     Future<void> Function() writeLocal,
   ) => _repository.enqueue(
     scope: scope,
-    entityType: 'podcast_subscription',
+    entityType: source.entityType,
     naturalKey: key,
     action: subscribed ? 'subscribe' : 'unsubscribe',
     baseVersion: version,
-    data: {'podcastKey': key},
+    data: {source.keyField: key},
     writeLocal: (_) => writeLocal(),
   );
 
-  Future<void> subscribePodcast(Collection collection) async {
-    final podcasts = _podcasts!;
-    final key = PodcastSyncKey.derive(
-      inputUrl: collection.podcastInputUrl,
-      feedUrl: collection.podcastFeedUrl,
-    );
+  /// 订阅播客：本机写入与入队同事务，后台同步。
+  Future<void> subscribePodcast(Collection collection) =>
+      _subscribeKeyed(_podcasts!, collection);
+
+  /// 订阅网盘目录：本机写入与入队同事务，后台同步。
+  Future<void> subscribeCloudDrive(Collection collection) =>
+      _subscribeKeyed(_cloudDrives!, collection);
+
+  /// 取消订阅播客或网盘合集，按合集来源选择对应的同步实体。
+  Future<void> unsubscribeFeedCollection(String id) async {
+    final row = await _collections.getById(id);
+    if (row == null) return;
+    final source = _keyedSubscriptions
+        .where((source) => source.source == row.source)
+        .firstOrNull;
+    if (source == null) throw StateError('合集不是播客或网盘订阅');
+    await _unsubscribeKeyed(source, id);
+  }
+
+  Future<void> _subscribeKeyed(
+    KeyedSubscriptionRepository source,
+    Collection collection,
+  ) async {
+    final key = source.syncKeyOfCollection(collection);
     final scope = _scope;
     final generation = _generation;
     final user = _currentUserId();
-    final syncScope = _enabled && key != null && scope?.userId == user
+    // 与社区订阅一致：同步暂停时照常入队，恢复后发送；用户关闭合集同步时只写本机。
+    final syncScope =
+        key != null &&
+            user != null &&
+            scope?.userId == user &&
+            await _syncsEntity(user, source.entityType)
         ? scope
         : null;
     await _repository.inSession(
@@ -1423,26 +1646,33 @@ class UserSyncService {
           user == _currentUserId(),
       () async {
         if (syncScope == null || key == null) {
-          await podcasts.insert(collection, key: key);
+          await source.insert(collection);
           return;
         }
-        await _enqueuePodcast(
+        await _enqueueKeyed(
+          source,
           syncScope,
-          key.value,
+          key,
           true,
           null,
-          () => podcasts.insert(collection, key: key, userId: syncScope.userId),
+          () => source.insert(collection, userId: syncScope.userId),
         );
       },
     );
+    _log(
+      '订阅已写入本机 event=feed_subscribed entityType=${source.entityType} '
+      'synced=${syncScope != null} syncable=${key != null}',
+    );
     await _refreshLocal();
     if (syncScope != null) {
-      unawaited(requestSync(reason: 'local_podcast_change'));
+      unawaited(requestSync(reason: 'local_feed_change'));
     }
   }
 
-  Future<void> unsubscribePodcast(String id) async {
-    final podcasts = _podcasts!;
+  Future<void> _unsubscribeKeyed(
+    KeyedSubscriptionRepository source,
+    String id,
+  ) async {
     final scope = _scope;
     final generation = _generation;
     final user = _currentUserId();
@@ -1453,41 +1683,51 @@ class UserSyncService {
           generation == _generation &&
           user == _currentUserId(),
       () async {
-        final row = await podcasts.getById(id);
-        if (row == null) return false;
-        if (row.source != 'podcast' ||
+        final row = await source.getById(id);
+        if (row == null) return null;
+        if (row.source != source.source ||
             (row.syncOwnerUserId != null && row.syncOwnerUserId != user)) {
-          throw StateError('播客订阅属于其它账号或来源');
+          throw StateError('订阅属于其它账号或来源');
         }
-        final key = PodcastSubscriptionRepository.keyOf(row);
-        if (row.syncOwnerUserId == null || key == null) {
-          await podcasts.removeDatabase(id);
-        } else {
-          final activeScope = scope != null && scope.userId == user
-              ? scope
-              : (await _repository.getOrCreateClient(user!)).scope;
-          final baseline = (await _repository.authoritativeRecords(activeScope))
-              .where(
-                (record) =>
-                    record.entityType == 'podcast_subscription' &&
-                    record.naturalKey == key.value,
-              )
-              .firstOrNull;
-          await _enqueuePodcast(
-            activeScope,
-            key.value,
-            false,
-            baseline?.serverVersion,
-            () => podcasts.removeDatabase(id),
-          );
+        await _favoriteSentencesRemovedWithAudios(
+          await source.audioIdsRemovedWith(id),
+        );
+        final key = source.syncKeyOf(row);
+        if (row.syncOwnerUserId == null ||
+            key == null ||
+            !await _syncsEntity(row.syncOwnerUserId!, source.entityType)) {
+          await source.removeDatabase(id);
+          return false;
         }
+        final activeScope = scope != null && scope.userId == user
+            ? scope
+            : (await _repository.getOrCreateClient(user!)).scope;
+        final baseline = (await _repository.authoritativeRecords(activeScope))
+            .where(
+              (record) =>
+                  record.entityType == source.entityType &&
+                  record.naturalKey == key,
+            )
+            .firstOrNull;
+        await _enqueueKeyed(
+          source,
+          activeScope,
+          key,
+          false,
+          baseline?.serverVersion,
+          () => source.removeDatabase(id),
+        );
         return true;
       },
     );
-    if (!removed) return;
+    if (removed == null) return;
+    _log(
+      '取消订阅本地提交 event=feed_unsubscribed entityType=${source.entityType} '
+      'synced=$removed',
+    );
     await _refreshLocal();
-    await podcasts.cleanupRemovedFiles();
-    unawaited(requestSync(reason: 'local_podcast_change'));
+    await source.cleanupRemovedFiles();
+    unawaited(requestSync(reason: 'local_feed_change'));
   }
 
   Future<void> _queueAudioProgress() async {
@@ -1517,6 +1757,7 @@ class UserSyncService {
     }
   }
 
+  /// 当前账号待传操作数量（含首次选择前的操作），用于诊断与测试。
   Future<int> pendingCount() async {
     final userId = _userId;
     if (userId == null) return 0;
@@ -1525,27 +1766,48 @@ class UserSyncService {
     return (await _repository.pendingMutations(scope)).length;
   }
 
+  /// 退出登录前需要提醒的未同步修改数量。
+  ///
+  /// 同步未运行（总开关关闭、非会员或远程关闭）或首次选择尚未保存时返回 0：这些修改
+  /// 无法在退出前同步，保留在本机队列中，同一账号再次登录后继续同步。
+  Future<int> unsyncedCountBeforeSignOut() async {
+    final userId = _userId;
+    if (userId == null || !_shouldRun) return 0;
+    final client = await _repository.findClient(userId);
+    if (client == null || client.initialSyncPlanJson == null) return 0;
+    await _queueAudioProgress();
+    return (await _repository.pendingMutations(client.scope)).length;
+  }
+
+  /// 主动退出登录：只清除登录凭证，本机数据、同步身份和待传队列全部保留。
+  ///
+  /// [syncFirst] 为真时先同步，仍有未同步修改则抛出并保留登录状态；为假时直接退出，
+  /// 未同步修改留在本机，同一账号再次登录后继续上传。登录其它账号前会清空本机数据。
   Future<void> signOut({
-    required bool discardPending,
+    required bool syncFirst,
     required Future<void> Function() signOut,
     String? expectedUserId,
   }) async {
+    if (_userId == null && !_loggingOut && !_disposed) {
+      // 账号尚未绑定同步会话（例如登录了其它账号、等待确认清空本机数据）：只清除凭证。
+      _log('退出未绑定同步的账号 event=sign_out_unbound');
+      await signOut();
+      return;
+    }
     final userId = _requireUser();
     final generation = _generation;
     if (expectedUserId != null && userId != expectedUserId) {
       throw StateError('退出账号已变化');
     }
-    final scope = (await _repository.getOrCreateClient(userId)).scope;
-    await _queueAudioProgress();
-    final pending = await _repository.pendingMutations(scope);
+    final pending = await unsyncedCountBeforeSignOut();
     if (!_isCurrent(generation, userId)) throw StateError('退出期间登录身份已变化');
-    _log(
-      '主动退出 event=sign_out discardPending=$discardPending pending=${pending.length}',
-    );
-    if (!discardPending && pending.isNotEmpty) {
+    _log('主动退出 event=sign_out syncFirst=$syncFirst pending=$pending');
+    if (syncFirst && pending > 0) {
       await requestSync(reason: 'sign_out');
       if (!_isCurrent(generation, userId)) throw StateError('退出期间登录身份已变化');
-      if ((await _repository.pendingMutations(scope)).isNotEmpty) {
+      final remaining = await unsyncedCountBeforeSignOut();
+      if (remaining > 0) {
+        _log('退出前同步未完成，保留登录 event=sign_out_sync_incomplete pending=$remaining');
         throw StateError('仍有未同步修改，保留登录状态');
       }
     }
@@ -1565,23 +1827,10 @@ class UserSyncService {
     try {
       if (_currentUserId() != userId) throw StateError('发送退出请求前账号已变化');
       await signOut();
-      // 清空同步身份、待传队列与权威基线；下次登录重新 Bootstrap，从云端拉取。
-      await _repository.deleteSyncState(userId: userId);
-      await _collections.clearOwnedSubscriptions(userId);
-      await _clearAccountFavorites();
-      await _accountStudyData.clear();
-      if (_studyTimeOutbox != null) {
-        // 学习时长（含其它设备同步来的拥有者行）随学习统计清空，重新登录后由云端下发。
-        AppLogger.log(
-          'UserSyncProgress',
-          'event=progress_cleared entityType=study_time_day',
-        );
-      }
-      await _podcasts?.clearOwners(only: userId, isCurrent: () => _loggingOut);
-      await _refreshLocal();
       _userId = null;
       _scope = null;
       _publish(const UserSyncState());
+      _log('已退出登录，保留本机数据与同步状态 event=signed_out');
     } catch (_) {
       _loggingOut = false;
       await onSessionChanged(_currentUserId());

@@ -114,7 +114,7 @@ void main() {
             .podcastInputUrl,
         inputUrl,
       );
-      await s.act(() => a.service.unsubscribePodcast('podcast-a'));
+      await s.act(() => a.service.unsubscribeFeedCollection('podcast-a'));
       await s.act(() => a.service.requestSync());
       await s.act(() => b.service.requestSync());
       expect(await s.act(() => b.podcasts.subscriptions(s.userId)), isEmpty);

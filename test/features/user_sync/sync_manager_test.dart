@@ -7,14 +7,18 @@ import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/domain/collection_subscription_sync_handler.dart';
+import 'package:echo_loop/features/user_sync/domain/podcast_subscription_sync_handler.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_sync_server.dart';
 
+const _podcastKey = 'https://example.com/feed';
+
 class TestClient {
-  TestClient(this.server, String id) {
+  /// [activeEntityTypes] 为 null 时声明全部 Handler，模拟所有类别都开启。
+  TestClient(this.server, String id, {Set<String>? activeEntityTypes}) {
     database = AppDatabase(
       NativeDatabase.memory(setup: configureAppDatabaseConnection),
     );
@@ -29,7 +33,12 @@ class TestClient {
       jitter: () => 0,
       now: () => fixedNow ?? DateTime.now(),
       log: (_) {},
+      activeEntityTypes: activeEntityTypes,
       handlers: [
+        PodcastSubscriptionSyncHandler(
+          (_, _) async {},
+          (_, key) async => podcastDetached.add(key),
+        ),
         CollectionSubscriptionSyncHandler(
           // 与生产投影一致：只管理本账号拥有的合集，仅本机合集不受影响。
           writeSubscriptions: (scope, ids) async {
@@ -70,6 +79,7 @@ class TestClient {
   late SyncScope scope;
   bool failProjection = false;
   final List<(String, bool)> detached = [];
+  final List<String> podcastDetached = [];
   Future<void> initialize() async {
     scope = (await repository.getOrCreateClient('user')).scope;
   }
@@ -459,7 +469,7 @@ void main() {
         cursor: 1,
         serverLastMutationId: null,
         acknowledgedMutationId: null,
-        replaceBaseline: true,
+        replacedEntityTypes: const {'collection_subscription'},
         appliedMutations: const {},
         matchesIntent: (_, _) => false,
         onIntentFailed: (_) async {},
@@ -653,5 +663,71 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(secondIdle.isCompleted, isTrue);
     expect(idleCount, 2);
+  });
+  test('Bootstrap 只替换声明实体的基线，未声明（关闭类别）实体的基线保留', () async {
+    final c = TestClient(
+      server,
+      'client-c',
+      activeEntityTypes: {'collection_subscription'},
+    );
+    addTearDown(c.close);
+    await c.initialize();
+    for (final (entityType, key, field) in [
+      ('podcast_subscription', _podcastKey, 'podcastKey'),
+      ('collection_subscription', collectionId, 'collectionId'),
+    ]) {
+      await c.repository.saveAuthoritativeRecord(
+        c.scope,
+        SyncAuthoritativeRecord(
+          entityType: entityType,
+          naturalKey: key,
+          entityId: 'server-$key',
+          serverVersion: 1,
+          deleted: false,
+          data: {field: key, 'serverVersion': 1},
+        ),
+      );
+    }
+
+    await c.manager.start(c.scope, synchronizeLocal: true);
+
+    final baseline = {
+      for (final record in await c.repository.authoritativeRecords(c.scope))
+        record.entityType: (record.serverVersion, record.deleted),
+    };
+    // 声明的实体以快照为准：快照中没有即已删除；未声明的实体不在快照范围内，原样保留。
+    expect(baseline, {
+      'collection_subscription': (1, true),
+      'podcast_subscription': (1, false),
+    });
+  });
+
+  test('关闭类别的操作响应丢失时按结果未知对账，不按过期基线判为未生效', () async {
+    final c = TestClient(
+      server,
+      'client-c',
+      activeEntityTypes: {'collection_subscription'},
+    );
+    addTearDown(c.close);
+    await c.initialize();
+    await c.repository.enqueue(
+      scope: c.scope,
+      entityType: 'podcast_subscription',
+      naturalKey: _podcastKey,
+      action: 'subscribe',
+      baseVersion: null,
+      data: {'podcastKey': _podcastKey},
+      writeLocal: (_) async {},
+    );
+    server.loseResponse = true;
+    await c.manager.start(c.scope, synchronizeLocal: true);
+    expect(c.manager.status.phase, SyncPhase.offline);
+
+    // 未声明的实体不随 Pull 返回，基线停留在关闭时，不能据此断定操作未生效。
+    await c.manager.requestSync();
+    expect(c.manager.status.phase, SyncPhase.idle);
+    expect(server.sent, hasLength(1));
+    expect(await c.repository.pendingMutations(c.scope), isEmpty);
+    expect(c.podcastDetached, isEmpty);
   });
 }

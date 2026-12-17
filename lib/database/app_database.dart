@@ -119,7 +119,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，用于导入前版本检查）
-  static const currentSchemaVersion = 76;
+  static const currentSchemaVersion = 77;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -157,6 +157,8 @@ class AppDatabase extends _$AppDatabase {
         // v38 发布过程里可能出现过 user_version 已到 38，但 podcast 列未真正落库
         // 的开发/测试数据库。启动时再做一次幂等补列，避免订阅时插入 episode 崩溃。
         await _ensurePodcastColumns();
+        // v73 网盘订阅列在部分已升级数据库中可能缺失，启动时幂等补齐。
+        await _ensureCloudSubscriptionColumns();
       },
       onUpgrade: (Migrator m, int from, int to) async {
         // v51→v52：增加整数毫秒字段，保留旧秒字段兼容历史查询。
@@ -1063,6 +1065,10 @@ class AppDatabase extends _$AppDatabase {
               new_words = study_time_owner_records.new_words + excluded.new_words
           ''');
         }
+        // v76→v77：修复已记录为 v73+、但实际缺少网盘订阅列的数据库。
+        if (from < 77) {
+          await _ensureCloudSubscriptionColumns();
+        }
       },
     );
   }
@@ -1636,6 +1642,17 @@ class AppDatabase extends _$AppDatabase {
       'podcast_last_refresh_error',
       'TEXT',
     );
+  }
+
+  /// 确保网盘合集订阅字段存在，兼容版本号已更新但列未落库的数据库。
+  Future<void> _ensureCloudSubscriptionColumns() async {
+    for (final column in [
+      'cloud_provider',
+      'cloud_account_id',
+      'cloud_folder_path',
+    ]) {
+      await _addColumnIfNotExists('collections', column, 'TEXT');
+    }
   }
 
   /// 创建自定义索引

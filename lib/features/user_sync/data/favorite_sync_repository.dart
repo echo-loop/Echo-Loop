@@ -88,6 +88,26 @@ class FavoriteSyncRepository {
     };
   }
 
+  /// 这些音频上全部收藏句（含回收站）的记忆主体。音频删除时收藏句随之级联删除，
+  /// 删除前据此入队云端删除。
+  Future<List<String>> sentenceSubjectIdsOfAudios(
+    Set<String> audioItemIds,
+  ) async {
+    if (audioItemIds.isEmpty) return const [];
+    final rows =
+        await (_db.select(_db.bookmarks)..where(
+              (row) =>
+                  row.audioItemId.isIn(audioItemIds) &
+                  row.memorySubjectId.isNotNull(),
+            ))
+            .get();
+    return [
+      for (final row in rows)
+        if (row.memorySubjectId case final subjectId? when subjectId.isNotEmpty)
+          subjectId,
+    ];
+  }
+
   Future<Bookmark?> bookmarkByMemorySubjectId(String memorySubjectId) =>
       (_db.select(_db.bookmarks)
             ..where((row) => row.memorySubjectId.equals(memorySubjectId))
@@ -362,41 +382,6 @@ class FavoriteSyncRepository {
     }
     return items;
   }
-
-  /// 账号退出：删除本机全部收藏行（含仅本机收藏与回收站），不入队。
-  ///
-  /// 返回需要归档调度的变化，由调用方在事务之外应用。
-  Future<List<FavoriteScheduleChange>> removeAllFavorites() =>
-      _db.transaction(() async {
-        final changes = <FavoriteScheduleChange>[];
-        void archive(String entityType, String? subjectId) {
-          if (subjectId == null) return;
-          changes.add(
-            FavoriteScheduleChange(
-              entityType: entityType,
-              memorySubjectId: subjectId,
-              active: false,
-            ),
-          );
-        }
-
-        final bookmarks = await _db.select(_db.bookmarks).get();
-        final words = await _db.select(_db.savedWords).get();
-        final senseGroups = await _db.select(_db.savedSenseGroups).get();
-        for (final row in bookmarks) {
-          archive(favoriteSentenceEntityType, row.memorySubjectId);
-        }
-        for (final row in words) {
-          archive(favoriteWordEntityType, row.memorySubjectId);
-        }
-        for (final row in senseGroups) {
-          archive(favoriteSenseGroupEntityType, row.memorySubjectId);
-        }
-        await _db.delete(_db.bookmarks).go();
-        await _db.delete(_db.savedWords).go();
-        await _db.delete(_db.savedSenseGroups).go();
-        return changes;
-      });
 
   /// 权威收藏的音频是否尚未到达本机（待挂载，而不是本机删除）。
   Future<bool> isPendingAudio(SyncAuthoritativeRecord record) async {

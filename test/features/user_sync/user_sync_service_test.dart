@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/models/collection.dart' as model;
-import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
 import 'package:echo_loop/features/user_sync/data/favorite_sync_repository.dart';
+import 'package:echo_loop/features/user_sync/data/cloud_drive_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 
@@ -19,6 +19,7 @@ import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
+import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:mocktail/mocktail.dart';
@@ -91,7 +92,6 @@ void main() {
 
   UserSyncService createService({bool enabled = true}) => UserSyncService(
     repository: repository,
-    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: collections,
     createRemote: (_) => server,
     currentUserId: () => currentUser,
@@ -105,7 +105,20 @@ void main() {
       database,
       SubscriptionCollectionRemoval(database, docsDir: () async => directory),
     ),
+    cloudDrives: CloudDriveSubscriptionRepository(
+      database,
+      SubscriptionCollectionRemoval(database, docsDir: () async => directory),
+    ),
   );
+
+  model.Collection cloudCollection(String id, {String accountId = '123'}) =>
+      model.Collection(
+        id: id,
+        name: '我的网盘合集',
+        createdDate: DateTime.utc(2026),
+        source: model.CollectionSource.cloudDrive,
+        cloudFolder: (provider: 'baidu', accountId: accountId, path: '/英语/BBC'),
+      );
 
   setUp(() async {
     database = AppDatabase(
@@ -353,7 +366,7 @@ void main() {
       unorderedEquals([first, second]),
     );
     expect(rows.map((row) => row.podcastFeedUrl), everyElement(isNull));
-    await service.unsubscribePodcast(
+    await service.unsubscribeFeedCollection(
       rows.singleWhere((row) => row.podcastInputUrl == first).id,
     );
     await service.requestSync();
@@ -361,7 +374,77 @@ void main() {
     expect(server.isSubscribed(second), isTrue);
   });
 
-  test('退出清理云端播客占位，保留无法同步的本机订阅', () async {
+  test('云端网盘订阅投影为以目录命名的合集，本机取消订阅同步到云端', () async {
+    const key = 'baidu:123:/英语/BBC';
+    server.applyRemote(
+      key,
+      subscribe: true,
+      entityType: 'cloud_drive_subscription',
+    );
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    final row = (await database.collectionDao.getAllActive()).singleWhere(
+      (row) => row.source == 'cloudDrive',
+    );
+    expect(row.name, 'BBC');
+    expect(row.syncOwnerUserId, currentUser);
+    expect(
+      (row.cloudProvider, row.cloudAccountId, row.cloudFolderPath),
+      ('baidu', '123', '/英语/BBC'),
+    );
+
+    await addAudio(row.id, 'cloud-audio');
+    await service.unsubscribeFeedCollection(row.id);
+    expect(await database.collectionDao.getById(row.id), isNull);
+    expect(await database.audioItemDao.getById('cloud-audio'), isNull);
+    await service.requestSync();
+    expect(server.isSubscribed(key), isFalse);
+    expect(server.sent.last.entityType, 'cloud_drive_subscription');
+    expect(server.sent.last.data, {'folderKey': key});
+  });
+
+  test('本机网盘订阅上传后，其它设备取消时移除本机合集', () async {
+    const key = 'baidu:123:/英语/BBC';
+    server.version = 1;
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.subscribeCloudDrive(cloudCollection('cloud-local'));
+    await service.requestSync();
+    expect(server.isSubscribed(key), isTrue);
+    final row = await database.collectionDao.getById('cloud-local');
+    expect(row!.syncOwnerUserId, currentUser);
+    expect(row.name, '我的网盘合集');
+
+    server.applyRemote(
+      key,
+      subscribe: false,
+      entityType: 'cloud_drive_subscription',
+    );
+    await service.requestSync();
+    expect(await database.collectionDao.getById('cloud-local'), isNull);
+  });
+
+  test('关闭订阅的合集同步或目录无法同步时，网盘订阅只保存在本机', () async {
+    server.version = 1;
+    await start();
+    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
+    await service.subscribeCloudDrive(
+      cloudCollection('unsyncable', accountId: 'bad account'),
+    );
+    await service.setCategories({UserSyncCategory.studyTime});
+    await service.subscribeCloudDrive(cloudCollection('paused'));
+    for (final id in ['unsyncable', 'paused']) {
+      expect((await database.collectionDao.getById(id))!.syncOwnerUserId, isNull);
+    }
+    expect(await repository.pendingMutations(await scope()), isEmpty);
+
+    await service.unsubscribeFeedCollection('paused');
+    expect(await database.collectionDao.getById('paused'), isNull);
+    expect(await repository.pendingMutations(await scope()), isEmpty);
+    expect(server.sent, isEmpty);
+  });
+
+  test('退出只清凭证，云端播客占位与无法同步的本机订阅都保留', () async {
     server.applyRemote(
       'https://podcasts.apple.com/podcast/id123',
       subscribe: true,
@@ -380,18 +463,19 @@ void main() {
       ),
     );
     await service.signOut(
-      discardPending: false,
+      syncFirst: false,
       signOut: () async => currentUser = null,
     );
     final listed = await database.collectionDao.getAllActive();
-    expect(listed.map((row) => row.id), ['local-only']);
+    expect(listed, hasLength(2));
+    expect(listed.map((row) => row.id), contains('local-only'));
     expect(
       server.isSubscribed('https://podcasts.apple.com/podcast/id123'),
       isTrue,
     );
   });
 
-  test('退出清理本机收藏与学习统计，保留本地合集并重置同步身份', () async {
+  test('退出保留本机收藏、查词历史、本地合集与同步身份', () async {
     service = UserSyncService(
       repository: repository,
       collections: collections,
@@ -400,7 +484,6 @@ void main() {
       refreshLocal: () async {},
       refreshContent: (_) async {},
       favorites: FavoriteSyncRepository(database: database),
-      accountStudyData: AccountStudyDataCleaner(database: database),
     );
     await database.collectionDao.upsert(
       CollectionsCompanion.insert(
@@ -410,7 +493,6 @@ void main() {
         updatedAt: DateTime.utc(2026),
       ),
     );
-    // 仅本机收藏同样属于账号数据，退出时一并清理。
     await database
         .into(database.savedWords)
         .insert(
@@ -432,17 +514,18 @@ void main() {
     // 云端为空时首次同步自动按合并处理，无需手动选择。
     await start();
 
+    final clientId = (await scope()).clientId;
     await service.signOut(
-      discardPending: false,
+      syncFirst: false,
       signOut: () async => currentUser = null,
     );
 
     expect((await database.collectionDao.getAllActive()).map((row) => row.id), [
       'my-local',
     ]);
-    expect(await database.select(database.savedWords).get(), isEmpty);
-    expect(await database.select(database.lookupHistories).get(), isEmpty);
-    expect(await repository.findClient('user-a'), isNull);
+    expect(await database.select(database.savedWords).get(), hasLength(1));
+    expect(await database.select(database.lookupHistories).get(), hasLength(1));
+    expect((await repository.findClient('user-a'))?.scope.clientId, clientId);
   });
 
   test('离线订阅立即落库并入队，不等待远端元数据', () async {
@@ -600,13 +683,14 @@ void main() {
     expect(service.state.initialChoiceDeferred, isFalse);
   });
 
-  test('退出同步失败不放弃队列；明确放弃后清理账号且不生成取消操作', () async {
+  test('同步并退出失败时保留登录；直接退出保留队列，再次登录后继续上传', () async {
     await start();
     await service.subscribe(collectionId);
     server.offline = true;
+    expect(await service.unsyncedCountBeforeSignOut(), 1);
     await expectLater(
       service.signOut(
-        discardPending: false,
+        syncFirst: true,
         signOut: () async {
           currentUser = null;
         },
@@ -617,16 +701,22 @@ void main() {
     expect(await service.pendingCount(), 1);
     final oldScope = await scope();
     await service.signOut(
-      discardPending: true,
+      syncFirst: false,
       signOut: () async {
         currentUser = null;
       },
     );
-    expect(await collections.subscriptions('user-a'), isEmpty);
-    final renewed = await repository.getOrCreateClient('user-a');
-    expect(renewed.scope.clientId, isNot(oldScope.clientId));
-    expect(await repository.pendingMutations(renewed.scope), isEmpty);
+    expect(await collections.subscriptions('user-a'), hasLength(1));
+    expect(await repository.pendingMutations(oldScope), hasLength(1));
     expect(server.sent, isEmpty);
+
+    server.offline = false;
+    currentUser = 'user-a';
+    await start();
+    await service.requestSync();
+    expect((await scope()).clientId, oldScope.clientId);
+    expect(await repository.pendingMutations(oldScope), isEmpty);
+    expect(server.isSubscribed(collectionId), isTrue);
   });
 
   test('非主动认证失效只暂停，换账号清理旧投影并保留旧队列', () async {
@@ -701,14 +791,13 @@ void main() {
             updatedAt: now,
           ),
         );
-    final logStart = AppLogger.instance.entries.length;
+    // 内存日志是有上限的环形缓冲，按下标截取在缓冲已满时会失效，这里先清空。
+    AppLogger.instance.clear();
     await database.customStatement(
       "CREATE TRIGGER reject_unsubscribe BEFORE INSERT ON sync_mutations WHEN NEW.action = 'unsubscribe' BEGIN SELECT RAISE(ABORT, '模拟队列失败'); END",
     );
     await expectLater(service.unsubscribe(id), throwsA(isA<Exception>()));
-    final messages = AppLogger.instance.entries
-        .skip(logStart)
-        .map((e) => e.message);
+    final messages = AppLogger.instance.entries.map((e) => e.message);
     expect(
       messages.any((m) => m.contains('event=unsubscribe_rolled_back')),
       isTrue,
@@ -949,7 +1038,7 @@ void main() {
     expect(service.state.awaitingChoice, isTrue);
   });
 
-  test('退出只移除该账号订阅，普通合集、共享音频及其它账号队列保留', () async {
+  test('退出保留该账号订阅、普通合集、共享音频及其它账号队列', () async {
     server.version = 1;
     await start();
     final community = await service.subscribe(collectionId);
@@ -982,12 +1071,12 @@ void main() {
       writeLocal: (_) async {},
     );
     await service.signOut(
-      discardPending: true,
+      syncFirst: false,
       signOut: () async {
         currentUser = null;
       },
     );
-    expect(await database.collectionDao.getById(community), isNull);
+    expect(await database.collectionDao.getById(community), isNotNull);
     expect(await database.collectionDao.getById('local'), isNotNull);
     expect(await database.audioItemDao.getById('shared'), isNotNull);
     expect((await repository.pendingMutations(other.scope)).length, 1);
@@ -999,7 +1088,7 @@ void main() {
     final id = await service.subscribe(collectionId);
     await expectLater(
       service.signOut(
-        discardPending: true,
+        syncFirst: false,
         signOut: () async {
           throw StateError('模拟认证退出失败');
         },
@@ -1025,7 +1114,7 @@ void main() {
     var signedOut = false;
     await expectLater(
       service.signOut(
-        discardPending: true,
+        syncFirst: false,
         expectedUserId: 'user-a',
         signOut: () async {
           signedOut = true;
@@ -1041,7 +1130,7 @@ void main() {
     server.pullGate = gate;
     var signedOut = false;
     final logout = service.signOut(
-      discardPending: false,
+      syncFirst: false,
       expectedUserId: 'user-a',
       signOut: () async {
         signedOut = true;
@@ -1101,7 +1190,7 @@ void main() {
     await start();
     final before = server.calls.length;
     await service.signOut(
-      discardPending: false,
+      syncFirst: false,
       signOut: () async {
         currentUser = null;
       },

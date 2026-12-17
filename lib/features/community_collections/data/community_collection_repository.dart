@@ -138,10 +138,12 @@ class CommunityCollectionRepository {
   }
 
   /// 只做数据库写入，供本地操作及远端投影加入同步事务。
+  /// [localOnly] 为真时（社区合集同步已关闭）不认领账号归属，重新开启同步时由补录上传。
   Future<String> createSubscription({
     required String userId,
     required String remoteId,
     PublicCollectionCatalogEntry? metadata,
+    bool localOnly = false,
   }) async {
     final existing = await _db.collectionDao.getByRemoteId(remoteId);
     if (existing != null) {
@@ -164,7 +166,7 @@ class CommunityCollectionRepository {
         updatedAt: metadata?.updatedAt ?? now,
         source: const Value('community'),
         remoteId: Value(remoteId),
-        syncOwnerUserId: Value(userId),
+        syncOwnerUserId: Value(localOnly ? null : userId),
         communityContentPending: const Value(true),
         coverUrl: Value(metadata?.coverUrl),
         coverUrlChina: Value(metadata?.coverUrlChina),
@@ -346,6 +348,9 @@ class CommunityCollectionRepository {
 
   Future<void> removeDatabase(String localCollectionId) =>
       _removal.removeDatabase(localCollectionId);
+
+  Future<Set<String>> audioIdsRemovedWith(String localCollectionId) =>
+      _removal.audioIdsRemovedWith(localCollectionId);
 
   Future<_CommunityCollectionSnapshot> _fetchCollection(String remoteId) async {
     final files = <CommunityCollectionFile>[];

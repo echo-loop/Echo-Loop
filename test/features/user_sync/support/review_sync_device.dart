@@ -24,11 +24,11 @@ import 'package:echo_loop/features/user_sync/application/favorite_review_sync.da
 import 'package:echo_loop/features/user_sync/application/favorite_schedule_sync.dart';
 import 'package:echo_loop/features/user_sync/application/favorite_sync_outbox.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
-import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
 import 'package:echo_loop/features/user_sync/data/favorite_review_sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/favorite_sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
+import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:uuid/uuid.dart';
 
 import 'memory_sync_server.dart';
@@ -51,6 +51,9 @@ class ReviewSyncDevice {
   final MemoryServer server;
   String? userId;
   final bool enabled;
+
+  /// 用户开启的同步内容；修改后需 [restartService] 生效（模拟升级或设置变化后重启）。
+  Set<UserSyncCategory> categories = UserSyncCategory.values.toSet();
 
   /// 设备时钟：评分事件与调度的创建时间取自这里，测试可推进。
   DateTime now = DateTime.utc(2026, 12, 1, 8);
@@ -112,7 +115,6 @@ class ReviewSyncDevice {
 
   UserSyncService createService() => UserSyncService(
     repository: repository,
-    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: CommunityCollectionRepository(
       database: database,
       api: CommunityCollectionApi.withDio(_apiDio),
@@ -123,6 +125,7 @@ class ReviewSyncDevice {
     refreshLocal: () async {},
     refreshContent: (_) async {},
     enabled: enabled,
+    categories: categories,
     favorites: favorites,
     favoriteOutbox: favoriteOutbox,
     favoriteSchedules: (changes) => applyFavoriteScheduleChanges(
@@ -163,6 +166,26 @@ class ReviewSyncDevice {
           remoteAudioId: const Value(reviewRemoteAudio),
         ),
       );
+
+  /// 把本机音频放进一个已订阅的社区合集（归当前账号），用于取消订阅场景。
+  Future<void> addCommunityCollection(
+    String localId,
+    String remoteId, {
+    String audioId = 'audio-1',
+  }) async {
+    await database.collectionDao.upsert(
+      CollectionsCompanion.insert(
+        id: localId,
+        name: '社区合集',
+        source: const Value('community'),
+        remoteId: Value(remoteId),
+        syncOwnerUserId: Value(userId),
+        createdDate: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    await database.collectionDao.addAudio(localId, audioId);
+  }
 
   /// 收藏一个句子（与生命周期入口相同：本机写入与出站同事务，再确保调度）。
   Future<MemorySubjectRef> favoriteSentence(

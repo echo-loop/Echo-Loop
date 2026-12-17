@@ -1,3 +1,4 @@
+import 'features/local_account/providers/local_account_providers.dart';
 import 'features/user_sync/providers/user_sync_providers.dart';
 
 import 'package:flutter/material.dart';
@@ -387,7 +388,12 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
                   lifecycle == AppLifecycleState.inactive,
             ),
           );
-          unawaited(sync.onSessionChanged(next.value?.user.id));
+          // 只有本机数据归属的账号才启动同步；登录其它账号时等待用户确认清空本机数据，
+          // 由 AccountSwitchGate 完成清空后再为新账号启动同步。
+          final syncUserId = ref
+              .read(localAccountProvider.notifier)
+              .resolveSession(next.value);
+          unawaited(sync.onSessionChanged(syncUserId));
           unawaited(
             ref
                 .read(onboardingSyncProvider)

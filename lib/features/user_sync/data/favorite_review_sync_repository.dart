@@ -192,11 +192,6 @@ class FavoriteReviewSyncRepository {
     return outcome == _SnapshotOutcome.applied;
   }
 
-  /// 退出登录：清空收藏的复习调度与评分事件（事件随调度级联删除），不生成云端删除。
-  Future<int> clearAll() => (_db.delete(
-    _db.memorySchedules,
-  )..where((row) => row.namespace.isIn(kSavedContentNamespaces))).go();
-
   Future<_SnapshotOutcome> _applySnapshot(
     _FavoriteIndex index,
     FavoriteReviewSnapshot remote, {

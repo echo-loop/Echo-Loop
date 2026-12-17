@@ -1158,7 +1158,9 @@ Future<void> _showPodcastUnsubscribeDialog(
   );
   if (confirmed != true || !context.mounted) return;
   try {
-    await ref.read(userSyncServiceProvider).unsubscribePodcast(collection.id);
+    await ref
+        .read(userSyncServiceProvider)
+        .unsubscribeFeedCollection(collection.id);
   } catch (_) {
     if (!context.mounted) return;
     showAppToast(

@@ -15,7 +15,8 @@ import 'app_logger.dart';
 /// 并在数据库中创建带有句子级、词级预置字幕的 "Examples" 合集。
 /// 通过持久化标记确保每位用户最多安装一次，避免恢复用户主动删除的示例。
 class BundledExampleInstaller {
-  static const _installedKey = 'bundled_example_installed';
+  /// 已处理内置示例的标记；清空本机数据时删除，以便重新安装示例。
+  static const installedPreferenceKey = 'bundled_example_installed';
 
   /// 固定合集 ID（保证幂等）
   static const collectionId = 'bundled-example-collection-0001';
@@ -86,14 +87,14 @@ class BundledExampleInstaller {
 
   /// 仅为首次空库用户安装示例内容，每位用户最多执行一次。
   Future<void> installOnFirstLaunch() async {
-    if (prefs.getBool(_installedKey) ?? false) {
+    if (prefs.getBool(installedPreferenceKey) ?? false) {
       AppLogger.log('BundledExamples', '安装跳过：此前已处理');
       return;
     }
 
     final existing = await (db.select(db.audioItems)..limit(1)).get();
     if (existing.isNotEmpty) {
-      await prefs.setBool(_installedKey, true);
+      await prefs.setBool(installedPreferenceKey, true);
       AppLogger.log('BundledExamples', '安装跳过：已有用户音频，已标记为完成');
       return;
     }
@@ -103,7 +104,7 @@ class BundledExampleInstaller {
     await db.transaction(() async {
       await _insertDatabaseRecords(transcriptContents);
     });
-    await prefs.setBool(_installedKey, true);
+    await prefs.setBool(installedPreferenceKey, true);
     AppLogger.log('BundledExamples', '安装完成：${_examples.length} 条示例已写入');
   }
 

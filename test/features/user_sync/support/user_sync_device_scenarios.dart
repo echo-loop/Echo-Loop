@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
+import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
+import 'package:echo_loop/models/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,6 +47,211 @@ void _scenario(String description, Future<void> Function(_Scenario) body) {
 /// 通过结构化日志核对关键事件及其顺序。不访问任何真实数据库或后端。
 void userSyncDeviceScenarios() {
   group('用户同步多设备场景', () {
+    _scenario('关闭订阅的合集同步：新订阅只留本机、不拉取云端变化；重新开启时两端合并', (s) async {
+      final a = await s.device('A');
+      final b = await s.device('B');
+      await s.show();
+      await s.firstSync(a);
+      await s.subscribe(a, collection(1));
+      await s.firstSync(b, option: '合并两端');
+
+      final off = s.logs.mark;
+      await s.act(
+        () => a.service.setCategories({UserSyncCategory.studyTime}),
+      );
+      s.logs.expectInOrder([
+        ('sync_categories_changed', {}),
+        ('entities_excluded', {'count': '3'}),
+        ('session_categories', {'active': '0'}),
+      ], from: off);
+
+      final local = s.logs.mark;
+      await s.act(() => a.service.subscribe(collection(2)));
+      await s.until('subscribe_local_only', from: local);
+      expect((await s.collectionOf(a, collection(2)))!.syncOwnerUserId, isNull);
+      expect(s.server.isSubscribed(collection(2)), isFalse);
+
+      await s.subscribe(b, collection(3));
+      final poll = s.logs.mark;
+      await s.act(() => a.service.requestSync(reason: 'poll'));
+      expect(s.logs.count('subscriptions_projected', from: poll), 0);
+      expect(await s.collectionOf(a, collection(3)), isNull);
+      // 关闭前已同步的订阅保留在本机。
+      expect(await s.collectionOf(a, collection(1)), isNotNull);
+
+      final on = s.logs.mark;
+      await s.act(
+        () => a.service.setCategories(UserSyncCategory.values.toSet()),
+      );
+      await s.until('entity_backfill_planned', from: on);
+      await s.until('push_result', from: on);
+      await s.expectSynced(a);
+      expect(s.server.isSubscribed(collection(2)), isTrue);
+      expect(
+        (await s.collectionOf(a, collection(2)))!.syncOwnerUserId,
+        'user-a',
+      );
+      expect(
+        (await s.collectionOf(a, collection(3)))?.syncOwnerUserId,
+        'user-a',
+      );
+      expect(s.server.isSubscribed(collection(1)), isTrue);
+    });
+
+    _scenario('网盘合集多端同步：A 订阅后 B 出现以目录命名的合集，A 取消后 B 移除', (s) async {
+      const key = 'baidu:123456:/英语/BBC';
+      final a = await s.device('A');
+      final b = await s.device('B');
+      await s.show();
+      await s.firstSync(a);
+      await s.subscribe(a, collection(1));
+      await s.firstSync(b, option: '合并两端');
+
+      final subscribed = s.logs.mark;
+      await s.act(
+        () => a.service.subscribeCloudDrive(
+          Collection(
+            id: 'cloud-a',
+            name: '我的 BBC',
+            createdDate: DateTime.utc(2026),
+            source: CollectionSource.cloudDrive,
+            cloudFolder: (
+              provider: 'baidu',
+              accountId: '123456',
+              path: '/英语/BBC',
+            ),
+          ),
+        ),
+      );
+      s.logs.expectInOrder([
+        (
+          'feed_subscribed',
+          {'entityType': 'cloud_drive_subscription', 'synced': 'true'},
+        ),
+      ], from: subscribed);
+      await s.until('push_result', from: subscribed);
+      await s.expectSynced(a);
+      expect(s.server.isSubscribed(key), isTrue);
+
+      await s.act(() => b.service.requestSync(reason: 'poll'));
+      final projected = await s.act(() => b.cloudDrives.subscriptions('user-a'));
+      expect(projected, hasLength(1));
+      expect(projected.single.name, 'BBC');
+      expect(projected.single.cloudProvider, 'baidu');
+      expect(projected.single.cloudAccountId, '123456');
+      expect(projected.single.cloudFolderPath, '/英语/BBC');
+      for (var i = 0; i < 100 && b.cloudDriveRefreshes == 0; i++) {
+        await s.step();
+      }
+      expect(b.cloudDriveRefreshes, greaterThan(0));
+      // 合集名称只保存在本机，不随同步覆盖。
+      expect(
+        (await s.act(() => a.cloudDrives.getById('cloud-a')))!.name,
+        '我的 BBC',
+      );
+
+      final removed = s.logs.mark;
+      await s.act(() => a.service.unsubscribeFeedCollection('cloud-a'));
+      s.logs.expectInOrder([
+        (
+          'feed_unsubscribed',
+          {'entityType': 'cloud_drive_subscription', 'synced': 'true'},
+        ),
+      ], from: removed);
+      await s.until('push_result', from: removed);
+      expect(s.server.isSubscribed(key), isFalse);
+      await s.act(() => b.service.requestSync(reason: 'poll'));
+      expect(await s.act(() => b.cloudDrives.subscriptions('user-a')), isEmpty);
+    });
+
+    _scenario('暂停同步期间修改只入队不上传；恢复后补传', (s) async {
+      final a = await s.device('A');
+      await s.show();
+      await s.firstSync(a);
+      await s.act(() => a.service.setEnabled(false));
+      final paused = s.logs.mark;
+      await s.act(() => a.service.subscribe(collection(1)));
+      await s.act(() => a.service.requestSync(reason: 'poll'));
+      expect(s.logs.count('cycle_start', from: paused), 0);
+      expect(s.server.isSubscribed(collection(1)), isFalse);
+      // 同步已暂停，退出登录时不提示未同步。
+      expect(await s.act(a.service.unsyncedCountBeforeSignOut), 0);
+
+      await s.act(() => a.service.setEnabled(true));
+      await s.until('push_result', from: paused);
+      await s.expectSynced(a);
+      expect(s.server.isSubscribed(collection(1)), isTrue);
+    });
+
+    _scenario('同步并退出：离线时保留登录与队列，联网后上传完再退出', (s) async {
+      final a = await s.device('A');
+      await s.show();
+      await s.firstSync(a);
+      s.server.offline = true;
+      await s.act(() => a.service.subscribe(collection(1)));
+      expect(await s.act(a.service.unsyncedCountBeforeSignOut), 1);
+
+      final failed = s.logs.mark;
+      Object? failure;
+      try {
+        await s.act(
+          () => a.service.signOut(
+            syncFirst: true,
+            signOut: () async => a.userId = null,
+          ),
+        );
+      } on StateError catch (error) {
+        failure = error;
+      }
+      expect(failure, isA<StateError>());
+      await s.until('sign_out_sync_incomplete', from: failed);
+      expect(a.userId, 'user-a');
+      expect(await s.act(a.service.unsyncedCountBeforeSignOut), 1);
+
+      s.server.offline = false;
+      final retry = s.logs.mark;
+      await s.act(
+        () => a.service.signOut(
+          syncFirst: true,
+          signOut: () async => a.userId = null,
+        ),
+      );
+      s.logs.expectInOrder([
+        ('push_result', {}),
+        ('signed_out', {}),
+      ], from: retry);
+      expect(a.userId, isNull);
+      expect(s.server.isSubscribed(collection(1)), isTrue);
+      expect(await s.collectionOf(a, collection(1)), isNotNull);
+    });
+
+    _scenario('直接退出保留本机订阅与队列；重新登录同一账号后继续上传，不再首次选择', (s) async {
+      final a = await s.device('A');
+      await s.show();
+      await s.firstSync(a);
+      final clientId = await s.act(a.clientId);
+      s.server.offline = true;
+      await s.act(() => a.service.subscribe(collection(1)));
+      await s.act(
+        () => a.service.signOut(
+          syncFirst: false,
+          signOut: () async => a.userId = null,
+        ),
+      );
+      expect(await s.collectionOf(a, collection(1)), isNotNull);
+      expect(s.server.isSubscribed(collection(1)), isFalse);
+
+      s.server.offline = false;
+      a.userId = 'user-a';
+      final relogin = s.logs.mark;
+      await s.act(a.start);
+      await s.until('push_result', from: relogin);
+      await s.expectSynced(a);
+      expect(s.logs.count('initial_choice_saved', from: relogin), 0);
+      expect(await s.act(a.clientId), clientId);
+      expect(s.server.isSubscribed(collection(1)), isTrue);
+    });
+
     _scenario('首次合并时已下架旧订阅被拒：保留学习资料为仅本机，提示后可清除', (s) async {
       final a = await s.device('A');
       s.server.unsubscribable.add(collection(1));

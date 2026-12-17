@@ -1,10 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -12,81 +9,11 @@ import '../../../router/app_router.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../widgets/common/text_context_menu.dart';
+import '../../../widgets/dialogs/stacked_choice_dialog.dart';
 import '../../profile/widgets/profile_edit_section.dart';
+import '../auth_display_provider.dart';
 import '../providers/auth_providers.dart';
 import '../../user_sync/providers/user_sync_providers.dart';
-
-enum AuthDisplayProvider { apple, google, email, unknown }
-
-/// 从当前 Supabase Session 判断本次登录实际使用的认证方式。
-///
-/// JWT 的 `amr` 记录当前会话的认证方法：邮箱验证码为 `otp`，第三方登录为
-/// `oauth`。关联身份只用于进一步区分 Apple / Google，避免用户关联过 Google
-/// 后改用邮箱 OTP 登录时仍被展示为 Google 登录。
-AuthDisplayProvider authDisplayProviderForSession(Session session) {
-  final authenticationMethods = _authenticationMethods(session.accessToken);
-  if (authenticationMethods.contains('otp')) {
-    return AuthDisplayProvider.email;
-  }
-  if (authenticationMethods.contains('oauth')) {
-    return authDisplayProviderForUser(session.user);
-  }
-  return authDisplayProviderForUser(session.user);
-}
-
-Set<String> _authenticationMethods(String accessToken) {
-  final segments = accessToken.split('.');
-  if (segments.length != 3) return const {};
-
-  try {
-    final payload = jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(segments[1]))),
-    );
-    if (payload is! Map<String, Object?>) return const {};
-
-    final amr = payload['amr'];
-    if (amr is! Iterable<Object?>) return const {};
-
-    return {
-      for (final entry in amr)
-        if (entry is Map && entry['method'] is String)
-          (entry['method'] as String).toLowerCase(),
-    };
-  } on FormatException {
-    return const {};
-  }
-}
-
-/// 从 Supabase User 的 provider 元数据判断登录方式。
-///
-/// UI 不根据邮箱域名推断 Apple/Google，避免把 Apple private relay 地址或
-/// 其他托管邮箱误识别为第三方登录。Supabase 会在 app metadata 和 identities
-/// 中记录真实 provider，这里只消费这份认证事实。
-AuthDisplayProvider authDisplayProviderForUser(User user) {
-  final providers = <String>{};
-  final primaryProvider = user.appMetadata['provider'];
-  if (primaryProvider is String) {
-    providers.add(primaryProvider.toLowerCase());
-  }
-
-  final metadataProviders = user.appMetadata['providers'];
-  if (metadataProviders is Iterable<Object?>) {
-    for (final provider in metadataProviders) {
-      if (provider is String) {
-        providers.add(provider.toLowerCase());
-      }
-    }
-  }
-
-  for (final identity in user.identities ?? const <UserIdentity>[]) {
-    providers.add(identity.provider.toLowerCase());
-  }
-
-  if (providers.contains('apple')) return AuthDisplayProvider.apple;
-  if (providers.contains('google')) return AuthDisplayProvider.google;
-  if (providers.contains('email')) return AuthDisplayProvider.email;
-  return AuthDisplayProvider.unknown;
-}
 
 /// 将非 relay 账号标识压缩为适合设置页入口的短格式。
 ///
@@ -134,10 +61,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     });
   }
 
+  /// 退出登录只清除凭证，本机数据保留。有未同步修改时先让用户选择同步后退出或直接退出；
+  /// 没有时直接退出。
   Future<void> _signOut() async {
     if (_isSigningOut) return;
 
     setState(() => _isSigningOut = true);
+    var syncFirst = false;
     try {
       final action = widget.onSignOut;
       if (action != null) {
@@ -145,40 +75,29 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       } else {
         final service = ref.read(userSyncServiceProvider);
         final userId = service.activeUserId;
-        final pending = await service.pendingCount();
+        final pending = await service.unsyncedCountBeforeSignOut();
         if (!mounted) return;
-        final l10n = AppLocalizations.of(context)!;
-        final discard = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(
-              pending > 0 ? l10n.userSyncBeforeSignOut : l10n.authSignOut,
-            ),
-            content: Text(l10n.userSyncSignOutWarning),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l10n.cancel),
+        if (pending > 0) {
+          final l10n = AppLocalizations.of(context)!;
+          final choice = await showStackedChoiceDialog<bool>(
+            context: context,
+            title: l10n.authSignOut,
+            message: l10n.userSyncSignOutPendingMessage,
+            choices: [
+              StackedChoice(
+                label: l10n.userSyncSyncAndSignOut,
+                value: true,
+                isPrimary: true,
               ),
-              if (pending > 0)
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(l10n.userSyncDiscardSignOut),
-                ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(
-                  pending > 0
-                      ? l10n.userSyncSignOutAfterSync
-                      : l10n.authSignOut,
-                ),
-              ),
+              StackedChoice(label: l10n.userSyncSignOutDirectly, value: false),
             ],
-          ),
-        );
-        if (discard == null || !mounted) return;
+            cancelLabel: l10n.cancel,
+          );
+          if (choice == null || !mounted) return;
+          syncFirst = choice;
+        }
         await service.signOut(
-          discardPending: discard,
+          syncFirst: syncFirst,
           expectedUserId: userId,
           signOut: ref.read(authControllerProvider).signOut,
         );
@@ -187,9 +106,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       context.go(AppRoutes.settings);
     } catch (_) {
       if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
         showAppToast(
           overlayState: Overlay.of(context, rootOverlay: true),
-          message: AppLocalizations.of(context)!.userSyncFailed,
+          message: syncFirst
+              ? l10n.userSyncSignOutSyncFailed
+              : l10n.userSyncFailed,
         );
       }
     } finally {

@@ -381,46 +381,42 @@ void studyTimeSyncScenarios() {
       );
     });
 
-    test('退出登录清空学习时长，不生成云端删除；重新登录后恢复云端数值', () async {
+    test('退出登录只清凭证，保留学习时长与同步身份；重新登录后补传退出期间的时长', () async {
       final a = await device('A');
       final b = await device('B');
       await a.start();
       await b.start();
       await a.study(_day, StudyStage.retell, milliseconds: 30000);
-      await a.study(_nextDay, StudyStage.intensiveListen, milliseconds: 8000);
       await b.study(_day, StudyStage.blindListen, milliseconds: 2000);
       await a.sync();
       await b.sync();
       await a.sync();
       expect(await a.dailyTotal(_day), 32000);
+      final clientId = (await a.repository.getOrCreateClient('user-a')).scope.clientId;
 
       final pushes = server.sent.length;
-      final mark = logs.mark;
       await a.service.signOut(
-        discardPending: false,
+        syncFirst: false,
         signOut: () async => a.userId = null,
       );
-      expect(await a.dailyTotal(_day), 0);
-      expect(
-        await a.database.select(a.database.studyTimeOwnerRecords).get(),
-        isEmpty,
-      );
+      expect(await a.dailyTotal(_day), 32000);
       expect(server.sent.length, pushes);
-      logs.expectInOrder([
-        ('progress_cleared', {'entityType': studyTimeDayEntityType}),
-      ], from: mark);
+      // 退出期间的学习记在占位拥有者下，不入队。
+      await a.study(_day, StudyStage.retell, milliseconds: 1000);
+      expect(await a.dailyTotal(_day), 33000);
 
       a.userId = 'user-a';
       await a.restartService();
       await a.start();
-      expect(await a.dailyTotal(_day), 32000);
-      expect(await a.dailyTotal(_nextDay), 8000);
-      expect(await a.stageTotals(_day), {
-        StudyStage.retell: 30000,
-        StudyStage.blindListen: 2000,
-      });
-      // 恢复的是其它身份（含本机旧身份）的行，新身份没有需要上传的时长。
+      await a.sync();
+      expect(
+        (await a.repository.getOrCreateClient('user-a')).scope.clientId,
+        clientId,
+      );
       expect(await a.pendingCount(), 0);
+      expect(server.sent.length, greaterThan(pushes));
+      await b.sync();
+      expect(await b.dailyTotal(_day), 33000);
     });
 
     test('升级补录：旧计划没有学习时长实体时完整拉取并上传本机存量，重启不重复上传', () async {

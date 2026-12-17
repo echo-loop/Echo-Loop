@@ -5569,18 +5569,169 @@ class AppLocalizationsEn extends AppLocalizations {
       'Sync failed. Retry, or update the app if the protocol is unsupported.';
 
   @override
-  String get userSyncSignOutWarning =>
-      'Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, subscriptions, and progress for their media sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.';
-
-  @override
-  String get userSyncBeforeSignOut => 'Unsynced changes';
-
-  @override
-  String get userSyncSignOutAfterSync => 'Sync and sign out';
-
-  @override
-  String get userSyncDiscardSignOut => 'Discard changes and sign out';
-
-  @override
   String get userSyncCollectionPending => 'Shared collection (details pending)';
+
+  @override
+  String get userSyncSettingsTitle => 'Multi-device sync';
+
+  @override
+  String get userSyncSettingsOn => 'On';
+
+  @override
+  String get userSyncSettingsOff => 'Off';
+
+  @override
+  String get userSyncMasterSwitchTitle => 'Sync across devices';
+
+  @override
+  String get userSyncMasterSwitchSubtitle =>
+      'Keep learning data in sync on devices signed in to this account';
+
+  @override
+  String get userSyncMembersOnlySubtitle =>
+      'A Plus feature. Upgrade to sync across your devices';
+
+  @override
+  String get userSyncMembersOnlyTitle => 'Multi-device sync is a Plus feature';
+
+  @override
+  String get userSyncMembersOnlyMessage =>
+      'Upgrade to Plus to sync subscriptions, favorites, learning progress, and study time across your devices.';
+
+  @override
+  String get userSyncViewMembership => 'See Plus';
+
+  @override
+  String get userSyncSignInRequiredTitle => 'Sign in to sync';
+
+  @override
+  String get userSyncSignInRequiredMessage =>
+      'Multi-device sync requires an account.';
+
+  @override
+  String get userSyncMembershipPaused =>
+      'Your Plus membership has ended, so sync is paused. It resumes when you renew.';
+
+  @override
+  String get userSyncContentSection => 'What to sync';
+
+  @override
+  String get userSyncCategoryCollections => 'Subscribed collections';
+
+  @override
+  String get userSyncCategoryCollectionsSubtitle =>
+      'Shared collections, podcasts, and cloud drive collections';
+
+  @override
+  String get userSyncCategoryFavorites => 'Favorites';
+
+  @override
+  String get userSyncCategoryFavoritesSubtitle =>
+      'Sentences, words, phrases, and their review progress';
+
+  @override
+  String get userSyncCategoryLearningProgress => 'Learning progress';
+
+  @override
+  String get userSyncCategoryLearningProgressSubtitle =>
+      'Progress and playback position for shared collections and podcasts';
+
+  @override
+  String get userSyncCategoryStudyTime => 'Study time';
+
+  @override
+  String get userSyncCategoryStudyTimeSubtitle =>
+      'Daily study time and word counts';
+
+  @override
+  String get userSyncContentFooter =>
+      'Local collections and imported audio stay on this device. Turning an item off stops syncing it and keeps your data here; turning it back on merges it with the cloud.';
+
+  @override
+  String get userSyncStatusSection => 'Status';
+
+  @override
+  String get userSyncNeverSynced => 'Not synced yet';
+
+  @override
+  String get userSyncNow => 'Sync now';
+
+  @override
+  String get userSyncSyncingNow => 'Syncing…';
+
+  @override
+  String get userSyncRetrying => 'Sync failed. Retrying automatically.';
+
+  @override
+  String get userSyncSignInExpired =>
+      'Your sign-in has expired. Please sign in again.';
+
+  @override
+  String get userSyncSignOutPendingMessage =>
+      'Some learning data hasn\'t synced to the cloud yet. We recommend syncing before you sign out.';
+
+  @override
+  String get userSyncSyncAndSignOut => 'Sync and sign out';
+
+  @override
+  String get userSyncSignOutDirectly => 'Sign out anyway';
+
+  @override
+  String get userSyncSignOutSyncFailed =>
+      'Sync didn\'t finish. Check your connection and try again.';
+
+  @override
+  String get authWelcomeBackTitle => 'Welcome back';
+
+  @override
+  String get authWelcomeBackSubtitle => 'Sign in to continue learning English';
+
+  @override
+  String get authLastSignedInAccount => 'Last signed-in account';
+
+  @override
+  String get authContinueSignIn => 'Continue';
+
+  @override
+  String get authUseAnotherAccount => 'Use another account';
+
+  @override
+  String get authSwitchAccountTitle => 'Sign in with another account';
+
+  @override
+  String get authSwitchAccountMessage =>
+      'Signing in with another account erases all learning data on this device (collections, audio, favorites, and study records) and restores it to a fresh install. This cannot be undone, and data not yet synced to the cloud will be lost.';
+
+  @override
+  String get authSwitchAccountConfirm => 'Continue';
+
+  @override
+  String get authAccountMismatchTitle => 'Switch account';
+
+  @override
+  String authAccountMismatchMessage(String account) {
+    return 'This account is different from the one you last signed in with ($account). Continuing will erase all learning data on this device and restore it to a fresh install. This cannot be undone.';
+  }
+
+  @override
+  String get authAccountMismatchConfirm => 'Erase and continue';
+
+  @override
+  String get authAccountMismatchCancel => 'Cancel sign-in';
+
+  @override
+  String get authResettingLocalData => 'Erasing data on this device…';
+
+  @override
+  String get authResetLocalDataDone =>
+      'Switched accounts. Data on this device was erased.';
+
+  @override
+  String get authResetLocalDataFailed =>
+      'Couldn\'t erase data on this device. Signed out of the new account; please try again.';
+
+  @override
+  String userSyncLastSynced(String time) {
+    return 'Last synced: $time';
+  }
 }

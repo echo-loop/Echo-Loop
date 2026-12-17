@@ -18,6 +18,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
+import 'package:echo_loop/features/user_sync/providers/user_sync_settings_providers.dart';
 import 'package:echo_loop/providers/app_update_provider.dart';
 import 'package:echo_loop/providers/developer_options_provider.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -215,47 +216,40 @@ void main() {
         expect(find.text(syncTitle), findsNothing);
       });
 
-      testWidgets('首次同步待选择时数据分组显示启动同步入口，完成选择后隐藏', (tester) async {
-        await tester.pumpWidget(
-          createTestScreen(
-            const SettingsScreen(),
-            overrides: [
-              ...buildOverrides(showDeveloperOptions: false),
-              userSyncStateProvider.overrideWithValue(
-                const AsyncData(
-                  UserSyncState(
-                    userId: 'user-a',
-                    phase: SyncPhase.idle,
-                    awaitingChoice: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
-        expect(find.text('Start sync'), findsOneWidget);
+      testWidgets('数据分组显示多端同步入口及其开启状态', (tester) async {
+        Future<void> pumpWith({required bool running}) async {
+          await tester.pumpWidget(
+            createTestScreen(
+              const SettingsScreen(),
+              overrides: [
+                ...buildOverrides(showDeveloperOptions: false),
+                userSyncFeatureAvailableProvider.overrideWithValue(true),
+                userSyncRunEnabledProvider.overrideWithValue(running),
+              ],
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+        }
 
-        await tester.pumpWidget(
-          createTestScreen(
-            const SettingsScreen(),
-            overrides: [
-              ...buildOverrides(showDeveloperOptions: false),
-              userSyncStateProvider.overrideWithValue(
-                const AsyncData(
-                  UserSyncState(
-                    userId: 'user-a',
-                    phase: SyncPhase.idle,
-                    awaitingChoice: false,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        await pumpWith(running: false);
+        final entry = find.widgetWithText(ListTile, 'Multi-device sync');
+        expect(entry, findsOneWidget);
+        expect(
+          find.descendant(of: entry, matching: find.text('Off')),
+          findsOneWidget,
         );
-        await tester.pumpAndSettle();
+        // 首次同步选择已移到多端同步页，设置页不再单独显示启动同步入口。
         expect(find.text('Start sync'), findsNothing);
+
+        await pumpWith(running: true);
+        expect(
+          find.descendant(
+            of: find.widgetWithText(ListTile, 'Multi-device sync'),
+            matching: find.text('On'),
+          ),
+          findsOneWidget,
+        );
       });
 
       testWidgets('显示主题设置项', (tester) async {

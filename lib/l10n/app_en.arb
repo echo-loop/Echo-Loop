@@ -2528,9 +2528,67 @@
   "userSyncStart": "Start syncing",
   "userSyncLater": "Later",
   "userSyncFailed": "Sync failed. Retry, or update the app if the protocol is unsupported.",
-  "userSyncSignOutWarning": "Signing out clears favorites (including the recycle bin), study statistics, lookup history, and community and podcast subscriptions from this device. Favorites, review progress, study time, subscriptions, and progress for their media sync back from the cloud the next time you sign in. Local collections and their materials are kept. Lookup history and the word counts and check-ins in study statistics are not synced and cannot be recovered after signing out.",
-  "userSyncBeforeSignOut": "Unsynced changes",
-  "userSyncSignOutAfterSync": "Sync and sign out",
-  "userSyncDiscardSignOut": "Discard changes and sign out",
-  "userSyncCollectionPending": "Shared collection (details pending)"
+  "userSyncCollectionPending": "Shared collection (details pending)",
+  "userSyncSettingsTitle": "Multi-device sync",
+  "userSyncSettingsOn": "On",
+  "userSyncSettingsOff": "Off",
+  "userSyncMasterSwitchTitle": "Sync across devices",
+  "userSyncMasterSwitchSubtitle": "Keep learning data in sync on devices signed in to this account",
+  "userSyncMembersOnlySubtitle": "A Plus feature. Upgrade to sync across your devices",
+  "userSyncMembersOnlyTitle": "Multi-device sync is a Plus feature",
+  "userSyncMembersOnlyMessage": "Upgrade to Plus to sync subscriptions, favorites, learning progress, and study time across your devices.",
+  "userSyncViewMembership": "See Plus",
+  "userSyncSignInRequiredTitle": "Sign in to sync",
+  "userSyncSignInRequiredMessage": "Multi-device sync requires an account.",
+  "userSyncMembershipPaused": "Your Plus membership has ended, so sync is paused. It resumes when you renew.",
+  "userSyncContentSection": "What to sync",
+  "userSyncCategoryCollections": "Subscribed collections",
+  "userSyncCategoryCollectionsSubtitle": "Shared collections, podcasts, and cloud drive collections",
+  "userSyncCategoryFavorites": "Favorites",
+  "userSyncCategoryFavoritesSubtitle": "Sentences, words, phrases, and their review progress",
+  "userSyncCategoryLearningProgress": "Learning progress",
+  "userSyncCategoryLearningProgressSubtitle": "Progress and playback position for shared collections and podcasts",
+  "userSyncCategoryStudyTime": "Study time",
+  "userSyncCategoryStudyTimeSubtitle": "Daily study time and word counts",
+  "userSyncContentFooter": "Local collections and imported audio stay on this device. Turning an item off stops syncing it and keeps your data here; turning it back on merges it with the cloud.",
+  "userSyncStatusSection": "Status",
+  "userSyncNeverSynced": "Not synced yet",
+  "userSyncNow": "Sync now",
+  "userSyncSyncingNow": "Syncing…",
+  "userSyncRetrying": "Sync failed. Retrying automatically.",
+  "userSyncSignInExpired": "Your sign-in has expired. Please sign in again.",
+  "userSyncSignOutPendingMessage": "Some learning data hasn't synced to the cloud yet. We recommend syncing before you sign out.",
+  "userSyncSyncAndSignOut": "Sync and sign out",
+  "userSyncSignOutDirectly": "Sign out anyway",
+  "userSyncSignOutSyncFailed": "Sync didn't finish. Check your connection and try again.",
+  "authWelcomeBackTitle": "Welcome back",
+  "authWelcomeBackSubtitle": "Sign in to continue learning English",
+  "authLastSignedInAccount": "Last signed-in account",
+  "authContinueSignIn": "Continue",
+  "authUseAnotherAccount": "Use another account",
+  "authSwitchAccountTitle": "Sign in with another account",
+  "authSwitchAccountMessage": "Signing in with another account erases all learning data on this device (collections, audio, favorites, and study records) and restores it to a fresh install. This cannot be undone, and data not yet synced to the cloud will be lost.",
+  "authSwitchAccountConfirm": "Continue",
+  "authAccountMismatchTitle": "Switch account",
+  "authAccountMismatchMessage": "This account is different from the one you last signed in with ({account}). Continuing will erase all learning data on this device and restore it to a fresh install. This cannot be undone.",
+  "@authAccountMismatchMessage": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "authAccountMismatchConfirm": "Erase and continue",
+  "authAccountMismatchCancel": "Cancel sign-in",
+  "authResettingLocalData": "Erasing data on this device…",
+  "authResetLocalDataDone": "Switched accounts. Data on this device was erased.",
+  "authResetLocalDataFailed": "Couldn't erase data on this device. Signed out of the new account; please try again.",
+  "userSyncLastSynced": "Last synced: {time}",
+  "@userSyncLastSynced": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

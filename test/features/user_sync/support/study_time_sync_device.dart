@@ -8,7 +8,6 @@ import 'package:echo_loop/features/community_collections/data/community_collecti
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/user_sync/application/study_time_sync.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
-import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
 import 'package:echo_loop/models/study_stage.dart';
@@ -71,7 +70,6 @@ class StudyTimeSyncDevice {
 
   UserSyncService createService() => UserSyncService(
     repository: repository,
-    accountStudyData: AccountStudyDataCleaner(database: database),
     collections: CommunityCollectionRepository(
       database: database,
       api: CommunityCollectionApi.withDio(_apiDio),

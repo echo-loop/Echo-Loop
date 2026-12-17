@@ -17,6 +17,7 @@
 - 本机操作确定未生效（conflict、rejected，或响应丢失后 `intentNotPresent`）时，核心在保存该结果的同一事务中、业务投影之前调用 `onLocalIntentFailed`，由 Handler 决定本机资料如何保留。
 - `CollectionSubscriptionSyncHandler` 校验 `collectionId` 与 Natural Key 为同一个小写 UUID，并将最终活跃订阅 UUID 集合传给 `writeSubscriptions`；订阅未生效时调用 `detachSubscription` 解除账号归属，保留为仅本机合集（被拒绝为已下架/不存在时同时标记下架）。删除本机资料只能由云端真实取消触发。
 - `PodcastSubscriptionSyncHandler` 使用 `podcast_subscription` 与 `podcastKey`。新订阅的自然键为完整 HTTP(S) 来源链接，最多 2048 UTF-8 字节。Apple 链接用于查找 Feed，其它链接直接用作 Feed 地址。本机操作与待传记录同事务，远端投影只写占位记录，资料在事务外补全。失败时解除账号归属并保留本机资料。
+- `CloudDriveSubscriptionSyncHandler` 使用 `cloud_drive_subscription` 与 `folderKey`。自然键为 `服务商:账号:目录路径`，路径原样保留，最多 2048 UTF-8 字节；字段不合法或超长的目录只保存在本机。只同步订阅关系：其它设备投影为以目录名命名的合集，由网盘刷新补全文件列表（需在该设备连接同一网盘账号）；合集名称和封面只保存在本机。播客与网盘订阅共用 `KeyedSubscriptionRepository` 的本机读写、首次规划和订阅入口，取消订阅统一走 `unsubscribeFeedCollection`。网盘素材的收藏与学习进度不同步。
 - `writeSubscriptions` 必须使用创建 `SyncRepository` 的同一 `AppDatabase` 连接，只完成当前账号的业务表写入。网络、目录创建、文件删除和元数据补全必须在事务外执行。
 - 生产回调接入 `CommunityCollectionRepository.projectSubscriptions`，只修改当前账号订阅并按差异写入，返回是否变化；旧记录在首次选择事务中认领。关系取消、学习资料清理与 Mutation 入队同事务，磁盘清理在事务后复查引用再执行。`sync_owner_user_id` 为空的社区合集是仅本机合集（首次同步前的旧订阅或未能同步的订阅），投影不处理，用户移除时不生成云端取消。
 - v73 的 `communityContentPending` 显式记录资料待补全状态，跨重启保留并绕过常规内容刷新节流；成功补全后清除。订阅关系即刻写入本机，资源库卡片等待首次资料补全。同步播客在单集和 Feed 信息写好后展示，失败时继续走后台节流重试。失败记录只保存在内存中：由同步服务在每次尝试后写入 `CommunityContentFailureStore`（成功或下架移出，失败加入，全量同步时修剪已取消订阅的合集）；资源库与详情页通过 `communityContentFailuresProvider` 只读订阅，二者都不依赖同步服务本身。重启后由下一次同步重新判定。仅「从未补全且已下架」的订阅隐藏（`getAllVisible`）；这类行的标记保持不变，并按常规基线重试，重新上架后补全并展示，不在每轮同步中请求已下架的合集。占位名称在生产组装层按 App 语言提供，创建时间保持真实加入时间。
@@ -26,7 +27,7 @@
 
 - 正常执行 Pull → 单条 Push → Pull；只有安全确认水位以内的操作退出乐观重放。conflict/rejected 不自动换版本重提。服务端订阅不比较基础版本，只有取消订阅可能 conflict。
 - 首发前保存信封，重试保持原内容。后继操作仅继承已保存的前驱成功版本。Pull 变更的 `originMutationId` 证明本机操作已被应用，原响应丢失时在 Pull 事务中恢复准确结果；仍无法恢复时保留原版本约束，允许冲突，避免把跨设备版本当成本机成功版本。
-- Bootstrap 收齐全部分页并重放增量后整体提交。普通 Pull 每页原子提交基线、水位、业务投影及 Cursor。Cursor 过期重新 Bootstrap，保留本机已知的删除记录及待传意图。
+- Bootstrap 收齐全部分页并重放增量后整体提交，只替换本次声明实体的基线，未声明（关闭类别）实体的基线保留。普通 Pull 每页原子提交基线、水位、业务投影及 Cursor。Cursor 过期重新 Bootstrap，保留本机已知的删除记录及待传意图。计划缺少的新实体（升级新增或重新开启）只为这些实体单独 Bootstrap，不移动共享 Cursor。
 - 已处理日志只保留未发送后继依赖的成功前驱；已安全确认的失败处理结果已在保存时写入业务表，随日志修剪删除，不再保留在队列中。失败不向用户展示，只记入诊断日志 `mutation_failed`。`pendingMutations` 始终只返回尚未安全确认的操作。
 - 原 Push 响应丢失或仅收到 duplicate 时，在安全确认事务内保存本地 `SyncReconciliation`。`outcomeUnavailable` 表示当前状态与意图一致但原处理结果未知；`intentNotPresent` 表示当前权威状态未保留该意图。两者都不冒充原服务端成功或错误码。
 - 服务端水位超前、倒退、确认未发送操作、日志缺失或编号缺口（含服务端 `MUTATION_GAP`）以 `SyncIdentityException` 停止循环，核心不会自行重置编号。接入层收到后按账号清空同步状态、释放合集归属并重新 Bootstrap 和首次选择；同一次运行只自动重置一次。
@@ -47,7 +48,7 @@
 - 首次选择按实体类型比较本机与云端订阅，界面显示社区合集与播客的合计数量。
 - `InitialSyncPlan` 持久化策略和已纳入的实体，存在即表示已选择；与初始化操作同一事务保存。选择事务采集最新本地快照；需要废弃选择前的未发送队列时生成新 Client ID，选择后的操作不重建。
 - 本机已知下架且云端没有的旧订阅不上传，保留为仅本机。所有待传操作安全确认后即标记首次完成，未生效的操作作为失败提示，不阻塞完成。
-- 主动退出可选择同步后退出、放弃修改并退出、取消；无待传操作时直接退出，不依赖网络；有待传操作时，同步失败或确认后的身份变化不会执行认证退出。明确退出后清空本机账号数据：社区合集与播客订阅及其未共享资料、全部收藏（含仅本机收藏与回收站）、学习统计与查词历史，并删除该账号的同步身份、待传队列与权威基线；不生成云端取消，不删除云端数据。本地合集保留，其它账号队列保留；下次登录按首次同步从云端重新拉取。
+- 主动退出只清除登录凭证：同步运行中且有未同步修改时可选择同步并退出、直接退出、取消；无未同步修改时直接退出，不依赖网络；同步失败或确认后的身份变化不会执行认证退出。本机数据、同步身份、待传队列与权威基线全部保留，同一账号再次登录后继续同步；登录其它账号前需清空本机数据（见实施计划 §7）。
 - 非主动失效只暂停并保留业务投影和待传操作；进入另一个账号前清理其它账号的业务投影，再启动新账号同步。
 - 恢复备份前 `suspendForDatabaseReplacement` 停止同步并等待在途事务；新数据库打开后、Provider 重建前执行 `resetUserSyncForRestoredDatabase`，先读取备份中的同步状态，再清空全部账号同步身份并释放合集归属。恢复前要求登录并连通同步服务。来源为当前账号、备份已完整对账且云端有历史时，以最新云端状态接管。备份未同步、来源无法确认或存在待传操作时，按首次规则决定自动同步还是提示选择。播客键与客户端测试矩阵见 [播客订阅多端同步计划](./user-sync-podcast-plan.md)。
 
@@ -63,7 +64,7 @@
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
 | `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
 | `UserSyncProgress` | `progress_projected entityType= action= count=` / `progress_pending reason=` / `progress_conflict currentState=` / `progress_rejected code=` / `progress_local_only reason=` / `progress_backfill_planned` / `progress_reconciled` / `progress_cleared` | 学习进度实体（当前为收藏复习）的投影、待挂载、冲突与补录，规则见[学习进度多端同步计划](./user-sync-progress-plan.md) |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 | `CommunitySync` | `sync_requested scope= merged=` / `sync_started scope= waitedMs=` / `sync_snapshot snapshot= pending=` / `sync_skipped target= reason=` / `collection_unchanged target= fetchMs=` / `collection_synced target= files= added= removed= fetchMs= applyMs=` / `full_fetch_cleared target= failedFiles=` / `sync_summary scanned= unchanged= added= removed= failed=` / `sync_done scope= outcome= durationMs=` | 社区合集同步请求是否被在途任务合并、排队等待、快照内待补全数量、未变化跳过与完整拉取、单合集拉取与入库耗时；合集标识只含本地 ID 前 8 位 |

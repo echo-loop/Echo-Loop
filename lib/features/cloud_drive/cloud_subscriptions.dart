@@ -9,6 +9,7 @@ import '../../providers/audio_library_provider.dart';
 import '../../providers/collection_provider.dart';
 import '../../services/app_logger.dart';
 import '../../services/refresh_coordinator.dart';
+import '../user_sync/providers/user_sync_providers.dart';
 import 'cloud_source.dart';
 import 'cloud_failure.dart';
 
@@ -55,9 +56,8 @@ class CloudSubscriptions {
       source: CollectionSource.cloudDrive,
       cloudFolder: folder,
     );
-    await ref
-        .read(collectionListProvider.notifier)
-        .createPodcastCollection(collection);
+    // 经同步服务写入：本机写入与多端同步入队同事务，写入后刷新合集列表。
+    await ref.read(userSyncServiceProvider).subscribeCloudDrive(collection);
     await _merge(collection.id, files);
     return _find(collection.id)!;
   }
@@ -80,6 +80,30 @@ class CloudSubscriptions {
       }
     }
     AppLogger.log('CloudDrive', '自动刷新检查完成 合集数=${collections.length}');
+  }
+
+  /// 补全尚未拉取过文件列表的网盘合集（例如其它设备同步来的订阅）。
+  ///
+  /// 刷新开始即记录尝试时间，失败（如本机未连接该网盘账号）后不再视为待补全，
+  /// 改由每小时检查或用户手动刷新重试。
+  Future<void> refreshPending() async {
+    final pending = ref
+        .read(collectionListProvider)
+        .rawCollections
+        .where((c) => c.isCloudDrive && c.podcastLastRefreshedAt == null)
+        .toList(growable: false);
+    if (pending.isEmpty) return;
+    AppLogger.log('CloudDrive', '补全同步来的网盘合集 合集数=${pending.length}');
+    for (final c in pending) {
+      try {
+        await refresh(c.id, force: false);
+      } catch (error) {
+        AppLogger.log(
+          'CloudDrive',
+          '补全失败 id=${c.id} 原因=${CloudFailure.from(error).name} 类型=${error.runtimeType}',
+        );
+      }
+    }
   }
 
   Future<void> refresh(String id, {bool force = true}) async {

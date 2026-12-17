@@ -19,10 +19,7 @@ Map<String, Object?> remoteRecord(
   'entityId': 'server-$id',
   'naturalKey': id,
   'operation': deleted ? 'delete' : 'upsert',
-  'data': {
-    (entityType == 'podcast_subscription' ? 'podcastKey' : 'collectionId'): id,
-    'serverVersion': version,
-  },
+  'data': {_subscriptionKeyFields[entityType]!: id, 'serverVersion': version},
 };
 
 class _ServerRecord {
@@ -36,10 +33,14 @@ class _ServerRecord {
 /// 拥有者行实体：整行替换，不接受删除（契约 §2.1）。
 const _ownerRowEntityTypes = {'study_time_day', 'study_time_stage_day'};
 
-const _subscriptionEntityTypes = {
-  'collection_subscription',
-  'podcast_subscription',
+/// 订阅实体及其业务数据中承载自然键的字段。
+const _subscriptionKeyFields = {
+  'collection_subscription': 'collectionId',
+  'podcast_subscription': 'podcastKey',
+  'cloud_drive_subscription': 'folderKey',
 };
+
+final _subscriptionEntityTypes = _subscriptionKeyFields.keys.toSet();
 
 const _favoriteKeyFields = {
   'favorite_sentence': 'memorySubjectId',
@@ -83,6 +84,9 @@ class MemoryServer implements SyncRemoteDataSource {
 
   /// 每次 Bootstrap 或 Pull 声明的实体类型（null 表示未限制类型）。
   final List<Set<String>?> declaredEntityTypes = [];
+
+  /// 每次 Bootstrap（首页）声明的实体类型。
+  final List<Set<String>?> bootstrapEntityTypes = [];
 
   /// 这些合集的订阅返回 COLLECTION_NOT_SUBSCRIBABLE（已下架）。
   final Set<String> unsubscribable = {};
@@ -190,7 +194,10 @@ class MemoryServer implements SyncRemoteDataSource {
     declaredEntityTypes.add(entityTypes);
     checkNetwork();
     if (pageToken != null && failBootstrapPage) throw StateError('模拟第二页失败');
-    if (pageToken == null) bootstrapBase = version;
+    if (pageToken == null) {
+      bootstrapBase = version;
+      bootstrapEntityTypes.add(entityTypes);
+    }
     if (pageToken != null) await onSecondBootstrapPage?.call();
     return SyncBootstrapResponse.fromJson({
       'baseCursor': bootstrapBase,

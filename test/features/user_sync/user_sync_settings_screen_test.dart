@@ -1,0 +1,135 @@
+import 'package:echo_loop/features/auth/providers/auth_providers.dart';
+import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
+    show sharedPreferencesProvider;
+import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
+import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
+import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
+import 'package:echo_loop/features/user_sync/providers/user_sync_settings_providers.dart';
+import 'package:echo_loop/features/user_sync/screens/user_sync_settings_screen.dart';
+import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/features/remote_config/remote_config.dart';
+import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../helpers/mock_providers.dart';
+
+final _session = Session(
+  accessToken: 'token',
+  tokenType: 'bearer',
+  user: User(
+    id: 'user-a',
+    appMetadata: const {},
+    userMetadata: const {},
+    aud: 'authenticated',
+    createdAt: '2026-01-01T00:00:00Z',
+  ),
+);
+
+void main() {
+  late ProviderContainer container;
+
+  Future<void> pumpScreen(
+    WidgetTester tester, {
+    bool signedIn = true,
+    bool member = true,
+    UserSyncSettings? stored,
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      if (stored != null) userSyncSettingsPreferenceKey: stored.encode(),
+    });
+    final preferences = await SharedPreferences.getInstance();
+    container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        supabaseSessionProvider.overrideWithValue(
+          AsyncData(signedIn ? _session : null),
+        ),
+        subscriptionEntitlementOverride(pro: member),
+        remoteFeatureEnabledProvider(RemoteFeature.userSync)
+            .overrideWithValue(true),
+        userSyncStateProvider.overrideWith(
+          (ref) => Stream.value(const UserSyncState()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: UserSyncSettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  SwitchListTile switchOf(WidgetTester tester, String title) =>
+      tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, title));
+
+  testWidgets('默认关闭；免费用户点击开启提示会员功能，设置不变', (tester) async {
+    await pumpScreen(tester, member: false);
+    expect(switchOf(tester, '开启多端同步').value, isFalse);
+    expect(find.text('会员功能，开通后可在多台设备间同步'), findsOneWidget);
+    // 未运行时同步内容不可修改，也不显示同步状态。
+    expect(switchOf(tester, '收藏').onChanged, isNull);
+    expect(find.text('同步状态'), findsNothing);
+
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    expect(find.text('多端同步是会员功能'), findsOneWidget);
+    expect(find.text('了解会员'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(container.read(userSyncSettingsProvider).isEnabled, isFalse);
+  });
+
+  testWidgets('未登录时点击开启提示登录', (tester) async {
+    await pumpScreen(tester, signedIn: false);
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录后开启同步'), findsOneWidget);
+    expect(container.read(userSyncSettingsProvider).isEnabled, isFalse);
+  });
+
+  testWidgets('会员开启同步后可按类别关闭，设置持久化', (tester) async {
+    await pumpScreen(tester);
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    expect(container.read(userSyncSettingsProvider).isEnabled, isTrue);
+    expect(container.read(userSyncRunEnabledProvider), isTrue);
+    expect(find.text('同步状态'), findsOneWidget);
+    expect(find.text('尚未同步'), findsOneWidget);
+
+    expect(find.text('社区共享合集、播客和网盘合集'), findsOneWidget);
+    await tester.tap(find.text('订阅的合集'));
+    await tester.pumpAndSettle();
+    final settings = container.read(userSyncSettingsProvider);
+    expect(settings.categories, isNot(contains(UserSyncCategory.collections)));
+    final stored = UserSyncSettings.decode(
+      container
+          .read(sharedPreferencesProvider)
+          .getString(userSyncSettingsPreferenceKey)!,
+    );
+    expect(stored, settings);
+  });
+
+  testWidgets('会员到期时同步暂停并提示，保留用户的开启选择', (tester) async {
+    await pumpScreen(
+      tester,
+      member: false,
+      stored: const UserSyncSettings(isEnabled: true),
+    );
+    expect(switchOf(tester, '开启多端同步').value, isFalse);
+    expect(find.text('会员已到期，同步已暂停。续费后自动恢复。'), findsOneWidget);
+    expect(container.read(userSyncRunEnabledProvider), isFalse);
+    expect(container.read(userSyncSettingsProvider).isEnabled, isTrue);
+  });
+}

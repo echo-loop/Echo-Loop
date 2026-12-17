@@ -69,7 +69,7 @@ void main() {
     cursor: 5,
     serverLastMutationId: serverLast,
     acknowledgedMutationId: acknowledged,
-    replaceBaseline: false,
+    replacedEntityTypes: null,
     appliedMutations: applied,
     matchesIntent: (_, _) => true,
     onIntentFailed: (_) async {},

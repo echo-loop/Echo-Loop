@@ -129,10 +129,71 @@ class FavoriteSyncOutbox {
               record.naturalKey == naturalKey,
         )
         .firstOrNull;
-    final pending = (await _pendingKeys(scope))
-        .contains((entityType, naturalKey));
-    if (!pending && (baseline == null || baseline.deleted)) {
+    final pendingKeys = await _pendingKeys(scope);
+    if (!await _enqueueDeleteIfSynced(
+      scope,
+      entityType,
+      naturalKey,
+      baseline,
+      pendingKeys,
+    )) {
       return;
+    }
+    AppLogger.log(
+      _logTag,
+      'event=favorite_enqueued entityType=$entityType action=delete',
+    );
+  }
+
+  /// 音频即将被删除（本机取消订阅合集或播客、删除素材）时调用，须与删除在同一事务内。
+  ///
+  /// 收藏句随音频被数据库级联删除，之后的对账无法区分「本机删除了音频」和「音频尚未
+  /// 到达本机」，只会把云端收藏当作待挂载保留，所以必须在删除前入队。同步暂停（总开关
+  /// 关闭或会员到期）时也入队，恢复后上传；收藏不在同步计划内时不入队，云端收藏不变。
+  Future<void> sentencesRemovedWithAudios(Set<String> audioItemIds) async {
+    if (audioItemIds.isEmpty) return;
+    final scope = await _plannedScope(favoriteSentenceEntityType);
+    if (scope == null) return;
+    final subjectIds = await _favorites.sentenceSubjectIdsOfAudios(
+      audioItemIds,
+    );
+    if (subjectIds.isEmpty) return;
+    final baselines = {
+      for (final record in await _repository.authoritativeRecords(scope))
+        if (record.entityType == favoriteSentenceEntityType)
+          record.naturalKey: record,
+    };
+    final pendingKeys = await _pendingKeys(scope);
+    var deletes = 0;
+    for (final subjectId in subjectIds) {
+      if (await _enqueueDeleteIfSynced(
+        scope,
+        favoriteSentenceEntityType,
+        subjectId,
+        baselines[subjectId],
+        pendingKeys,
+      )) {
+        deletes++;
+      }
+    }
+    AppLogger.log(
+      _logTag,
+      'event=favorite_audio_removal_enqueued audios=${audioItemIds.length} '
+      'sentences=${subjectIds.length} deletes=$deletes',
+    );
+  }
+
+  /// 云端有有效记录或有待传操作时入队删除，返回是否入队。
+  Future<bool> _enqueueDeleteIfSynced(
+    SyncScope scope,
+    String entityType,
+    String naturalKey,
+    SyncAuthoritativeRecord? baseline,
+    Set<(String, String)> pendingKeys,
+  ) async {
+    final pending = pendingKeys.contains((entityType, naturalKey));
+    if (!pending && (baseline == null || baseline.deleted)) {
+      return false;
     }
     await _repository.enqueue(
       scope: scope,
@@ -144,10 +205,7 @@ class FavoriteSyncOutbox {
       data: favoriteDeleteData(entityType, naturalKey),
       writeLocal: (_) async {},
     );
-    AppLogger.log(
-      _logTag,
-      'event=favorite_enqueued entityType=$entityType action=delete',
-    );
+    return true;
   }
 
   /// 会话建立后的对账（首次同步完成后执行）：补上离线期间漏掉的变化。
@@ -207,10 +265,18 @@ class FavoriteSyncOutbox {
         item.data['sentenceText'] != null;
   }
 
-  /// 收藏实体已纳入当前账号的首次选择计划时才入队，返回对应的客户端范围。
+  /// 同步运行中且收藏实体已纳入当前账号的首次选择计划时才入队，返回对应的客户端范围。
   Future<SyncScope?> _activeScope(String entityType) async {
+    if (!_isSyncEnabled()) {
+      return null;
+    }
+    return _plannedScope(entityType);
+  }
+
+  /// 收藏实体已纳入当前账号的首次选择计划时返回客户端范围，不看同步是否暂停。
+  Future<SyncScope?> _plannedScope(String entityType) async {
     final userId = _activeUserId();
-    if (userId == null || !_isSyncEnabled()) {
+    if (userId == null) {
       return null;
     }
     final client = await _repository.clientForUser(userId);

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../user_sync/domain/sync_json.dart' show maxPodcastKeyBytes;
+import '../user_sync/domain/sync_json.dart' show maxNaturalKeyBytes;
 import 'podcast_url_resolver.dart';
 
 /// 播客订阅的自然键，由创建时保存的输入地址派生。
@@ -30,7 +30,7 @@ final class PodcastSyncKey {
       PodcastUrlResolver.extractApplePodcastId(Uri.parse(inputUrl)) != null;
 
   static PodcastSyncKey? parse(String address) {
-    if (utf8.encode(address).length > maxPodcastKeyBytes ||
+    if (utf8.encode(address).length > maxNaturalKeyBytes ||
         _whitespace.hasMatch(address) ||
         _parseAddress(address) == null) {
       return null;

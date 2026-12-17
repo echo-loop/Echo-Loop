@@ -34,6 +34,15 @@ class InitialSyncPlan {
         entityTypes: Set.unmodifiable({...this.entityTypes, ...entityTypes}),
       );
 
+  /// 用户关闭某类同步时移出计划；重新开启时按新增实体补录。
+  InitialSyncPlan excludeEntities(Iterable<String> entityTypes) =>
+      InitialSyncPlan(
+        strategy: strategy,
+        entityTypes: Set.unmodifiable(
+          this.entityTypes.difference(entityTypes.toSet()),
+        ),
+      );
+
   String encode() {
     final entityTypes = this.entityTypes.toList()..sort();
     return jsonEncode({'strategy': strategy.name, 'entityTypes': entityTypes});

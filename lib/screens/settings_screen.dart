@@ -35,9 +35,10 @@ import '../analytics/models/event_names.dart';
 import '../config/app_store_config.dart';
 import '../config/client_distribution.dart';
 import '../features/auth/providers/auth_providers.dart';
+import '../features/auth/auth_display_provider.dart';
 import '../features/auth/screens/account_screen.dart';
-import '../features/user_sync/application/sync_manager.dart';
 import '../features/user_sync/providers/user_sync_providers.dart';
+import '../features/user_sync/providers/user_sync_settings_providers.dart';
 import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../features/profile/providers/user_profile_provider.dart';
 import '../features/profile/widgets/user_avatar.dart';
@@ -435,13 +436,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     AppLocalizations l10n,
   ) {
-    final syncState = ref.watch(userSyncStateProvider).value;
-    final syncPhase = syncState?.phase;
-    final syncing = syncPhase == SyncPhase.syncing;
-    final canStartSync =
-        syncPhase != null &&
-        syncPhase != SyncPhase.stopped &&
-        syncPhase != SyncPhase.syncing;
+    final isSyncAvailable = ref.watch(userSyncFeatureAvailableProvider);
+    final isSyncRunning = ref.watch(userSyncRunEnabledProvider);
     return _buildSection(
       context,
       title: l10n.storage,
@@ -452,15 +448,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push(AppRoutes.backupRestore),
         ),
-        if (syncState?.awaitingChoice == true)
+        if (isSyncAvailable)
           ListTile(
-            leading: UserSyncSpinningIcon(
-              spinning: syncing,
-              child: _settingsMaterialIcon(Icons.sync_rounded),
+            leading: _settingsMaterialIcon(Icons.sync_rounded),
+            title: Text(l10n.userSyncSettingsTitle),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isSyncRunning
+                      ? l10n.userSyncSettingsOn
+                      : l10n.userSyncSettingsOff,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                const Icon(Icons.chevron_right),
+              ],
             ),
-            title: Text(l10n.userSyncStartFromSettings),
-            enabled: canStartSync,
-            onTap: () => triggerUserSyncEntry(context, ref),
+            onTap: () => context.push(AppRoutes.userSyncSettings),
           ),
         ListTile(
           leading: _settingsThemedSvgIcon(context, 'assets/icon/trash-bin.svg'),

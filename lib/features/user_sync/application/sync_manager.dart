@@ -32,6 +32,7 @@ class SyncManager {
     required this._repository,
     required this._remote,
     required List<SyncEntityHandler> handlers,
+    Set<String>? activeEntityTypes,
     this.prepareEntities,
     double Function()? jitter,
     DateTime Function()? now,
@@ -45,11 +46,18 @@ class SyncManager {
       }
       _handlers[handler.entityType] = handler;
     }
-    _declaredEntityTypes = Set.unmodifiable(_handlers.keys);
+    final active = activeEntityTypes ?? _handlers.keys.toSet();
+    if (!_handlers.keys.toSet().containsAll(active)) {
+      throw ArgumentError('参与同步的实体缺少 Handler');
+    }
+    _declaredEntityTypes = Set.unmodifiable(active);
   }
 
-  /// 向服务端声明的实体类型（契约 §2.4），由已注册的 Handler 派生：
-  /// 只声明能解析的类型，服务端不会下发本机无法处理的实体。
+  /// 向服务端声明的实体类型（契约 §2.4），即用户开启同步的实体：只拉取和投影这些类型。
+  ///
+  /// 其余已注册 Handler 只用于发送关闭前已入队的操作并处理其结果，不再拉取或投影，
+  /// 其基线停留在关闭时。接入层关闭某类同步时会把它移出首次计划；重新开启时只为该类
+  /// 单独拉取完整快照并补录（见 [_bootstrapAddedEntities]），其它实体不受影响。
   late final Set<String> _declaredEntityTypes;
 
   /// 在最后一页投影前准备新增实体，同一事务内重新读取入队结果。
@@ -89,6 +97,7 @@ class SyncManager {
   /// 选择完成之前只能读取云端基线，不投影、不上传本地旧数据。
   Future<void> start(SyncScope scope, {required bool synchronizeLocal}) async {
     if (_disposed) throw StateError('同步管理器已释放');
+    if (_declaredEntityTypes.isEmpty) throw StateError('没有参与同步的实体');
     stop();
     final generation = _generation;
     final previous = _running;
@@ -308,12 +317,27 @@ class SyncManager {
           .replay(records[key], mutation);
     }
     for (final handler in _handlers.values) {
-      if (deferred.contains(handler.entityType)) continue;
+      if (!_declaredEntityTypes.contains(handler.entityType) ||
+          deferred.contains(handler.entityType)) {
+        continue;
+      }
       final handlerRecords = records.values
           .where((record) => record.entityType == handler.entityType)
           .toList(growable: false);
+      final replayed = pending
+          .where(
+            (entry) =>
+                entry.mutation.entityType == handler.entityType &&
+                entry.result is! SyncMutationConflict &&
+                entry.result is! SyncMutationRejected,
+          )
+          .length;
       try {
         await handler.project(scope, handlerRecords);
+        _log(
+          '本地投影完成 event=projection_applied entityType=${handler.entityType} '
+          'records=${handlerRecords.length} pendingReplayed=$replayed complete=$complete',
+        );
       } on FormatException catch (error) {
         final unsentCount = pending
             .where((entry) => entry.firstSentAt == null)
@@ -337,10 +361,13 @@ class SyncManager {
     var client = await _repository.requireClient(scope);
     if (!isCurrent()) return;
     try {
-      if (!client.bootstrapCompleted ||
-          await _needsEntityBootstrap(scope, isCurrent)) {
+      if (!client.bootstrapCompleted) {
         await _bootstrap(scope, cancel, isCurrent);
       } else {
+        final added = await _addedEntityTypes(scope);
+        if (added.isNotEmpty) {
+          await _bootstrapAddedEntities(scope, cancel, isCurrent, added);
+        }
         await _pull(scope, cancel, isCurrent);
       }
     } on SyncApiException catch (error) {
@@ -408,9 +435,13 @@ class SyncManager {
       }
       final result = response.results.single;
       _log(
-        'Push 处理结果 event=push_result mutationId=${result.mutationId} status=${result.status} committed=${response.committedMutationId}${switch (result) {
+        'Push 处理结果 event=push_result mutationId=${result.mutationId} '
+        'entityType=${mutation.entityType} action=${mutation.action} '
+        'baseVersion=${mutation.baseVersion} status=${result.status} '
+        'committed=${response.committedMutationId}${switch (result) {
+          SyncMutationAccepted(:final serverVersion) => ' serverVersion=$serverVersion',
+          SyncMutationConflict(:final currentState, :final currentServerVersion) => ' currentState=$currentState currentServerVersion=$currentServerVersion',
           SyncMutationRejected(:final code) => ' code=$code',
-          SyncMutationConflict(:final currentState) => ' currentState=$currentState',
           _ => '',
         }}',
       );
@@ -437,24 +468,26 @@ class SyncManager {
     }
   }
 
-  /// 升级后新增的实体从未随旧 Cursor 下发，增量 Pull 拿不到其它设备的存量记录；
-  /// 计划尚未纳入这些实体时改为完整 Bootstrap，在最后一页事务内补录并更新计划。
-  Future<bool> _needsEntityBootstrap(
-    SyncScope scope,
-    bool Function() isCurrent,
-  ) async {
+  /// 计划尚未纳入的已开启实体：升级新增，或用户重新开启的类别。共享 Cursor 早已越过
+  /// 这些实体的历史变化，增量 Pull 拿不到其它设备的存量记录，需要单独拉取完整快照。
+  Future<Set<String>> _addedEntityTypes(SyncScope scope) async {
     final prepare = prepareEntities;
-    if (!_synchronizeLocal || prepare == null) return false;
-    final missing = await prepare(scope, false);
-    if (missing.isEmpty || !isCurrent()) return false;
-    _log('新增同步实体需要完整拉取 event=entity_bootstrap count=${missing.length}');
-    return true;
+    if (!_synchronizeLocal || prepare == null) return const {};
+    final added = await prepare(scope, false);
+    if (!_declaredEntityTypes.containsAll(added)) {
+      throw StateError('待补录的实体未声明拉取');
+    }
+    return added;
   }
 
+  /// 响应丢失时按基线判断本机意图是否生效。未声明的实体（关闭的类别）不随 Pull 更新，
+  /// 基线停留在关闭时，无法据此断定意图未生效，按结果未知处理，不触发失败处理。
   bool _matchesIntent(
     SyncAuthoritativeRecord? baseline,
     SyncMutation mutation,
-  ) => _handler(mutation.entityType).matchesIntent(baseline, mutation);
+  ) =>
+      !_declaredEntityTypes.contains(mutation.entityType) ||
+      _handler(mutation.entityType).matchesIntent(baseline, mutation);
 
   /// 本机操作确定未生效：失败不向用户展示，只记入诊断日志；本机资料由 Handler 处理。
   /// 日志不含实体 Natural Key（合集 UUID），便于在不泄露合集的前提下定位原因。
@@ -512,13 +545,23 @@ class SyncManager {
                 _handler(change.record.entityType).decode(change.record),
           )
           .toList();
+      final changeSummary = [
+        for (var index = 0; index < page.changes.length; index++)
+          '${page.changes[index].seq}:${records[index].entityType}:'
+              '${page.changes[index].record.operation.name}:'
+              'v${records[index].serverVersion}:'
+              'origin=${page.changes[index].originMutationId ?? "remote"}',
+      ].join(',');
+      if (changeSummary.isNotEmpty) {
+        _log('Pull 变更明细 event=pull_changes $changeSummary');
+      }
       await _repository.applyRemotePage(
         scope: scope,
         records: [...recovered, ...records],
         cursor: page.nextCursor,
         serverLastMutationId: page.serverLastMutationId,
         acknowledgedMutationId: page.acknowledgedMutationId,
-        replaceBaseline: false,
+        replacedEntityTypes: null,
         appliedMutations: applied,
         matchesIntent: _matchesIntent,
         onIntentFailed: (entry) => _onIntentFailed(scope, entry),
@@ -543,6 +586,51 @@ class SyncManager {
     }
   }
 
+  /// 拉取 [entityTypes] 的完整快照，按版本合并进 [records]；返回快照的基准 Cursor，
+  /// 会话失效时返回 null。
+  Future<int?> _fetchSnapshot(
+    Set<String> entityTypes,
+    Map<(String, String), SyncAuthoritativeRecord> records,
+    CancelToken cancel,
+    bool Function() isCurrent,
+  ) async {
+    String? token;
+    int? baseCursor;
+    final seenTokens = <String>{};
+    do {
+      if (!isCurrent()) return null;
+      final page = await _remote.bootstrap(
+        pageToken: token,
+        entityTypes: entityTypes,
+        cancelToken: cancel,
+      );
+      if (!isCurrent()) return null;
+      baseCursor ??= page.baseCursor;
+      if (baseCursor != page.baseCursor) {
+        throw const FormatException('Bootstrap 基准 Cursor 不一致');
+      }
+      for (final item in page.items) {
+        _keepNewer(records, _handler(item.entityType).decode(item));
+      }
+      token = page.nextPageToken;
+      if (token != null && !seenTokens.add(token)) {
+        throw const FormatException('Bootstrap 分页 Token 重复');
+      }
+    } while (token != null);
+    return baseCursor;
+  }
+
+  void _keepNewer(
+    Map<(String, String), SyncAuthoritativeRecord> records,
+    SyncAuthoritativeRecord record,
+  ) {
+    final key = (record.entityType, record.naturalKey);
+    if ((records[key]?.serverVersion ?? -1) < record.serverVersion) {
+      records[key] = record;
+    }
+  }
+
+  /// 首次同步或 Cursor 过期：为全部声明实体重建基线并移动共享 Cursor。
   Future<void> _bootstrap(
     SyncScope scope,
     CancelToken cancel,
@@ -552,33 +640,13 @@ class SyncManager {
       for (final record in await _resultRecords(scope))
         (record.entityType, record.naturalKey): record,
     };
-    String? token;
-    int? baseCursor;
-    final seenTokens = <String>{};
-    do {
-      if (!isCurrent()) return;
-      final page = await _remote.bootstrap(
-        pageToken: token,
-        entityTypes: _declaredEntityTypes,
-        cancelToken: cancel,
-      );
-      if (!isCurrent()) return;
-      baseCursor ??= page.baseCursor;
-      if (baseCursor != page.baseCursor) {
-        throw const FormatException('Bootstrap 基准 Cursor 不一致');
-      }
-      for (final item in page.items) {
-        final record = _handler(item.entityType).decode(item);
-        final key = (record.entityType, record.naturalKey);
-        if ((records[key]?.serverVersion ?? -1) < record.serverVersion) {
-          records[key] = record;
-        }
-      }
-      token = page.nextPageToken;
-      if (token != null && !seenTokens.add(token)) {
-        throw const FormatException('Bootstrap 分页 Token 重复');
-      }
-    } while (token != null);
+    final baseCursor = await _fetchSnapshot(
+      _declaredEntityTypes,
+      records,
+      cancel,
+      isCurrent,
+    );
+    if (baseCursor == null) return;
     var cursor = baseCursor;
     final applied = <int, SyncAuthoritativeRecord>{};
     SyncPullResponse page;
@@ -594,11 +662,10 @@ class SyncManager {
       _validatePage(page, cursor);
       applied.addAll(_appliedMutations(page.changes));
       for (final change in page.changes) {
-        final record = _handler(change.record.entityType).decode(change.record);
-        final key = (record.entityType, record.naturalKey);
-        if ((records[key]?.serverVersion ?? -1) < record.serverVersion) {
-          records[key] = record;
-        }
+        _keepNewer(
+          records,
+          _handler(change.record.entityType).decode(change.record),
+        );
       }
       cursor = page.nextCursor;
     } while (page.hasMore);
@@ -608,7 +675,7 @@ class SyncManager {
       cursor: cursor,
       serverLastMutationId: page.serverLastMutationId,
       acknowledgedMutationId: page.acknowledgedMutationId,
-      replaceBaseline: true,
+      replacedEntityTypes: _declaredEntityTypes,
       appliedMutations: applied,
       matchesIntent: _matchesIntent,
       onIntentFailed: (entry) => _onIntentFailed(scope, entry),
@@ -620,6 +687,48 @@ class SyncManager {
     );
     _log(
       'Bootstrap 整体提交 event=bootstrap_done baseCursor=$baseCursor cursor=$cursor records=${records.length} own=${applied.length} acknowledged=${page.acknowledgedMutationId} synchronizeLocal=$_synchronizeLocal',
+    );
+  }
+
+  /// 只为新开启的实体拉取完整快照并替换其基线，其它实体的基线和共享 Cursor 不变，
+  /// 也不重新下载。随后的增量 Pull 从原 Cursor 继续：快照之前的旧变化版本不高于快照，
+  /// 被版本守卫忽略；快照之后的变化照常应用。补录规划在本次提交的投影中完成。
+  Future<void> _bootstrapAddedEntities(
+    SyncScope scope,
+    CancelToken cancel,
+    bool Function() isCurrent,
+    Set<String> entityTypes,
+  ) async {
+    _log('新增同步实体需要完整拉取 event=entity_bootstrap count=${entityTypes.length}');
+    final records = <(String, String), SyncAuthoritativeRecord>{
+      for (final record in await _resultRecords(scope))
+        if (entityTypes.contains(record.entityType))
+          (record.entityType, record.naturalKey): record,
+    };
+    final baseCursor = await _fetchSnapshot(
+      entityTypes,
+      records,
+      cancel,
+      isCurrent,
+    );
+    if (baseCursor == null) return;
+    final cursor = (await _repository.requireClient(scope)).pullCursor;
+    await _repository.applyRemotePage(
+      scope: scope,
+      records: records.values.toList(),
+      cursor: cursor,
+      serverLastMutationId: null,
+      acknowledgedMutationId: null,
+      replacedEntityTypes: entityTypes,
+      appliedMutations: const {},
+      matchesIntent: _matchesIntent,
+      onIntentFailed: (entry) => _onIntentFailed(scope, entry),
+      isCurrent: isCurrent,
+      project: (records, pending) =>
+          _project(scope, records, pending, complete: true),
+    );
+    _log(
+      '新增实体快照已提交 event=entity_bootstrap_done baseCursor=$baseCursor cursor=$cursor records=${records.length}',
     );
   }
 

@@ -6,7 +6,7 @@ import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
-import 'package:echo_loop/features/user_sync/data/account_study_data_cleaner.dart';
+import 'package:echo_loop/features/user_sync/data/cloud_drive_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/podcast_subscription_repository.dart';
 import 'package:echo_loop/features/user_sync/data/subscription_collection_removal.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
@@ -46,6 +46,8 @@ class SyncDevice {
   late final CommunityCollectionRepository collections;
   late UserSyncService service;
   late final PodcastSubscriptionRepository podcasts;
+  late final CloudDriveSubscriptionRepository cloudDrives;
+  int cloudDriveRefreshes = 0;
   late ProviderContainer container;
   late final Directory _directory;
   final Dio _apiDio = Dio();
@@ -67,6 +69,7 @@ class SyncDevice {
       docsDir: () async => _directory,
     );
     podcasts = PodcastSubscriptionRepository(database, removal);
+    cloudDrives = CloudDriveSubscriptionRepository(database, removal);
     collections = CommunityCollectionRepository(
       database: database,
       api: CommunityCollectionApi.withDio(_apiDio),
@@ -78,9 +81,11 @@ class SyncDevice {
   void _createService({required bool enabled}) {
     service = UserSyncService(
       repository: repository,
-      accountStudyData: AccountStudyDataCleaner(database: database),
       collections: collections,
       podcasts: podcasts,
+      cloudDrives: cloudDrives,
+      // 网盘文件列表依赖网盘接口，这里只计数，列表刷新由网盘合集测试覆盖。
+      refreshCloudDrives: () async => cloudDriveRefreshes++,
       createRemote: remoteFor,
       currentUserId: () => userId,
       refreshLocal: _reloadVisible,

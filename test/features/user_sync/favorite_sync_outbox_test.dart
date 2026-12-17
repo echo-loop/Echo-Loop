@@ -18,8 +18,10 @@ void main() {
   late AppDatabase database;
   late SyncRepository syncRepository;
   late FavoriteSyncOutbox outbox;
+  var isSyncRunning = true;
 
   setUp(() {
+    isSyncRunning = true;
     database = AppDatabase(NativeDatabase.memory());
     syncRepository = SyncRepository(database: database);
     outbox = FavoriteSyncOutbox(
@@ -30,7 +32,7 @@ void main() {
         createMemorySubjectId: () => 'local-subject',
       ),
       activeUserId: () => userId,
-      isSyncEnabled: () => true,
+      isSyncEnabled: () => isSyncRunning,
     );
   });
 
@@ -201,4 +203,79 @@ void main() {
       expect(pending.single.mutation.data['sentenceText'], 'Hello there.');
     },
   );
+
+  group('sentencesRemovedWithAudios', () {
+    Future<void> saveCloudSentence(SyncScope scope) =>
+        syncRepository.saveAuthoritativeRecord(
+          scope,
+          SyncAuthoritativeRecord(
+            entityType: favoriteSentenceEntityType,
+            naturalKey: subject,
+            entityId: 'entity-1',
+            serverVersion: 4,
+            deleted: false,
+            data: const {
+              'memorySubjectId': subject,
+              'audioSource': 'community',
+              'remoteAudioId': remoteAudio,
+              'podcastKey': null,
+              'episodeGuid': null,
+              'startMs': 1000,
+              'endMs': 3000,
+              'sentenceText': 'Hello there.',
+              'serverVersion': 4,
+            },
+          ),
+        );
+
+    test('enqueues deletes for synced sentences on removed audio, even while paused', () async {
+      final scope = await planWith({favoriteSentenceEntityType});
+      await insertCommunitySentence();
+      await saveCloudSentence(scope);
+      // 总开关关闭或会员到期：普通改动不入队，但随音频删除的收藏之后无法对账，必须入队。
+      isSyncRunning = false;
+
+      await outbox.sentencesRemovedWithAudios({'audio-1'});
+
+      final pending = await syncRepository.pendingMutations(scope);
+      expect(pending, hasLength(1));
+      expect(pending.single.mutation.action, 'delete');
+      expect(pending.single.mutation.naturalKey, subject);
+      expect(pending.single.mutation.baseVersion, 4);
+    });
+
+    test(
+      'a sentence in the recycle bin with a live cloud copy is deleted too',
+      () async {
+        final scope = await planWith({favoriteSentenceEntityType});
+        await insertCommunitySentence();
+        await saveCloudSentence(scope);
+        await (database.update(database.bookmarks)
+              ..where((row) => row.memorySubjectId.equals(subject)))
+            .write(BookmarksCompanion(deletedAt: Value(DateTime.utc(2026))));
+
+        await outbox.sentencesRemovedWithAudios({'audio-1'});
+
+        final pending = await syncRepository.pendingMutations(scope);
+        expect(pending.single.mutation.action, 'delete');
+      },
+    );
+
+    test(
+      'never-uploaded sentences and unplanned favorites are not enqueued',
+      () async {
+        final scope = await planWith({favoriteSentenceEntityType});
+        await insertCommunitySentence();
+
+        await outbox.sentencesRemovedWithAudios({'audio-1'});
+        expect(await syncRepository.pendingMutations(scope), isEmpty);
+
+        // 收藏同步关闭（不在计划内）：云端收藏保持不变。
+        await saveCloudSentence(scope);
+        await planWith({favoriteWordEntityType});
+        await outbox.sentencesRemovedWithAudios({'audio-1'});
+        expect(await syncRepository.pendingMutations(scope), isEmpty);
+      },
+    );
+  });
 }
