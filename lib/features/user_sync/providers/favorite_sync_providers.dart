@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../database/providers.dart';
@@ -17,7 +19,7 @@ final favoriteSyncRepositoryProvider = Provider<FavoriteSyncRepository>((ref) {
 
 /// 收藏本机变化的出站入口。生命周期 provider 只依赖本文件，不依赖同步服务的启动流程。
 final favoriteSyncOutboxProvider = Provider<FavoriteSyncOutbox>((ref) {
-  return FavoriteSyncOutbox(
+  final outbox = FavoriteSyncOutbox(
     repository: SyncRepository(database: ref.watch(appDatabaseProvider)),
     favorites: ref.watch(favoriteSyncRepositoryProvider),
     activeUserId: () => ref.read(supabaseSdkReadyProvider)
@@ -25,6 +27,8 @@ final favoriteSyncOutboxProvider = Provider<FavoriteSyncOutbox>((ref) {
         : null,
     isSyncEnabled: () => ref.read(userSyncRunEnabledProvider),
   );
+  ref.onDispose(() => unawaited(outbox.dispose()));
+  return outbox;
 });
 
 /// 收藏复习进度的本机读写入口（不发起网络请求）。

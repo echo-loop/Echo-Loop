@@ -98,6 +98,30 @@ void main() {
     },
   );
 
+  test('收藏入队后通知同步立即上传，未入队时不通知', () async {
+    final notifications = <void>[];
+    final subscription = outbox.enqueued.listen(notifications.add);
+    addTearDown(subscription.cancel);
+    final scope = await planWith({favoriteSentenceEntityType});
+    await insertCommunitySentence();
+
+    // 无云端基线的删除不入队，不应触发同步。
+    await (database.update(database.bookmarks)
+          ..where((row) => row.memorySubjectId.equals(subject)))
+        .write(BookmarksCompanion(deletedAt: Value(DateTime.utc(2026))));
+    await outbox.sentenceChanged(subject);
+    await pumpEventQueue();
+    expect(notifications, isEmpty);
+
+    await (database.update(database.bookmarks)
+          ..where((row) => row.memorySubjectId.equals(subject)))
+        .write(const BookmarksCompanion(deletedAt: Value(null)));
+    await outbox.sentenceChanged(subject);
+    await pumpEventQueue();
+    expect(notifications, hasLength(1));
+    expect(await syncRepository.pendingMutations(scope), hasLength(1));
+  });
+
   test(
     'does not enqueue before the initial plan includes the entity',
     () async {

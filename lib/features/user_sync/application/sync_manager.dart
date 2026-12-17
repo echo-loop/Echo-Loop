@@ -33,13 +33,15 @@ class SyncManager {
     required this._remote,
     required List<SyncEntityHandler> handlers,
     Set<String>? activeEntityTypes,
+    Set<String> deferredEntityTypes = const {},
     this.prepareEntities,
     double Function()? jitter,
     DateTime Function()? now,
     void Function(String)? log,
   }) : _now = now ?? DateTime.now,
        _jitter = jitter ?? Random().nextDouble,
-       _log = log ?? ((message) => AppLogger.log('UserSync', message)) {
+       _log = log ?? ((message) => AppLogger.log('UserSync', message)),
+       _deferredEntityTypes = Set.unmodifiable(deferredEntityTypes) {
     for (final handler in handlers) {
       if (_handlers.containsKey(handler.entityType)) {
         throw ArgumentError('同步实体 Handler 重复');
@@ -59,6 +61,13 @@ class SyncManager {
   /// 其基线停留在关闭时。接入层关闭某类同步时会把它移出首次计划；重新开启时只为该类
   /// 单独拉取完整快照并补录（见 [_bootstrapAddedEntities]），其它实体不受影响。
   late final Set<String> _declaredEntityTypes;
+
+  /// 延后上传的高频实体（学习时长、学习进度）：学习过程中持续写入，自动触发的同步
+  /// 不为它们单独推送，由学习结束、回到前台、用户操作等触发随批次上传。
+  final Set<String> _deferredEntityTypes;
+
+  /// 单次 Push 的操作上限。服务端每批最多 200 条、请求体 1 MB，收藏正文较长时也留足余量。
+  static const _maxPushBatch = 100;
 
   /// 在最后一页投影前准备新增实体，同一事务内重新读取入队结果。
   final Future<Set<String>> Function(SyncScope scope, bool complete)?
@@ -81,6 +90,9 @@ class SyncManager {
   SyncApiException? _retryAfterFailure;
   Future<void>? _running;
   bool _requested = false;
+
+  /// 下一次循环是否上传延后实体；只要有一次触发要求上传即为真。
+  bool _uploadDeferred = false;
 
   /// 合并到下一次循环的触发原因，只用于诊断日志。
   final Set<String> _reasons = {};
@@ -157,7 +169,13 @@ class SyncManager {
   }
 
   /// [reason] 只用于诊断日志，例如 poll、local_change、network、manual。
-  Future<void> requestSync({String reason = 'manual'}) {
+  ///
+  /// [uploadDeferred] 为假时（定时轮询、网络恢复等自动触发）待传若只有延后上传的实体，
+  /// 本轮不推送；其它触发都会把它们随批次一起上传。
+  Future<void> requestSync({
+    String reason = 'manual',
+    bool uploadDeferred = true,
+  }) {
     if (_disposed) throw StateError('同步管理器已释放');
     if (_scope == null ||
         _paused ||
@@ -192,6 +210,7 @@ class SyncManager {
     _retry?.cancel();
     _retry = null;
     _requested = true;
+    if (uploadDeferred) _uploadDeferred = true;
     _reasons.add(reason);
     return _running ??= _drain().whenComplete(() => _running = null);
   }
@@ -206,11 +225,18 @@ class SyncManager {
       _requested = false;
       final reasons = _reasons.join(',');
       _reasons.clear();
+      final uploadDeferred = _uploadDeferred;
+      _uploadDeferred = false;
       final stopwatch = Stopwatch()..start();
       _publish(const SyncStatus(SyncPhase.syncing));
       _log('同步循环开始 event=cycle_start generation=$generation reasons=$reasons');
       try {
-        await _synchronize(scope, cancel, isCurrent);
+        await _synchronize(
+          scope,
+          cancel,
+          isCurrent,
+          uploadDeferred: uploadDeferred,
+        );
         if (!isCurrent()) return;
         await _repository.inSession(
           isCurrent,
@@ -356,8 +382,9 @@ class SyncManager {
   Future<void> _synchronize(
     SyncScope scope,
     CancelToken cancel,
-    bool Function() isCurrent,
-  ) async {
+    bool Function() isCurrent, {
+    required bool uploadDeferred,
+  }) async {
     var client = await _repository.requireClient(scope);
     if (!isCurrent()) return;
     try {
@@ -377,51 +404,99 @@ class SyncManager {
       await _bootstrap(scope, cancel, isCurrent);
     }
     if (!_synchronizeLocal || !isCurrent()) return;
+    // 本轮只推送开始推送前已入队的操作，之后入队的留给下一次触发：用户操作会立即
+    // 请求同步，学习过程中的高频写入不会让一轮接一轮地推送下去。
+    // Pull 投影期间的补录会入队，因此在 Pull 之后读取上限。
+    client = await _repository.requireClient(scope);
+    final pushLimit = client.lastIssuedMutationId;
+    if (!isCurrent()) return;
+    if (!uploadDeferred) {
+      final candidates = (await _repository.pendingMutations(scope)).where(
+        (entry) =>
+            entry.mutation.mutationId > client.committedMutationId &&
+            entry.mutation.mutationId <= pushLimit,
+      );
+      if (!isCurrent()) return;
+      if (candidates.isNotEmpty &&
+          candidates.every(
+            (entry) => _deferredEntityTypes.contains(entry.mutation.entityType),
+          )) {
+        _log(
+          '待传只有延后上传的实体，本轮不推送 event=push_deferred reason=deferred_entities '
+          'count=${candidates.length}',
+        );
+        return;
+      }
+    }
     while (isCurrent()) {
       client = await _repository.requireClient(scope);
       final pending = await _repository.pendingMutations(scope);
       if (!isCurrent()) return;
-      final unsent = pending.where(
-        (entry) => entry.mutation.mutationId > client.committedMutationId,
-      );
+      final unsent = pending
+          .where(
+            (entry) => entry.mutation.mutationId > client.committedMutationId,
+          )
+          .toList();
       if (unsent.isEmpty) {
         if (client.lastIssuedMutationId != client.committedMutationId) {
           throw const SyncIdentityException('Mutation 日志缺失');
         }
         return;
       }
-      final entry = unsent.first;
-      if (entry.mutation.mutationId != client.committedMutationId + 1) {
+      if (unsent.first.mutation.mutationId != client.committedMutationId + 1) {
         throw const SyncIdentityException('Mutation 编号存在缺口');
       }
-      int? baseVersion;
-      if (entry.firstSentAt == null && entry.predecessorMutationId != null) {
-        final predecessor = await _repository.journalEntry(
-          scope,
-          entry.predecessorMutationId!,
+      if (unsent.first.mutation.mutationId > pushLimit) {
+        _log(
+          '本轮推送开始后入队的操作留到下一轮 event=push_deferred reason=after_limit '
+          'next=${unsent.first.mutation.mutationId} limit=$pushLimit',
         );
-        final result = predecessor?.result;
-        if (result is SyncMutationAccepted) baseVersion = result.serverVersion;
-        // 响应丢失的结果由 Pull 中的来源编号恢复；仍未知时保留原版本约束，接受 conflict。
+        return;
       }
-      if (!isCurrent()) return;
-      final mutation = await _repository.inSession(
-        isCurrent,
-        () => _repository.prepareToSend(
-          scope,
-          entry.mutation.mutationId,
-          baseVersion: baseVersion,
-        ),
-      );
-      if (!isCurrent()) return;
+      final batch = _nextPushBatch(unsent, pushLimit);
+      final mutations = <SyncMutation>[];
+      for (final entry in batch) {
+        int? baseVersion;
+        if (entry.firstSentAt == null && entry.predecessorMutationId != null) {
+          final predecessor = await _repository.journalEntry(
+            scope,
+            entry.predecessorMutationId!,
+          );
+          final result = predecessor?.result;
+          if (result is SyncMutationAccepted) {
+            baseVersion = result.serverVersion;
+          }
+          // 响应丢失的结果由 Pull 中的来源编号恢复；仍未知时保留原版本约束，接受 conflict。
+        }
+        if (!isCurrent()) return;
+        mutations.add(
+          await _repository.inSession(
+            isCurrent,
+            () => _repository.prepareToSend(
+              scope,
+              entry.mutation.mutationId,
+              baseVersion: baseVersion,
+            ),
+          ),
+        );
+        if (!isCurrent()) return;
+      }
       _log(
-        '发送待传操作 event=push_sent mutationId=${mutation.mutationId} action=${mutation.action} baseVersion=${mutation.baseVersion} resend=${entry.firstSentAt != null}',
+        '批量推送 event=push_batch first=${mutations.first.mutationId} '
+        'count=${mutations.length} '
+        'resend=${batch.where((entry) => entry.firstSentAt != null).length}',
       );
+      for (var index = 0; index < mutations.length; index++) {
+        final mutation = mutations[index];
+        _log(
+          '发送待传操作 event=push_sent mutationId=${mutation.mutationId} action=${mutation.action} baseVersion=${mutation.baseVersion} resend=${batch[index].firstSentAt != null}',
+        );
+      }
       final SyncPushResponse response;
       try {
         response = await _remote.push(
           clientId: scope.clientId,
-          mutations: [mutation],
+          mutations: mutations,
           cancelToken: cancel,
         );
       } on SyncApiException catch (error) {
@@ -429,31 +504,39 @@ class SyncManager {
         throw const SyncIdentityException('服务端期望的 Mutation 编号与本机不连续');
       }
       if (!isCurrent()) return;
-      if (response.results.length != 1 ||
-          response.results.single.mutationId != mutation.mutationId) {
+      if (response.results.length != mutations.length ||
+          [
+            for (var index = 0; index < mutations.length; index++)
+              response.results[index].mutationId == mutations[index].mutationId,
+          ].contains(false)) {
         throw const FormatException('Push 处理结果与操作不匹配');
       }
-      final result = response.results.single;
-      _log(
-        'Push 处理结果 event=push_result mutationId=${result.mutationId} '
-        'entityType=${mutation.entityType} action=${mutation.action} '
-        'baseVersion=${mutation.baseVersion} status=${result.status} '
-        'committed=${response.committedMutationId}${switch (result) {
-          SyncMutationAccepted(:final serverVersion) => ' serverVersion=$serverVersion',
-          SyncMutationConflict(:final currentState, :final currentServerVersion) => ' currentState=$currentState currentServerVersion=$currentServerVersion',
-          SyncMutationRejected(:final code) => ' code=$code',
-          _ => '',
-        }}',
-      );
+      for (var index = 0; index < mutations.length; index++) {
+        final mutation = mutations[index];
+        final result = response.results[index];
+        _log(
+          'Push 处理结果 event=push_result mutationId=${result.mutationId} '
+          'entityType=${mutation.entityType} action=${mutation.action} '
+          'baseVersion=${mutation.baseVersion} status=${result.status} '
+          'committed=${response.committedMutationId}${switch (result) {
+            SyncMutationAccepted(:final serverVersion) => ' serverVersion=$serverVersion',
+            SyncMutationConflict(:final currentState, :final currentServerVersion) => ' currentState=$currentState currentServerVersion=$currentServerVersion',
+            SyncMutationRejected(:final code) => ' code=$code',
+            _ => '',
+          }}',
+        );
+      }
       await _repository.inSession(isCurrent, () async {
         await _repository.savePushResponse(scope, response);
         // 与保存结果同一事务处理失败，后续投影不会误删本机资料。
-        final saved = await _repository.journalEntry(
-          scope,
-          mutation.mutationId,
-        );
-        if (saved != null && saved.isFailed) {
-          await _onIntentFailed(scope, saved);
+        for (final mutation in mutations) {
+          final saved = await _repository.journalEntry(
+            scope,
+            mutation.mutationId,
+          );
+          if (saved != null && saved.isFailed) {
+            await _onIntentFailed(scope, saved);
+          }
         }
       });
       if (!isCurrent()) return;
@@ -466,6 +549,31 @@ class SyncManager {
         await _bootstrap(scope, cancel, isCurrent);
       }
     }
+  }
+
+  /// 从队首取连续的待传操作组成一批。前驱在本批中且尚未发送过的后继操作停在批外：
+  /// 前驱结果返回后才能确定其基础版本（见首发冻结信封），留到下一批发送。
+  List<SyncJournalEntry> _nextPushBatch(
+    List<SyncJournalEntry> unsent,
+    int pushLimit,
+  ) {
+    final batch = <SyncJournalEntry>[];
+    final batchIds = <int>{};
+    for (final entry in unsent) {
+      final mutationId = entry.mutation.mutationId;
+      if (batch.length == _maxPushBatch || mutationId > pushLimit) break;
+      if (batch.isNotEmpty &&
+          mutationId != batch.last.mutation.mutationId + 1) {
+        throw const SyncIdentityException('Mutation 编号存在缺口');
+      }
+      if (entry.firstSentAt == null &&
+          batchIds.contains(entry.predecessorMutationId)) {
+        break;
+      }
+      batch.add(entry);
+      batchIds.add(mutationId);
+    }
+    return batch;
   }
 
   /// 计划尚未纳入的已开启实体：升级新增，或用户重新开启的类别。共享 Cursor 早已越过

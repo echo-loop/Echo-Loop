@@ -77,6 +77,9 @@ class MemoryServer implements SyncRemoteDataSource {
   final List<Map<String, Object?>> changes = [];
   final List<SyncMutation> sent = [];
   final List<String> calls = [];
+
+  /// 每次 Push 的批次大小，按发送顺序记录。
+  final List<int> pushBatches = [];
   final Map<String, _ServerRecord> _records = {};
 
   /// 收藏与学习进度实体，按（实体类型，自然键）索引。
@@ -588,9 +591,11 @@ class MemoryServer implements SyncRemoteDataSource {
     activePushes++;
     if (activePushes > maxActivePushes) maxActivePushes = activePushes;
     try {
-      final mutation = mutations.single;
-      sent.add(mutation);
-      beforePush?.call(mutation);
+      sent.addAll(mutations);
+      for (final mutation in mutations) {
+        beforePush?.call(mutation);
+      }
+      pushBatches.add(mutations.length);
       await pushGate?.future;
       if (failBeforeCommit) {
         failBeforeCommit = false;
@@ -600,11 +605,16 @@ class MemoryServer implements SyncRemoteDataSource {
         );
       }
       hideWatermark = false;
-      final last = committed[clientId] ?? 0;
-      Map<String, Object?> result;
-      if (mutation.mutationId <= last) {
-        result = {'mutationId': mutation.mutationId, 'status': 'duplicate'};
-      } else {
+      final results = <Map<String, Object?>>[];
+      for (final mutation in mutations) {
+        final last = committed[clientId] ?? 0;
+        if (mutation.mutationId <= last) {
+          results.add({
+            'mutationId': mutation.mutationId,
+            'status': 'duplicate',
+          });
+          continue;
+        }
         if (mutation.mutationId != last + 1) {
           throw const SyncApiException(
             statusCode: 409,
@@ -612,7 +622,7 @@ class MemoryServer implements SyncRemoteDataSource {
             message: '模拟编号缺口',
           );
         }
-        result = _process(clientId, mutation);
+        results.add(_process(clientId, mutation));
         committed[clientId] = mutation.mutationId;
       }
       if (expireAfterPush) {
@@ -628,7 +638,7 @@ class MemoryServer implements SyncRemoteDataSource {
       }
       return SyncPushResponse.fromJson({
         'committedMutationId': committed[clientId],
-        'results': [result],
+        'results': results,
       });
     } finally {
       activePushes--;

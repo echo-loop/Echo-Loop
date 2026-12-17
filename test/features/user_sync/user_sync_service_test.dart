@@ -838,7 +838,7 @@ void main() {
       isTrue,
     );
   });
-  test('前台每 30 秒轮询，后台取消轮询及网络恢复触发', () {
+  test('前台每 5 分钟轮询，后台取消轮询及网络恢复触发', () {
     fakeAsync((clock) {
       var started = false;
       service.onSessionChanged(currentUser).then((_) {
@@ -847,7 +847,7 @@ void main() {
       clock.flushMicrotasks();
       expect(started, isTrue);
       final before = server.calls.length;
-      clock.elapse(const Duration(seconds: 29));
+      clock.elapse(const Duration(minutes: 4, seconds: 59));
       clock.flushMicrotasks();
       expect(server.calls.length, before);
       clock.elapse(const Duration(seconds: 1));
@@ -864,6 +864,25 @@ void main() {
       service.setForeground(true);
       clock.flushMicrotasks();
       expect(server.calls.length, greaterThan(paused));
+      service.setForeground(false);
+      clock.flushMicrotasks();
+    });
+  });
+
+  test('窗口重新获得焦点时补同步，一分钟内不重复', () {
+    fakeAsync((clock) {
+      service.onSessionChanged(currentUser);
+      clock.flushMicrotasks();
+      final started = server.calls.length;
+      // 桌面端失焦只是 inactive，仍在前台；刚同步过时重新获得焦点不再请求。
+      service.setForeground(true);
+      clock.flushMicrotasks();
+      expect(server.calls.length, started);
+
+      clock.elapse(const Duration(minutes: 1));
+      service.setForeground(true);
+      clock.flushMicrotasks();
+      expect(server.calls.length, greaterThan(started));
       service.setForeground(false);
       clock.flushMicrotasks();
     });

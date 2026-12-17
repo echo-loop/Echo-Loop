@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../services/app_logger.dart';
 import '../data/favorite_sync_repository.dart';
 import '../data/sync_repository.dart';
@@ -23,6 +25,18 @@ class FavoriteSyncOutbox {
   final FavoriteSyncRepository _favorites;
   final String? Function() _activeUserId;
   final bool Function() _isSyncEnabled;
+  final StreamController<void> _enqueued = StreamController<void>.broadcast();
+
+  /// 用户收藏操作入队后发出，同步服务据此立即上传，不等定时轮询。
+  ///
+  /// 出站入口在调用方事务内执行；监听方不在该事务中，其数据库读取会等事务提交后进行。
+  Stream<void> get enqueued => _enqueued.stream;
+
+  Future<void> dispose() => _enqueued.close();
+
+  void _notifyEnqueued() {
+    if (!_enqueued.isClosed) _enqueued.add(null);
+  }
 
   /// 收藏句变化（新增、恢复、取消或随音频清空）。本机行已不存在时按删除处理。
   Future<void> sentenceChanged(String memorySubjectId) async {
@@ -32,19 +46,27 @@ class FavoriteSyncOutbox {
     }
     final row = await _favorites.bookmarkByMemorySubjectId(memorySubjectId);
     if (row == null || row.deletedAt != null) {
-      await enqueueDelete(scope, favoriteSentenceEntityType, memorySubjectId);
+      if (await enqueueDelete(
+        scope,
+        favoriteSentenceEntityType,
+        memorySubjectId,
+      )) {
+        _notifyEnqueued();
+      }
       return;
     }
     final data = await _buildOrNull(
       favoriteSentenceEntityType,
       () => _favorites.sentenceDataOf(row),
     );
-    await _upsertOrLocalOnly(
+    if (await _upsertOrLocalOnly(
       scope,
       favoriteSentenceEntityType,
       memorySubjectId,
       data?.toData(),
-    );
+    )) {
+      _notifyEnqueued();
+    }
   }
 
   /// 收藏词变化。
@@ -55,19 +77,23 @@ class FavoriteSyncOutbox {
     }
     final row = await _favorites.savedWordByKey(word);
     if (row == null || row.deletedAt != null) {
-      await enqueueDelete(scope, favoriteWordEntityType, word);
+      if (await enqueueDelete(scope, favoriteWordEntityType, word)) {
+        _notifyEnqueued();
+      }
       return;
     }
     final data = await _buildOrNull(
       favoriteWordEntityType,
       () => _favorites.wordDataOf(row),
     );
-    await _upsertOrLocalOnly(
+    if (await _upsertOrLocalOnly(
       scope,
       favoriteWordEntityType,
       word,
       data?.toData(),
-    );
+    )) {
+      _notifyEnqueued();
+    }
   }
 
   /// 收藏意群变化。
@@ -78,19 +104,27 @@ class FavoriteSyncOutbox {
     }
     final row = await _favorites.senseGroupByKey(phraseText);
     if (row == null || row.deletedAt != null) {
-      await enqueueDelete(scope, favoriteSenseGroupEntityType, phraseText);
+      if (await enqueueDelete(
+        scope,
+        favoriteSenseGroupEntityType,
+        phraseText,
+      )) {
+        _notifyEnqueued();
+      }
       return;
     }
     final data = await _buildOrNull(
       favoriteSenseGroupEntityType,
       () => _favorites.senseGroupDataOf(row),
     );
-    await _upsertOrLocalOnly(
+    if (await _upsertOrLocalOnly(
       scope,
       favoriteSenseGroupEntityType,
       phraseText,
       data?.toData(),
-    );
+    )) {
+      _notifyEnqueued();
+    }
   }
 
   /// 入队一条收藏上传。
@@ -115,8 +149,8 @@ class FavoriteSyncOutbox {
     );
   }
 
-  /// 入队删除。云端从未有过该收藏且没有待传操作时无需入队，本机删除即可。
-  Future<void> enqueueDelete(
+  /// 入队删除，返回是否入队。云端从未有过该收藏且没有待传操作时无需入队，本机删除即可。
+  Future<bool> enqueueDelete(
     SyncScope scope,
     String entityType,
     String naturalKey,
@@ -137,12 +171,13 @@ class FavoriteSyncOutbox {
       baseline,
       pendingKeys,
     )) {
-      return;
+      return false;
     }
     AppLogger.log(
       _logTag,
       'event=favorite_enqueued entityType=$entityType action=delete',
     );
+    return true;
   }
 
   /// 音频即将被删除（本机取消订阅合集或播客、删除素材）时调用，须与删除在同一事务内。
@@ -181,6 +216,7 @@ class FavoriteSyncOutbox {
       'event=favorite_audio_removal_enqueued audios=${audioItemIds.length} '
       'sentences=${subjectIds.length} deletes=$deletes',
     );
+    if (deletes > 0) _notifyEnqueued();
   }
 
   /// 云端有有效记录或有待传操作时入队删除，返回是否入队。
@@ -290,7 +326,8 @@ class FavoriteSyncOutbox {
     return client.scope;
   }
 
-  Future<void> _upsertOrLocalOnly(
+  /// 返回是否入队；数据不可同步时只留本机。
+  Future<bool> _upsertOrLocalOnly(
     SyncScope scope,
     String entityType,
     String naturalKey,
@@ -301,9 +338,10 @@ class FavoriteSyncOutbox {
         _logTag,
         'event=favorite_local_only entityType=$entityType reason=unsyncable',
       );
-      return;
+      return false;
     }
     await enqueueUpsert(scope, entityType, naturalKey, data);
+    return true;
   }
 
   /// 数据无效时记录原因并视为不可同步，不向上抛出，避免一条坏数据阻断整次本机写入。

@@ -150,9 +150,23 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     userSyncSettingsProvider.select((settings) => settings.categories),
     (_, categories) => unawaited(service.setCategories(categories)),
   );
+  // 收藏属于用户操作，入队后立即同步，不等定时轮询。
+  final favoriteEnqueued = ref
+      .watch(favoriteSyncOutboxProvider)
+      .enqueued
+      .listen((_) {
+        unawaited(service.requestSync(reason: 'favorite_change'));
+      });
+  // 学习任务结束时批量上传本次学习时长、学习进度与收藏复习；学习过程中的轮询不为它们单独推送。
+  final studySessionEnded = ref
+      .watch(studyTimeServiceProvider)
+      .studySessionEnded
+      .listen((_) {
+        unawaited(service.requestSync(reason: 'study_session_end'));
+      });
   final connectivity = Connectivity().onConnectivityChanged.listen(
     (_) {
-      unawaited(service.requestSync(reason: 'network'));
+      unawaited(service.requestSync(reason: 'network', uploadDeferred: false));
     },
     onError: (Object error) {
       AppLogger.log(
@@ -162,6 +176,8 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     },
   );
   ref.onDispose(() {
+    unawaited(favoriteEnqueued.cancel());
+    unawaited(studySessionEnded.cancel());
     unawaited(connectivity.cancel());
     unawaited(service.dispose());
   });

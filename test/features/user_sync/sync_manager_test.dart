@@ -18,7 +18,12 @@ const _podcastKey = 'https://example.com/feed';
 
 class TestClient {
   /// [activeEntityTypes] 为 null 时声明全部 Handler，模拟所有类别都开启。
-  TestClient(this.server, String id, {Set<String>? activeEntityTypes}) {
+  TestClient(
+    this.server,
+    String id, {
+    Set<String>? activeEntityTypes,
+    Set<String> deferredEntityTypes = const {},
+  }) {
     database = AppDatabase(
       NativeDatabase.memory(setup: configureAppDatabaseConnection),
     );
@@ -34,6 +39,7 @@ class TestClient {
       now: () => fixedNow ?? DateTime.now(),
       log: (_) {},
       activeEntityTypes: activeEntityTypes,
+      deferredEntityTypes: deferredEntityTypes,
       handlers: [
         PodcastSubscriptionSyncHandler(
           (_, _) async {},
@@ -143,6 +149,7 @@ void main() {
     await a.manager.start(a.scope, synchronizeLocal: true);
     expect(a.manager.status.phase, SyncPhase.idle);
     expect(server.sent.map((m) => m.baseVersion), [null, 1, 2]);
+    expect(server.pushBatches, [1, 1, 1]);
     await b.manager.start(b.scope, synchronizeLocal: true);
     expect(await a.subscribed, isTrue);
     expect(await b.subscribed, isTrue);
@@ -643,6 +650,57 @@ void main() {
       ),
       throwsFormatException,
     );
+  });
+  test('多条待传操作合并为一次 Push，同键后继操作等前驱结果返回后再发', () async {
+    const second = '22222222-2222-4222-8222-222222222222';
+    const third = '33333333-3333-4333-8333-333333333333';
+    await a.enqueue('subscribe');
+    await a.enqueue('subscribe', id: second);
+    await a.enqueue('subscribe', id: third);
+    // 前驱同在第一批，结果未知，基础版本要等前驱成功后才能确定。
+    await a.enqueue('unsubscribe');
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    expect(server.pushBatches, [3, 1]);
+    expect(server.calls.where((call) => call == 'push'), hasLength(2));
+    expect(server.isSubscribed(collectionId), isFalse);
+    expect(server.isSubscribed(second), isTrue);
+    expect(server.isSubscribed(third), isTrue);
+    expect(await a.repository.pendingMutations(a.scope), isEmpty);
+  });
+  test('自动触发时待传只有延后上传的实体则不推送，其它触发一起上传', () async {
+    final c = TestClient(
+      server,
+      'client-c',
+      deferredEntityTypes: {'collection_subscription'},
+    );
+    await c.initialize();
+    addTearDown(c.close);
+    await c.manager.start(c.scope, synchronizeLocal: true);
+    await c.enqueue('subscribe');
+    await c.manager.requestSync(reason: 'poll', uploadDeferred: false);
+    expect(server.sent, isEmpty);
+    expect(await c.repository.pendingMutations(c.scope), hasLength(1));
+
+    await c.manager.requestSync(reason: 'study_session_end');
+    expect(server.sent.map((m) => m.action), ['subscribe']);
+    expect(await c.repository.pendingMutations(c.scope), isEmpty);
+  });
+  test('推送开始后新入队的操作留到下一次触发，不在同一轮接连推送', () async {
+    await a.enqueue('subscribe');
+    Future<void>? enqueuedDuringPush;
+    server.beforePush = (_) {
+      // 模拟学习过程中高频写入：首条推送在途时又产生新的待传操作。
+      enqueuedDuringPush ??= a.enqueue('unsubscribe');
+    };
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    await enqueuedDuringPush;
+    expect(server.sent.map((m) => m.action), ['subscribe']);
+    expect(await a.repository.pendingMutations(a.scope), hasLength(1));
+
+    server.beforePush = null;
+    await a.manager.requestSync(reason: 'poll');
+    expect(server.sent.map((m) => m.action), ['subscribe', 'unsubscribe']);
+    expect(await a.repository.pendingMutations(a.scope), isEmpty);
   });
   test('循环结束通知期间的新触发不会丢失', () async {
     var idleCount = 0;

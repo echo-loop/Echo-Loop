@@ -25,7 +25,8 @@
 
 ## 水位与失败
 
-- 正常执行 Pull → 单条 Push → Pull；只有安全确认水位以内的操作退出乐观重放。conflict/rejected 不自动换版本重提。服务端订阅不比较基础版本，只有取消订阅可能 conflict。
+- 正常执行 Pull → 批量 Push → Pull；只有安全确认水位以内的操作退出乐观重放。每次 Push 从队首取连续的待传操作，最多 100 条；同键后继操作的前驱若在同一批且尚未发送过，后继留到下一批，等前驱结果返回后再继承其成功版本。每轮只推送推送阶段开始前已入队的操作，之后入队的留给下一次触发。
+- 触发与延后上传：订阅、收藏等用户操作入队后立即请求同步。学习时长、学习进度与收藏复习属于延后上传的实体：定时轮询与网络恢复触发的同步若待传只有这些实体，本轮只 Pull 不 Push；学习任务结束（本次会话记录过时长）、回到前台、启动、手动同步、退出登录与会话对账都会把它们与其它操作一起批量上传。学习期间其它设备看不到本机的增量，学习结束后可见。conflict/rejected 不自动换版本重提。服务端订阅不比较基础版本，只有取消订阅可能 conflict。
 - 首发前保存信封，重试保持原内容。后继操作仅继承已保存的前驱成功版本。Pull 变更的 `originMutationId` 证明本机操作已被应用，原响应丢失时在 Pull 事务中恢复准确结果；仍无法恢复时保留原版本约束，允许冲突，避免把跨设备版本当成本机成功版本。
 - Bootstrap 收齐全部分页并重放增量后整体提交，只替换本次声明实体的基线，未声明（关闭类别）实体的基线保留。普通 Pull 每页原子提交基线、水位、业务投影及 Cursor。Cursor 过期重新 Bootstrap，保留本机已知的删除记录及待传意图。计划缺少的新实体（升级新增或重新开启）只为这些实体单独 Bootstrap，不移动共享 Cursor。
 - 已处理日志只保留未发送后继依赖的成功前驱；已安全确认的失败处理结果已在保存时写入业务表，随日志修剪删除，不再保留在队列中。失败不向用户展示，只记入诊断日志 `mutation_failed`。`pendingMutations` 始终只返回尚未安全确认的操作。
@@ -37,7 +38,7 @@
 - 核心暴露状态快照及状态流：停止、同步中、空闲、离线、认证失效、错误。
 - 可重试网络错误及 429/5xx 使用 1、2、4、8、16、30 秒退避，附加最多 20% 抖动；协议提供的 Retry-After 是硬冷却边界，轮询、网络信号、手动请求和同账号恢复前台均不能提前绕过。成功后重置退避，停止时取消定时器但保留冷却截止时间。
 - 401 暂停，包括手动请求；鉴权恢复后重新启动会话。未知实体或协议不兼容停止并暴露原异常。
-- `UserSyncService` 在前台每 30 秒同步；启动、恢复、本地操作和 connectivity 辅助信号立即请求同步，实际请求结果决定网络状态。后台 `pause` 管理器和定时器但不取消在途请求，恢复前台 `resume`。
+- `UserSyncService` 在前台每 5 分钟兜底同步；启动、恢复、本地操作和 connectivity 辅助信号立即请求同步，桌面端窗口重新获得焦点（失焦只是 inactive，仍算前台）且距上次同步循环开始已满 1 分钟时补同步一次，实际请求结果决定网络状态。后台 `pause` 管理器和定时器但不取消在途请求，恢复前台 `resume`。
 - 远程配置 `userSync` 客户端默认关闭，由提供同步接口的后端（`user-sync` 开关）下发开启；关闭时不请求同步、不提示首次选择，本地操作仍入队。
 - 同一同步循环只整理一次；本地业务数据变化时才清理磁盘、刷新列表和触发内容补全，仍有待补全资料时继续重试补全。内容刷新未请求远端时不重新加载列表。
 - `userSyncStateProvider` 暴露初始化、核心阶段、待传数量和最近成功时间。「开发者选项」中的「同步数据」行（`UserSyncTile`，同步启用时显示）与资源库标题双击（`UserSyncShortcutTitle`）共用 `triggerUserSyncEntry`：首次选择未完成时打开选择弹窗，登录失效时引导重新登录，其它状态手动同步；同步进行中行与标题旁的同步图标持续旋转（`UserSyncSpinningIcon`），并禁止再次触发。首次选择等待主导航壳可见后自动提示（`UserSyncPromptListener`），避免覆盖登录路由。选择“稍后”后，推迟状态按账号保存在本机，不再自动弹窗；设置页「数据」分组显示「启动同步」入口，首次选择方案保存后自动隐藏。重置本机同步状态会清除此推迟状态。
@@ -58,13 +59,13 @@
 
 | 标签 | 事件 | 用途 |
 |---|---|---|
-| `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、local_change、network、resume、retry、retry_after、manual、sign_out、restore）与失败分类 |
-| `UserSync` | `push_sent mutationId= action= baseVersion= resend=` / `push_result status= code= currentState=` | 发送内容与服务端结果 |
+| `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、focus、local_change、favorite_change、study_session_end、reconcile、network、resume、retry、retry_after、manual、sign_out、restore）与失败分类 |
+| `UserSync` | `push_batch first= count= resend=` / `push_sent mutationId= action= baseVersion= resend=` / `push_result status= code= currentState=` / `push_deferred reason=after_limit next= limit=` / `push_deferred reason=deferred_entities count=` | 批次、发送内容、服务端结果与本轮不推送的操作 |
 | `UserSync` | `mutation_failed mutationId= entityType= cause=` | 本机操作确定未生效（`cause=rejected code=` / `conflict` / `intentNotPresent`）；失败的唯一留痕位置，不含 Natural Key |
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
 | `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh cycle= sources=` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
 | `UserSyncProgress` | `progress_projected entityType= action= count=` / `progress_pending reason=` / `progress_conflict currentState=` / `progress_rejected code=` / `progress_local_only reason=` / `progress_backfill_planned` / `progress_reconciled` / `progress_cleared` | 学习进度实体（当前为收藏复习）的投影、待挂载、冲突与补录，规则见[学习进度多端同步计划](./user-sync-progress-plan.md) |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 | `CommunitySync` | `sync_requested scope= merged=` / `sync_started scope= waitedMs=` / `sync_snapshot snapshot= pending=` / `sync_skipped target= reason=` / `collection_unchanged target= fetchMs=` / `collection_synced target= files= added= removed= fetchMs= applyMs=` / `full_fetch_cleared target= failedFiles=` / `sync_summary scanned= unchanged= added= removed= failed=` / `sync_done scope= outcome= durationMs=` | 社区合集同步请求是否被在途任务合并、排队等待、快照内待补全数量、未变化跳过与完整拉取、单合集拉取与入库耗时；合集标识只含本地 ID 前 8 位 |

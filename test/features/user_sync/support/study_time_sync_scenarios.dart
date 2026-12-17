@@ -546,6 +546,70 @@ void studyTimeSyncScenarios() {
       expect(await a.pendingCount(), 0);
     });
 
+    test('重新开启同步后，对账补传的修改立即上传，不等定时轮询', () async {
+      final a = await device('A');
+      await a.start();
+      await a.study(_day, StudyStage.retell, milliseconds: 1000);
+      await a.sync();
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      await a.study(_day, StudyStage.retell, milliseconds: 2000);
+      expect(await a.pendingCount(), 0);
+
+      a.enabled = true;
+      final mark = logs.mark;
+      // 不手动触发同步：补传须由对账自身发起，而不是等 30 秒一次的轮询。
+      await a.service.setEnabled(true);
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (logs.count('progress_reconciled', from: mark) < 2 ||
+          await a.pendingCount() > 0) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('对账补传未立即上传:\n${logs.describe(from: mark)}');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final clientA = await a.clientId();
+      expect(
+        server.dataOf(
+          studyTimeDayEntityType,
+          '$clientA/2026-12-02',
+        )!['studyTimeMs'],
+        3000,
+      );
+    });
+
+    test('学习中的轮询不上传学习时长，学习结束时一次上传', () async {
+      final a = await device('A');
+      await a.start();
+      await a.study(_day, StudyStage.retell, milliseconds: 1000);
+      await a.sync();
+      final clientA = await a.clientId();
+      final pushes = server.calls.where((call) => call == 'push').length;
+
+      for (var i = 0; i < 3; i++) {
+        await a.study(_day, StudyStage.retell, milliseconds: 1000);
+        await a.service.requestSync(reason: 'poll', uploadDeferred: false);
+      }
+      expect(server.calls.where((call) => call == 'push'), hasLength(pushes));
+      expect(
+        server.dataOf(studyTimeDayEntityType, '$clientA/2026-12-02'),
+        containsPair('studyTimeMs', 1000),
+      );
+
+      await a.service.requestSync(reason: 'study_session_end');
+      // 每日与分阶段两条合计一次 Push 上传。
+      expect(server.pushBatches.last, 2);
+      expect(
+        server.calls.where((call) => call == 'push'),
+        hasLength(pushes + 1),
+      );
+      expect(
+        server.dataOf(studyTimeDayEntityType, '$clientA/2026-12-02'),
+        containsPair('studyTimeMs', 4000),
+      );
+      expect(await a.pendingCount(), 0);
+    });
+
     test('同步开关关闭时学习时长只写本机，合计与改动前一致', () async {
       final a = await device('A', enabled: false);
       await a.start();

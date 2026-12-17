@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import '../../../database/daos/study_statistics_dao.dart';
 import '../../../services/app_logger.dart';
 import '../../community_collections/data/community_collection_repository.dart';
@@ -25,6 +27,7 @@ import '../domain/initial_sync_plan.dart';
 import '../domain/podcast_subscription_sync_handler.dart';
 import '../domain/sync_entity_handler.dart';
 import '../domain/sync_local_state.dart';
+import '../domain/study_time_sync_model.dart';
 import '../domain/sync_protocol.dart';
 import '../domain/user_sync_settings.dart';
 import 'sync_manager.dart';
@@ -259,11 +262,14 @@ class UserSyncService {
   int? _autoPreparingGeneration;
   Future<void>? _autoPreparation;
 
+  /// 最近一次同步循环开始的时间，用于限制窗口重新获得焦点时的补同步频率。
+  DateTime? _lastSyncStartedAt;
+
   /// 已整理过的同步循环；状态通知和 requestSync 会对同一循环各触发一次整理。
   int? _settledCycle;
 
-  /// 本地业务数据在上次整理后是否变化；只有变化时才刷新界面与内容。
-  bool _localChanged = false;
+  /// 上次整理后本地业务数据发生变化的来源；非空时才刷新界面与内容，来源写入诊断日志。
+  final Set<String> _localChanges = {};
 
   /// 本次运行已自动重置过同步身份的账号，避免异常反复触发重置和首次选择。
   final Set<String> _identityResets = {};
@@ -341,7 +347,7 @@ class UserSyncService {
       );
       if (!_isCurrent(generation, userId)) return;
       _scope = client.scope;
-      _localChanged = true;
+      _localChanges.add('session');
       // 登录前（或尚无同步身份时）记在占位拥有者下的学习时长归入本设备身份。
       await _studyTimeOutbox?.adoptLocalRows(
         client.scope,
@@ -368,7 +374,7 @@ class UserSyncService {
               if (!_isCurrent(generation, userId)) {
                 throw StateError('同步账号已变化');
               }
-              if (changed) _localChanged = true;
+              if (changed) _localChanges.add('collections');
             },
             detachSubscription: (scope, id, {required unavailable}) async {
               if (!_isCurrent(generation, userId)) {
@@ -379,7 +385,7 @@ class UserSyncService {
                 id,
                 unavailable: unavailable,
               );
-              if (changed) _localChanged = true;
+              if (changed) _localChanges.add('collections');
             },
           ),
           _planCommunity,
@@ -415,7 +421,7 @@ class UserSyncService {
               throw StateError('同步账号已变化');
             }
           },
-          onLocalChanged: () => _localChanged = true,
+          onLocalChanged: () => _localChanges.add('favorite_reviews'),
         );
         _favoriteReviewSync = reviewSync;
         registrations.add((reviewSync.snapshotHandler, reviewSync.plan));
@@ -433,7 +439,7 @@ class UserSyncService {
               throw StateError('同步账号已变化');
             }
           },
-          onLocalChanged: () => _localChanged = true,
+          onLocalChanged: () => _localChanges.add('study_time'),
         );
         _studyTimeSync = studyTimeSync;
         for (final handler in studyTimeSync.handlers) {
@@ -486,12 +492,19 @@ class UserSyncService {
         remote: api,
         handlers: [for (final (handler, _) in registrations) handler],
         activeEntityTypes: active,
+        deferredEntityTypes: const {
+          studyTimeDayEntityType,
+          studyTimeStageDayEntityType,
+          favoriteReviewEntityType,
+          ...AudioProgressSync.types,
+        },
         prepareEntities: (scope, complete) =>
             _prepareAddedEntities(generation, userId, scope, complete),
       );
       _manager = manager;
       _subscription = manager.statuses.listen((status) {
         if (!_isCurrent(generation, userId)) return;
+        if (status.phase == SyncPhase.syncing) _lastSyncStartedAt = clock.now();
         if (status.error is SyncIdentityException) {
           unawaited(_resetIdentity(generation, userId));
           return;
@@ -558,18 +571,39 @@ class UserSyncService {
     }
   }
 
+  /// 前台兜底轮询间隔。用户很少同时在多台设备上学习，切换设备时由启动、回到前台和
+  /// 窗口重新获得焦点触发同步，轮询只兜底长时间停留在前台的情况。
+  static const _pollInterval = Duration(minutes: 5);
+
+  /// 窗口重新获得焦点时补同步的最短间隔，避免桌面端频繁切换窗口时反复请求。
+  static const _refocusSyncInterval = Duration(minutes: 1);
+
   void _startPolling() {
     _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
-      unawaited(requestSync(reason: 'poll'));
+    _poll = Timer.periodic(_pollInterval, (_) {
+      unawaited(requestSync(reason: 'poll', uploadDeferred: false));
     });
   }
 
   Future<void> setForeground(bool foreground) async {
-    if (_foreground == foreground || _disposed) return;
+    if (_disposed) return;
+    if (_foreground == foreground) {
+      // 桌面端窗口失去焦点只是 inactive，不算进入后台；重新获得焦点时补一次同步，
+      // 从其它设备切回来能看到最新数据。
+      if (foreground) await _syncOnRefocus();
+      return;
+    }
     _foreground = foreground;
     _log('前后台变化 event=foreground_changed foreground=$foreground');
     await _applyRunState();
+  }
+
+  Future<void> _syncOnRefocus() async {
+    final last = _lastSyncStartedAt;
+    if (last != null && clock.now().difference(last) < _refocusSyncInterval) {
+      return;
+    }
+    await requestSync(reason: 'focus', uploadDeferred: false);
   }
 
   /// 远程配置开关；关闭时不请求同步、不提示首次选择，本地操作仍正常入队。
@@ -686,7 +720,13 @@ class UserSyncService {
   }
 
   /// [reason] 只用于诊断日志，记录本次同步的触发来源。
-  Future<void> requestSync({String reason = 'manual'}) async {
+  ///
+  /// [uploadDeferred] 为假的自动触发（轮询、网络恢复）不为学习时长与学习进度单独推送，
+  /// 它们在学习结束、回到前台或随其它操作一起批量上传。
+  Future<void> requestSync({
+    String reason = 'manual',
+    bool uploadDeferred = true,
+  }) async {
     if (!_shouldRun || _disposed || _loggingOut) return;
     final manager = _manager;
     if (manager == null) {
@@ -694,7 +734,7 @@ class UserSyncService {
       return;
     }
     await _queueAudioProgress();
-    await manager.requestSync(reason: reason);
+    await manager.requestSync(reason: reason, uploadDeferred: uploadDeferred);
     final userId = _userId;
     if (userId != null && manager.status.phase == SyncPhase.idle) {
       await _settleAndPrepare(_generation, userId);
@@ -833,7 +873,7 @@ class UserSyncService {
     });
     if (!_isCurrent(generation, userId)) return;
     _scope = scope;
-    _localChanged = true;
+    _localChanges.add('initial_choice');
     _log(
       '首次选择已保存 event=initial_choice_saved strategy=${strategy.name} $choiceSummary',
     );
@@ -951,7 +991,9 @@ class UserSyncService {
       // 循环进行中只提交了部分分页，结束时会再次整理，避免用半截结果刷新界面。
       if (_manager?.status.phase == SyncPhase.syncing) return;
       final cycle = _manager?.completedCycles;
-      if (cycle != null && cycle == _settledCycle && !_localChanged) return;
+      if (cycle != null && cycle == _settledCycle && _localChanges.isEmpty) {
+        return;
+      }
       _settledCycle = cycle;
       final scope = _scope!;
       final client = await _repository.requireClient(scope);
@@ -998,6 +1040,12 @@ class UserSyncService {
           );
         }
         _favoritesReconciled = true;
+        // 对账在同步循环结束后进行，补传的操作不属于刚结束的这一轮；立即请求下一轮，
+        // 不等定时轮询。
+        if ((await _repository.pendingMutations(scope)).isNotEmpty &&
+            _isCurrent(generation, userId)) {
+          unawaited(requestSync(reason: 'reconcile'));
+        }
       }
       final audio = _audioProgress;
       if (audio != null && client.firstSyncCompleted) {
@@ -1009,14 +1057,15 @@ class UserSyncService {
         );
       }
       await _reprojectFavorites(generation, userId, scope);
-      final changed = _localChanged || audio?.changed == true;
+      if (audio?.changed == true) _localChanges.add('audio_progress');
       audio?.changed = false;
-      _localChanged = false;
+      final sources = (_localChanges.toList()..sort()).join(',');
+      _localChanges.clear();
       await _applyFavoriteSchedules();
-      if (changed) {
+      if (sources.isNotEmpty) {
         await _collections.cleanupRemovedFiles();
         if (!_isCurrent(generation, userId)) return;
-        _log('本地数据已变化，刷新列表 event=local_refresh cycle=$cycle');
+        _log('本地数据已变化，刷新列表 event=local_refresh cycle=$cycle sources=$sources');
         await _refreshLocal();
       }
       await _updateState(generation, userId);
@@ -1033,7 +1082,7 @@ class UserSyncService {
       final pendingIds = await _collections.pendingContentIds(userId);
       if (pendingIds.isEmpty) return;
       _log(
-        '触发内容补全 event=content_refresh reason=${changed ? 'changed' : 'pending_content'} targets=${pendingIds.length}',
+        '触发内容补全 event=content_refresh reason=${sources.isNotEmpty ? 'changed' : 'pending_content'} targets=${pendingIds.length}',
       );
       unawaited(_refreshPendingContent(pendingIds));
     } catch (error, stackTrace) {
@@ -1307,13 +1356,13 @@ class UserSyncService {
 
     Future<void> write(SyncScope scope, Set<String> keys) async {
       ensureCurrent();
-      if (await source.project(scope.userId, keys)) _localChanged = true;
+      if (await source.project(scope.userId, keys)) _localChanges.add('feeds');
       ensureCurrent();
     }
 
     Future<void> detach(SyncScope scope, String key) async {
       ensureCurrent();
-      if (await source.detach(scope.userId, key)) _localChanged = true;
+      if (await source.detach(scope.userId, key)) _localChanges.add('feeds');
     }
 
     return switch (source) {
@@ -1444,7 +1493,7 @@ class UserSyncService {
   /// 记录收藏投影的本机变化与调度提示。
   void _recordFavoriteProjections(List<FavoriteProjection> projections) {
     for (final projection in projections) {
-      if (projection.changesLocalData) _localChanged = true;
+      if (projection.changesLocalData) _localChanges.add('favorites');
       final change = projection.scheduleChange;
       if (change != null) _favoriteScheduleHints.add(change);
     }
@@ -1546,7 +1595,7 @@ class UserSyncService {
       () => _isCurrent(generation, userId),
       favorites.backfillTexts,
     );
-    if (filled > 0) _localChanged = true;
+    if (filled > 0) _localChanges.add('favorite_texts');
   }
 
   /// 应用本轮收藏的调度提示。应用前由 [applyFavoriteScheduleChanges] 以本机数据为准判断。
