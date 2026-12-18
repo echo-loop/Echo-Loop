@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../features/scheduled_flashcard/application/flashcard_auto_advance.dart';
+import '../../features/scheduled_flashcard/widgets/flashcard_auto_advance_countdown_ring.dart';
 import '../../theme/app_theme.dart';
 
 /// 正面播放入口的视觉状态。
@@ -31,6 +33,7 @@ class ReviewFrontLayout extends StatelessWidget {
     required this.revealLabel,
     required this.onReplay,
     required this.onReveal,
+    this.revealCountdown,
   });
 
   final Key listenZoneKey;
@@ -40,8 +43,12 @@ class ReviewFrontLayout extends StatelessWidget {
   final VoidCallback onReplay;
   final VoidCallback onReveal;
 
+  /// 自动模式下「查看答案」的倒计时；为空时按钮与手动模式完全一致。
+  final FlashcardAutoAdvanceCountdown? revealCountdown;
+
   @override
   Widget build(BuildContext context) {
+    final countdown = revealCountdown;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -84,7 +91,20 @@ class ReviewFrontLayout extends StatelessWidget {
                   key: revealZoneKey,
                   onPressed: onReveal,
                   icon: const Icon(Icons.visibility_outlined),
-                  label: Text(revealLabel),
+                  label: countdown == null
+                      ? Text(revealLabel)
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: Text(revealLabel)),
+                            const SizedBox(width: AppSpacing.s),
+                            FlashcardAutoAdvanceCountdownRing(
+                              key: const Key('review-reveal-countdown'),
+                              countdown: countdown,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ),

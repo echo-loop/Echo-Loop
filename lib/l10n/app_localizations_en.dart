@@ -2314,11 +2314,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get favoriteReviewAutoPlayBack => 'Auto-play back';
 
   @override
+  String get favoriteReviewAdvanceMode => 'Review mode';
+
+  @override
+  String get favoriteReviewAdvanceModeManual => 'Manual';
+
+  @override
+  String get favoriteReviewAdvanceModeAuto => 'Auto';
+
+  @override
+  String get favoriteReviewAutoAdvanceDelay => 'Wait Time';
+
+  @override
+  String get favoriteReviewAutoAdvanceDelayHint =>
+      'Delay before the next automatic action';
+
+  @override
+  String favoriteReviewAutoAdvanceDelaySeconds(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get favoriteReviewAutoAdvanceCountdown =>
+      'Runs automatically when the countdown ends';
+
+  @override
   String get favoriteReviewLearnAhead => 'Learn ahead';
 
   @override
   String get favoriteReviewLearnAheadHint =>
-      'After the other cards, Missed cards due within this time show up early';
+      'Review upcoming cards early after finishing other cards';
 
   @override
   String get favoriteReviewLearnAheadOff => 'Off';

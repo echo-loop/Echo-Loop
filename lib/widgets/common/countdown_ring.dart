@@ -33,6 +33,9 @@ class CountdownRing extends StatefulWidget {
   /// 圆环线宽
   final double strokeWidth;
 
+  /// 圆环颜色；为空时使用主题主色。用于填充色按钮等主色背景上。
+  final Color? color;
+
   /// 按剩余秒数绘制的叠加内容。返回值是圆环 Stack 的直接子项，
   /// 因此可以直接返回 [Positioned]。
   final Widget Function(BuildContext context, int remainingSeconds)?
@@ -45,6 +48,7 @@ class CountdownRing extends StatefulWidget {
     this.isFastForward = false,
     required this.diameter,
     this.strokeWidth = 3,
+    this.color,
     this.overlayBuilder,
   });
 
@@ -136,7 +140,7 @@ class _CountdownRingState extends State<CountdownRing>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final color = widget.color ?? Theme.of(context).colorScheme.primary;
     final progress = _controller.value; // 0.0 → 1.0（已过时间占比）
     final remainingMs = ((1.0 - progress) * widget.total.inMilliseconds)
         .round();
@@ -155,12 +159,8 @@ class _CountdownRingState extends State<CountdownRing>
               value: progress.clamp(0.0, 1.0),
               strokeWidth: widget.strokeWidth,
               strokeCap: StrokeCap.round,
-              backgroundColor: theme.colorScheme.primary.withValues(
-                alpha: 0.12,
-              ),
-              valueColor: AlwaysStoppedAnimation(
-                theme.colorScheme.primary.withValues(alpha: 0.6),
-              ),
+              backgroundColor: color.withValues(alpha: 0.12),
+              valueColor: AlwaysStoppedAnimation(color.withValues(alpha: 0.6)),
             ),
           ),
           if (overlayBuilder != null) overlayBuilder(context, seconds),

@@ -803,7 +803,13 @@ void main() {
     await tester.tap(find.byKey(const Key('bookmark-review-settings')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Auto'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('bookmark-review-order-smart')),
+        matching: find.text('Auto'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Smart'), findsNothing);
     final earliestDueText = tester.getRect(find.text('Earliest due first'));
     final autoSegment = tester.getRect(

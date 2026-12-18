@@ -924,8 +924,18 @@
   "bookmarkReviewShowNextReviewTime": "显示下次复习时间",
   "favoriteReviewAutoPlayFront": "自动播放正面",
   "favoriteReviewAutoPlayBack": "自动播放背面",
+  "favoriteReviewAdvanceMode": "复习模式",
+  "favoriteReviewAdvanceModeManual": "手动",
+  "favoriteReviewAdvanceModeAuto": "自动",
+  "favoriteReviewAutoAdvanceDelay": "等待时长",
+  "favoriteReviewAutoAdvanceDelayHint": "播放结束后自动执行下一步前的等待时间",
+  "favoriteReviewAutoAdvanceDelaySeconds": "{seconds} 秒",
+  "@favoriteReviewAutoAdvanceDelaySeconds": {
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "favoriteReviewAutoAdvanceCountdown": "倒计时结束后自动执行",
   "favoriteReviewLearnAhead": "提前学习",
-  "favoriteReviewLearnAheadHint": "其余卡片复习完后，在此时间内到期的「听不懂」卡片会提前出现",
+  "favoriteReviewLearnAheadHint": "复习完其他卡片后，提前复习此时间内到期的卡片",
   "favoriteReviewLearnAheadOff": "不提前",
   "favoriteReviewLearnAheadMinutes": "{minutes} 分钟",
   "@favoriteReviewLearnAheadMinutes": {

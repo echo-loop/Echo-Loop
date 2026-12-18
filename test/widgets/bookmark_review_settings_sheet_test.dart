@@ -229,4 +229,52 @@ void main() {
 
     expect(container.read(favoriteReviewSettingsProvider).learnAheadMinutes, 2);
   });
+
+  testWidgets('复习模式在复习顺序之前，默认手动；切到自动后才显示等待时长并可修改', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      buildSheet(container, FavoriteReviewSettingsTask.favorites),
+    );
+    await tester.pumpAndSettle();
+
+    final manual = find.byKey(const Key('favorite-review-advance-mode-manual'));
+    final auto = find.byKey(const Key('favorite-review-advance-mode-auto'));
+    final delay = find.byKey(const Key('favorite-review-auto-advance-delay'));
+    expect(manual, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('复习模式')).dy,
+      lessThan(tester.getTopLeft(find.text('复习顺序')).dy),
+    );
+    expect(delay, findsNothing);
+
+    await tester.tap(auto);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(favoriteReviewSettingsProvider).isAutoAdvance,
+      isTrue,
+    );
+    expect(
+      find.descendant(of: delay, matching: find.text('3 秒')),
+      findsOneWidget,
+    );
+
+    await tester.tap(delay);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5 秒').last);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(favoriteReviewSettingsProvider).autoAdvanceDelaySeconds,
+      5,
+    );
+
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(favoriteReviewSettingsProvider).isAutoAdvance,
+      isFalse,
+    );
+    expect(delay, findsNothing);
+  });
 }

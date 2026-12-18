@@ -11,6 +11,7 @@ import '../features/chatbot/widgets/sentence_chat_button.dart';
 import '../features/chatbot/sentence_passage.dart';
 import '../features/memory_scheduler/domain/memory_rating.dart';
 import '../features/memory_scheduler/domain/memory_scheduler_results.dart';
+import '../features/scheduled_flashcard/application/flashcard_auto_advance.dart';
 import '../features/scheduled_flashcard/widgets/flashcard_rating_action_bar.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../l10n/app_localizations.dart';
@@ -39,6 +40,7 @@ import '../widgets/favorites/favorite_sentence_video_session.dart';
 import '../widgets/practice/sentence_explanation_view.dart';
 import '../widgets/bookmark_review/bookmark_review_settings_sheet.dart';
 import '../widgets/review/review_status_bar.dart';
+import '../widgets/review/review_auto_advance_route_guard.dart';
 import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
@@ -52,7 +54,7 @@ class BookmarkReviewScreen extends ConsumerStatefulWidget {
 }
 
 class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
-    with WakelockMixin {
+    with WakelockMixin, ReviewAutoAdvanceRouteGuard {
   late final BookmarkReview _review;
   Future<void>? _disposeSessionFuture;
   bool _isExiting = false;
@@ -86,6 +88,10 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
     });
   }
 
+  @override
+  void takeOverAutoAdvance(String reason) =>
+      _review.takeOverAutoAdvance(reason);
+
   /// 页面生命周期内只启动一次会话收尾，避免返回回调与 dispose 兜底重复刷统计。
   Future<void> _disposeSessionOnce() =>
       _disposeSessionFuture ??= _review.disposeSession();
@@ -111,6 +117,7 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
   }
 
   Future<void> _openSettings() async {
+    _review.takeOverAutoAdvance('settings');
     await _review.interruptPlayback();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -145,6 +152,7 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
   /// 同步词典面板状态，让面板关闭时保留 iOS 原生边缘返回手势。
   void _handleDictionaryPanelOpenStateChanged(bool isOpen) {
     if (_isDictionaryPanelOpen == isOpen) return;
+    if (isOpen) _review.takeOverAutoAdvance('dictionary');
     setState(() => _isDictionaryPanelOpen = isOpen);
   }
 
@@ -196,7 +204,10 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
                     sentenceStartMs: card?.sentence.startTime.inMilliseconds,
                     sentenceEndMs: card?.sentence.endTime.inMilliseconds,
                   ),
-                  onBeforeOpen: () => unawaited(player.interruptPlayback()),
+                  onBeforeOpen: () {
+                    player.takeOverAutoAdvance('ai-chat');
+                    unawaited(player.interruptPlayback());
+                  },
                 ),
                 IconButton(
                   key: const Key('bookmark-review-settings'),
@@ -268,6 +279,10 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
                     ? _ListeningFront(
                         playbackState: state.playbackState,
                         hasError: state.mediaError != null,
+                        revealCountdown: _countdownFor(
+                          state,
+                          FlashcardAutoAdvanceAction.revealAnswer,
+                        ),
                         onReplay: () => unawaited(player.replayCurrent()),
                         onReveal: () => unawaited(player.revealBack()),
                       )
@@ -303,8 +318,14 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
                           videoSession: videoSession,
                           onTogglePlayback: () =>
                               unawaited(player.toggleCurrentPlayback()),
+                          ratingCountdown: _countdownFor(
+                            state,
+                            FlashcardAutoAdvanceAction.rateGood,
+                          ),
                           onRating: (rating) =>
                               unawaited(player.selectRating(rating)),
+                          onAnnotationInteraction: () =>
+                              player.takeOverAutoAdvance('annotation'),
                         ),
                       ),
               ),
@@ -364,6 +385,15 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
       content: content,
     );
   }
+}
+
+/// 当前倒计时属于指定操作时才交给对应按钮显示。
+FlashcardAutoAdvanceCountdown? _countdownFor(
+  BookmarkReviewState state,
+  FlashcardAutoAdvanceAction action,
+) {
+  final countdown = state.autoAdvance.countdown;
+  return countdown?.action == action ? countdown : null;
 }
 
 /// 复习的视频加载失败会直接退回音频，不提供重试入口。
@@ -487,12 +517,14 @@ class _ListeningFront extends StatelessWidget {
   const _ListeningFront({
     required this.playbackState,
     required this.hasError,
+    required this.revealCountdown,
     required this.onReplay,
     required this.onReveal,
   });
 
   final BookmarkReviewPlaybackState playbackState;
   final bool hasError;
+  final FlashcardAutoAdvanceCountdown? revealCountdown;
   final VoidCallback onReplay;
   final VoidCallback onReveal;
 
@@ -512,6 +544,7 @@ class _ListeningFront extends StatelessWidget {
       listenZoneKey: const Key('bookmark-review-listen-zone'),
       revealZoneKey: const Key('bookmark-review-reveal-zone'),
       revealLabel: l10n.bookmarkReviewReadyTitle,
+      revealCountdown: revealCountdown,
       onReplay: onReplay,
       onReveal: onReveal,
       listenContent: ReviewPlaybackPrompt(
@@ -540,10 +573,18 @@ class _ReviewAnswer extends ConsumerWidget {
     required this.playbackState,
     required this.videoSession,
     required this.onTogglePlayback,
+    required this.ratingCountdown,
     required this.onRating,
+    required this.onAnnotationInteraction,
   });
 
   final BookmarkSentence card;
+
+  /// 自动模式下「听懂了」的倒计时；为空时评分栏与手动模式一致。
+  final FlashcardAutoAdvanceCountdown? ratingCountdown;
+
+  /// 用户点了解析 / 翻译 / 意群或查词，自动模式下当前卡面交给用户接管。
+  final VoidCallback onAnnotationInteraction;
 
   /// 当前卡片画面就绪时的视频会话；逐词高亮改为跟随媒体引擎时间轴。
   final FavoriteSentenceVideoSession? videoSession;
@@ -658,6 +699,7 @@ class _ReviewAnswer extends ConsumerWidget {
               autoShowAiTranslation: sentenceSettings.autoShowAiTranslation,
               autoShowAiSenseGroups: sentenceSettings.autoShowAiSenseGroups,
               prewarmTargets: prewarmTargets,
+              onToolbarButtonTapped: onAnnotationInteraction,
             ),
           ),
         ),
@@ -696,6 +738,7 @@ class _ReviewAnswer extends ConsumerWidget {
               FlashcardRatingActionBar(
                 actions: actions,
                 enabled: preview != null && !isSubmitting,
+                autoAdvanceCountdown: ratingCountdown,
                 onSelected: (action) => onRating(action.rating),
               ),
             ],

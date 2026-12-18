@@ -4,6 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../memory_scheduler/domain/memory_rating.dart';
+import '../application/flashcard_auto_advance.dart';
+import 'flashcard_auto_advance_countdown_ring.dart';
 
 /// 一个可展示、可映射到调度评分的底部动作。
 ///
@@ -39,11 +41,19 @@ class FlashcardRatingActionBar extends StatelessWidget {
     required this.actions,
     required this.onSelected,
     this.enabled = true,
+    this.autoAdvanceCountdown,
+    this.autoAdvanceRating = MemoryRating.good,
   });
 
   final List<FlashcardRatingAction> actions;
   final ValueChanged<FlashcardRatingAction> onSelected;
   final bool enabled;
+
+  /// 自动模式下的评分倒计时；为空时评分栏与手动模式完全一致。
+  final FlashcardAutoAdvanceCountdown? autoAdvanceCountdown;
+
+  /// 倒计时结束后自动选择的评分，倒计时圆环显示在该按钮上。
+  final MemoryRating autoAdvanceRating;
 
   static const double _spacing = 8;
 
@@ -80,6 +90,9 @@ class FlashcardRatingActionBar extends StatelessWidget {
               _RatingActionButton(
                 action: action,
                 enabled: enabled,
+                countdown: action.rating == autoAdvanceRating
+                    ? autoAdvanceCountdown
+                    : null,
                 onPressed: () => onSelected(action),
               ),
           ],
@@ -164,11 +177,13 @@ class _RatingActionButton extends StatefulWidget {
     required this.action,
     required this.enabled,
     required this.onPressed,
+    this.countdown,
   });
 
   final FlashcardRatingAction action;
   final bool enabled;
   final VoidCallback onPressed;
+  final FlashcardAutoAdvanceCountdown? countdown;
 
   @override
   State<_RatingActionButton> createState() => _RatingActionButtonState();
@@ -191,6 +206,64 @@ class _RatingActionButtonState extends State<_RatingActionButton> {
     final palette = _RatingPalette.of(action.rating, theme.brightness);
     // 禁用（评分预测未就绪或提交中）时整体降低不透明度，保留语义配色。
     final opacity = enabled ? 1.0 : 0.5;
+    final countdown = widget.countdown;
+    final button = OutlinedButton(
+      key: Key('flashcard-rating-${action.rating.name}'),
+      onPressed: enabled ? widget.onPressed : null,
+      style: ButtonStyle(
+        // 评分按钮需要紧凑布局，统一使用 6 dp 内边距。
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+        backgroundColor: WidgetStatePropertyAll(
+          palette.background.withValues(alpha: opacity),
+        ),
+        foregroundColor: WidgetStatePropertyAll(
+          palette.foreground.withValues(alpha: opacity),
+        ),
+        // 按下 / 悬停时用同色叠加加深底色，作为点击反馈。
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.pressed)
+              ? palette.foreground.withValues(alpha: 0.14)
+              : states.contains(WidgetState.hovered)
+              ? palette.foreground.withValues(alpha: 0.06)
+              : null,
+        ),
+        side: WidgetStatePropertyAll(
+          BorderSide(color: palette.border.withValues(alpha: opacity)),
+        ),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 表情只做辅助识别，缩小后让文字成为视觉焦点。
+            Text(
+              action.emoji,
+              style: TextStyle(fontSize: detail == null ? 24 : 18),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              action.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: palette.foreground.withValues(alpha: opacity),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (detail != null)
+              Text(
+                detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: palette.foreground.withValues(alpha: 0.75 * opacity),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       enabled: enabled,
@@ -202,65 +275,25 @@ class _RatingActionButtonState extends State<_RatingActionButton> {
         child: AnimatedScale(
           scale: _isPressed ? 0.98 : 1,
           duration: const Duration(milliseconds: 100),
-          child: OutlinedButton(
-            key: Key('flashcard-rating-${action.rating.name}'),
-            onPressed: enabled ? widget.onPressed : null,
-            style: ButtonStyle(
-              // 评分按钮需要紧凑布局，统一使用 6 dp 内边距。
-              padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
-              backgroundColor: WidgetStatePropertyAll(
-                palette.background.withValues(alpha: opacity),
-              ),
-              foregroundColor: WidgetStatePropertyAll(
-                palette.foreground.withValues(alpha: opacity),
-              ),
-              // 按下 / 悬停时用同色叠加加深底色，作为点击反馈。
-              overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.pressed)
-                    ? palette.foreground.withValues(alpha: 0.14)
-                    : states.contains(WidgetState.hovered)
-                    ? palette.foreground.withValues(alpha: 0.06)
-                    : null,
-              ),
-              side: WidgetStatePropertyAll(
-                BorderSide(color: palette.border.withValues(alpha: opacity)),
-              ),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 表情只做辅助识别，缩小后让文字成为视觉焦点。
-                  Text(
-                    action.emoji,
-                    style: TextStyle(fontSize: detail == null ? 24 : 18),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    action.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: palette.foreground.withValues(alpha: opacity),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (detail != null)
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: palette.foreground.withValues(
-                          alpha: 0.75 * opacity,
-                        ),
+          child: countdown == null
+              ? button
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    button,
+                    // 倒计时放在「听懂了」右上角，不挤占表情和文字。
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: FlashcardAutoAdvanceCountdownRing(
+                        key: const Key('flashcard-rating-countdown'),
+                        countdown: countdown,
+                        color: palette.foreground,
+                        diameter: 20,
                       ),
                     ),
-                ],
-              ),
-            ),
-          ),
+                  ],
+                ),
         ),
       ),
     );

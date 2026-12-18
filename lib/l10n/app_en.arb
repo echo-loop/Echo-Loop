@@ -1149,8 +1149,18 @@
   "bookmarkReviewShowNextReviewTime": "Show next review time",
   "favoriteReviewAutoPlayFront": "Auto-play front",
   "favoriteReviewAutoPlayBack": "Auto-play back",
+  "favoriteReviewAdvanceMode": "Review mode",
+  "favoriteReviewAdvanceModeManual": "Manual",
+  "favoriteReviewAdvanceModeAuto": "Auto",
+  "favoriteReviewAutoAdvanceDelay": "Wait Time",
+  "favoriteReviewAutoAdvanceDelayHint": "Delay before the next automatic action",
+  "favoriteReviewAutoAdvanceDelaySeconds": "{seconds}s",
+  "@favoriteReviewAutoAdvanceDelaySeconds": {
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "favoriteReviewAutoAdvanceCountdown": "Runs automatically when the countdown ends",
   "favoriteReviewLearnAhead": "Learn ahead",
-  "favoriteReviewLearnAheadHint": "After the other cards, Missed cards due within this time show up early",
+  "favoriteReviewLearnAheadHint": "Review upcoming cards early after finishing other cards",
   "favoriteReviewLearnAheadOff": "Off",
   "favoriteReviewLearnAheadMinutes": "{minutes} min",
   "@favoriteReviewLearnAheadMinutes": {

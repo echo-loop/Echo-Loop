@@ -9,6 +9,7 @@ import '../../models/favorite_review_settings.dart';
 import '../../providers/bookmark_review_settings_provider.dart';
 import '../../providers/favorite_review_settings_provider.dart';
 import '../../theme/app_theme.dart';
+import '../common/app_sliding_segmented_control.dart';
 import '../common/settings_sheet_scaffold.dart';
 
 enum FavoriteReviewSettingsTask { sentence, vocabulary, favorites }
@@ -51,13 +52,60 @@ class _BookmarkReviewSettingsSheetState
         children: [
           // 设置主体由公共骨架负责滚动，避免标题和关闭按钮离开视口。
           _SettingsGroup(
+            title: l10n.favoriteReviewAdvanceMode,
+            child: AppSlidingSegmentedControl<FavoriteReviewAdvanceMode>(
+              semanticsLabel: l10n.favoriteReviewAdvanceMode,
+              segments: [
+                AppSlidingSegment(
+                  key: const Key('favorite-review-advance-mode-auto'),
+                  value: FavoriteReviewAdvanceMode.auto,
+                  label: l10n.favoriteReviewAdvanceModeAuto,
+                  icon: Icons.bolt_rounded,
+                ),
+                AppSlidingSegment(
+                  key: const Key('favorite-review-advance-mode-manual'),
+                  value: FavoriteReviewAdvanceMode.manual,
+                  label: l10n.favoriteReviewAdvanceModeManual,
+                  icon: Icons.back_hand_rounded,
+                ),
+              ],
+              selected: settings.advanceMode,
+              onSelected: (mode) =>
+                  notifier.update(settings.copyWith(advanceMode: mode)),
+            ),
+          ),
+          if (settings.isAutoAdvance)
+            _AutoAdvanceDelayTile(
+              seconds: settings.autoAdvanceDelaySeconds,
+              onChanged: (seconds) => notifier.update(
+                settings.copyWith(autoAdvanceDelaySeconds: seconds),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.l),
+          _SettingsGroup(
             title: l10n.bookmarkReviewOrder,
-            child: _BookmarkReviewOrderSelector(
-              labels: {
-                FavoriteReviewOrder.smart: l10n.bookmarkReviewOrderSmart,
-                FavoriteReviewOrder.dueAt: l10n.bookmarkReviewOrderDueAt,
-                FavoriteReviewOrder.random: l10n.bookmarkReviewOrderRandom,
-              },
+            child: AppSlidingSegmentedControl<FavoriteReviewOrder>(
+              semanticsLabel: l10n.bookmarkReviewOrder,
+              segments: [
+                AppSlidingSegment(
+                  key: const Key('bookmark-review-order-smart'),
+                  value: FavoriteReviewOrder.smart,
+                  label: l10n.bookmarkReviewOrderSmart,
+                  icon: Icons.bolt_rounded,
+                ),
+                AppSlidingSegment(
+                  key: const Key('bookmark-review-order-dueAt'),
+                  value: FavoriteReviewOrder.dueAt,
+                  label: l10n.bookmarkReviewOrderDueAt,
+                  icon: Icons.schedule_rounded,
+                ),
+                AppSlidingSegment(
+                  key: const Key('bookmark-review-order-random'),
+                  value: FavoriteReviewOrder.random,
+                  label: l10n.bookmarkReviewOrderRandom,
+                  icon: Icons.shuffle_rounded,
+                ),
+              ],
               selected: settings.order,
               onSelected: (order) =>
                   notifier.update(settings.copyWith(order: order)),
@@ -197,8 +245,13 @@ class _SettingsGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title != null) ...[
-          // “复习顺序”与开关同属普通字段，复用 ListTile 标题的正文层级。
-          Text(title!, style: theme.textTheme.bodyLarge),
+          // 分段单选的分组标题降低视觉重量，让选项本身成为视觉焦点。
+          Text(
+            title!,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: AppSpacing.s),
         ],
         child,
@@ -275,6 +328,50 @@ class _SettingsSwitch extends StatelessWidget {
   );
 }
 
+/// 自动模式的等待时长：播放结束后等待多久自动查看答案或选择「听懂了」。
+class _AutoAdvanceDelayTile extends StatelessWidget {
+  const _AutoAdvanceDelayTile({required this.seconds, required this.onChanged});
+
+  final int seconds;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    // 其它设备同步来的档位外合法值保留，以免下拉框无选中项。
+    final options = {
+      ...FavoriteReviewSettings.autoAdvanceDelaySecondsOptions,
+      seconds,
+    }.toList()..sort();
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      title: Text(l10n.favoriteReviewAutoAdvanceDelay),
+      subtitle: Text(
+        l10n.favoriteReviewAutoAdvanceDelayHint,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      trailing: DropdownButton<int>(
+        key: const Key('favorite-review-auto-advance-delay'),
+        value: seconds,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final option in options)
+            DropdownMenuItem<int>(
+              value: option,
+              child: Text(l10n.favoriteReviewAutoAdvanceDelaySeconds(option)),
+            ),
+        ],
+        onChanged: (value) {
+          if (value != null) onChanged(value);
+        },
+      ),
+    );
+  }
+}
+
 /// 提前学习时长选择；0 表示不提前，2 分钟为旧版固定窗口。
 class _LearnAheadTile extends StatelessWidget {
   const _LearnAheadTile({required this.minutes, required this.onChanged});
@@ -342,128 +439,5 @@ class _AiExplanationSubSwitch extends StatelessWidget {
     title: Text(title),
     value: value,
     onChanged: onChanged,
-  );
-}
-
-/// 复习顺序单选控件按当前本地化文案的实际宽度分配分段比例。
-class _BookmarkReviewOrderSelector extends StatelessWidget {
-  const _BookmarkReviewOrderSelector({
-    required this.labels,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final Map<FavoriteReviewOrder, String> labels;
-  final FavoriteReviewOrder selected;
-  final ValueChanged<FavoriteReviewOrder> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textStyle = theme.textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    final weights = _segmentWeights(
-      context,
-      labels.values.toList(growable: false),
-      textStyle,
-    );
-    final colorScheme = theme.colorScheme;
-    final borderColor = colorScheme.outline;
-
-    return Semantics(
-      label: AppLocalizations.of(context)!.bookmarkReviewOrder,
-      child: Stack(
-        children: [
-          Container(
-            height: 40,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
-            clipBehavior: Clip.antiAlias,
-            child: Row(
-              children: [
-                for (var index = 0; index < labels.length; index++)
-                  Expanded(
-                    flex: weights[index],
-                    child: _BookmarkReviewOrderSegment(
-                      key: Key(
-                        'bookmark-review-order-${labels.keys.elementAt(index).name}',
-                      ),
-                      label: labels.values.elementAt(index),
-                      isSelected: selected == labels.keys.elementAt(index),
-                      textStyle: textStyle,
-                      dividerColor: index == 0 ? null : borderColor,
-                      selectedColor: colorScheme.secondaryContainer,
-                      onTap: () => onSelected(labels.keys.elementAt(index)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: borderColor),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 文本宽度加统一水平内边距，保证各段随文案和字体缩放变化。
-  List<int> _segmentWeights(
-    BuildContext context,
-    List<String> labels,
-    TextStyle? textStyle,
-  ) => [
-    for (final label in labels)
-      ((TextPainter(
-                text: TextSpan(text: label, style: textStyle),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-              )..layout()).width +
-              48)
-          .round(),
-  ];
-}
-
-class _BookmarkReviewOrderSegment extends StatelessWidget {
-  const _BookmarkReviewOrderSegment({
-    super.key,
-    required this.label,
-    required this.isSelected,
-    required this.textStyle,
-    required this.dividerColor,
-    required this.selectedColor,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final TextStyle? textStyle;
-  final Color? dividerColor;
-  final Color selectedColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: isSelected,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: isSelected ? selectedColor : Colors.transparent,
-        border: dividerColor == null
-            ? null
-            : Border(left: BorderSide(color: dividerColor!)),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Center(child: Text(label, style: textStyle, softWrap: false)),
-      ),
-    ),
   );
 }

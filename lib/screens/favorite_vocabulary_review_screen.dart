@@ -14,6 +14,7 @@ import '../features/auth/sign_in_required_dialog.dart';
 import '../features/subscription/widgets/feature_gate.dart';
 import '../features/memory_scheduler/domain/memory_rating.dart';
 import '../features/memory_scheduler/domain/memory_scheduler_results.dart';
+import '../features/scheduled_flashcard/application/flashcard_auto_advance.dart';
 import '../features/scheduled_flashcard/widgets/flashcard_rating_action_bar.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../providers/learning_session/favorite_vocabulary_review_provider.dart';
@@ -41,6 +42,7 @@ import '../widgets/bookmark_review/bookmark_review_settings_sheet.dart';
 import '../widgets/favorites/ai_lookup_toggle.dart';
 import '../widgets/favorites/source_sentence_card.dart';
 import '../widgets/review/review_status_bar.dart';
+import '../widgets/review/review_auto_advance_route_guard.dart';
 import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
@@ -55,7 +57,7 @@ class FavoriteVocabularyReviewScreen extends ConsumerStatefulWidget {
 
 class _FavoriteVocabularyReviewScreenState
     extends ConsumerState<FavoriteVocabularyReviewScreen>
-    with WakelockMixin {
+    with WakelockMixin, ReviewAutoAdvanceRouteGuard {
   late final FavoriteVocabularyReview _review;
   Future<void>? _disposeSessionFuture;
   bool _isExiting = false;
@@ -223,6 +225,10 @@ class _FavoriteVocabularyReviewScreenState
     _cardPrewarmKey = null;
   }
 
+  @override
+  void takeOverAutoAdvance(String reason) =>
+      _review.takeOverAutoAdvance(reason);
+
   /// 页面生命周期内只启动一次会话收尾，避免返回回调与 dispose 兜底重复刷统计。
   Future<void> _disposeSessionOnce() =>
       _disposeSessionFuture ??= _review.disposeSession();
@@ -250,6 +256,7 @@ class _FavoriteVocabularyReviewScreenState
   }
 
   Future<void> _openSettings() async {
+    _review.takeOverAutoAdvance('settings');
     await _review.interruptPlayback();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -282,6 +289,7 @@ class _FavoriteVocabularyReviewScreenState
   /// 同步词典面板状态，让面板关闭时保留 iOS 原生边缘返回手势。
   void _handleDictionaryPanelOpenStateChanged(bool isOpen) {
     if (_isDictionaryPanelOpen == isOpen) return;
+    if (isOpen) _review.takeOverAutoAdvance('dictionary');
     setState(() => _isDictionaryPanelOpen = isOpen);
   }
 
@@ -334,7 +342,10 @@ class _FavoriteVocabularyReviewScreenState
                     sentenceStartMs: card?.sentenceStartMs,
                     sentenceEndMs: card?.sentenceEndMs,
                   ),
-                  onBeforeOpen: () => unawaited(player.interruptPlayback()),
+                  onBeforeOpen: () {
+                    player.takeOverAutoAdvance('ai-chat');
+                    unawaited(player.interruptPlayback());
+                  },
                 ),
                 IconButton(
                   key: const Key('favorite-vocabulary-review-settings'),
@@ -394,6 +405,10 @@ class _FavoriteVocabularyReviewScreenState
                                           ),
                                       playbackState: state.wordPlaybackState,
                                       hasError: state.mediaError != null,
+                                      revealCountdown: _countdownFor(
+                                        state,
+                                        FlashcardAutoAdvanceAction.revealAnswer,
+                                      ),
                                       onReplay: () =>
                                           unawaited(player.replayCurrent()),
                                       onReveal: () =>
@@ -418,6 +433,10 @@ class _FavoriteVocabularyReviewScreenState
                                       ),
                                       isSubmitting: state.isSubmittingRating,
                                       isRemoving: state.isRemoving,
+                                      ratingCountdown: _countdownFor(
+                                        state,
+                                        FlashcardAutoAdvanceAction.rateGood,
+                                      ),
                                       onRating: (rating) => unawaited(
                                         player.selectRating(rating),
                                       ),
@@ -458,6 +477,15 @@ class _FavoriteVocabularyReviewScreenState
   }
 }
 
+/// 当前倒计时属于指定操作时才交给对应按钮显示。
+FlashcardAutoAdvanceCountdown? _countdownFor(
+  FavoriteVocabularyReviewState state,
+  FlashcardAutoAdvanceAction action,
+) {
+  final countdown = state.autoAdvance.countdown;
+  return countdown?.action == action ? countdown : null;
+}
+
 class _ReviewProgress extends StatelessWidget {
   const _ReviewProgress({required this.progress});
 
@@ -494,11 +522,13 @@ class _VocabularyFront extends StatelessWidget {
     required this.showWordDefinition,
     required this.playbackState,
     required this.hasError,
+    required this.revealCountdown,
     required this.onReplay,
     required this.onReveal,
   });
 
   final String vocabulary;
+  final FlashcardAutoAdvanceCountdown? revealCountdown;
   final bool showVocabulary;
   final bool showWordDefinition;
   final FavoriteVocabularyReviewPlaybackState playbackState;
@@ -529,6 +559,7 @@ class _VocabularyFront extends StatelessWidget {
       listenZoneKey: const Key('favorite-vocabulary-review-listen-zone'),
       revealZoneKey: const Key('favorite-vocabulary-review-reveal-zone'),
       revealLabel: l10n.favoriteVocabularyReviewReadyTitle,
+      revealCountdown: revealCountdown,
       onReplay: onReplay,
       onReveal: onReveal,
       listenContent: Column(
@@ -735,9 +766,13 @@ class _VocabularyBack extends ConsumerStatefulWidget {
     required this.autoShowAiLookup,
     required this.isSubmitting,
     required this.isRemoving,
+    required this.ratingCountdown,
     required this.onRating,
     required this.onRemove,
   });
+
+  /// 自动模式下「听懂了」的倒计时；为空时评分栏与手动模式一致。
+  final FlashcardAutoAdvanceCountdown? ratingCountdown;
 
   /// 复习页的预热所有者：离开复习页时由页面统一取消背面的例句预热。
   final Object prewarmOwner;
@@ -933,7 +968,12 @@ class _VocabularyBackState extends ConsumerState<_VocabularyBack> {
                 AiLookupToggle(
                   key: const Key('favorite-vocabulary-review-ai-toggle'),
                   expanded: _showAi,
-                  onTap: () => setState(() => _showAi = !_showAi),
+                  onTap: () {
+                    ref
+                        .read(favoriteVocabularyReviewProvider.notifier)
+                        .takeOverAutoAdvance('ai-lookup');
+                    setState(() => _showAi = !_showAi);
+                  },
                 ),
                 if (_showAi) ...[
                   const SizedBox(height: AppSpacing.s),
@@ -1031,6 +1071,7 @@ class _VocabularyBackState extends ConsumerState<_VocabularyBack> {
                   ),
                 ],
                 enabled: widget.preview != null && !widget.isSubmitting,
+                autoAdvanceCountdown: widget.ratingCountdown,
                 onSelected: (action) => widget.onRating(action.rating),
               ),
             ],

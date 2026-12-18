@@ -4124,6 +4124,48 @@ abstract class AppLocalizations {
   /// **'Auto-play back'**
   String get favoriteReviewAutoPlayBack;
 
+  /// No description provided for @favoriteReviewAdvanceMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Review mode'**
+  String get favoriteReviewAdvanceMode;
+
+  /// No description provided for @favoriteReviewAdvanceModeManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get favoriteReviewAdvanceModeManual;
+
+  /// No description provided for @favoriteReviewAdvanceModeAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get favoriteReviewAdvanceModeAuto;
+
+  /// No description provided for @favoriteReviewAutoAdvanceDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait Time'**
+  String get favoriteReviewAutoAdvanceDelay;
+
+  /// No description provided for @favoriteReviewAutoAdvanceDelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay before the next automatic action'**
+  String get favoriteReviewAutoAdvanceDelayHint;
+
+  /// No description provided for @favoriteReviewAutoAdvanceDelaySeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String favoriteReviewAutoAdvanceDelaySeconds(int seconds);
+
+  /// No description provided for @favoriteReviewAutoAdvanceCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs automatically when the countdown ends'**
+  String get favoriteReviewAutoAdvanceCountdown;
+
   /// No description provided for @favoriteReviewLearnAhead.
   ///
   /// In en, this message translates to:
@@ -4133,7 +4175,7 @@ abstract class AppLocalizations {
   /// No description provided for @favoriteReviewLearnAheadHint.
   ///
   /// In en, this message translates to:
-  /// **'After the other cards, Missed cards due within this time show up early'**
+  /// **'Review upcoming cards early after finishing other cards'**
   String get favoriteReviewLearnAheadHint;
 
   /// No description provided for @favoriteReviewLearnAheadOff.

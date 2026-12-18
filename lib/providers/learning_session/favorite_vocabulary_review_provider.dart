@@ -21,6 +21,7 @@ import '../../features/memory_scheduler/domain/memory_rating.dart';
 import '../../features/memory_scheduler/domain/memory_scheduler_results.dart';
 import '../../features/memory_scheduler/providers/memory_scheduler_providers.dart';
 import '../../config/ai_prewarm_config.dart';
+import '../../features/scheduled_flashcard/application/flashcard_auto_advance.dart';
 import '../../features/scheduled_flashcard/application/scheduled_flashcard_controller.dart';
 import '../../features/scheduled_flashcard/domain/scheduled_flashcard.dart';
 import '../../features/scheduled_flashcard/domain/review_session_summary.dart';
@@ -60,9 +61,13 @@ class FavoriteVocabularyReviewState {
     this.reviewedCount = 0,
     this.completionSummary,
     this.upcomingCards = const [],
+    this.autoAdvance = FlashcardAutoAdvanceState.idle,
   });
 
   final FlashcardItem? currentCard;
+
+  /// 自动模式的倒计时与用户接管状态；手动模式下始终为 idle。
+  final FlashcardAutoAdvanceState autoAdvance;
 
   /// 当前卡之后即将展示的卡片，供页面提前预热 AI 内容。
   final List<FlashcardItem> upcomingCards;
@@ -102,6 +107,7 @@ class FavoriteVocabularyReviewState {
     ReviewSessionSummary? completionSummary,
     bool clearCompletionSummary = false,
     List<FlashcardItem>? upcomingCards,
+    FlashcardAutoAdvanceState? autoAdvance,
   }) => FavoriteVocabularyReviewState(
     currentCard: clearCurrentCard ? null : currentCard ?? this.currentCard,
     initialTotal: initialTotal ?? this.initialTotal,
@@ -119,6 +125,7 @@ class FavoriteVocabularyReviewState {
         ? null
         : completionSummary ?? this.completionSummary,
     upcomingCards: upcomingCards ?? this.upcomingCards,
+    autoAdvance: autoAdvance ?? this.autoAdvance,
   );
 }
 
@@ -134,6 +141,11 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
   ReviewSessionSummary _summary = const ReviewSessionSummary();
   Future<void>? _disposeSessionInFlight;
 
+  late final FlashcardAutoAdvance _autoAdvance;
+
+  /// 应用退到后台时不启动自动推进倒计时，回到前台再按当前卡面重新计时。
+  bool _isAppInBackground = false;
+
   /// 当前收藏词汇复习会话的前台有效时长。
   Duration get elapsed => _studySessionTimer?.elapsed ?? Duration.zero;
 
@@ -142,9 +154,19 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
 
   @override
   FavoriteVocabularyReviewState build() {
+    _autoAdvance = FlashcardAutoAdvance(
+      onChanged: (autoAdvance) {
+        if (ref.mounted) state = state.copyWith(autoAdvance: autoAdvance);
+      },
+      onElapsed: _handleAutoAdvanceElapsed,
+      log: (message) => AppLogger.log('FavoriteVocabularyReview', message),
+    );
     ref.listen(favoriteReviewSettingsProvider, (previous, next) {
       if (previous != null && previous.order != next.order) {
         unawaited(_applyReviewOrder(next));
+      }
+      if (previous != null && previous.isAutoAdvance && !next.isAutoAdvance) {
+        _autoAdvance.reset();
       }
     });
     final playback = ref.read(textPlaybackProvider.notifier);
@@ -153,12 +175,18 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         if (value == AppLifecycleState.paused ||
             value == AppLifecycleState.hidden ||
             value == AppLifecycleState.detached) {
+          _isAppInBackground = true;
+          _autoAdvance.cancel('app-background');
           unawaited(interruptPlayback());
+        } else if (value == AppLifecycleState.resumed && _isAppInBackground) {
+          _isAppInBackground = false;
+          _maybeStartAutoAdvance();
         }
       },
     );
     ref.onDispose(() {
       _generation++;
+      _autoAdvance.dispose();
       _lifecycleListener.dispose();
       _controller?.dispose();
       unawaited(playback.stop());
@@ -173,6 +201,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     _studySessionTimer = null;
     _summary = const ReviewSessionSummary();
     _generation++;
+    _autoAdvance.reset();
     unawaited(ref.read(textPlaybackProvider.notifier).stop());
 
     _controller?.dispose();
@@ -254,6 +283,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
             'first=${orderedDeck.isEmpty ? 'none' : orderedDeck.first.subject.subjectId}',
       );
       if (controller.reorderPending(orderedDeck)) {
+        _autoAdvance.cancel('reorder');
         state = _stateFromController(controller);
       } else {
         // 首卡未变时保留当前翻面等状态，只同步重排后的后续卡片。
@@ -269,16 +299,22 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
   }
 
   /// 仅在共享偏好开启时自动播放正面；手动重播不受该偏好影响。
+  /// 自动模式下不自动播放时直接开始翻面倒计时。
   Future<void> startCurrentCard() async {
     if (ref.read(favoriteReviewSettingsProvider).autoPlayFront) {
       await replayCurrent();
+    } else {
+      _maybeStartAutoAdvance();
     }
   }
 
   /// 立即废弃旧播放，重新朗读当前词汇（CDN 单词音频优先，回退 TTS）。
+  ///
+  /// 自动模式下重播会先停止倒计时，播放结束（含用户停止）后重新计时；播放失败不计时。
   Future<void> replayCurrent() async {
     final card = state.currentCard;
     if (card == null) return;
+    _autoAdvance.cancel('replay');
     final generation = ++_generation;
     final player = ref.read(textPlaybackProvider.notifier);
     await player.stop();
@@ -311,10 +347,12 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
             state = state.copyWith(
               wordPlaybackState: FavoriteVocabularyReviewPlaybackState.idle,
             );
+            _maybeStartAutoAdvance();
           case AudioPlaybackResult.cancelled:
             state = state.copyWith(
               wordPlaybackState: FavoriteVocabularyReviewPlaybackState.idle,
             );
+            _maybeStartAutoAdvance();
           case AudioPlaybackResult.failed:
             state = state.copyWith(
               wordPlaybackState: FavoriteVocabularyReviewPlaybackState.failed,
@@ -342,6 +380,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     if (playbackState == FavoriteVocabularyReviewPlaybackState.loading ||
         playbackState == FavoriteVocabularyReviewPlaybackState.playing) {
       await interruptPlayback();
+      // 用户停止播放也算本面播放结束，自动模式下开始倒计时。
+      _maybeStartAutoAdvance();
       return;
     }
     await replayCurrent();
@@ -356,6 +396,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         state.face != FavoriteVocabularyReviewFace.front) {
       return;
     }
+    // 每张卡的正反面各自独立判断自动 / 接管：翻到背面时清除正面的接管状态。
+    _autoAdvance.reset();
     await interruptPlayback();
     controller.revealAnswer();
     state = state.copyWith(
@@ -367,23 +409,33 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     if (state.currentCard == card &&
         state.face == FavoriteVocabularyReviewFace.back) {
       state = state.copyWith(preview: controller.state.preview);
-      if (ref.read(favoriteReviewSettingsProvider).autoPlayBack) {
+      // 没有可播的来源句（未登录或无来源句）时，自动模式直接开始倒计时。
+      if (ref.read(favoriteReviewSettingsProvider).autoPlayBack &&
+          _canPlaySourceSentence()) {
         unawaited(playSourceSentence());
+      } else {
+        _maybeStartAutoAdvance();
       }
     }
   }
 
+  /// 背面的来源句播放前提：已登录且当前卡有来源句。
+  bool _canPlaySourceSentence() {
+    final sentenceText = state.currentCard?.sentenceText;
+    return ref.read(isAuthenticatedProvider) &&
+        state.face == FavoriteVocabularyReviewFace.back &&
+        sentenceText != null &&
+        sentenceText.trim().isNotEmpty;
+  }
+
   /// 按收藏词汇列表同一契约播放来源句：原音区间优先，失败才回退 TTS。
+  ///
+  /// 自动模式下播放结束（含用户停止）后开始「听懂了」倒计时；播放失败不计时。
   Future<void> playSourceSentence() async {
-    if (!ref.read(isAuthenticatedProvider)) return;
-    final card = state.currentCard;
-    final sentenceText = card?.sentenceText;
-    if (card == null ||
-        state.face != FavoriteVocabularyReviewFace.back ||
-        sentenceText == null ||
-        sentenceText.trim().isEmpty) {
-      return;
-    }
+    if (!_canPlaySourceSentence()) return;
+    final card = state.currentCard!;
+    final sentenceText = card.sentenceText!;
+    _autoAdvance.cancel('replay-source');
     final generation = ++_generation;
     const playbackKey = 'favorite-vocabulary-review-source';
     await interruptPlayback();
@@ -396,6 +448,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
           .read(textPlaybackProvider.notifier)
           .speakWithResult(text, key: key),
     );
+    var hasPlaybackEnded = false;
     try {
       _hasSourcePlayback = true;
       markStudyActivity();
@@ -419,8 +472,9 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
                 text: sentenceText,
                 duration: stopwatch.elapsed,
               );
+              hasPlaybackEnded = true;
             case AudioPlaybackResult.cancelled:
-              break;
+              hasPlaybackEnded = true;
             case AudioPlaybackResult.failed:
               state = state.copyWith(mediaError: 'audio_unavailable');
           }
@@ -439,6 +493,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         state = state.copyWith(
           sourcePlaybackState: FavoriteVocabularyReviewPlaybackState.idle,
         );
+        if (hasPlaybackEnded) _maybeStartAutoAdvance();
       }
     }
   }
@@ -449,6 +504,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     if (playbackState == FavoriteVocabularyReviewPlaybackState.loading ||
         playbackState == FavoriteVocabularyReviewPlaybackState.playing) {
       await interruptPlayback();
+      // 用户停止播放也算本面播放结束，自动模式下开始倒计时。
+      _maybeStartAutoAdvance();
       return;
     }
     await playSourceSentence();
@@ -466,6 +523,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         state.preview == null) {
       return;
     }
+    _autoAdvance.cancel('rating');
     state = state.copyWith(isSubmittingRating: true);
     // 评分是当前卡片生命周期的终点，不能依赖下一张卡的自动播放间接停止旧媒体。
     try {
@@ -486,6 +544,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     final submitted = await controller.submitRating(rating);
     if (!identical(_controller, controller)) return;
     if (submitted) {
+      // 进入下一张卡：清除上一张卡的用户接管，恢复自动推进。
+      _autoAdvance.reset();
       final subjectId = card.memorySubjectId;
       if (subjectId != null) {
         _summary = _summary.recordRating(subjectId: subjectId, rating: rating);
@@ -501,6 +561,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         'FavoriteVocabularyReview',
         'rating submission failed error=${controller.state.error}',
       );
+      // 评分失败时停在背面交给用户重试，避免自动评分反复失败。
+      _autoAdvance.takeOver('rating-failed');
       if (!identical(controller.state.current?.content, card)) {
         state = _stateFromController(
           controller,
@@ -524,6 +586,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     final controller = _controller;
     final card = state.currentCard;
     if (controller == null || card == null || state.isRemoving) return;
+    _autoAdvance.cancel('unsave');
     await interruptPlayback();
     state = state.copyWith(isRemoving: true, clearRemoveError: true);
     try {
@@ -539,6 +602,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
       }
       if (!identical(_controller, controller)) return;
       controller.removeCurrent();
+      _autoAdvance.reset();
       state = _stateFromController(
         controller,
         completionSummary: _completionSummaryIfFinished(controller),
@@ -550,6 +614,57 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         'unsave failed error=$error\n$stackTrace',
       );
       state = state.copyWith(isRemoving: false, removeError: 'unsave_failed');
+    }
+  }
+
+  /// 用户在当前卡面上做了需要思考的操作（查词、AI 查词、打开设置等），
+  /// 本面不再自动推进，翻面或进入下一张卡后恢复。手动模式下不影响任何流程。
+  void takeOverAutoAdvance(String reason) {
+    if (!ref.read(favoriteReviewSettingsProvider).isAutoAdvance) return;
+    _autoAdvance.takeOver(reason);
+  }
+
+  /// 自动模式下，当前卡面播放空闲时开始倒计时：正面到点查看答案，背面到点选择「听懂了」。
+  ///
+  /// 播放失败、提交中、用户接管、已有倒计时或应用在后台时不启动。
+  void _maybeStartAutoAdvance() {
+    final settings = ref.read(favoriteReviewSettingsProvider);
+    if (!settings.isAutoAdvance ||
+        !_hasSession ||
+        _isAppInBackground ||
+        _autoAdvance.isCountingDown) {
+      return;
+    }
+    final current = state;
+    if (current.currentCard == null ||
+        current.completionSummary != null ||
+        current.isRemoving ||
+        current.isSubmittingRating ||
+        current.wordPlaybackState !=
+            FavoriteVocabularyReviewPlaybackState.idle ||
+        current.sourcePlaybackState !=
+            FavoriteVocabularyReviewPlaybackState.idle) {
+      return;
+    }
+    final action = switch (current.face) {
+      FavoriteVocabularyReviewFace.front =>
+        FlashcardAutoAdvanceAction.revealAnswer,
+      FavoriteVocabularyReviewFace.back =>
+        current.preview == null ? null : FlashcardAutoAdvanceAction.rateGood,
+    };
+    if (action == null) return;
+    _autoAdvance.start(action, settings.autoAdvanceDelay);
+  }
+
+  /// 倒计时结束：自动推进视为学习活动，避免无触摸时计时器判定空闲。
+  void _handleAutoAdvanceElapsed(FlashcardAutoAdvanceAction action) {
+    if (!ref.mounted) return;
+    markStudyActivity();
+    switch (action) {
+      case FlashcardAutoAdvanceAction.revealAnswer:
+        unawaited(revealBack());
+      case FlashcardAutoAdvanceAction.rateGood:
+        unawaited(selectRating(MemoryRating.good));
     }
   }
 
@@ -589,6 +704,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
   Future<void> _disposeSessionImpl() async {
     _orderGeneration++;
     _hasSession = false;
+    _autoAdvance.reset();
     try {
       await interruptPlayback();
     } catch (error, stackTrace) {
@@ -643,6 +759,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     reviewedCount: controller.state.reviewedCount,
     completionSummary: completionSummary,
     upcomingCards: _upcomingCards(controller),
+    autoAdvance: _autoAdvance.state,
   );
 
   List<FlashcardItem> _upcomingCards(

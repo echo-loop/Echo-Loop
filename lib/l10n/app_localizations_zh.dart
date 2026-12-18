@@ -2207,10 +2207,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favoriteReviewAutoPlayBack => '自动播放背面';
 
   @override
+  String get favoriteReviewAdvanceMode => '复习模式';
+
+  @override
+  String get favoriteReviewAdvanceModeManual => '手动';
+
+  @override
+  String get favoriteReviewAdvanceModeAuto => '自动';
+
+  @override
+  String get favoriteReviewAutoAdvanceDelay => '等待时长';
+
+  @override
+  String get favoriteReviewAutoAdvanceDelayHint => '播放结束后自动执行下一步前的等待时间';
+
+  @override
+  String favoriteReviewAutoAdvanceDelaySeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get favoriteReviewAutoAdvanceCountdown => '倒计时结束后自动执行';
+
+  @override
   String get favoriteReviewLearnAhead => '提前学习';
 
   @override
-  String get favoriteReviewLearnAheadHint => '其余卡片复习完后，在此时间内到期的「听不懂」卡片会提前出现';
+  String get favoriteReviewLearnAheadHint => '复习完其他卡片后，提前复习此时间内到期的卡片';
 
   @override
   String get favoriteReviewLearnAheadOff => '不提前';

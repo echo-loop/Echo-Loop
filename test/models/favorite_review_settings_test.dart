@@ -117,4 +117,40 @@ void main() {
       isTrue,
     );
   });
+
+  test('复习模式默认手动、停顿 3 秒，旧数据缺字段时保持手动', () {
+    final defaults = FavoriteReviewSettings.fromJson(const {'order': 'dueAt'});
+    expect(defaults.advanceMode, FavoriteReviewAdvanceMode.manual);
+    expect(defaults.isAutoAdvance, isFalse);
+    expect(defaults.autoAdvanceDelaySeconds, 3);
+  });
+
+  test('自动模式与等待时长能序列化和恢复，用于多设备同步', () {
+    const settings = FavoriteReviewSettings(
+      advanceMode: FavoriteReviewAdvanceMode.auto,
+      autoAdvanceDelaySeconds: 5,
+    );
+
+    final json = settings.toJson();
+    expect(json['advanceMode'], 'auto');
+    expect(json['autoAdvanceDelaySeconds'], 5);
+    final restored = FavoriteReviewSettings.fromJson(json);
+    expect(restored.isAutoAdvance, isTrue);
+    expect(restored.autoAdvanceDelay, const Duration(seconds: 5));
+  });
+
+  test('非法复习模式和等待时长回退默认值', () {
+    final settings = FavoriteReviewSettings.fromJson(const {
+      'advanceMode': 'turbo',
+    });
+    expect(settings.advanceMode, FavoriteReviewAdvanceMode.manual);
+    for (final raw in <Object?>[0, -1, 61, '3', 2.5]) {
+      expect(
+        FavoriteReviewSettings.fromJson({'autoAdvanceDelaySeconds': raw})
+            .autoAdvanceDelaySeconds,
+        3,
+        reason: 'raw=$raw',
+      );
+    }
+  });
 }
