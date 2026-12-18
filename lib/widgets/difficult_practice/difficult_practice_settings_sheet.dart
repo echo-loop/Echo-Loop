@@ -6,7 +6,10 @@
 library;
 
 import 'package:flutter/material.dart';
+
 import '../common/app_dropdown.dart';
+import '../common/app_sliding_segmented_control.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -186,24 +189,24 @@ class _DifficultPracticeSettingsSheet extends ConsumerWidget {
         const SizedBox(height: AppSpacing.s),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<ShadowingControlMode>(
+          child: AppSlidingSegmentedControl<ShadowingControlMode>(
+            semanticsLabel: l10n.listenAndRepeatControlModeLabel,
             segments: [
-              ButtonSegment(
+              AppSlidingSegment(
                 value: ShadowingControlMode.auto,
-                label: Text(l10n.listenAndRepeatControlModeAuto),
-                icon: const Icon(Icons.autorenew, size: 18),
+                label: l10n.listenAndRepeatControlModeAuto,
+                icon: Icons.bolt_rounded,
               ),
-              ButtonSegment(
+              AppSlidingSegment(
                 value: ShadowingControlMode.manual,
-                label: Text(l10n.listenAndRepeatControlModeManual),
-                icon: const Icon(Icons.touch_app, size: 18),
+                label: l10n.listenAndRepeatControlModeManual,
+                icon: Icons.touch_app_rounded,
               ),
             ],
-            selected: {settings.controlMode},
-            onSelectionChanged: (selected) {
-              onUpdate(ref, settings.copyWith(controlMode: selected.first));
+            selected: settings.controlMode,
+            onSelected: (value) {
+              onUpdate(ref, settings.copyWith(controlMode: value));
             },
-            showSelectedIcon: false,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -265,7 +268,7 @@ class _DifficultPracticeSettingsSheet extends ConsumerWidget {
     );
   }
 
-  /// 停顿模式切换（SegmentedButton）
+  /// 停顿模式切换（分段单选）
   Widget _buildPauseModeSelector(
     AppLocalizations l10n,
     DifficultPracticeSettings settings,
@@ -273,26 +276,29 @@ class _DifficultPracticeSettingsSheet extends ConsumerWidget {
   ) {
     return SizedBox(
       width: double.infinity,
-      child: SegmentedButton<PauseMode>(
+      child: AppSlidingSegmentedControl<PauseMode>(
+        semanticsLabel: l10n.intensiveListenPauseLabel,
         segments: [
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.smart,
-            label: Text(l10n.intensiveListenPauseSmart),
+            label: l10n.pauseModeSmart,
+            icon: Icons.bolt_rounded,
           ),
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.fixed,
-            label: Text(l10n.intensiveListenPauseFixed),
+            label: l10n.pauseModeFixed,
+            icon: Icons.timer_outlined,
           ),
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.multiplier,
-            label: Text(l10n.intensiveListenPauseMultiplierMode),
+            label: l10n.pauseModeMultiplier,
+            icon: Icons.straighten_rounded,
           ),
         ],
-        selected: {settings.pauseMode},
-        onSelectionChanged: (selected) {
-          onUpdate(ref, settings.copyWith(pauseMode: selected.first));
+        selected: settings.pauseMode,
+        onSelected: (value) {
+          onUpdate(ref, settings.copyWith(pauseMode: value));
         },
-        showSelectedIcon: false,
       ),
     );
   }

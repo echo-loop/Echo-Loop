@@ -163,7 +163,7 @@ void main() {
 
       expect(find.text('每句循环次数'), findsOneWidget);
       expect(find.text('句间停顿'), findsOneWidget);
-      expect(find.text('固定间隔'), findsOneWidget);
+      expect(find.text('固定'), findsOneWidget);
       expect(find.text('讲解页按循环次数播放'), findsOneWidget);
     });
 
@@ -188,7 +188,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('3 次').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('固定间隔'));
+      await tester.tap(find.text('固定'));
       await tester.pumpAndSettle();
 
       final container = ProviderScope.containerOf(
@@ -207,8 +207,8 @@ void main() {
 
       // "自动" appears in both control mode and pause mode sections
       expect(find.text('自动'), findsNWidgets(2));
-      expect(find.text('固定间隔'), findsOneWidget);
-      expect(find.text('句长倍数'), findsOneWidget);
+      expect(find.text('固定'), findsOneWidget);
+      expect(find.text('倍数'), findsOneWidget);
     });
 
     testWidgets('默认模式显示智能间隔说明', (tester) async {
@@ -220,13 +220,13 @@ void main() {
       expect(find.text('根据难度、句子长度和学习阶段自动调整'), findsOneWidget);
     });
 
-    testWidgets('切换到固定间隔模式显示 Slider', (tester) async {
+    testWidgets('切换到固定模式显示 Slider', (tester) async {
       await tester.pumpWidget(createTestWidget());
       await tester.pumpAndSettle();
       await openSheet(tester);
 
-      // 点击固定间隔
-      await tester.tap(find.text('固定间隔'));
+      // 点击固定
+      await tester.tap(find.text('固定'));
       await tester.pumpAndSettle();
 
       // 固定间隔模式有停顿 Slider + 播放速度 Slider，右侧显示当前秒数（默认 3s）
@@ -239,12 +239,19 @@ void main() {
       await tester.pumpAndSettle();
       await openSheet(tester);
 
-      // 点击句长倍数
-      await tester.tap(find.text('句长倍数'));
+      // 点击倍数
+      await tester.tap(find.text('倍数'));
       await tester.pumpAndSettle();
 
-      // 应该显示倍数标签
-      expect(find.text('倍数'), findsOneWidget);
+      // 分段选项与详情区的倍数标签同名，各出现一次
+      expect(find.text('倍数'), findsNWidgets(2));
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('句间停顿')),
+      );
+      expect(
+        container.read(intensiveListenPlayerProvider).settings.pauseMode,
+        PauseMode.multiplier,
+      );
     });
 
     testWidgets('英文本地化正确显示', (tester) async {

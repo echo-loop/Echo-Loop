@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../common/app_dropdown.dart';
+import '../common/app_sliding_segmented_control.dart';
 import '../common/setting_labeled_row.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,34 +101,27 @@ class _RetellSettingsSheet extends ConsumerWidget {
             const SizedBox(height: AppSpacing.s),
             SizedBox(
               width: double.infinity,
-              child: SegmentedButton<KeywordMethod>(
-                showSelectedIcon: false,
+              child: AppSlidingSegmentedControl<KeywordMethod>(
+                semanticsLabel: l10n.retellKeywordMethod,
                 segments: [
-                  ButtonSegment(
+                  AppSlidingSegment(
                     value: KeywordMethod.off,
-                    label: Text(l10n.retellKeywordMethodOff),
+                    label: l10n.retellKeywordMethodOff,
+                    icon: Icons.block_rounded,
                   ),
-                  ButtonSegment(
+                  AppSlidingSegment(
                     value: KeywordMethod.random,
-                    label: Text(l10n.retellKeywordMethodRandom),
+                    label: l10n.retellKeywordMethodRandom,
+                    icon: Icons.shuffle_rounded,
                   ),
-                  // TODO: AI 关键词提取功能尚未实现，暂时隐藏
-                  // ButtonSegment(
-                  //   value: KeywordMethod.ai,
-                  //   label: Tooltip(
-                  //     message: l10n.retellKeywordMethodAiComingSoon,
-                  //     child: Text(l10n.retellKeywordMethodAi),
-                  //   ),
-                  //   enabled: false,
-                  // ),
+                  // TODO: AI 关键词提取（KeywordMethod.ai）尚未实现，暂不提供该选项；
+                  // 上线时需给分段控件补充禁用态和「即将推出」提示。
                 ],
-                selected: {settings.keywordMethod},
-                onSelectionChanged: (selected) {
+                selected: settings.keywordMethod,
+                onSelected: (value) {
                   ref
                       .read(retellPlayerProvider.notifier)
-                      .updateSettings(
-                        settings.copyWith(keywordMethod: selected.first),
-                      );
+                      .updateSettings(settings.copyWith(keywordMethod: value));
                 },
               ),
             ),
@@ -144,18 +138,16 @@ class _RetellSettingsSheet extends ConsumerWidget {
               const SizedBox(height: AppSpacing.s),
               SizedBox(
                 width: double.infinity,
-                child: SegmentedButton<KeywordRatio>(
-                  showSelectedIcon: false,
+                child: AppSlidingSegmentedControl<KeywordRatio>(
+                  semanticsLabel: l10n.retellKeywordRatio,
                   segments: [
                     for (final r in KeywordRatio.values)
-                      ButtonSegment(value: r, label: Text('${r.percent}%')),
+                      AppSlidingSegment(value: r, label: '${r.percent}%'),
                   ],
-                  selected: {settings.keywordRatio},
-                  onSelectionChanged: (selected) => ref
+                  selected: settings.keywordRatio,
+                  onSelected: (value) => ref
                       .read(retellPlayerProvider.notifier)
-                      .updateSettings(
-                        settings.copyWith(keywordRatio: selected.first),
-                      ),
+                      .updateSettings(settings.copyWith(keywordRatio: value)),
                 ),
               ),
             ],
@@ -212,21 +204,23 @@ class _RetellSettingsSheet extends ConsumerWidget {
         const SizedBox(height: AppSpacing.s),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<RetellPromptLanguage>(
-            showSelectedIcon: false,
+          child: AppSlidingSegmentedControl<RetellPromptLanguage>(
+            semanticsLabel: l10n.retellPromptLanguage,
             segments: [
-              ButtonSegment(
+              AppSlidingSegment(
                 value: RetellPromptLanguage.original,
-                label: Text(l10n.retellPromptLanguageOriginal),
+                label: l10n.retellPromptLanguageOriginal,
+                icon: Icons.notes_rounded,
               ),
-              ButtonSegment(
+              AppSlidingSegment(
                 value: RetellPromptLanguage.translation,
-                label: Text(l10n.retellPromptLanguageTranslation),
+                label: l10n.retellPromptLanguageTranslation,
+                icon: Icons.translate_rounded,
               ),
             ],
-            selected: {settings.promptLanguage},
-            onSelectionChanged: (selected) =>
-                unawaited(_selectPromptLanguage(context, ref, selected.first)),
+            selected: settings.promptLanguage,
+            onSelected: (value) =>
+                unawaited(_selectPromptLanguage(context, ref, value)),
           ),
         ),
         if (settings.promptLanguage == RetellPromptLanguage.translation) ...[
@@ -321,28 +315,26 @@ class _RetellSettingsSheet extends ConsumerWidget {
         const SizedBox(height: AppSpacing.s),
         SizedBox(
           width: double.infinity,
-          child: SegmentedButton<ShadowingControlMode>(
+          child: AppSlidingSegmentedControl<ShadowingControlMode>(
+            semanticsLabel: l10n.listenAndRepeatControlModeLabel,
             segments: [
-              ButtonSegment(
+              AppSlidingSegment(
                 value: ShadowingControlMode.auto,
-                label: Text(l10n.listenAndRepeatControlModeAuto),
-                icon: const Icon(Icons.autorenew, size: 18),
+                label: l10n.listenAndRepeatControlModeAuto,
+                icon: Icons.bolt_rounded,
               ),
-              ButtonSegment(
+              AppSlidingSegment(
                 value: ShadowingControlMode.manual,
-                label: Text(l10n.listenAndRepeatControlModeManual),
-                icon: const Icon(Icons.touch_app, size: 18),
+                label: l10n.listenAndRepeatControlModeManual,
+                icon: Icons.touch_app_rounded,
               ),
             ],
-            selected: {settings.controlMode},
-            onSelectionChanged: (selected) {
+            selected: settings.controlMode,
+            onSelected: (value) {
               ref
                   .read(retellPlayerProvider.notifier)
-                  .updateSettings(
-                    settings.copyWith(controlMode: selected.first),
-                  );
+                  .updateSettings(settings.copyWith(controlMode: value));
             },
-            showSelectedIcon: false,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -411,7 +403,7 @@ class _RetellSettingsSheet extends ConsumerWidget {
     );
   }
 
-  /// 停顿模式切换（全宽 SegmentedButton）
+  /// 停顿模式切换（分段单选）
   Widget _buildPauseModeSelector(
     AppLocalizations l10n,
     RetellSettings settings,
@@ -419,27 +411,30 @@ class _RetellSettingsSheet extends ConsumerWidget {
   ) {
     return SizedBox(
       width: double.infinity,
-      child: SegmentedButton<PauseMode>(
-        showSelectedIcon: false,
+      child: AppSlidingSegmentedControl<PauseMode>(
+        semanticsLabel: l10n.retellPauseMode,
         segments: [
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.smart,
-            label: Text(l10n.pauseModeSmart),
+            label: l10n.pauseModeSmart,
+            icon: Icons.bolt_rounded,
           ),
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.fixed,
-            label: Text(l10n.pauseModeFixed),
+            label: l10n.pauseModeFixed,
+            icon: Icons.timer_outlined,
           ),
-          ButtonSegment(
+          AppSlidingSegment(
             value: PauseMode.multiplier,
-            label: Text(l10n.pauseModeMultiplier),
+            label: l10n.pauseModeMultiplier,
+            icon: Icons.straighten_rounded,
           ),
         ],
-        selected: {settings.pauseMode},
-        onSelectionChanged: (selected) {
+        selected: settings.pauseMode,
+        onSelected: (value) {
           ref
               .read(retellPlayerProvider.notifier)
-              .updateSettings(settings.copyWith(pauseMode: selected.first));
+              .updateSettings(settings.copyWith(pauseMode: value));
         },
       ),
     );

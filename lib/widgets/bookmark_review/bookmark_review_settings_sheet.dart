@@ -66,7 +66,7 @@ class _BookmarkReviewSettingsSheetState
                   key: const Key('favorite-review-advance-mode-manual'),
                   value: FavoriteReviewAdvanceMode.manual,
                   label: l10n.favoriteReviewAdvanceModeManual,
-                  icon: Icons.back_hand_rounded,
+                  icon: Icons.touch_app_rounded,
                 ),
               ],
               selected: settings.advanceMode,
