@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
-import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:echo_loop/models/collection.dart';
@@ -56,9 +55,7 @@ void userSyncDeviceScenarios() {
       await s.firstSync(b, option: '合并两端');
 
       final off = s.logs.mark;
-      await s.act(
-        () => a.service.setCategories({UserSyncCategory.studyTime}),
-      );
+      await s.act(() => a.service.setCategories({UserSyncCategory.studyTime}));
       s.logs.expectInOrder([
         ('sync_categories_changed', {}),
         ('entities_excluded', {'count': '3'}),
@@ -134,7 +131,9 @@ void userSyncDeviceScenarios() {
       expect(s.server.isSubscribed(key), isTrue);
 
       await s.act(() => b.service.requestSync(reason: 'poll'));
-      final projected = await s.act(() => b.cloudDrives.subscriptions('user-a'));
+      final projected = await s.act(
+        () => b.cloudDrives.subscriptions('user-a'),
+      );
       expect(projected, hasLength(1));
       expect(projected.single.name, 'BBC');
       expect(projected.single.cloudProvider, 'baidu');
@@ -478,8 +477,8 @@ void userSyncDeviceScenarios() {
       s.logs.expectInOrder([
         ('cycle_failed', {'errorType': 'SyncIdentityException'}),
         ('identity_reset', {}),
-        ('sync_state_deleted', {'scope': 'account'}),
-        ('ownership_released', {'scope': 'account', 'count': '1'}),
+        ('sync_state_deleted', {}),
+        ('ownership_released', {'count': '1'}),
         ('session_start', {'firstSyncCompleted': 'false'}),
       ], from: mark);
       expect((await s.collectionOf(a, collection(1)))!.syncOwnerUserId, isNull);
@@ -505,42 +504,6 @@ void userSyncDeviceScenarios() {
       await s.until('identity_reset_skipped', from: again);
       expect(await s.act(a.clientId), renewed);
       await s.expectPhase(a, SyncPhase.error);
-    });
-
-    _scenario('恢复备份后重置全部同步身份，重新首次选择且不重复上传', (s) async {
-      final a = await s.device('A');
-      await s.show();
-      await s.firstSync(a);
-      final id = await s.subscribe(a, collection(1));
-      await s.act(() => a.addStudiedAudio(id, 'audio-a'));
-      final previous = await s.act(a.clientId);
-      final pushes = s.server.sent.length;
-      final mark = s.logs.mark;
-      await s.act(() async {
-        await a.service.suspendForDatabaseReplacement();
-        await resetUserSyncForRestoredDatabase(
-          repository: a.repository,
-          collections: a.collections,
-        );
-      });
-      await s.replaceService(a);
-      await s.act(() => a.service.requestSync(reason: 'restore'));
-      await s.confirmInitialChoice(option: '合并两端', from: mark);
-      s.logs.expectInOrder([
-        ('suspended_for_restore', {}),
-        ('sync_state_deleted', {'scope': 'all'}),
-        ('ownership_released', {'scope': 'all', 'count': '1'}),
-        ('session_start', {'firstSyncCompleted': 'false'}),
-        ('initial_choice_saved', {'uploads': '0'}),
-        ('first_sync_completed', {}),
-      ], from: mark);
-      expect(await s.act(a.clientId), isNot(previous));
-      expect(s.server.sent.length, pushes);
-      expect(
-        (await s.collectionOf(a, collection(1)))!.syncOwnerUserId,
-        'user-a',
-      );
-      expect(await s.learning(a, 'audio-a'), isTrue);
     });
 
     _scenario('远程开关关闭时不发请求、不提示；开启后检查云端并首次选择', (s) async {

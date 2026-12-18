@@ -13,7 +13,7 @@ import '../../utils/app_data_dir.dart';
 
 const _logTag = 'CollectionCover';
 
-/// 封面目录名（相对应用数据目录）；备份按数据库中的相对路径收集，无需单独登记。
+/// 封面目录名（相对应用数据目录）。
 const collectionCoversDirectoryName = 'collection_covers';
 
 class CollectionCoverStore {

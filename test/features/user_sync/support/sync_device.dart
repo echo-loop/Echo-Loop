@@ -98,7 +98,7 @@ class SyncDevice {
     );
   }
 
-  /// 恢复备份等场景重建同步服务；数据库保持不变。
+  /// 模拟应用重启等场景重建同步服务；数据库保持不变。
   Future<void> replaceService({bool enabled = true}) async {
     container.dispose();
     await service.dispose();

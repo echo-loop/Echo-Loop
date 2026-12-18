@@ -122,7 +122,7 @@ enum FollowUpOutcome { completed, skipped, failed }
 ### 4.1 稳定身份和数据库
 
 - Bookmarks 增加不可变 UUID `memorySubjectId`，数据库 schema 升级到 v49。
-- 存量 bookmark 在迁移时回填 UUID；新收藏由 DAO/服务生成；软删、恢复和备份恢复保留该 UUID。
+- 存量 bookmark 在迁移时回填 UUID；新收藏由 DAO/服务生成；软删和恢复保留该 UUID。
 - subject 映射固定为 `MemorySubjectRef(namespace: 'saved_sentence', subjectId: memorySubjectId)`。
 - 禁止使用句子文本、可变 sentenceIndex 或 `audioItemId:sentenceIndex` 作为长期调度身份。
 - 新增 `FavoriteSentenceMemoryLifecycle`，集中处理 ensure、archive、restore、purge 和 reconcile；bookmark DAO 不直接依赖 FSRS adapter。
@@ -216,6 +216,6 @@ enum FollowUpOutcome { completed, skipped, failed }
 
 - 不修改收藏词汇复习页面、`FlashcardItem`、`FlashcardNotifier`、`FlashcardFlowEngine` 和词汇设置。
 - 不实现 SM-2 adapter；通用层只依赖现有 `MemoryScheduler`，未来替换算法由基础设施负责。
-- 不做云端调度同步；UUID 只保证本地数据库、备份恢复和收藏生命周期稳定。
+- 不做云端调度同步；UUID 只保证本地数据库和收藏生命周期稳定。
 - 不将 ASR 发音/文本覆盖分数自动转换为 FSRS rating。
 - 不把翻译、解析、词典、媒体和录音依赖放进通用 Flashcard 内核。

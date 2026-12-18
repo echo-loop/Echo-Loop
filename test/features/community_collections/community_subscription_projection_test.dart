@@ -78,10 +78,7 @@ void main() {
       remoteId: 'r8',
     );
 
-    expect(
-      (await database.collectionDao.getById(withMetadata))!.name,
-      '老友记',
-    );
+    expect((await database.collectionDao.getById(withMetadata))!.name, '老友记');
     expect(
       (await database.collectionDao.getById(withoutMetadata))!.name,
       model.Collection.syncedCommunityPlaceholderName,
@@ -176,7 +173,7 @@ void main() {
     expect(await repository.releaseSyncOwnership(userId: 'user-a'), 1);
     expect(await ownerOf('legacy-1'), isNull);
     expect(await ownerOf('other'), 'user-b');
-    expect(await repository.releaseSyncOwnership(), 1);
+    expect(await repository.releaseSyncOwnership(userId: 'user-b'), 1);
     expect(await ownerOf('other'), isNull);
     expect(await repository.otherSyncOwners('user-a'), isEmpty);
   });

@@ -46,7 +46,6 @@ class UserSyncState {
     this.awaitingChoice = false,
     this.initialChoiceDeferred = false,
     this.hasCloudHistory = false,
-    this.requiresRestoreChoice = false,
     this.isInitializing = false,
     this.pendingCount = 0,
     this.lastSuccess,
@@ -57,7 +56,6 @@ class UserSyncState {
   final bool awaitingChoice;
   final bool initialChoiceDeferred;
   final bool hasCloudHistory;
-  final bool requiresRestoreChoice;
   final bool isInitializing;
   final int pendingCount;
   final DateTime? lastSuccess;
@@ -71,7 +69,6 @@ class UserSyncState {
       other.awaitingChoice == awaitingChoice &&
       other.initialChoiceDeferred == initialChoiceDeferred &&
       other.hasCloudHistory == hasCloudHistory &&
-      other.requiresRestoreChoice == requiresRestoreChoice &&
       other.isInitializing == isInitializing &&
       other.pendingCount == pendingCount &&
       other.lastSuccess == lastSuccess &&
@@ -84,71 +81,12 @@ class UserSyncState {
     awaitingChoice,
     initialChoiceDeferred,
     hasCloudHistory,
-    requiresRestoreChoice,
     isInitializing,
     pendingCount,
     lastSuccess,
     error,
   );
 }
-
-/// 恢复备份后的数据库不能沿用其中的同步身份：同一 Client ID 可能仍在其它设备使用，
-/// 备份中的待传操作也可能早已被处理或被后续操作取代。清空同步状态并释放社区合集
-/// 归属，下次登录重新 Bootstrap 并由用户在首次选择中决定本机资料与云端如何合并。
-Future<void> resetUserSyncForRestoredDatabase({
-  required SyncRepository repository,
-  required CommunityCollectionRepository collections,
-  PodcastSubscriptionRepository? podcasts,
-  CloudDriveSubscriptionRepository? cloudDrives,
-  String? userId,
-}) => repository.inSession(() => true, () async {
-  final keyed = <KeyedSubscriptionRepository>[?podcasts, ?cloudDrives];
-  var status = RestoredSyncStatus.unknown;
-  if (userId != null) {
-    final old = await repository.findClient(userId);
-    if (!await repository.hasSyncClients()) {
-      status = RestoredSyncStatus.unsynced;
-    } else if (old != null &&
-        old.firstSyncCompleted &&
-        old.initialSyncPlanJson != null &&
-        old.lastIssuedMutationId == old.acknowledgedMutationId) {
-      final types = InitialSyncPlan.decode(old.initialSyncPlanJson!)
-          .entityTypes;
-      final communityRows = await collections.subscriptions(
-        userId,
-        includeLegacy: true,
-      );
-      // 可同步的播客与网盘订阅都已归属该账号且在计划内，才算已同步。
-      var keyedSynced = true;
-      for (final source in keyed) {
-        for (final row in await source.subscriptions(
-          userId,
-          includeLegacy: true,
-        )) {
-          if (source.syncKeyOf(row) != null &&
-              !(types.contains(source.entityType) &&
-                  row.syncOwnerUserId == userId)) {
-            keyedSynced = false;
-          }
-        }
-      }
-      if (types.contains('collection_subscription') &&
-          communityRows.every((row) => row.syncOwnerUserId == userId) &&
-          keyedSynced) {
-        status = RestoredSyncStatus.synced;
-      }
-    }
-  }
-  await repository.deleteSyncState();
-  await collections.releaseSyncOwnership();
-  for (final source in keyed) {
-    await source.releaseOwnership();
-  }
-  if (userId != null) {
-    final client = await repository.getOrCreateClient(userId);
-    await repository.saveRestoredSyncStatus(client.scope, status);
-  }
-});
 
 /// 登录生命周期与首次同步编排；UI 和 Repository 不承担此流程。
 class UserSyncService {
@@ -241,9 +179,9 @@ class UserSyncService {
   };
 
   /// 当前参与同步的实体类型：用户开启的类别与已注册实体的交集。
-  Set<String> get _activeEntityTypes => {
-    for (final category in _categories) ...category.entityTypes,
-  }.intersection(_registeredEntityTypes);
+  Set<String> get _activeEntityTypes =>
+      {for (final category in _categories) ...category.entityTypes}
+          .intersection(_registeredEntityTypes);
   Stream<UserSyncState> get states => _states.stream;
   SyncManager? _manager;
   SyncRemoteDataSource? _remote;
@@ -658,11 +596,7 @@ class UserSyncService {
     String userId,
   ) async {
     final planJson = client.initialSyncPlanJson;
-    // 首次选择前该列可能保存备份恢复来源，不是计划。
-    if (planJson == null ||
-        await _repository.restoredSyncStatus(userId) != null) {
-      return client;
-    }
+    if (planJson == null) return client;
     final plan = InitialSyncPlan.decode(planJson);
     final disabledTypes = {
       for (final category in UserSyncCategory.values.toSet().difference(
@@ -786,8 +720,7 @@ class UserSyncService {
       if (scope == null || !_isCurrent(generation, userId)) return;
       final client = await _repository.requireClient(scope);
       final pending = await _repository.pendingMutations(scope);
-      final restored = await _repository.restoredSyncStatus(userId);
-      final automatic = _automaticInitialStrategy(client, restored);
+      final automatic = _automaticInitialStrategy(client);
       if (!_isCurrent(generation, userId) ||
           _scope?.clientId != scope.clientId) {
         return;
@@ -806,7 +739,6 @@ class UserSyncService {
               client.initialSyncPlanJson == null,
           initialChoiceDeferred: client.initialChoiceDeferred,
           hasCloudHistory: client.pullCursor > 0,
-          requiresRestoreChoice: restored != null && automatic == null,
           isInitializing:
               !client.firstSyncCompleted && client.initialSyncPlanJson != null,
           pendingCount: pending.length,
@@ -936,8 +868,7 @@ class UserSyncService {
           client.initialSyncPlanJson != null) {
         return;
       }
-      final restored = await _repository.restoredSyncStatus(userId);
-      final strategy = _automaticInitialStrategy(client, restored);
+      final strategy = _automaticInitialStrategy(client);
       if (strategy != null && _shouldRun && _isCurrent(generation, userId)) {
         await chooseInitialStrategy(strategy, expectedUserId: userId);
       }
@@ -951,24 +882,11 @@ class UserSyncService {
     }
   }
 
-  /// 按云端游标和备份恢复标记决定能否安全自动选择首次同步策略：
-  /// - 云端有历史且恢复标记为 synced：自动以云端为准。
-  /// - 云端无历史，且没有恢复标记或标记为 unsynced：自动合并。
-  /// - 其余情况返回 null 并要求用户选择，包括云端有历史但没有可信的
-  ///   synced 标记、synced 标记却没有云端历史，以及 unsynced 标记但云端已有历史。
-  /// 本机与云端订阅数量相同不代表订阅集合相同，因此数量不作为安全判断依据。
-  InitialSyncStrategy? _automaticInitialStrategy(
-    SyncClientState client,
-    RestoredSyncStatus? restored,
-  ) {
-    if (restored != null) {
-      if (restored == RestoredSyncStatus.synced && client.pullCursor > 0) {
-        return InitialSyncStrategy.cloud;
-      }
-      if (restored != RestoredSyncStatus.unsynced) return null;
-    }
-    return client.pullCursor == 0 ? InitialSyncStrategy.merge : null;
-  }
+  /// 按云端游标决定能否安全自动选择首次同步策略：云端无历史时自动合并；云端已有
+  /// 历史则返回 null 并要求用户选择。本机与云端订阅数量相同不代表订阅集合相同，
+  /// 因此数量不作为安全判断依据。
+  InitialSyncStrategy? _automaticInitialStrategy(SyncClientState client) =>
+      client.pullCursor == 0 ? InitialSyncStrategy.merge : null;
 
   Future<void> _settle(int generation, String userId) {
     _settleRequested = true;
@@ -1095,7 +1013,8 @@ class UserSyncService {
   /// 本机修改是否随同步入队：首次选择前照常入队（选择时以本机快照重建队列），
   /// 之后取决于首次计划是否纳入该实体，即用户是否开启了对应类别。
   Future<bool> _syncsEntity(String userId, String entityType) async {
-    final planJson = (await _repository.findClient(userId))?.initialSyncPlanJson;
+    final planJson = (await _repository.findClient(userId))
+        ?.initialSyncPlanJson;
     return planJson == null ||
         InitialSyncPlan.decode(planJson).entityTypes.contains(entityType);
   }
@@ -1908,29 +1827,9 @@ class UserSyncService {
     );
   }
 
-  void verifyRestoreAccount(String? expectedUserId) {
-    if (expectedUserId != null && _currentUserId() != expectedUserId) {
-      throw StateError('恢复备份账号已变化');
-    }
-  }
-
-  Future<String> checkRestoreAccount() async {
-    final userId = _currentUserId();
-    if (userId == null) throw StateError('恢复备份前请登录并连接同步服务');
-    final remote = _createRemote(userId);
-    try {
-      await remote.bootstrap();
-      verifyRestoreAccount(userId);
-      return userId;
-    } finally {
-      if (remote is SyncApiClient) remote.dispose();
-    }
-  }
-
-  /// 替换数据库（恢复备份）前停止同步并等待在途事务结束；之后由 Provider 重建实例。
-  Future<void> suspendForDatabaseReplacement({String? expectedUserId}) async {
-    verifyRestoreAccount(expectedUserId);
-    _log('替换数据库前停止同步 event=suspended_for_restore');
+  /// 替换数据库（清空本机数据）前停止同步并等待在途事务结束；之后由 Provider 重建实例。
+  Future<void> suspendForDatabaseReplacement() async {
+    _log('替换数据库前停止同步 event=suspended_for_database_replacement');
     _disposed = true;
     _generation++;
     _poll?.cancel();

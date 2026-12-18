@@ -31,7 +31,7 @@ Future<void> showInitialSyncChoice(
               Text(l10n.userSyncScope),
               const SizedBox(height: 8),
               Text(l10n.userSyncDeferredSetupHint),
-              if (state.hasCloudHistory || state.requiresRestoreChoice) ...[
+              if (state.hasCloudHistory) ...[
                 const SizedBox(height: 8),
                 RadioGroup<InitialSyncStrategy>(
                   groupValue: strategy,

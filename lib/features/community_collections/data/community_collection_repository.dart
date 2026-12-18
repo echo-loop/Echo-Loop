@@ -276,20 +276,17 @@ class CommunityCollectionRepository {
   }
 
   /// 释放社区合集的同步账号归属，资料保留为仅本机，等待下次首次同步选择。
-  /// [userId] 为 null 时释放全部账号（恢复备份后同步身份失效）。
-  Future<int> releaseSyncOwnership({String? userId}) async {
+  Future<int> releaseSyncOwnership({required String userId}) async {
     final released =
         await (_db.update(_db.collections)..where(
               (row) =>
                   row.source.equals('community') &
-                  (userId == null
-                      ? row.syncOwnerUserId.isNotNull()
-                      : row.syncOwnerUserId.equals(userId)),
+                  row.syncOwnerUserId.equals(userId),
             ))
             .write(const db.CollectionsCompanion(syncOwnerUserId: Value(null)));
     AppLogger.log(
       _logTag,
-      '社区合集已释放同步归属 event=ownership_released scope=${userId == null ? 'all' : 'account'} count=$released',
+      '社区合集已释放同步归属 event=ownership_released count=$released',
     );
     return released;
   }

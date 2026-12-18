@@ -118,32 +118,11 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
-  /// 当前 schema 版本（静态访问，用于导入前版本检查）
+  /// 当前 schema 版本（静态访问，供迁移测试断言）
   static const currentSchemaVersion = 77;
 
   @override
   int get schemaVersion => currentSchemaVersion;
-
-  /// 使用 SQLite `VACUUM INTO` 创建当前数据库的一致性备份快照。
-  ///
-  /// 该操作由现有 Drift 连接执行，因此无需关闭数据库，也不依赖直接复制可能仍
-  /// 带有 WAL 的主数据库文件。SQLite 会在事务中调用或磁盘写入失败时抛出异常；
-  /// 无论失败发生在哪个阶段，都删除不完整的目标文件。
-  Future<void> createBackupSnapshot(File target) async {
-    await target.parent.create(recursive: true);
-    if (await target.exists()) {
-      await target.delete();
-    }
-
-    try {
-      await customStatement('VACUUM INTO ?', [target.path]);
-    } catch (_) {
-      if (await target.exists()) {
-        await target.delete();
-      }
-      rethrow;
-    }
-  }
 
   @override
   MigrationStrategy get migration {
@@ -197,7 +176,7 @@ class AppDatabase extends _$AppDatabase {
         }
         // v52→v53：毫秒字段成为统计时长的唯一业务真值。
         // v52 迁移在极端的部分写入数据库上可能只完成了部分回填；这里按列
-        // 独立修复，旧秒字段继续保留给旧备份/历史迁移兼容，但不再参与业务计算。
+        // 独立修复，旧秒字段继续保留给历史迁移兼容，但不再参与业务计算。
         if (from < 53) {
           for (final table in [
             'daily_study_records',

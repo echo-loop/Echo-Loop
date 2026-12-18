@@ -53,7 +53,6 @@ import '../screens/review_difficult_practice_screen.dart';
 import '../screens/bookmark_review_screen.dart';
 import '../screens/sentence_detail_screen.dart';
 import '../screens/pdf_preview_screen.dart';
-import '../screens/backup_restore_screen.dart';
 import '../features/user_sync/screens/user_sync_settings_screen.dart';
 import '../screens/favorite_vocabulary_review_screen.dart';
 import '../screens/dictionary_lookup_screen.dart';
@@ -187,7 +186,6 @@ abstract class AppRoutes {
 
   /// 音频详情页路径段（挂在计划页之下的相对子路由）
   static const audioDetailSegment = 'audio-detail';
-  static const backupRestore = '/backup-restore';
 
   /// 多端同步设置页
   static const userSyncSettings = '/user-sync-settings';
@@ -583,15 +581,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      // Onboarding 问卷（首启新用户全屏，无 tab bar / 不可返回）
-      GoRoute(
-        path: AppRoutes.backupRestore,
-        builder: (context, state) => const BackupRestoreScreen(),
-      ),
       GoRoute(
         path: AppRoutes.userSyncSettings,
         builder: (context, state) => const UserSyncSettingsScreen(),
       ),
+      // Onboarding 问卷（首启新用户全屏，无 tab bar / 不可返回）
       GoRoute(
         path: AppRoutes.onboardingSurvey,
         parentNavigatorKey: rootNavigatorKey,

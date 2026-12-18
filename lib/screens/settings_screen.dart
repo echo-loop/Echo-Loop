@@ -442,12 +442,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: l10n.storage,
       children: [
-        ListTile(
-          leading: _settingsSvgIcon('assets/icon/diskette.svg'),
-          title: Text(l10n.backupAndRestore),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push(AppRoutes.backupRestore),
-        ),
         if (isSyncAvailable)
           ListTile(
             leading: _settingsMaterialIcon(Icons.sync_rounded),

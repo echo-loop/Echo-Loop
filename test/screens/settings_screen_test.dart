@@ -229,7 +229,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+          await tester.scrollUntilVisible(find.text('Multi-device sync'), 200);
         }
 
         await pumpWith(running: false);
@@ -302,9 +302,8 @@ void main() {
         expect(findSvgAsset('assets/icon/play-pause.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/locale-1.svg'), findsOneWidget);
 
-        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+        await tester.scrollUntilVisible(find.text('Clear Cache'), 200);
         await tester.pumpAndSettle();
-        expect(findSvgAsset('assets/icon/diskette.svg'), findsOneWidget);
         expect(findSvgAsset('assets/icon/trash-bin.svg'), findsOneWidget);
 
         await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
@@ -399,7 +398,7 @@ void main() {
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('Backup & Restore'), 200);
+        await tester.scrollUntilVisible(find.text('Clear Cache'), 200);
         await tester.pumpAndSettle();
 
         expect(find.text('Data & Storage'), findsOneWidget);
@@ -801,15 +800,13 @@ void main() {
       });
 
       testWidgets('版本号显示在开发者选项之前', (tester) async {
+        // 高视口让版本号与开发者入口同时构建，直接比较两者位置。
+        await tester.binding.setSurfaceSize(const Size(800, 4000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.text('Version 1.0.0+1 (Debug)'),
-          200,
-        );
-        await tester.scrollUntilVisible(find.text('Developer'), 200);
 
         expect(
           tester.getCenter(find.text('Version 1.0.0+1 (Debug)')).dy,
@@ -834,6 +831,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.text('About Echo Loop'), 200);
+        await tester.ensureVisible(find.text('About Echo Loop'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('About Echo Loop'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(

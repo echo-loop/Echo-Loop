@@ -10,8 +10,6 @@ import '../domain/sync_local_state.dart';
 import '../domain/sync_protocol.dart';
 
 /// 同步元数据的唯一写入口，业务变更通过同一 Drift 连接参与事务。
-enum RestoredSyncStatus { synced, unsynced, unknown }
-
 class SyncRepository {
   SyncRepository({
     required AppDatabase database,
@@ -620,27 +618,19 @@ class SyncRepository {
   }
 
   /// 删除账号的同步身份、队列和权威基线；下次启动重新 Bootstrap 并走首次选择。
-  /// [userId] 为 null 时清理全部账号，用于恢复备份后的数据库。
-  Future<void> deleteSyncState({String? userId}) => _db.transaction(() async {
-    if (userId == null) {
-      await _db.delete(_db.syncMutations).go();
-      await _db.delete(_db.syncAuthoritativeRecords).go();
-      await _db.delete(_db.syncClientStates).go();
-    } else {
-      await (_db.delete(
-        _db.syncMutations,
-      )..where((row) => row.userId.equals(userId))).go();
-      await (_db.delete(
-        _db.syncAuthoritativeRecords,
-      )..where((row) => row.userId.equals(userId))).go();
-      await (_db.delete(
-        _db.syncClientStates,
-      )..where((row) => row.userId.equals(userId))).go();
-    }
-    _log(
-      '同步身份已重置 event=sync_state_deleted scope=${userId == null ? 'all' : 'account'}',
-    );
-  });
+  Future<void> deleteSyncState({required String userId}) =>
+      _db.transaction(() async {
+        await (_db.delete(
+          _db.syncMutations,
+        )..where((row) => row.userId.equals(userId))).go();
+        await (_db.delete(
+          _db.syncAuthoritativeRecords,
+        )..where((row) => row.userId.equals(userId))).go();
+        await (_db.delete(
+          _db.syncClientStates,
+        )..where((row) => row.userId.equals(userId))).go();
+        _log('同步身份已重置 event=sync_state_deleted');
+      });
 
   /// 保留已处理日志供后继操作取基础版本；不再参与乐观重放。
   Future<SyncJournalEntry?> journalEntry(
@@ -676,25 +666,6 @@ class SyncRepository {
               ..orderBy([(row) => OrderingTerm.asc(row.mutationId)]))
             .get();
     return rows.map(_entry).toList(growable: false);
-  }
-
-  // 恢复来源与首次计划在同一列中保存，首次事务提交时直接替换。
-  static const _restorePrefix = 'restore:';
-
-  Future<void> saveRestoredSyncStatus(
-    SyncScope scope,
-    RestoredSyncStatus status,
-  ) => saveInitialPlan(scope, '$_restorePrefix${status.name}');
-
-  Future<RestoredSyncStatus?> restoredSyncStatus(String userId) async {
-    final row = await (_db.select(
-      _db.syncClientStates,
-    )..where((row) => row.userId.equals(userId))).getSingleOrNull();
-    final value = row?.initialSyncPlanJson;
-    if (value == null || !value.startsWith(_restorePrefix)) return null;
-    return RestoredSyncStatus.values.byName(
-      value.substring(_restorePrefix.length),
-    );
   }
 
   Future<SyncClientState?> findClient(String userId) async {
@@ -805,10 +776,7 @@ class SyncRepository {
     bootstrapCompleted: row.bootstrapCompleted,
     firstSyncCompleted: row.firstSyncCompleted,
     initialChoiceDeferred: row.initialChoiceDeferred,
-    initialSyncPlanJson:
-        row.initialSyncPlanJson?.startsWith(_restorePrefix) == true
-        ? null
-        : row.initialSyncPlanJson,
+    initialSyncPlanJson: row.initialSyncPlanJson,
     lastSuccessfulSyncAt: row.lastSuccessfulSyncAt,
   );
 

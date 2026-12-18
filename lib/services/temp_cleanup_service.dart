@@ -85,13 +85,10 @@ Future<CleanupResult> cleanupStaleBaiduNetdiskTemp({
 ///
 /// 仅这些目录可在清缓存时删除，其余条目（系统 URLCache `Cache.db`、
 /// `app_network_images`、各框架缓存）一律跳过。
-/// 前缀来源：`audio_export_service.dart`、`backup_service.dart`、
+/// 前缀来源：`audio_export_service.dart`、
 /// `study_pdf_export_service.dart`、`log_viewer_screen.dart` 的临时导出。
 const _ownCacheTempPrefixes = <String>[
   'audio_export_',
-  'echoloop_export_',
-  'echoloop_import_',
-  'echoloop_backup_',
   'pdf_export_',
   'log_export_',
   'daily_check_in_share_backgrounds',

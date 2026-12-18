@@ -204,18 +204,7 @@ void main() {
     });
   });
 
-  group('currentAppUpdateMigrationVersion', () {
-    // 备份会记录迁移链真实完成的版本，常量必须与迁移链末尾保持一致，
-    // 否则应用会拒绝恢复自己生成的备份（见 docs/troubleshooting.md）。
-    test('与已注册迁移链的最后一个版本一致', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-
-      final migrations = buildAppUpdateMigrations(prefs);
-
-      expect(migrations.last.version, currentAppUpdateMigrationVersion);
-    });
-
+  group('buildAppUpdateMigrations', () {
     test('新版本会清理旧 TTS 设置、模型与缓存', () async {
       SharedPreferences.setMockInitialValues({
         appUpdateMigrationVersionKey: 14,
@@ -232,14 +221,15 @@ void main() {
       final support = Directory('${root.path}/support')..createSync();
       final documents = Directory('${root.path}/documents')..createSync();
       final cache = Directory('${root.path}/cache')..createSync();
+      final migrations = buildAppUpdateMigrations(
+        prefs,
+        ttsSupportDirectory: support,
+        ttsDocumentsDirectory: documents,
+        ttsCacheDirectory: cache,
+      );
       final runner = AppUpdateMigrationRunner(
         prefs: prefs,
-        migrations: buildAppUpdateMigrations(
-          prefs,
-          ttsSupportDirectory: support,
-          ttsDocumentsDirectory: documents,
-          ttsCacheDirectory: cache,
-        ),
+        migrations: migrations,
       );
 
       await runner.migrate();
@@ -248,7 +238,7 @@ void main() {
       expect(prefs.getString('unrelated_preference'), 'keep');
       expect(
         prefs.getInt(appUpdateMigrationVersionKey),
-        currentAppUpdateMigrationVersion,
+        migrations.last.version,
       );
     });
   });

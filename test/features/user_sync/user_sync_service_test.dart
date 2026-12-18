@@ -241,25 +241,6 @@ void main() {
     );
   });
 
-  test('已同步备份重新拉取云端，旧订阅不会自动恢复', () async {
-    await addLegacy();
-    await start();
-    final pushes = server.sent.length;
-    server.applyRemote(collectionId, subscribe: false);
-    await service.suspendForDatabaseReplacement();
-    await resetUserSyncForRestoredDatabase(
-      repository: repository,
-      collections: collections,
-      userId: currentUser,
-    );
-    await service.dispose();
-    service = createService();
-    await start();
-    expect(service.state.awaitingChoice, isFalse);
-    expect(server.sent, hasLength(pushes));
-    expect(server.subscribed, isFalse);
-  });
-
   test('升级后自动补传已有播客，不要求重新选择同步策略', () async {
     const podcastUrl = 'https://example.com/legacy-feed';
     await addLegacyPodcast(inputUrl: podcastUrl);
@@ -316,33 +297,6 @@ void main() {
     await service.setEnabled(true);
     expect(server.sent.single.naturalKey, url);
     expect(service.state.awaitingChoice, isFalse);
-  });
-
-  test('备份中的待传操作触发首次选择，旧队列不自动重放', () async {
-    await addLegacy();
-    await start();
-    final original = await scope();
-    await repository.enqueue(
-      scope: original,
-      entityType: 'collection_subscription',
-      naturalKey: collectionId,
-      action: 'unsubscribe',
-      baseVersion: null,
-      data: {'collectionId': collectionId},
-      writeLocal: (_) async {},
-    );
-    await service.suspendForDatabaseReplacement();
-    await resetUserSyncForRestoredDatabase(
-      repository: repository,
-      collections: collections,
-      userId: currentUser,
-    );
-    await service.dispose();
-    service = createService();
-    await start();
-    expect(service.state.awaitingChoice, isTrue);
-    expect((await scope()).clientId, isNot(original.clientId));
-    expect(server.sent, hasLength(1));
   });
 
   test('同一 Apple 节目的不同链接分别还原与退订', () async {
@@ -434,7 +388,10 @@ void main() {
     await service.setCategories({UserSyncCategory.studyTime});
     await service.subscribeCloudDrive(cloudCollection('paused'));
     for (final id in ['unsyncable', 'paused']) {
-      expect((await database.collectionDao.getById(id))!.syncOwnerUserId, isNull);
+      expect(
+        (await database.collectionDao.getById(id))!.syncOwnerUserId,
+        isNull,
+      );
     }
     expect(await repository.pendingMutations(await scope()), isEmpty);
 
@@ -1012,33 +969,6 @@ void main() {
     await service.requestSync();
     await pumpEventQueue();
     expect((await scope()).clientId, renewed.clientId);
-  });
-
-  test('恢复备份后重置全部同步身份，资料保留并重新首次选择', () async {
-    server.version = 1;
-    await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
-    final id = await service.subscribe(collectionId);
-    await service.requestSync();
-    final previous = await scope();
-    await service.suspendForDatabaseReplacement();
-    await resetUserSyncForRestoredDatabase(
-      repository: repository,
-      collections: collections,
-    );
-    expect((await database.collectionDao.getById(id))!.syncOwnerUserId, isNull);
-    await service.dispose();
-    service = createService();
-    await start();
-    expect((await scope()).clientId, isNot(previous.clientId));
-    expect(service.state.awaitingChoice, isTrue);
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
-    await service.requestSync();
-    expect(server.subscribed, isTrue);
-    expect(
-      (await database.collectionDao.getById(id))!.syncOwnerUserId,
-      currentUser,
-    );
   });
 
   test('远程开关关闭时不请求同步、不提示选择，本地操作照常入队', () async {

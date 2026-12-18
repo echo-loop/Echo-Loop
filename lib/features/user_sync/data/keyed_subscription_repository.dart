@@ -110,13 +110,10 @@ abstract class KeyedSubscriptionRepository {
     return matches.isNotEmpty;
   }
 
-  Future<void> releaseOwnership({String? userId}) async {
+  Future<void> releaseOwnership({required String userId}) async {
     await (_db.update(_db.collections)..where(
           (row) =>
-              row.source.equals(source) &
-              (userId == null
-                  ? row.syncOwnerUserId.isNotNull()
-                  : row.syncOwnerUserId.equals(userId)),
+              row.source.equals(source) & row.syncOwnerUserId.equals(userId),
         ))
         .write(const db.CollectionsCompanion(syncOwnerUserId: Value(null)));
   }

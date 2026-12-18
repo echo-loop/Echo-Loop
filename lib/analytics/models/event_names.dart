@@ -256,7 +256,7 @@ abstract class Events {
   static const notificationSettingsOpenTapped =
       'notification_settings_open_tapped';
 
-  // ── 核心商业化与数据安全漏斗 ──
+  // ── 核心商业化与导入漏斗 ──
   /// 用户打开会员订阅页
   static const subscriptionPageViewed = 'subscription_page_viewed';
 
@@ -264,7 +264,6 @@ abstract class Events {
   static const subscriptionPurchaseResult = 'subscription_purchase_result';
   static const chatTurnResult = 'chat_turn_result';
   static const cloudImportResult = 'cloud_import_result';
-  static const backupOperationResult = 'backup_operation_result';
 }
 
 /// User property 名称常量（写入分析通道用于分群留存）

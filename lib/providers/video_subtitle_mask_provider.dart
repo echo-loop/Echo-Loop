@@ -32,7 +32,7 @@ class VideoSubtitleMaskNotifier extends AsyncNotifier<VideoSubtitleMask> {
   @override
   Future<VideoSubtitleMask> build() async {
     try {
-      // watch：切换数据库（演示模式、恢复备份）后重新读取，不再写入旧库。
+      // watch：切换数据库（演示模式、清空本机数据）后重新读取，不再写入旧库。
       final record = await ref
           .watch(videoSubtitleMaskDaoProvider)
           .getByAudioId(audioItemId);

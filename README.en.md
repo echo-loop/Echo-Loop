@@ -198,7 +198,7 @@ All core features are free, with no usage caps and no item limits:
 - **The full learning loop**: intensive listening, shadowing, blind listening and retelling, plus 7 rounds of spaced review with reminders
 - **Focused review of hard sentences + in-context flashcards**
 - **Shadowing evaluation**: uses cloud speech recognition, with no usage count
-- **Dictionary lookup, learning statistics, PDF note export, backup & restore**
+- **Dictionary lookup, learning statistics, PDF note export**
 
 AI explanation features include a free monthly allowance. You can upgrade in the app if you need more.
 
@@ -280,7 +280,7 @@ Yes. The learning flow, reviews, favorites and playback work offline. Shadowing 
 <details>
 <summary><strong>Where is my data stored? What if I switch phones?</strong></summary>
 
-Your learning data is stored on your device. Before switching phones or reinstalling, export a backup from **Settings → Backup & Restore**, then restore it on the new device.
+Your learning data is stored on your device. Sign in and turn on **Settings → Multi-device sync** to sync favorites, learning progress and subscribed collections to the cloud; sign in with the same account on a new device to get them back.
 
 </details>
 

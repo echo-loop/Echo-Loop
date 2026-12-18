@@ -2737,7 +2737,7 @@ class Collection extends DataClass implements Insertable<Collection> {
   /// 本地合集的自定义封面，相对应用数据目录的路径（如 `collection_covers/x.jpg`）。
   ///
   /// 只对 source='local' 有效；存相对路径是因为 iOS 容器绝对路径会随安装变化。
-  /// 文件仅存本机，不同步后端，随本地备份一起导出。
+  /// 文件仅存本机，不同步后端。
   final String? localCoverPath;
 
   /// 社区合集描述；用户自建合集目前为 null。
@@ -11241,7 +11241,7 @@ class DailyStudyRecord extends DataClass
   /// 日期（唯一），只保留年月日
   final DateTime date;
 
-  /// 旧版当日累计学习时长（秒）。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日累计学习时长（秒）。仅保留用于历史迁移兼容，业务不读取。
   final int studyTimeSeconds;
 
   /// 当日累计学习时长（毫秒）；新统计写入的真实精度来源。
@@ -11256,13 +11256,13 @@ class DailyStudyRecord extends DataClass
   /// 当日首次学到的词数；启用同步时是各设备当日新增数之和。
   final int newWords;
 
-  /// 旧版当日输入时间（秒）。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日输入时间（秒）。仅保留用于历史迁移兼容，业务不读取。
   final int inputTimeSeconds;
 
   /// 当日累计输入时间（毫秒）。
   final int inputTimeMilliseconds;
 
-  /// 旧版当日输出时间（秒）。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日输出时间（秒）。仅保留用于历史迁移兼容，业务不读取。
   final int outputTimeSeconds;
 
   /// 当日累计输出时间（毫秒）。
@@ -11937,19 +11937,19 @@ class DailyStageStudyRecord extends DataClass
   /// 学习阶段（intEnum，按 StudyStage.index 存储）
   final StudyStage stage;
 
-  /// 旧版当日该阶段累计学习时长（秒）。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日该阶段累计学习时长（秒）。仅保留用于历史迁移兼容，业务不读取。
   final int studyTimeSeconds;
 
   /// 当日该阶段累计学习时长（毫秒）。
   final int studyTimeMilliseconds;
 
-  /// 旧版当日该阶段输入时间（秒）— 音频播放时间。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日该阶段输入时间（秒）— 音频播放时间。仅保留用于历史迁移兼容，业务不读取。
   final int inputTimeSeconds;
 
   /// 当日该阶段累计输入时间（毫秒）。
   final int inputTimeMilliseconds;
 
-  /// 旧版当日该阶段输出时间（秒）— 跟读/复述时间。仅保留用于旧备份/历史迁移兼容，业务不读取。
+  /// 旧版当日该阶段输出时间（秒）— 跟读/复述时间。仅保留用于历史迁移兼容，业务不读取。
   final int outputTimeSeconds;
 
   /// 当日该阶段累计输出时间（毫秒）。

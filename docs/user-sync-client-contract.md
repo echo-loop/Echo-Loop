@@ -51,7 +51,7 @@
 - 本机已知下架且云端没有的旧订阅不上传，保留为仅本机。所有待传操作安全确认后即标记首次完成，未生效的操作作为失败提示，不阻塞完成。
 - 主动退出只清除登录凭证：同步运行中且有未同步修改时可选择同步并退出、直接退出、取消；无未同步修改时直接退出，不依赖网络；同步失败或确认后的身份变化不会执行认证退出。本机数据、同步身份、待传队列与权威基线全部保留，同一账号再次登录后继续同步；登录其它账号前需清空本机数据（见实施计划 §7）。
 - 非主动失效只暂停并保留业务投影和待传操作；进入另一个账号前清理其它账号的业务投影，再启动新账号同步。
-- 恢复备份前 `suspendForDatabaseReplacement` 停止同步并等待在途事务；新数据库打开后、Provider 重建前执行 `resetUserSyncForRestoredDatabase`，先读取备份中的同步状态，再清空全部账号同步身份并释放合集归属。恢复前要求登录并连通同步服务。来源为当前账号、备份已完整对账且云端有历史时，以最新云端状态接管。备份未同步、来源无法确认或存在待传操作时，按首次规则决定自动同步还是提示选择。播客键与客户端测试矩阵见 [播客订阅多端同步计划](./user-sync-podcast-plan.md)。
+- 清空本机数据前 `suspendForDatabaseReplacement` 停止同步并等待在途事务，新数据库打开后由 Provider 重建同步服务。首次同步时云端无历史自动合并，云端已有历史则提示用户选择。播客键与客户端测试矩阵见 [播客订阅多端同步计划](./user-sync-podcast-plan.md)。
 
 ## 诊断日志
 
@@ -59,15 +59,15 @@
 
 | 标签 | 事件 | 用途 |
 |---|---|---|
-| `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、focus、local_change、favorite_change、study_session_end、reconcile、network、resume、retry、retry_after、manual、sign_out、restore）与失败分类 |
+| `UserSync` | `manager_start` / `cycle_start reasons=` / `cycle_done cycle= durationMs=` / `cycle_failed phase= errorType= code= status= retryMs= detail=` | 循环起止、触发原因（start、poll、focus、local_change、favorite_change、study_session_end、reconcile、network、resume、retry、retry_after、manual、sign_out）与失败分类 |
 | `UserSync` | `push_batch first= count= resend=` / `push_sent mutationId= action= baseVersion= resend=` / `push_result status= code= currentState=` / `push_deferred reason=after_limit next= limit=` / `push_deferred reason=deferred_entities count=` | 批次、发送内容、服务端结果与本轮不推送的操作 |
 | `UserSync` | `mutation_failed mutationId= entityType= cause=` | 本机操作确定未生效（`cause=rejected code=` / `conflict` / `intentNotPresent`）；失败的唯一留痕位置，不含 Natural Key |
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
-| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted scope=` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh cycle= sources=` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_restore` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
+| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted` | 队列、结果恢复、对账与身份重置 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh cycle= sources=` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_database_replacement` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
 | `UserSyncProgress` | `progress_projected entityType= action= count=` / `progress_pending reason=` / `progress_conflict currentState=` / `progress_rejected code=` / `progress_local_only reason=` / `progress_backfill_planned` / `progress_reconciled` / `progress_cleared` | 学习进度实体（当前为收藏复习）的投影、待挂载、冲突与补录，规则见[学习进度多端同步计划](./user-sync-progress-plan.md) |
-| `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released scope= count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
+| `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 | `CommunitySync` | `sync_requested scope= merged=` / `sync_started scope= waitedMs=` / `sync_snapshot snapshot= pending=` / `sync_skipped target= reason=` / `collection_unchanged target= fetchMs=` / `collection_synced target= files= added= removed= fetchMs= applyMs=` / `full_fetch_cleared target= failedFiles=` / `sync_summary scanned= unchanged= added= removed= failed=` / `sync_done scope= outcome= durationMs=` | 社区合集同步请求是否被在途任务合并、排队等待、快照内待补全数量、未变化跳过与完整拉取、单合集拉取与入库耗时；合集标识只含本地 ID 前 8 位 |
 
 排查示例：资料被删除时，先找 `subscriptions_projected removed=`，再看紧随其后的 `pull_page`（投影在 Pull 事务内执行，事务提交后才输出 `pull_page`，所以投影日志在前）以及更早的 `push_result`；若前面是 `push_result status=rejected`，应出现 `subscription_detached` 而不是删除。日志在事务内输出，事务回滚时后面会跟随 `cycle_failed`。
