@@ -50,7 +50,9 @@ class ReviewSyncDevice {
   final String name;
   final MemoryServer server;
   String? userId;
-  final bool enabled;
+
+  /// 总开关；修改后需同时调用 [UserSyncService.setEnabled]，出站入口按它决定是否入队。
+  bool enabled;
 
   /// 用户开启的同步内容；修改后需 [restartService] 生效（模拟升级或设置变化后重启）。
   Set<UserSyncCategory> categories = UserSyncCategory.values.toSet();

@@ -111,6 +111,43 @@ void favoriteReviewSyncScenarios() {
       expect(await a.eventsOf(subject), hasLength(1));
     });
 
+    test('关闭同步期间取消收藏：重新开启后删除上传，不被云端基线恢复', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      await a.removeSentence(_sentence);
+      // 关闭期间收藏修改不入队，由重新开启后的会话对账补传。
+      expect(await a.pendingCount(), 0);
+
+      a.enabled = true;
+      final mark = logs.mark;
+      await a.service.setEnabled(true);
+      await a.sync();
+
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
+      // 删除经 Pull 确认后与其它设备一致：本机收藏行移除，不再从基线恢复。
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(
+        (await a.scheduleOf(a.sentenceSubject(_sentence)))!.status,
+        MemoryScheduleStatus.archived,
+      );
+      expect(await a.pendingCount(), 0);
+      logs.expectInOrder([
+        ('favorite_reconciled', {'deletes': '1'}),
+        ('push_result', {'entityType': favoriteSentenceEntityType}),
+      ], from: mark);
+
+      await b.sync();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+    });
+
     test('单词的记忆主体各设备不同，复习仍按收藏键对应', () async {
       final a = await device('A');
       await a.start();

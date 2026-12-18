@@ -2408,7 +2408,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get writeFeedback => '意见反馈';
 
   @override
-  String get rateUs => '评价我们';
+  String get rateOnAppStore => '去 App Store 评价';
+
+  @override
+  String get rateOnGooglePlay => '去 Google Play 评价';
 
   @override
   String get joinCommunity => '加入学习社群';
@@ -5215,7 +5218,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncMasterSwitchTitle => '开启多端同步';
 
   @override
-  String get userSyncMasterSwitchSubtitle => '在登录同一账号的设备间同步学习数据';
+  String get userSyncMasterSwitchSubtitle => '在登录同一账号的设备间同步数据';
 
   @override
   String get userSyncMembersOnlySubtitle => '会员功能，开通后可在多台设备间同步';
@@ -5245,7 +5248,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncCategoryCollections => '订阅的合集';
 
   @override
-  String get userSyncCategoryCollectionsSubtitle => '社区共享合集、播客和网盘合集';
+  String get userSyncCategoryCollectionsSubtitle => '共享合集、播客和网盘合集';
 
   @override
   String get userSyncCategoryFavorites => '收藏';
@@ -5257,17 +5260,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncCategoryLearningProgress => '学习进度';
 
   @override
-  String get userSyncCategoryLearningProgressSubtitle => '共享合集与播客材料的学习进度和播放位置';
-
-  @override
   String get userSyncCategoryStudyTime => '学习时长';
 
   @override
-  String get userSyncCategoryStudyTimeSubtitle => '每日学习时长与学习词数';
-
-  @override
-  String get userSyncContentFooter =>
-      '本地合集和导入的音频只保存在本机。关闭某项后不再同步该项，本机数据保留；重新开启时与云端合并。';
+  String get userSyncContentFooter => '本地合集中的音频和收藏句不参与同步。';
 
   @override
   String get userSyncStatusSection => '同步状态';

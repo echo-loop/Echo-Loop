@@ -622,7 +622,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         if (showsRatingEntry(defaultTargetPlatform, clientDistribution))
           ListTile(
             leading: _settingsMaterialIcon(Icons.star_rounded),
-            title: Text(l10n.rateUs),
+            title: Text(
+              defaultTargetPlatform == TargetPlatform.iOS
+                  ? l10n.rateOnAppStore
+                  : l10n.rateOnGooglePlay,
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => launchUrl(
               defaultTargetPlatform == TargetPlatform.iOS

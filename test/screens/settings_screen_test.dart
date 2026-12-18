@@ -462,9 +462,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.scrollUntilVisible(find.text('Rate Us'), 200);
+          await tester.scrollUntilVisible(
+            find.text('Rate on the App Store'),
+            200,
+          );
 
-          expect(find.text('Rate Us'), findsOneWidget);
+          expect(find.text('Rate on the App Store'), findsOneWidget);
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
@@ -481,7 +484,8 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.text('Rate Us'), findsNothing);
+          expect(find.text('Rate on the App Store'), findsNothing);
+          expect(find.text('Rate on Google Play'), findsNothing);
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }

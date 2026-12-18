@@ -19,6 +19,9 @@ import '../providers/user_sync_settings_providers.dart';
 import '../widgets/user_sync_entry.dart';
 import '../widgets/user_sync_prompts.dart';
 
+/// 分组标题与说明文字的横向缩进，与卡片内列表项的文字左缘对齐（主题中列表项横向留白为 12）。
+const double _textInset = 12;
+
 /// 多端同步设置：总开关（会员功能）、同步状态与按类别选择同步内容。
 class UserSyncSettingsScreen extends ConsumerWidget {
   const UserSyncSettingsScreen({super.key});
@@ -94,9 +97,9 @@ class UserSyncSettingsScreen extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppSpacing.m,
+                _textInset,
                 AppSpacing.s,
-                AppSpacing.m,
+                _textInset,
                 AppSpacing.l,
               ),
               child: Text(
@@ -175,9 +178,7 @@ class UserSyncSettingsScreen extends ConsumerWidget {
   ) => switch (category) {
     UserSyncCategory.collections => l10n.userSyncCategoryCollectionsSubtitle,
     UserSyncCategory.favorites => l10n.userSyncCategoryFavoritesSubtitle,
-    UserSyncCategory.learningProgress =>
-      l10n.userSyncCategoryLearningProgressSubtitle,
-    UserSyncCategory.studyTime => l10n.userSyncCategoryStudyTimeSubtitle,
+    UserSyncCategory.learningProgress || UserSyncCategory.studyTime => null,
   };
 }
 
@@ -191,9 +192,9 @@ class _SectionHeader extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.m,
+        _textInset,
         AppSpacing.l,
-        AppSpacing.m,
+        _textInset,
         AppSpacing.s,
       ),
       child: Text(
@@ -216,6 +217,8 @@ class _SyncStatusTiles extends ConsumerWidget {
     final state = ref.watch(userSyncStateProvider).value;
     final phase = state?.phase ?? SyncPhase.stopped;
     final isSyncing = phase == SyncPhase.syncing;
+    // 待选择首次同步方式时只读检查过云端，本机数据尚未参与同步：状态行的按钮换成「启动同步」。
+    final isAwaitingChoice = state != null && state.awaitingChoice;
     return Column(
       children: [
         ListTile(
@@ -224,22 +227,20 @@ class _SyncStatusTiles extends ConsumerWidget {
             child: const Icon(Icons.sync_rounded),
           ),
           title: Text(_statusText(context, l10n, state)),
-          trailing: TextButton(
-            onPressed: isSyncing || phase == SyncPhase.stopped
-                ? null
-                : () => triggerUserSyncEntry(context, ref),
-            child: Text(l10n.userSyncNow),
-          ),
+          trailing: isAwaitingChoice
+              ? TextButton(
+                  onPressed: isSyncing
+                      ? null
+                      : () => showInitialSyncChoice(context, ref, state),
+                  child: Text(l10n.userSyncStartFromSettings),
+                )
+              : TextButton(
+                  onPressed: isSyncing || phase == SyncPhase.stopped
+                      ? null
+                      : () => triggerUserSyncEntry(context, ref),
+                  child: Text(l10n.userSyncNow),
+                ),
         ),
-        if (state != null && state.awaitingChoice)
-          ListTile(
-            leading: const Icon(Icons.play_circle_outline_rounded),
-            title: Text(l10n.userSyncStartFromSettings),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: isSyncing
-                ? null
-                : () => showInitialSyncChoice(context, ref, state),
-          ),
       ],
     );
   }
@@ -256,6 +257,8 @@ class _SyncStatusTiles extends ConsumerWidget {
         return l10n.userSyncRetrying;
       case SyncPhase.authenticationRequired:
         return l10n.userSyncSignInExpired;
+      case _ when state != null && state.awaitingChoice:
+        return l10n.userSyncNeverSynced;
       case _:
         final lastSuccess = state?.lastSuccess;
         if (lastSuccess == null) return l10n.userSyncNeverSynced;

@@ -420,6 +420,16 @@ class FavoriteSyncRepository {
             ),
           );
     } else {
+      // 每轮 Pull 都投影完整基线；内容未变的收藏不写库，避免刷新修改时间和收藏列表。
+      final contentChanged =
+          existing.audioItemId != audioItemId ||
+          existing.startTime != data.startMs / 1000 ||
+          existing.endTime != data.endMs / 1000 ||
+          (data.sentenceText != null &&
+              existing.sentenceText != data.sentenceText);
+      if (existing.deletedAt == null && !contentChanged) {
+        return _unchanged;
+      }
       await (_db.update(
         _db.bookmarks,
       )..where((row) => row.id.equals(existing.id))).write(

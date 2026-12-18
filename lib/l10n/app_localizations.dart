@@ -4514,11 +4514,17 @@ abstract class AppLocalizations {
   /// **'Write Feedback'**
   String get writeFeedback;
 
-  /// No description provided for @rateUs.
+  /// No description provided for @rateOnAppStore.
   ///
   /// In en, this message translates to:
-  /// **'Rate Us'**
-  String get rateUs;
+  /// **'Rate on the App Store'**
+  String get rateOnAppStore;
+
+  /// No description provided for @rateOnGooglePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate on Google Play'**
+  String get rateOnGooglePlay;
 
   /// No description provided for @joinCommunity.
   ///
@@ -9749,7 +9755,7 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncMasterSwitchSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Keep learning data in sync on devices signed in to this account'**
+  /// **'Sync data across devices signed in to the same account'**
   String get userSyncMasterSwitchSubtitle;
 
   /// No description provided for @userSyncMembersOnlySubtitle.
@@ -9830,28 +9836,16 @@ abstract class AppLocalizations {
   /// **'Learning progress'**
   String get userSyncCategoryLearningProgress;
 
-  /// No description provided for @userSyncCategoryLearningProgressSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Progress and playback position for shared collections and podcasts'**
-  String get userSyncCategoryLearningProgressSubtitle;
-
   /// No description provided for @userSyncCategoryStudyTime.
   ///
   /// In en, this message translates to:
   /// **'Study time'**
   String get userSyncCategoryStudyTime;
 
-  /// No description provided for @userSyncCategoryStudyTimeSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Daily study time and word counts'**
-  String get userSyncCategoryStudyTimeSubtitle;
-
   /// No description provided for @userSyncContentFooter.
   ///
   /// In en, this message translates to:
-  /// **'Local collections and imported audio stay on this device. Turning an item off stops syncing it and keeps your data here; turning it back on merges it with the cloud.'**
+  /// **'Audio and saved sentences in local collections are not synced.'**
   String get userSyncContentFooter;
 
   /// No description provided for @userSyncStatusSection.

@@ -1,6 +1,7 @@
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
+import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/application/user_sync_service.dart';
 import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
@@ -37,6 +38,7 @@ void main() {
     bool signedIn = true,
     bool member = true,
     UserSyncSettings? stored,
+    UserSyncState syncState = const UserSyncState(),
   }) async {
     SharedPreferences.setMockInitialValues({
       if (stored != null) userSyncSettingsPreferenceKey: stored.encode(),
@@ -51,9 +53,7 @@ void main() {
         subscriptionEntitlementOverride(pro: member),
         remoteFeatureEnabledProvider(RemoteFeature.userSync)
             .overrideWithValue(true),
-        userSyncStateProvider.overrideWith(
-          (ref) => Stream.value(const UserSyncState()),
-        ),
+        userSyncStateProvider.overrideWith((ref) => Stream.value(syncState)),
       ],
     );
     addTearDown(container.dispose);
@@ -108,7 +108,7 @@ void main() {
     expect(find.text('同步状态'), findsOneWidget);
     expect(find.text('尚未同步'), findsOneWidget);
 
-    expect(find.text('社区共享合集、播客和网盘合集'), findsOneWidget);
+    expect(find.text('共享合集、播客和网盘合集'), findsOneWidget);
     await tester.tap(find.text('订阅的合集'));
     await tester.pumpAndSettle();
     final settings = container.read(userSyncSettingsProvider);
@@ -119,6 +119,30 @@ void main() {
           .getString(userSyncSettingsPreferenceKey)!,
     );
     expect(stored, settings);
+  });
+
+  testWidgets('待选择首次同步方式时显示尚未同步，同一行只提供启动同步', (tester) async {
+    await pumpScreen(
+      tester,
+      stored: const UserSyncSettings(isEnabled: true),
+      syncState: UserSyncState(
+        userId: 'user-a',
+        phase: SyncPhase.idle,
+        awaitingChoice: true,
+        // 待选择期间只读检查云端也会刷新成功时间，不能据此显示「上次同步」。
+        lastSuccess: DateTime.utc(2026, 12, 18, 15, 7),
+      ),
+    );
+    expect(find.text('尚未同步'), findsOneWidget);
+    expect(find.textContaining('上次同步'), findsNothing);
+    expect(find.text('立即同步'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, '尚未同步'),
+        matching: find.text('启动同步'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('会员到期时同步暂停并提示，保留用户的开启选择', (tester) async {

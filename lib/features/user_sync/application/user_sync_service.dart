@@ -133,6 +133,7 @@ class UserSyncService {
   /// 本轮收藏投影产生的调度提示，循环结束后应用；应用前以本机数据为准重新判断。
   final List<FavoriteScheduleChange> _favoriteScheduleHints = [];
   bool _favoritesReconciled = false;
+  bool _favoriteOutboxReconciled = false;
   final PodcastSubscriptionRepository? _podcasts;
   final Future<void> Function()? _refreshPodcasts;
   final CloudDriveSubscriptionRepository? _cloudDrives;
@@ -296,6 +297,7 @@ class UserSyncService {
         '同步会话建立 event=session_start generation=$generation firstSyncCompleted=${client.firstSyncCompleted} planned=${client.initialSyncPlanJson != null} enabled=$_enabled foreground=$_foreground',
       );
       _favoritesReconciled = false;
+      _favoriteOutboxReconciled = false;
       final api = _createRemote(userId);
       _remote = api;
       final registrations = <(SyncEntityHandler, _InitialEntityPlanner)>[
@@ -551,7 +553,10 @@ class UserSyncService {
   Future<void> setEnabled(bool enabled) async {
     if (_enabled == enabled || _disposed) return;
     _enabled = enabled;
-    if (enabled) _favoritesReconciled = false;
+    if (enabled) {
+      _favoritesReconciled = false;
+      _favoriteOutboxReconciled = false;
+    }
     _log('同步开关变化 event=sync_enabled_changed enabled=$enabled');
     await _applyRunState();
   }
@@ -636,10 +641,12 @@ class UserSyncService {
       await _queueAudioProgress();
       if (!_isCurrent(generation, userId) || !_shouldRun) return;
       _startPolling();
+      final client = await _repository.requireClient(scope);
+      if (!_isCurrent(generation, userId) || !_shouldRun) return;
+      await _reconcileFavoriteOutbox(client);
+      if (!_isCurrent(generation, userId) || !_shouldRun) return;
       if (manager.status.phase
           case SyncPhase.stopped || SyncPhase.authenticationRequired) {
-        final client = await _repository.requireClient(scope);
-        if (!_isCurrent(generation, userId) || !_shouldRun) return;
         await manager.start(
           scope,
           synchronizeLocal:
@@ -939,13 +946,7 @@ class UserSyncService {
         // 只对账计划中的实体；未纳入计划的类别（用户关闭或尚待补录）只写本机。
         final planned = InitialSyncPlan.decode(client.initialSyncPlanJson!)
             .entityTypes;
-        if (planned.containsAll({
-          favoriteSentenceEntityType,
-          favoriteWordEntityType,
-          favoriteSenseGroupEntityType,
-        })) {
-          await _favoriteOutbox?.reconcile(scope);
-        }
+        await _reconcileFavoriteOutbox(client);
         if (planned.contains(favoriteReviewEntityType)) {
           await _favoriteReviewSync?.reconcile(scope);
         }
@@ -1006,6 +1007,28 @@ class UserSyncService {
     } catch (error, stackTrace) {
       _report(error, stackTrace, generation, userId);
     }
+  }
+
+  /// 收藏出站对账须先于同步开启后的第一次 Pull：关闭同步期间的取消收藏没有入队，
+  /// 而 Pull 会按完整基线投影收藏，把回收站中的收藏恢复，之后的对账就看不到这次删除。
+  /// 对账入队后，投影跳过有待传操作的收藏，删除随下一次 Push 上传。
+  Future<void> _reconcileFavoriteOutbox(SyncClientState client) async {
+    final planJson = client.initialSyncPlanJson;
+    // 旧版本完成首次同步时未保存计划，计划在下一次同步循环中补建；届时由循环后的对账处理。
+    if (_favoriteOutboxReconciled ||
+        !client.firstSyncCompleted ||
+        planJson == null) {
+      return;
+    }
+    final planned = InitialSyncPlan.decode(planJson).entityTypes;
+    if (planned.containsAll({
+      favoriteSentenceEntityType,
+      favoriteWordEntityType,
+      favoriteSenseGroupEntityType,
+    })) {
+      await _favoriteOutbox?.reconcile(client.scope);
+    }
+    _favoriteOutboxReconciled = true;
   }
 
   static const _communityEntityType = 'collection_subscription';

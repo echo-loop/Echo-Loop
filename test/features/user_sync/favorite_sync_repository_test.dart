@@ -123,6 +123,24 @@ void main() {
     );
 
     test(
+      'an unchanged sentence projection does not rewrite the bookmark',
+      () async {
+        await insertCommunityAudio('local-audio', remoteId: remoteAudio);
+        await repository.projectRecord(liveSentence());
+        final before = await repository.bookmarkByMemorySubjectId(subject);
+        clock = clock.add(const Duration(hours: 1));
+
+        final projection = await repository.projectRecord(liveSentence());
+
+        // 每轮 Pull 都会投影完整基线，没变化的收藏不能写库或触发列表刷新。
+        expect(projection.outcome, FavoriteProjectionOutcome.unchanged);
+        expect(projection.scheduleChange, isNull);
+        final after = await repository.bookmarkByMemorySubjectId(subject);
+        expect(after!.updatedAt, before!.updatedAt);
+      },
+    );
+
+    test(
       'restoreLocal brings back a bookmark that is in the local recycle bin',
       () async {
         await insertCommunityAudio('local-audio', remoteId: remoteAudio);

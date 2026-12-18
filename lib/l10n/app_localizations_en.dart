@@ -2529,7 +2529,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get writeFeedback => 'Write Feedback';
 
   @override
-  String get rateUs => 'Rate Us';
+  String get rateOnAppStore => 'Rate on the App Store';
+
+  @override
+  String get rateOnGooglePlay => 'Rate on Google Play';
 
   @override
   String get joinCommunity => 'Join Community';
@@ -5497,7 +5500,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncMasterSwitchSubtitle =>
-      'Keep learning data in sync on devices signed in to this account';
+      'Sync data across devices signed in to the same account';
 
   @override
   String get userSyncMembersOnlySubtitle =>
@@ -5545,19 +5548,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userSyncCategoryLearningProgress => 'Learning progress';
 
   @override
-  String get userSyncCategoryLearningProgressSubtitle =>
-      'Progress and playback position for shared collections and podcasts';
-
-  @override
   String get userSyncCategoryStudyTime => 'Study time';
 
   @override
-  String get userSyncCategoryStudyTimeSubtitle =>
-      'Daily study time and word counts';
-
-  @override
   String get userSyncContentFooter =>
-      'Local collections and imported audio stay on this device. Turning an item off stops syncing it and keeps your data here; turning it back on merges it with the cloud.';
+      'Audio and saved sentences in local collections are not synced.';
 
   @override
   String get userSyncStatusSection => 'Status';
