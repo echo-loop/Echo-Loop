@@ -1020,29 +1020,32 @@ class AppDatabase extends _$AppDatabase {
             'new_words',
             'INTEGER NOT NULL DEFAULT 0',
           );
-          await customStatement('''
-            UPDATE daily_study_records
-            SET new_words = (
-              SELECT COUNT(*) FROM learned_word_forms
-              WHERE date(learned_word_forms.first_learned_at, 'unixepoch', 'localtime')
-                = date(daily_study_records.date, 'unixepoch', 'localtime')
-            )
-          ''');
-          await customStatement('''
-            INSERT INTO study_time_owner_records (
-              owner_id, date, stage, study_time_milliseconds,
-              input_time_milliseconds, output_time_milliseconds,
-              input_words, output_words, new_words
-            )
-            SELECT 'local', date, '', 0, 0, 0,
-              input_words, output_words, new_words
-            FROM daily_study_records
-            WHERE input_words > 0 OR output_words > 0 OR new_words > 0
-            ON CONFLICT(date, stage, owner_id) DO UPDATE SET
-              input_words = study_time_owner_records.input_words + excluded.input_words,
-              output_words = study_time_owner_records.output_words + excluded.output_words,
-              new_words = study_time_owner_records.new_words + excluded.new_words
-          ''');
+          // 每日统计表不存在时（仅含部分表的历史快照）没有可迁移的词数，与 v73→v74 的守卫保持一致。
+          if (await _tableExists('daily_study_records')) {
+            await customStatement('''
+              UPDATE daily_study_records
+              SET new_words = (
+                SELECT COUNT(*) FROM learned_word_forms
+                WHERE date(learned_word_forms.first_learned_at, 'unixepoch', 'localtime')
+                  = date(daily_study_records.date, 'unixepoch', 'localtime')
+              )
+            ''');
+            await customStatement('''
+              INSERT INTO study_time_owner_records (
+                owner_id, date, stage, study_time_milliseconds,
+                input_time_milliseconds, output_time_milliseconds,
+                input_words, output_words, new_words
+              )
+              SELECT 'local', date, '', 0, 0, 0,
+                input_words, output_words, new_words
+              FROM daily_study_records
+              WHERE input_words > 0 OR output_words > 0 OR new_words > 0
+              ON CONFLICT(date, stage, owner_id) DO UPDATE SET
+                input_words = study_time_owner_records.input_words + excluded.input_words,
+                output_words = study_time_owner_records.output_words + excluded.output_words,
+                new_words = study_time_owner_records.new_words + excluded.new_words
+            ''');
+          }
         }
         // v76→v77：修复已记录为 v73+、但实际缺少网盘订阅列的数据库。
         if (from < 77) {

@@ -201,7 +201,6 @@ void main() {
             builder: (context) => StepCompleteDialog(
               onResult: (_) {},
               title: 'Listening sentence by sentence Complete',
-              nextStepName: 'Listen & Repeat',
             ),
           ),
         ),

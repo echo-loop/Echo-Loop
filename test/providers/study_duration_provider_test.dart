@@ -11,6 +11,7 @@ void main() {
         studyTimeMilliseconds: total * 1000,
         inputWords: 0,
         outputWords: 0,
+        newWords: 0,
         inputTimeSeconds: 0,
         inputTimeMilliseconds: input * 1000,
         outputTimeSeconds: 0,

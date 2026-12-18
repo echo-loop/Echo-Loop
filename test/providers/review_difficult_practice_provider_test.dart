@@ -704,6 +704,8 @@ void main() {
       );
 
       await notifier.startPlaying();
+      // 学习时长按真实耗时落库，零耗时会话不落库；等待一段真实时间，保证会话有可记录的时长。
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       await notifier.disposePlayer();
 
       expect(statistics.sentencePlaybacks, hasLength(1));

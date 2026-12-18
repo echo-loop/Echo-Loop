@@ -110,7 +110,10 @@ void main() {
     db = open();
     addTearDown(db.close);
     expect(await snapshot(db), before);
-    final owners = await db.studyStatisticsDao.ownerRowsOf('local');
+    // 11-30 有时长；12-01 只有词数，升级时会生成一条零时长的拥有者行，这里只核对时长行。
+    final owners = (await db.studyStatisticsDao.ownerRowsOf('local')).where(
+      (row) => row.date == DateTime(2026, 11, 30),
+    );
     expect(
       {
         for (final row in owners)
