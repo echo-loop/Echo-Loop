@@ -218,6 +218,12 @@ abstract class AppLocalizations {
   /// **'Plus plan'**
   String get aiQuotaPlusPlan;
 
+  /// No description provided for @aiQuotaFreePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Free plan'**
+  String get aiQuotaFreePlan;
+
   /// No description provided for @aiQuotaPlanUnknown.
   ///
   /// In en, this message translates to:
@@ -229,12 +235,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next reset'**
   String get aiQuotaNextReset;
-
-  /// No description provided for @aiQuotaViewUsage.
-  ///
-  /// In en, this message translates to:
-  /// **'View usage'**
-  String get aiQuotaViewUsage;
 
   /// No description provided for @aiQuotaFreePlanLimitMessage.
   ///
@@ -8822,120 +8822,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t load your profile. Tap to retry.'**
   String get profileLoadFailed;
 
-  /// No description provided for @usageTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Usage & limits'**
-  String get usageTitle;
-
-  /// No description provided for @usageEntryTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'AI usage'**
-  String get usageEntryTitle;
-
-  /// No description provided for @usagePlanFree.
-  ///
-  /// In en, this message translates to:
-  /// **'Free plan'**
-  String get usagePlanFree;
-
-  /// No description provided for @usagePlusDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.'**
-  String get usagePlusDescription;
-
-  /// No description provided for @usageMonthlyQuota.
-  ///
-  /// In en, this message translates to:
-  /// **'{month} quota'**
-  String usageMonthlyQuota(String month);
-
-  /// No description provided for @usageResetsOn.
-  ///
-  /// In en, this message translates to:
-  /// **'Resets {date}'**
-  String usageResetsOn(String date);
-
-  /// No description provided for @usagePercentLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{percent}%'**
-  String usagePercentLabel(String percent);
-
-  /// No description provided for @usageUnlimited.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlimited'**
-  String get usageUnlimited;
-
-  /// No description provided for @usageCreditsUsedOfTotal.
-  ///
-  /// In en, this message translates to:
-  /// **'Used: {used} / {total}'**
-  String usageCreditsUsedOfTotal(String used, String total);
-
-  /// No description provided for @usageCreditsUsed.
-  ///
-  /// In en, this message translates to:
-  /// **'Used: {used}'**
-  String usageCreditsUsed(String used);
-
-  /// No description provided for @usageLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t load usage. Tap to retry.'**
-  String get usageLoadFailed;
-
-  /// No description provided for @usageFeatureDictionary.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Lookup'**
-  String get usageFeatureDictionary;
-
-  /// No description provided for @usageFeatureTranslate.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Translation'**
-  String get usageFeatureTranslate;
-
-  /// No description provided for @usageFeatureAnalyze.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Analysis'**
-  String get usageFeatureAnalyze;
-
-  /// No description provided for @usageFeatureSenseGroups.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Chunking'**
-  String get usageFeatureSenseGroups;
-
-  /// No description provided for @usageFeatureTranscription.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Transcription'**
-  String get usageFeatureTranscription;
-
-  /// No description provided for @usageFeatureChat.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Chat'**
-  String get usageFeatureChat;
-
-  /// No description provided for @usageFeatureRetellReview.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Retell Review'**
-  String get usageFeatureRetellReview;
-
-  /// No description provided for @usageFeatureTts.
-  ///
-  /// In en, this message translates to:
-  /// **'AI Text-to-Speech'**
-  String get usageFeatureTts;
-
   /// No description provided for @autoShowDailyShareToggle.
   ///
   /// In en, this message translates to:
@@ -9601,30 +9487,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cloud recognition'**
   String get aiQuotaFeatureListenRepeat;
-
-  /// No description provided for @usageFeatureListenRepeat.
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud recognition'**
-  String get usageFeatureListenRepeat;
-
-  /// No description provided for @usageCurrentDay.
-  ///
-  /// In en, this message translates to:
-  /// **'Today'**
-  String get usageCurrentDay;
-
-  /// No description provided for @usageCurrentWeek.
-  ///
-  /// In en, this message translates to:
-  /// **'Current Week'**
-  String get usageCurrentWeek;
-
-  /// No description provided for @usageCurrentMonth.
-  ///
-  /// In en, this message translates to:
-  /// **'Current Month'**
-  String get usageCurrentMonth;
 
   /// No description provided for @userSyncTitle.
   ///

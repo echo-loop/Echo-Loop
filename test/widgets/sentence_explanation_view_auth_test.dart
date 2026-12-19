@@ -16,9 +16,6 @@ import 'package:echo_loop/database/daos/saved_sense_group_dao.dart';
 import 'package:echo_loop/database/daos/saved_word_dao.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
-import 'package:echo_loop/features/account_usage/domain/account_usage.dart';
-import 'package:echo_loop/features/account_usage/providers/account_usage_provider.dart';
-import 'package:echo_loop/features/account_usage/screens/account_usage_screen.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
@@ -381,10 +378,6 @@ void main() {
           builder: (context, state) => const Scaffold(body: Text('Login page')),
         ),
         GoRoute(
-          path: AppRoutes.accountUsage,
-          builder: (context, state) => const AccountUsageScreen(),
-        ),
-        GoRoute(
           path: AppRoutes.paywall,
           builder: (context, state) =>
               const Scaffold(body: Text('Paywall page')),
@@ -587,14 +580,8 @@ void main() {
     expect(find.text('Sign In'), findsOneWidget);
   });
 
-  for (final (button, openUsage) in [
-    ('Translation', false),
-    ('Analysis', false),
-    ('Translation', true),
-  ]) {
-    testWidgets('$button 超出额度后打开${openUsage ? '账户用量页' : '订阅页'}', (
-      tester,
-    ) async {
+  for (final button in ['Translation', 'Analysis']) {
+    testWidgets('$button 超出额度后可打开订阅页', (tester) async {
       final cacheDao = _MockCacheDao();
       final savedSenseGroupDao = _MockSavedSenseGroupDao();
       when(() => cacheDao.getByHash(any(), any()))
@@ -612,11 +599,6 @@ void main() {
         savedSenseGroupDao: savedSenseGroupDao,
         aiNotifier: aiNotifier,
         signedIn: true,
-        extraOverrides: [
-          accountUsageProvider.overrideWith(
-            (ref) async => const AccountUsage(plan: 'free', periods: []),
-          ),
-        ],
       );
 
       final buttonKey = button == 'Translation' ? 'translation' : 'analysis';
@@ -632,16 +614,6 @@ void main() {
       expect(find.text('Got it'), findsOneWidget);
       expect(find.text('Upgrade Now'), findsOneWidget);
       expect(find.text('Paywall page'), findsNothing);
-
-      if (openUsage) {
-        await tester.tap(find.text('View usage'));
-        await tester.pumpAndSettle();
-
-        expect(find.byType(AlertDialog), findsNothing);
-        expect(find.byType(AccountUsageScreen), findsOneWidget);
-        expect(find.text('Usage & limits'), findsOneWidget);
-        return;
-      }
 
       await tester.tap(find.text('Upgrade Now'));
       await tester.pump();

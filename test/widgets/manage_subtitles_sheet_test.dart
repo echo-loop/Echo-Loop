@@ -435,24 +435,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Upgrade Now'), findsOneWidget);
-        final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
-        final usageButton = find.widgetWithText(TextButton, 'View usage');
-        expect(
-          find.descendant(
-            of: find.byWidget(dialog.title!),
-            matching: usageButton,
-          ),
-          findsOneWidget,
-        );
-        final usageRight = tester.getTopRight(find.text('View usage')).dx;
-        final upgradeRight = tester
-            .getTopRight(find.widgetWithText(FilledButton, 'Upgrade Now'))
-            .dx;
-        final contentRight = tester
-            .getTopRight(find.byWidget(dialog.content!))
-            .dx;
-        expect(usageRight, closeTo(upgradeRight, 0.5));
-        expect(usageRight, closeTo(contentRight, 0.5));
+        expect(find.text('View usage'), findsNothing);
         await tester.tap(find.text('Got it'));
         await tester.pumpAndSettle();
 
@@ -473,7 +456,7 @@ void main() {
           find.text('You can use AI again after your credits reset.'),
           findsOneWidget,
         );
-        expect(find.text('View usage'), findsOneWidget);
+        expect(find.text('View usage'), findsNothing);
         expect(find.text('Upgrade Now'), findsNothing);
         await tester.tap(find.text('Got it'));
         await tester.pumpAndSettle();
@@ -492,7 +475,7 @@ void main() {
 
         expect(find.text('Plus plan'), findsOneWidget);
         expect(find.text('Next reset'), findsNothing);
-        expect(find.text('View usage'), findsOneWidget);
+        expect(find.text('View usage'), findsNothing);
         expect(find.text('Upgrade Now'), findsNothing);
         expect(find.widgetWithText(FilledButton, 'Got it'), findsOneWidget);
       });

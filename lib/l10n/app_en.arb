@@ -20,9 +20,9 @@
   "aiQuotaExceededMessage": "Upgrade to continue using this AI feature.",
   "aiQuotaCurrentPlan": "Current plan",
   "aiQuotaPlusPlan": "Plus plan",
+  "aiQuotaFreePlan": "Free plan",
   "aiQuotaPlanUnknown": "Plan unconfirmed",
   "aiQuotaNextReset": "Next reset",
-  "aiQuotaViewUsage": "View usage",
   "aiQuotaFreePlanLimitMessage": "Upgrade to Plus for more AI credits.",
   "aiQuotaWaitForResetMessage": "You can use AI again after your credits reset.",
   "aiQuotaPaidMessage": "Please try again later.",
@@ -2257,51 +2257,6 @@
   "profileSaveFailed": "Couldn't save your profile. Please try again.",
   "profileImageUnsupported": "This image can't be used. Try a JPEG, PNG or WebP photo.",
   "profileLoadFailed": "Couldn't load your profile. Tap to retry.",
-  "usageTitle": "Usage & limits",
-  "usageEntryTitle": "AI usage",
-  "usagePlanFree": "Free plan",
-  "usagePlusDescription": "Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.",
-  "usageMonthlyQuota": "{month} quota",
-  "@usageMonthlyQuota": {
-    "placeholders": {
-      "month": {"type": "String"}
-    }
-  },
-  "usageResetsOn": "Resets {date}",
-  "@usageResetsOn": {
-    "placeholders": {
-      "date": {"type": "String"}
-    }
-  },
-  "usagePercentLabel": "{percent}%",
-  "@usagePercentLabel": {
-    "placeholders": {
-      "percent": {"type": "String"}
-    }
-  },
-  "usageUnlimited": "Unlimited",
-  "usageCreditsUsedOfTotal": "Used: {used} / {total}",
-  "@usageCreditsUsedOfTotal": {
-    "placeholders": {
-      "used": {"type": "String"},
-      "total": {"type": "String"}
-    }
-  },
-  "usageCreditsUsed": "Used: {used}",
-  "@usageCreditsUsed": {
-    "placeholders": {
-      "used": {"type": "String"}
-    }
-  },
-  "usageLoadFailed": "Couldn't load usage. Tap to retry.",
-  "usageFeatureDictionary": "AI Lookup",
-  "usageFeatureTranslate": "AI Translation",
-  "usageFeatureAnalyze": "AI Analysis",
-  "usageFeatureSenseGroups": "AI Chunking",
-  "usageFeatureTranscription": "AI Transcription",
-  "usageFeatureChat": "AI Chat",
-  "usageFeatureRetellReview": "AI Retell Review",
-  "usageFeatureTts": "AI Text-to-Speech",
   "autoShowDailyShareToggle": "Auto-show Today’s Moment",
   "autoShowDailyShareSubtitle": "Automatically show your card when returning to Study after reaching your daily goal",
   "shareCardTitle": "Today’s Moment",
@@ -2480,10 +2435,6 @@
   "listenAndRepeatSignInRequiredTitle": "Sign in to use cloud recognition",
   "listenAndRepeatSignInRequiredMessage": "Shadowing and retelling scores use cloud recognition. Sign in to get your score.",
   "aiQuotaFeatureListenRepeat": "Cloud recognition",
-  "usageFeatureListenRepeat": "Cloud recognition",
-  "usageCurrentDay": "Today",
-  "usageCurrentWeek": "Current Week",
-  "usageCurrentMonth": "Current Month",
   "userSyncTitle": "Enable sync",
   "userSyncDeferredSetupHint": "Continue later from Settings.",
   "userSyncStartFromSettings": "Start sync",

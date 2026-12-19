@@ -73,13 +73,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiQuotaPlusPlan => 'Plus plan';
 
   @override
+  String get aiQuotaFreePlan => 'Free plan';
+
+  @override
   String get aiQuotaPlanUnknown => 'Plan unconfirmed';
 
   @override
   String get aiQuotaNextReset => 'Next reset';
-
-  @override
-  String get aiQuotaViewUsage => 'View usage';
 
   @override
   String get aiQuotaFreePlanLimitMessage =>
@@ -4963,74 +4963,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileLoadFailed => 'Couldn\'t load your profile. Tap to retry.';
 
   @override
-  String get usageTitle => 'Usage & limits';
-
-  @override
-  String get usageEntryTitle => 'AI usage';
-
-  @override
-  String get usagePlanFree => 'Free plan';
-
-  @override
-  String get usagePlusDescription =>
-      'Enjoy all Plus features without worrying about usage limits during normal learning. Fair use safeguards are in place to prevent abuse and ensure a reliable experience for everyone.';
-
-  @override
-  String usageMonthlyQuota(String month) {
-    return '$month quota';
-  }
-
-  @override
-  String usageResetsOn(String date) {
-    return 'Resets $date';
-  }
-
-  @override
-  String usagePercentLabel(String percent) {
-    return '$percent%';
-  }
-
-  @override
-  String get usageUnlimited => 'Unlimited';
-
-  @override
-  String usageCreditsUsedOfTotal(String used, String total) {
-    return 'Used: $used / $total';
-  }
-
-  @override
-  String usageCreditsUsed(String used) {
-    return 'Used: $used';
-  }
-
-  @override
-  String get usageLoadFailed => 'Couldn\'t load usage. Tap to retry.';
-
-  @override
-  String get usageFeatureDictionary => 'AI Lookup';
-
-  @override
-  String get usageFeatureTranslate => 'AI Translation';
-
-  @override
-  String get usageFeatureAnalyze => 'AI Analysis';
-
-  @override
-  String get usageFeatureSenseGroups => 'AI Chunking';
-
-  @override
-  String get usageFeatureTranscription => 'AI Transcription';
-
-  @override
-  String get usageFeatureChat => 'AI Chat';
-
-  @override
-  String get usageFeatureRetellReview => 'AI Retell Review';
-
-  @override
-  String get usageFeatureTts => 'AI Text-to-Speech';
-
-  @override
   String get autoShowDailyShareToggle => 'Auto-show Today’s Moment';
 
   @override
@@ -5417,18 +5349,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiQuotaFeatureListenRepeat => 'Cloud recognition';
-
-  @override
-  String get usageFeatureListenRepeat => 'Cloud recognition';
-
-  @override
-  String get usageCurrentDay => 'Today';
-
-  @override
-  String get usageCurrentWeek => 'Current Week';
-
-  @override
-  String get usageCurrentMonth => 'Current Month';
 
   @override
   String get userSyncTitle => 'Enable sync';

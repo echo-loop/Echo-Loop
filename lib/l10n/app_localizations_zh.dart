@@ -70,13 +70,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiQuotaPlusPlan => 'Plus 会员';
 
   @override
+  String get aiQuotaFreePlan => '免费版';
+
+  @override
   String get aiQuotaPlanUnknown => '套餐未确认';
 
   @override
   String get aiQuotaNextReset => '下次重置';
-
-  @override
-  String get aiQuotaViewUsage => '查看用量';
 
   @override
   String get aiQuotaFreePlanLimitMessage => '升级 Plus 会员可获得更多 AI 积分。';
@@ -4711,74 +4711,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileLoadFailed => '资料加载失败，点击重试';
 
   @override
-  String get usageTitle => '用量与额度';
-
-  @override
-  String get usageEntryTitle => 'AI 用量';
-
-  @override
-  String get usagePlanFree => '免费版';
-
-  @override
-  String get usagePlusDescription =>
-      'Plus 会员可畅享 Echo Loop 各项功能，日常学习无需担心用量限制。为保障所有用户的使用体验，系统仅会对异常使用及滥用行为进行必要限制。';
-
-  @override
-  String usageMonthlyQuota(String month) {
-    return '$month额度';
-  }
-
-  @override
-  String usageResetsOn(String date) {
-    return '$date 重置';
-  }
-
-  @override
-  String usagePercentLabel(String percent) {
-    return '$percent%';
-  }
-
-  @override
-  String get usageUnlimited => '不限量';
-
-  @override
-  String usageCreditsUsedOfTotal(String used, String total) {
-    return '已用 $used / $total';
-  }
-
-  @override
-  String usageCreditsUsed(String used) {
-    return '已用 $used';
-  }
-
-  @override
-  String get usageLoadFailed => '用量加载失败，点击重试';
-
-  @override
-  String get usageFeatureDictionary => 'AI 查词';
-
-  @override
-  String get usageFeatureTranslate => 'AI 翻译';
-
-  @override
-  String get usageFeatureAnalyze => 'AI 解析';
-
-  @override
-  String get usageFeatureSenseGroups => 'AI 意群划分';
-
-  @override
-  String get usageFeatureTranscription => 'AI 转写';
-
-  @override
-  String get usageFeatureChat => 'AI 对话';
-
-  @override
-  String get usageFeatureRetellReview => 'AI 复述点评';
-
-  @override
-  String get usageFeatureTts => 'AI 语音朗读';
-
-  @override
   String get autoShowDailyShareToggle => '自动显示今日一刻';
 
   @override
@@ -5140,18 +5072,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiQuotaFeatureListenRepeat => '云端识别';
-
-  @override
-  String get usageFeatureListenRepeat => '云端识别';
-
-  @override
-  String get usageCurrentDay => '今天';
-
-  @override
-  String get usageCurrentWeek => '本周';
-
-  @override
-  String get usageCurrentMonth => '本月';
 
   @override
   String get userSyncTitle => '开启同步';

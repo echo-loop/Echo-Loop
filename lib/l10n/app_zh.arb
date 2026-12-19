@@ -20,9 +20,9 @@
   "aiQuotaExceededMessage": "升级会员即可继续使用此 AI 功能。",
   "aiQuotaCurrentPlan": "当前套餐",
   "aiQuotaPlusPlan": "Plus 会员",
+  "aiQuotaFreePlan": "免费版",
   "aiQuotaPlanUnknown": "套餐未确认",
   "aiQuotaNextReset": "下次重置",
-  "aiQuotaViewUsage": "查看用量",
   "aiQuotaFreePlanLimitMessage": "升级 Plus 会员可获得更多 AI 积分。",
   "aiQuotaWaitForResetMessage": "积分重置后可继续使用 AI 功能。",
   "aiQuotaPaidMessage": "请稍后再试。",
@@ -1922,51 +1922,6 @@
   "profileSaveFailed": "保存失败，请稍后重试",
   "profileImageUnsupported": "无法使用这张图片，请换一张 JPEG、PNG 或 WebP 格式的照片",
   "profileLoadFailed": "资料加载失败，点击重试",
-  "usageTitle": "用量与额度",
-  "usageEntryTitle": "AI 用量",
-  "usagePlanFree": "免费版",
-  "usagePlusDescription": "Plus 会员可畅享 Echo Loop 各项功能，日常学习无需担心用量限制。为保障所有用户的使用体验，系统仅会对异常使用及滥用行为进行必要限制。",
-  "usageMonthlyQuota": "{month}额度",
-  "@usageMonthlyQuota": {
-    "placeholders": {
-      "month": {"type": "String"}
-    }
-  },
-  "usageResetsOn": "{date} 重置",
-  "@usageResetsOn": {
-    "placeholders": {
-      "date": {"type": "String"}
-    }
-  },
-  "usagePercentLabel": "{percent}%",
-  "@usagePercentLabel": {
-    "placeholders": {
-      "percent": {"type": "String"}
-    }
-  },
-  "usageUnlimited": "不限量",
-  "usageCreditsUsedOfTotal": "已用 {used} / {total}",
-  "@usageCreditsUsedOfTotal": {
-    "placeholders": {
-      "used": {"type": "String"},
-      "total": {"type": "String"}
-    }
-  },
-  "usageCreditsUsed": "已用 {used}",
-  "@usageCreditsUsed": {
-    "placeholders": {
-      "used": {"type": "String"}
-    }
-  },
-  "usageLoadFailed": "用量加载失败，点击重试",
-  "usageFeatureDictionary": "AI 查词",
-  "usageFeatureTranslate": "AI 翻译",
-  "usageFeatureAnalyze": "AI 解析",
-  "usageFeatureSenseGroups": "AI 意群划分",
-  "usageFeatureTranscription": "AI 转写",
-  "usageFeatureChat": "AI 对话",
-  "usageFeatureRetellReview": "AI 复述点评",
-  "usageFeatureTts": "AI 语音朗读",
   "autoShowDailyShareToggle": "自动显示今日一刻",
   "autoShowDailyShareSubtitle": "完成每日目标后，返回学习页时自动展示卡片",
   "shareCardTitle": "今日一刻",
@@ -2078,10 +2033,6 @@
   "listenAndRepeatSignInRequiredTitle": "登录后使用云端识别",
   "listenAndRepeatSignInRequiredMessage": "跟读和复述评分使用云端识别，登录后即可获得评分。",
   "aiQuotaFeatureListenRepeat": "云端识别",
-  "usageFeatureListenRepeat": "云端识别",
-  "usageCurrentDay": "今天",
-  "usageCurrentWeek": "本周",
-  "usageCurrentMonth": "本月",
   "userSyncTitle": "开启同步",
   "userSyncDeferredSetupHint": "稍后可在设置中继续。",
   "userSyncStartFromSettings": "启动同步",

@@ -3,10 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../../../router/app_router.dart';
 import '../../../services/app_logger.dart';
 import '../../../theme/app_theme.dart';
 import '../models/ai_quota_rejection.dart';
@@ -58,7 +56,7 @@ Future<void> showAiQuotaExceededDialog({
             : EntitlementStatus.free
       : ref.read(subscriptionControllerProvider).status;
   final planName = switch (planStatus) {
-    EntitlementStatus.free => l10n.usagePlanFree,
+    EntitlementStatus.free => l10n.aiQuotaFreePlan,
     EntitlementStatus.premium => l10n.aiQuotaPlusPlan,
     EntitlementStatus.unknown => l10n.aiQuotaPlanUnknown,
   };
@@ -94,33 +92,9 @@ Future<void> showAiQuotaExceededDialog({
           horizontal: AppSpacing.l,
           vertical: AppSpacing.m,
         ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                aiQuotaTitleFor(l10n, feature, quotaReason),
-                style: theme.textTheme.titleLarge,
-              ),
-            ),
-            if (userId != null) ...[
-              const SizedBox(width: AppSpacing.s),
-              Flexible(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      alignment: AlignmentDirectional.centerEnd,
-                      padding: const EdgeInsetsDirectional.only(
-                        start: AppSpacing.s,
-                      ),
-                    ),
-                    onPressed: () => Navigator.of(dialogContext).pop('usage'),
-                    child: Text(l10n.aiQuotaViewUsage),
-                  ),
-                ),
-              ),
-            ],
-          ],
+        title: Text(
+          aiQuotaTitleFor(l10n, feature, quotaReason),
+          style: theme.textTheme.titleLarge,
         ),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,8 +151,6 @@ Future<void> showAiQuotaExceededDialog({
   switch (result) {
     case 'subscribe':
       await openPaywall(context, ref);
-    case 'usage':
-      await context.push(AppRoutes.accountUsage);
   }
 }
 
