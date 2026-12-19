@@ -1072,6 +1072,7 @@ void main() {
     expect(find.text('Priority Support'), findsOneWidget);
     expect(find.text('AI Sentence Chunking'), findsOneWidget);
     expect(find.text('AI Subtitle Generation'), findsOneWidget);
+    expect(find.text('Multi-device sync'), findsOneWidget);
     expect(find.text('Real-Time Speech Recognition'), findsOneWidget);
     expect(find.text('AI Shadowing Assessment'), findsOneWidget);
     expect(find.byKey(const ValueKey('paywall_header_logo')), findsNothing);
@@ -1117,6 +1118,11 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.text('AI Subtitle Generation')).dy <
+          tester.getTopLeft(find.text('Multi-device sync')).dy,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(find.text('Multi-device sync')).dy <
           tester.getTopLeft(find.text('Priority Support')).dy,
       isTrue,
     );
@@ -1172,6 +1178,7 @@ void main() {
     expect(find.text('AI 助手对话'), findsOneWidget);
     expect(find.text('AI 句子解析'), findsOneWidget);
     expect(find.text('AI 字幕生成'), findsOneWidget);
+    expect(find.text('多端同步'), findsOneWidget);
     expect(find.text('优先客户支持'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('AI 跟读评估')).dy <
@@ -1185,6 +1192,11 @@ void main() {
     );
     expect(
       tester.getTopLeft(find.text('AI 字幕生成')).dy <
+          tester.getTopLeft(find.text('多端同步')).dy,
+      isTrue,
+    );
+    expect(
+      tester.getTopLeft(find.text('多端同步')).dy <
           tester.getTopLeft(find.text('优先客户支持')).dy,
       isTrue,
     );

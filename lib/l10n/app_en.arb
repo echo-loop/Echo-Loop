@@ -52,6 +52,7 @@
   "premiumBenefitTranscription": "AI Subtitle Generation",
   "premiumBenefitAiAssistant": "AI Chat Assistant",
   "premiumBenefitPrioritySupport": "Priority Support",
+  "premiumBenefitMultiDeviceSync": "Multi-device sync",
   "premiumBenefitSenseGroups": "AI Sentence Chunking",
   "premiumBenefitRetellReview": "AI Retelling Assessment",
   "premiumBenefitRealtimeSpeechRecognition": "Real-Time Speech Recognition",

@@ -152,6 +152,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumBenefitPrioritySupport => '优先客户支持';
 
   @override
+  String get premiumBenefitMultiDeviceSync => '多端同步';
+
+  @override
   String get premiumBenefitSenseGroups => 'AI 句子意群拆分';
 
   @override

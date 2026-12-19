@@ -374,6 +374,12 @@ abstract class AppLocalizations {
   /// **'Priority Support'**
   String get premiumBenefitPrioritySupport;
 
+  /// No description provided for @premiumBenefitMultiDeviceSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-device sync'**
+  String get premiumBenefitMultiDeviceSync;
+
   /// No description provided for @premiumBenefitSenseGroups.
   ///
   /// In en, this message translates to:

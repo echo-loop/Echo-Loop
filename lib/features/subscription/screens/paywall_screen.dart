@@ -972,6 +972,7 @@ class _BenefitCard extends StatelessWidget {
       l10n.premiumBenefitSenseGroups,
       l10n.premiumBenefitAiAssistant,
       l10n.premiumBenefitTranscription,
+      l10n.premiumBenefitMultiDeviceSync,
       l10n.premiumBenefitPrioritySupport,
     ];
     final theme = Theme.of(context);

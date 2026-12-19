@@ -162,6 +162,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumBenefitPrioritySupport => 'Priority Support';
 
   @override
+  String get premiumBenefitMultiDeviceSync => 'Multi-device sync';
+
+  @override
   String get premiumBenefitSenseGroups => 'AI Sentence Chunking';
 
   @override
