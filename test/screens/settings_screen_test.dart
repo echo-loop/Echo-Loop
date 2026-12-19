@@ -180,8 +180,8 @@ void main() {
         expect(findSvgAsset('assets/icon/china_flag.svg'), findsNothing);
       });
 
-      testWidgets('同步启用时开发者选项显示同步数据行，未启用时隐藏', (tester) async {
-        const syncTitle = 'Sync data';
+      testWidgets('开发者选项移除同步数据，仅同步启用时显示重置同步状态', (tester) async {
+        const resetTitle = 'Reset sync state';
         await tester.pumpWidget(
           createTestScreen(
             const SettingsScreen(),
@@ -197,7 +197,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.text('Time Machine'), 200);
-        expect(find.text(syncTitle), findsOneWidget);
+        expect(find.text('Sync data'), findsNothing);
+        expect(find.text(resetTitle), findsOneWidget);
 
         await tester.pumpWidget(
           createTestScreen(
@@ -213,7 +214,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text(syncTitle), findsNothing);
+        expect(find.text('Sync data'), findsNothing);
+        expect(find.text(resetTitle), findsNothing);
       });
 
       testWidgets('数据分组显示多端同步入口及其开启状态', (tester) async {

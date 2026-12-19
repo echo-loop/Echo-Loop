@@ -760,8 +760,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             }
           },
         ),
-        // 同步数据（调试用）：同步未启用（未登录或功能关闭）时隐藏。
-        if (syncAvailable) UserSyncTile(leading: _emojiIcon('🔄')),
         if (syncAvailable)
           ListTile(
             leading: _emojiIcon('♻️'),

@@ -2083,7 +2083,6 @@
   "usageCurrentWeek": "本周",
   "usageCurrentMonth": "本月",
   "userSyncTitle": "开启同步",
-  "userSyncDataTitle": "同步数据",
   "userSyncDeferredSetupHint": "稍后可在设置中继续。",
   "userSyncStartFromSettings": "启动同步",
   "userSyncResetStateTitle": "重置同步状态",

@@ -13,10 +13,11 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/data/sync_api_client.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_entry.dart';
 import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'sync_test_tile.dart';
 
 /// 社区合集 UUID 生成：`collection(3)` → `00000000-0000-4000-8000-000000000003`。
 String collection(int index) =>
@@ -192,7 +193,7 @@ class SyncDevice {
       children: [
         Text('设备 $name'),
         const UserSyncPromptListener(),
-        const UserSyncTile(leading: Icon(Icons.sync)),
+        const SyncTestTile(),
         Expanded(
           child: ValueListenableBuilder(
             valueListenable: visibleCollections,

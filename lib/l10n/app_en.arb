@@ -2485,7 +2485,6 @@
   "usageCurrentWeek": "Current Week",
   "usageCurrentMonth": "Current Month",
   "userSyncTitle": "Enable sync",
-  "userSyncDataTitle": "Sync data",
   "userSyncDeferredSetupHint": "Continue later from Settings.",
   "userSyncStartFromSettings": "Start sync",
   "userSyncResetStateTitle": "Reset sync state",

@@ -5434,9 +5434,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get userSyncTitle => 'Enable sync';
 
   @override
-  String get userSyncDataTitle => 'Sync data';
-
-  @override
   String get userSyncDeferredSetupHint => 'Continue later from Settings.';
 
   @override

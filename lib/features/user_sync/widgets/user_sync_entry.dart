@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/common/svg_action_icon.dart';
 import '../../auth/sign_in_required_dialog.dart';
@@ -80,27 +79,6 @@ class _UserSyncSpinningIconState extends State<UserSyncSpinningIcon>
   @override
   Widget build(BuildContext context) {
     return RotationTransition(turns: _controller, child: widget.child);
-  }
-}
-
-/// 设置页「开发者选项」中的同步数据行。同步未启用时由调用方隐藏；同步进行中图标旋转并禁用。
-class UserSyncTile extends ConsumerWidget {
-  const UserSyncTile({super.key, required this.leading});
-
-  /// 行首图标，由所在列表提供，以保持与同组其它行一致的图标样式。
-  final Widget leading;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final syncing =
-        ref.watch(userSyncStateProvider).value?.phase == SyncPhase.syncing;
-    return ListTile(
-      leading: UserSyncSpinningIcon(spinning: syncing, child: leading),
-      title: Text(l10n.userSyncDataTitle),
-      enabled: !syncing,
-      onTap: () => triggerUserSyncEntry(context, ref),
-    );
   }
 }
 

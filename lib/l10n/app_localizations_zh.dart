@@ -5157,9 +5157,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncTitle => '开启同步';
 
   @override
-  String get userSyncDataTitle => '同步数据';
-
-  @override
   String get userSyncDeferredSetupHint => '稍后可在设置中继续。';
 
   @override

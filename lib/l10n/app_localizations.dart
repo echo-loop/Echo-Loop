@@ -9632,12 +9632,6 @@ abstract class AppLocalizations {
   /// **'Enable sync'**
   String get userSyncTitle;
 
-  /// No description provided for @userSyncDataTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Sync data'**
-  String get userSyncDataTitle;
-
   /// No description provided for @userSyncDeferredSetupHint.
   ///
   /// In en, this message translates to:

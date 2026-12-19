@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'support/sync_test_tile.dart';
+
 class _Service extends Mock implements UserSyncService {}
 
 void main() {
@@ -44,11 +46,7 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(
-              body: ListView(
-                children: [UserSyncTile(leading: Icon(Icons.sync))],
-              ),
-            ),
+            home: Scaffold(body: ListView(children: [SyncTestTile()])),
           ),
         ),
       );
@@ -99,11 +97,7 @@ void main() {
             locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(
-              body: ListView(
-                children: [UserSyncTile(leading: Icon(Icons.sync))],
-              ),
-            ),
+            home: Scaffold(body: ListView(children: [SyncTestTile()])),
           ),
         ),
       );

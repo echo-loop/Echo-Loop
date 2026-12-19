@@ -10,7 +10,6 @@ import 'package:echo_loop/features/user_sync/application/user_sync_service.dart'
 import 'package:echo_loop/features/user_sync/application/sync_manager.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
-import 'package:echo_loop/features/user_sync/widgets/user_sync_entry.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../integration_test/helpers/app_interaction_simulator.dart';
 import 'memory_sync_server.dart';
+import 'sync_test_tile.dart';
 
 /// 单一场景同时用于 widget 回归和已有原生交互模拟器入口。
 void userSyncUiScenario({bool hasCloudHistory = false}) {
@@ -81,9 +81,7 @@ void userSyncUiScenario({bool hasCloudHistory = false}) {
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: ListView(children: [UserSyncTile(leading: Icon(Icons.sync))]),
-          ),
+          home: Scaffold(body: ListView(children: [SyncTestTile()])),
         ),
       ),
     );
