@@ -9,13 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('UserSyncSettings', () {
-    test('默认关闭，开启后同步订阅的合集与学习时长', () {
+    test('总开关默认关闭，所有同步类别默认开启', () {
       const settings = UserSyncSettings();
       expect(settings.isEnabled, isFalse);
-      expect(settings.categories, {
-        UserSyncCategory.collections,
-        UserSyncCategory.studyTime,
-      });
+      expect(settings.categories, UserSyncCategory.values.toSet());
     });
 
     test('订阅的合集包含社区共享合集、播客与网盘目录', () {

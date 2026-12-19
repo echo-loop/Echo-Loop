@@ -37,8 +37,7 @@ enum UserSyncCategory {
 
 /// 本机的多端同步设置（设备级，不随账号同步）。
 ///
-/// [isEnabled] 是总开关，默认关闭；[categories] 是开启后参与同步的内容，默认见
-/// [defaultCategories]。
+/// [isEnabled] 是总开关，默认关闭；[categories] 是开启后参与同步的内容，默认全部开启。
 /// 总开关关闭等同暂停：本机修改不入队、不拉取，重新开启后由会话对账补传。
 class UserSyncSettings {
   const UserSyncSettings({
@@ -46,10 +45,11 @@ class UserSyncSettings {
     this.categories = defaultCategories,
   });
 
-  /// 新设备默认同步的内容。收藏和学习进度数据量大、与设备上的素材关联紧，
-  /// 默认不同步，由用户按需开启。
+  /// 新设备默认同步全部类别；用户仍可在设置中单独关闭任意类别。
   static const defaultCategories = {
     UserSyncCategory.collections,
+    UserSyncCategory.favorites,
+    UserSyncCategory.learningProgress,
     UserSyncCategory.studyTime,
   };
 
