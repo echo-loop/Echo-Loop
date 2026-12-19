@@ -60,7 +60,7 @@ void main() {
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 77);
+    expect(version.read<int>('user_version'), AppDatabase.currentSchemaVersion);
   });
 
   test('v77 数据库仍缺少网盘订阅列时启动自愈补列', () async {

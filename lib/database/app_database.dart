@@ -119,7 +119,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 77;
+  static const currentSchemaVersion = 78;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -940,15 +940,7 @@ class AppDatabase extends _$AppDatabase {
         // v71→v72：清理停用缓存，并建立同步持久化基础设施。
         if (from < 72) {
           await customStatement('DROP TABLE IF EXISTS tts_cache');
-          if (!await _tableExists('sync_client_states')) {
-            await m.createTable(syncClientStates);
-          }
-          if (!await _tableExists('sync_mutations')) {
-            await m.createTable(syncMutations);
-          }
-          if (!await _tableExists('sync_authoritative_records')) {
-            await m.createTable(syncAuthoritativeRecords);
-          }
+          await _ensureSyncTables(m);
         }
         // v72→v73：旧社区订阅不自动认领，由首次同步选择决定归属。
         if (from < 73) {
@@ -1050,6 +1042,10 @@ class AppDatabase extends _$AppDatabase {
         // v76→v77：修复已记录为 v73+、但实际缺少网盘订阅列的数据库。
         if (from < 77) {
           await _ensureCloudSubscriptionColumns();
+        }
+        // 正式版 v72 未建同步表，升级到 v77 也会跳过上面的 v72 迁移。
+        if (from < 78) {
+          await _ensureSyncTables(m);
         }
       },
     );
@@ -1624,6 +1620,18 @@ class AppDatabase extends _$AppDatabase {
       'podcast_last_refresh_error',
       'TEXT',
     );
+  }
+
+  Future<void> _ensureSyncTables(Migrator m) async {
+    if (!await _tableExists('sync_client_states')) {
+      await m.createTable(syncClientStates);
+    }
+    if (!await _tableExists('sync_mutations')) {
+      await m.createTable(syncMutations);
+    }
+    if (!await _tableExists('sync_authoritative_records')) {
+      await m.createTable(syncAuthoritativeRecords);
+    }
   }
 
   /// 确保网盘合集订阅字段存在，兼容版本号已更新但列未落库的数据库。
