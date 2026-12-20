@@ -7,9 +7,9 @@ import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
-import 'package:echo_loop/providers/bug_report_provider.dart';
-import 'package:echo_loop/screens/bug_report_screen.dart';
-import 'package:echo_loop/services/bug_report.dart';
+import 'package:echo_loop/providers/feedback_provider.dart';
+import 'package:echo_loop/screens/feedback_screen.dart';
+import 'package:echo_loop/services/feedback.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -113,7 +113,7 @@ void main() {
     final port = ReceivePort();
     addTearDown(port.close);
     final progress = <double>[];
-    final result = await uploadBugReport(api, '测试', [], (double value) {
+    final result = await uploadFeedback(api, '测试', [], (double value) {
       port.sendPort.send(value);
       progress.add(value);
     }, storageAdapter: storage);
@@ -122,14 +122,14 @@ void main() {
       ZipDecoder().decodeBytes(storage.bytes.toBytes()).findFile('report.txt'),
       isNotNull,
     );
-    await confirmBugReport(api, result);
+    await confirmFeedback(api, result);
     expect(confirmed, isTrue);
     expect(dir.listSync(), isEmpty);
   });
   test('诊断包保留描述、轮转日志和同名附件，不带临时诊断文件', () async {
     final dir = await Directory.systemTemp.createTemp();
     addTearDown(() => dir.delete(recursive: true));
-    final attachments = <ReportAttachment>[];
+    final attachments = <FeedbackAttachment>[];
     for (final name in [
       'app.log',
       'app-old.log',
@@ -144,7 +144,7 @@ void main() {
       }
     }
     final path = '${dir.path}/out.zip';
-    await packBugReport(path, '闪退', attachments, dir.path, 'fallback');
+    await packFeedback(path, '闪退', attachments, dir.path, 'fallback');
     final zip = ZipDecoder().decodeBytes(
       await File(path).readAsBytes(),
       verify: true,
@@ -159,7 +159,7 @@ void main() {
         'attachments/2-图片.png': 'b/69723d17.png',
       },
     );
-    await packBugReport(path, '问题', [], '${dir.path}/missing', 'fallback');
+    await packFeedback(path, '问题', [], '${dir.path}/missing', 'fallback');
     expect(
       utf8.decode(
         ZipDecoder()
@@ -189,7 +189,7 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    final notifier = container.read(bugReportProvider.notifier);
+    final notifier = container.read(feedbackProvider.notifier);
     final attachment = (name: '录屏.mp4', path: file.path);
     final draft = [attachment];
     expect(await notifier.submit('播放失败', draft, Future.value('test')), isFalse);
@@ -200,7 +200,7 @@ void main() {
       isFalse,
     );
     expect(notifier.files, [attachment]);
-    expect(container.read(bugReportProvider).phase, ReportPhase.failed);
+    expect(container.read(feedbackProvider).phase, FeedbackPhase.failed);
   });
 
   Future<void> openReport(WidgetTester tester) async {
@@ -214,7 +214,7 @@ void main() {
           locale: Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: BugReportScreen(),
+          home: FeedbackScreen(),
         ),
       ),
     );

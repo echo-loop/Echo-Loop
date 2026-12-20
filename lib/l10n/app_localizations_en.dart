@@ -2558,35 +2558,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyPolicy => 'Privacy Policy';
 
   @override
-  String get bugReport => 'Feedback & Suggestions';
+  String get feedback => 'Feedback & Suggestions';
 
   @override
-  String get bugHint =>
+  String get feedbackHint =>
       'Share your suggestions or describe any issues you\'ve encountered.';
 
   @override
-  String get bugAdd => 'Add attachments';
+  String get feedbackAdd => 'Add attachments';
 
   @override
-  String get bugPrivacy => 'Up to 10 attachments, 100 MB in total.';
+  String get feedbackPrivacy => 'Up to 10 attachments, 100 MB in total.';
 
   @override
-  String get bugLogin => 'Sign in to send feedback';
+  String get feedbackLogin => 'Sign in to send feedback';
 
   @override
-  String get bugSubmit => 'Send feedback';
+  String get feedbackSubmit => 'Send feedback';
 
   @override
-  String get bugSubmitting => 'Submitting…';
+  String get feedbackSubmitting => 'Submitting…';
 
   @override
-  String get bugSuccess => 'Thanks for your feedback!';
+  String get feedbackSuccess => 'Thanks for your feedback!';
 
   @override
-  String get bugFailed => 'Submission failed. Please try again.';
+  String get feedbackFailed => 'Submission failed. Please try again.';
 
   @override
-  String get bugInvalid => 'Check file access, count and size.';
+  String get feedbackInvalid => 'Check file access, count and size.';
 
   @override
   String get rateOnAppStore => 'Rate on the App Store';

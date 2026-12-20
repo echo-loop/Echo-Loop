@@ -2433,34 +2433,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyPolicy => '隐私政策';
 
   @override
-  String get bugReport => '反馈与建议';
+  String get feedback => '反馈与建议';
 
   @override
-  String get bugHint => '请描述你的建议或遇到的问题';
+  String get feedbackHint => '请描述你的建议或遇到的问题';
 
   @override
-  String get bugAdd => '添加附件';
+  String get feedbackAdd => '添加附件';
 
   @override
-  String get bugPrivacy => '最多 10 个附件，总计不超过 100 MB。';
+  String get feedbackPrivacy => '最多 10 个附件，总计不超过 100 MB。';
 
   @override
-  String get bugLogin => '登录后提交反馈';
+  String get feedbackLogin => '登录后提交反馈';
 
   @override
-  String get bugSubmit => '提交反馈';
+  String get feedbackSubmit => '提交反馈';
 
   @override
-  String get bugSubmitting => '正在提交…';
+  String get feedbackSubmitting => '正在提交…';
 
   @override
-  String get bugSuccess => '反馈已提交，感谢你的帮助！';
+  String get feedbackSuccess => '反馈已提交，感谢你的帮助！';
 
   @override
-  String get bugFailed => '提交失败，请重试';
+  String get feedbackFailed => '提交失败，请重试';
 
   @override
-  String get bugInvalid => '无法添加附件，请检查文件和大小限制';
+  String get feedbackInvalid => '无法添加附件，请检查文件和大小限制';
 
   @override
   String get rateOnAppStore => '去 App Store 评价';

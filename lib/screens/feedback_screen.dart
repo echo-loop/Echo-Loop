@@ -7,26 +7,26 @@ import 'package:path/path.dart' as p;
 
 import '../features/auth/providers/auth_providers.dart';
 import '../l10n/app_localizations.dart';
-import '../providers/bug_report_provider.dart';
+import '../providers/feedback_provider.dart';
 import '../providers/package_info_provider.dart';
 import '../services/app_logger.dart';
-import '../services/bug_report.dart';
+import '../services/feedback.dart';
 import '../services/device_diagnostics_service.dart';
 
-class BugReportScreen extends ConsumerStatefulWidget {
-  const BugReportScreen({super.key});
+class FeedbackScreen extends ConsumerStatefulWidget {
+  const FeedbackScreen({super.key});
   @override
-  ConsumerState<BugReportScreen> createState() => _BugReportScreenState();
+  ConsumerState<FeedbackScreen> createState() => _FeedbackScreenState();
 }
 
-class _BugReportScreenState extends ConsumerState<BugReportScreen> {
+class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   late final TextEditingController _text;
-  late final List<ReportAttachment> _files;
+  late final List<FeedbackAttachment> _files;
   bool _picking = false;
   @override
   void initState() {
     super.initState();
-    final report = ref.read(bugReportProvider.notifier);
+    final report = ref.read(feedbackProvider.notifier);
     _text = TextEditingController(text: report.description);
     _files = [...report.files];
   }
@@ -68,10 +68,12 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
         });
       }
     } catch (error) {
-      AppLogger.log('BugReport', '添加附件失败 ${error.runtimeType}');
+      AppLogger.log('Feedback', '添加附件失败 ${error.runtimeType}');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.bugInvalid)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.feedbackInvalid),
+          ),
         );
       }
     } finally {
@@ -85,7 +87,7 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
     final info = ref.read(packageInfoProvider);
     FocusScope.of(context).unfocus();
     final ok = await ref
-        .read(bugReportProvider.notifier)
+        .read(feedbackProvider.notifier)
         .submit(
           _text.text.trim(),
           _files,
@@ -97,7 +99,9 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
         );
     if (messenger.mounted) {
       messenger.showSnackBar(
-        SnackBar(content: Text(ok ? strings.bugSuccess : strings.bugFailed)),
+        SnackBar(
+          content: Text(ok ? strings.feedbackSuccess : strings.feedbackFailed),
+        ),
       );
     }
   }
@@ -106,22 +110,22 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final loggedIn = ref.watch(isAuthenticatedProvider);
-    final report = ref.watch(bugReportProvider);
-    ref.listen(bugReportProvider, (previous, next) {
-      if (next.phase == ReportPhase.idle) {
+    final report = ref.watch(feedbackProvider);
+    ref.listen(feedbackProvider, (previous, next) {
+      if (next.phase == FeedbackPhase.idle) {
         _text.clear();
         setState(_files.clear);
       }
     });
     final status = switch (report.phase) {
-      ReportPhase.packing || ReportPhase.confirming => l.bugSubmitting,
-      ReportPhase.uploading =>
-        '${l.bugSubmitting} ${(report.progress * 100).floor()}%',
+      FeedbackPhase.packing || FeedbackPhase.confirming => l.feedbackSubmitting,
+      FeedbackPhase.uploading =>
+        '${l.feedbackSubmitting} ${(report.progress * 100).floor()}%',
       _ => null,
     };
     final enabled = status == null && !_picking;
     return Scaffold(
-      appBar: AppBar(title: Text(l.bugReport)),
+      appBar: AppBar(title: Text(l.feedback)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
@@ -134,7 +138,7 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
               maxLength: 3000,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: l.bugHint,
+                hintText: l.feedbackHint,
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -158,39 +162,42 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
                   child: OutlinedButton.icon(
                     onPressed: enabled ? () => _pick(FileType.any) : null,
                     icon: const Icon(Icons.attach_file),
-                    label: Text(l.bugAdd),
+                    label: Text(l.feedbackAdd),
                   ),
                 ),
                 if (Platform.isIOS || Platform.isAndroid)
                   IconButton(
                     onPressed: enabled ? () => _pick(FileType.media) : null,
-                    tooltip: l.bugAdd,
+                    tooltip: l.feedbackAdd,
                     icon: const Icon(Icons.photo_library_outlined),
                   ),
               ],
             ),
             const SizedBox(height: 12),
-            Text(l.bugPrivacy, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              l.feedbackPrivacy,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 24),
             if (status != null) ...[
               Text(status),
               const SizedBox(height: 8),
               LinearProgressIndicator(
-                value: report.phase == ReportPhase.uploading
+                value: report.phase == FeedbackPhase.uploading
                     ? report.progress
                     : null,
               ),
             ] else ...[
-              if (report.phase == ReportPhase.failed)
+              if (report.phase == FeedbackPhase.failed)
                 Text(
-                  l.bugFailed,
+                  l.feedbackFailed,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               FilledButton(
                 onPressed: enabled && loggedIn && _text.text.trim().isNotEmpty
                     ? _submit
                     : null,
-                child: Text(loggedIn ? l.bugSubmit : l.bugLogin),
+                child: Text(loggedIn ? l.feedbackSubmit : l.feedbackLogin),
               ),
             ],
           ],

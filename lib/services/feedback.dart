@@ -10,15 +10,15 @@ import '../utils/app_data_dir.dart';
 import 'app_logger.dart';
 
 /// 选择器返回的显示名可能与本地缓存文件名不同。
-typedef ReportAttachment = ({String name, String path});
+typedef FeedbackAttachment = ({String name, String path});
 
-typedef UploadedReport = ({String id, int size});
+typedef UploadedFeedback = ({String id, int size});
 
 // 单独创建闭包，避免与上传进度回调共享上下文，把页面状态传入 isolate。
-Future<void> packBugReport(
+Future<void> packFeedback(
   String path,
   String description,
-  List<ReportAttachment> attachments,
+  List<FeedbackAttachment> attachments,
   String logs,
   String fallback,
 ) => Isolate.run(() async {
@@ -50,12 +50,12 @@ Future<void> packBugReport(
   }
 });
 
-const _endpoint = '/api/v2/bug-reports';
+const _endpoint = '/api/v2/feedback';
 
-Future<UploadedReport> uploadBugReport(
+Future<UploadedFeedback> uploadFeedback(
   Dio api,
   String description,
-  List<ReportAttachment> files,
+  List<FeedbackAttachment> files,
   void Function(double) progress, {
   HttpClientAdapter? storageAdapter,
 }) async {
@@ -72,7 +72,7 @@ Future<UploadedReport> uploadBugReport(
   );
   if (storageAdapter != null) storage.httpClientAdapter = storageAdapter;
   try {
-    await packBugReport(file.path, description, files, logs, fallback);
+    await packFeedback(file.path, description, files, logs, fallback);
     final size = await file.length();
     final response = await api.post<Map<String, dynamic>>(
       _endpoint,
@@ -100,12 +100,12 @@ Future<UploadedReport> uploadBugReport(
     try {
       await dir.delete(recursive: true);
     } on FileSystemException {
-      AppLogger.log('BugReport', '清理临时文件失败');
+      AppLogger.log('Feedback', '清理临时文件失败');
     }
   }
 }
 
-Future<void> confirmBugReport(Dio api, UploadedReport report) async {
+Future<void> confirmFeedback(Dio api, UploadedFeedback report) async {
   final response = await api.post<Map<String, dynamic>>(
     _endpoint,
     data: {'id': report.id, 'size': report.size},

@@ -4562,65 +4562,65 @@ abstract class AppLocalizations {
   /// **'Privacy Policy'**
   String get privacyPolicy;
 
-  /// No description provided for @bugReport.
+  /// No description provided for @feedback.
   ///
   /// In en, this message translates to:
   /// **'Feedback & Suggestions'**
-  String get bugReport;
+  String get feedback;
 
-  /// No description provided for @bugHint.
+  /// No description provided for @feedbackHint.
   ///
   /// In en, this message translates to:
   /// **'Share your suggestions or describe any issues you\'ve encountered.'**
-  String get bugHint;
+  String get feedbackHint;
 
-  /// No description provided for @bugAdd.
+  /// No description provided for @feedbackAdd.
   ///
   /// In en, this message translates to:
   /// **'Add attachments'**
-  String get bugAdd;
+  String get feedbackAdd;
 
-  /// No description provided for @bugPrivacy.
+  /// No description provided for @feedbackPrivacy.
   ///
   /// In en, this message translates to:
   /// **'Up to 10 attachments, 100 MB in total.'**
-  String get bugPrivacy;
+  String get feedbackPrivacy;
 
-  /// No description provided for @bugLogin.
+  /// No description provided for @feedbackLogin.
   ///
   /// In en, this message translates to:
   /// **'Sign in to send feedback'**
-  String get bugLogin;
+  String get feedbackLogin;
 
-  /// No description provided for @bugSubmit.
+  /// No description provided for @feedbackSubmit.
   ///
   /// In en, this message translates to:
   /// **'Send feedback'**
-  String get bugSubmit;
+  String get feedbackSubmit;
 
-  /// No description provided for @bugSubmitting.
+  /// No description provided for @feedbackSubmitting.
   ///
   /// In en, this message translates to:
   /// **'Submitting…'**
-  String get bugSubmitting;
+  String get feedbackSubmitting;
 
-  /// No description provided for @bugSuccess.
+  /// No description provided for @feedbackSuccess.
   ///
   /// In en, this message translates to:
   /// **'Thanks for your feedback!'**
-  String get bugSuccess;
+  String get feedbackSuccess;
 
-  /// No description provided for @bugFailed.
+  /// No description provided for @feedbackFailed.
   ///
   /// In en, this message translates to:
   /// **'Submission failed. Please try again.'**
-  String get bugFailed;
+  String get feedbackFailed;
 
-  /// No description provided for @bugInvalid.
+  /// No description provided for @feedbackInvalid.
   ///
   /// In en, this message translates to:
   /// **'Check file access, count and size.'**
-  String get bugInvalid;
+  String get feedbackInvalid;
 
   /// No description provided for @rateOnAppStore.
   ///
