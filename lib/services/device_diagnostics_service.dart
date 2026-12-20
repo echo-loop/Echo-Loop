@@ -25,11 +25,31 @@ class DeviceDiagnosticsService {
 
   final MethodChannel _channel;
 
+  /// 原生通道无响应时保留基本版本信息，避免阻塞问题上报。
+  Future<String> buildReportHeader(
+    BuildContext context, {
+    required String title,
+  }) async {
+    final fields = await _collect(context).timeout(
+      const Duration(seconds: 3),
+      onTimeout: () => {'nativeError': 'timeout'},
+    );
+    return [
+      title,
+      for (final entry in fields.entries)
+        if (entry.key != 'app' && entry.key != 'platform')
+          '${entry.key}=${entry.value}',
+    ].join('\n');
+  }
+
   /// 构建单行诊断日志。
-  ///
-  /// 原生通道失败时仍返回可用的 Dart 侧环境信息，并带上失败原因，避免诊断
-  /// 日志本身阻断日志页分享。
   Future<String> buildLogLine(BuildContext context) async {
+    final fields = await _collect(context);
+    return fields.entries.map((e) => '${e.key}=${e.value}').join('; ');
+  }
+
+  /// 原生通道失败时仍返回可用的 Dart 侧环境信息和失败原因。
+  Future<Map<String, String>> _collect(BuildContext context) async {
     final dartInfo = await _dartInfo(context);
     final nativeInfo = <String, String>{};
     String? nativeError;
@@ -49,12 +69,11 @@ class DeviceDiagnosticsService {
       nativeError = e.toString();
     }
 
-    final fields = <String, String>{
+    return <String, String>{
       ...dartInfo,
       ...nativeInfo,
       if (nativeError != null) 'nativeError': nativeError,
     };
-    return fields.entries.map((e) => '${e.key}=${e.value}').join('; ');
   }
 
   Future<Map<String, String>> _dartInfo(BuildContext context) async {

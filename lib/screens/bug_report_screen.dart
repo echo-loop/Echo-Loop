@@ -10,6 +10,8 @@ import '../l10n/app_localizations.dart';
 import '../providers/bug_report_provider.dart';
 import '../providers/package_info_provider.dart';
 import '../services/app_logger.dart';
+import '../services/bug_report.dart';
+import '../services/device_diagnostics_service.dart';
 
 class BugReportScreen extends ConsumerStatefulWidget {
   const BugReportScreen({super.key});
@@ -19,7 +21,7 @@ class BugReportScreen extends ConsumerStatefulWidget {
 
 class _BugReportScreenState extends ConsumerState<BugReportScreen> {
   late final TextEditingController _text;
-  late final List<String> _files;
+  late final List<ReportAttachment> _files;
   bool _picking = false;
   @override
   void initState() {
@@ -43,19 +45,26 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
         type: type,
       );
       if (result == null || !mounted) return;
-      if (result.paths.contains(null)) throw const FormatException();
-      final paths = {..._files, ...result.paths.nonNulls};
-      if (paths.length > 10) throw const FormatException();
+      final byPath = {for (final file in _files) file.path: file};
+      for (final file in result.files) {
+        final path = file.path;
+        if (path == null || path.isEmpty) throw const FormatException();
+        byPath[path] = (
+          name: file.name.trim().isEmpty ? p.basename(path) : file.name,
+          path: path,
+        );
+      }
+      if (byPath.length > 10) throw const FormatException();
       var bytes = 0;
-      for (final path in paths) {
-        bytes += await File(path).length();
+      for (final file in byPath.values) {
+        bytes += await File(file.path).length();
         if (bytes > 100 * 1024 * 1024) throw const FormatException();
       }
       if (mounted) {
         setState(() {
           _files
             ..clear()
-            ..addAll(paths);
+            ..addAll(byPath.values);
         });
       }
     } catch (error) {
@@ -80,7 +89,11 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
         .submit(
           _text.text.trim(),
           _files,
-          'Echo Loop ${info.version}+${info.buildNumber} · ${Platform.operatingSystem}',
+          const DeviceDiagnosticsService().buildReportHeader(
+            context,
+            title:
+                'Echo Loop ${info.version}+${info.buildNumber} · ${Platform.operatingSystem}',
+          ),
         );
     if (messenger.mounted) {
       messenger.showSnackBar(
@@ -101,10 +114,9 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
       }
     });
     final status = switch (report.phase) {
-      ReportPhase.packing => l.bugPacking,
+      ReportPhase.packing || ReportPhase.confirming => l.bugSubmitting,
       ReportPhase.uploading =>
-        '${l.bugUpload} ${(report.progress * 100).floor()}%',
-      ReportPhase.confirming => l.bugConfirm,
+        '${l.bugSubmitting} ${(report.progress * 100).floor()}%',
       _ => null,
     };
     final enabled = status == null && !_picking;
@@ -126,17 +138,17 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
                 border: const OutlineInputBorder(),
               ),
             ),
-            for (final path in _files)
+            for (final file in _files)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.insert_drive_file_outlined),
-                title: Text(p.basename(path), overflow: TextOverflow.ellipsis),
+                title: Text(file.name, overflow: TextOverflow.ellipsis),
                 trailing: IconButton(
                   tooltip: MaterialLocalizations.of(context)
                       .deleteButtonTooltip,
                   icon: const Icon(Icons.close),
                   onPressed: enabled
-                      ? () => setState(() => _files.remove(path))
+                      ? () => setState(() => _files.remove(file))
                       : null,
                 ),
               ),
@@ -168,8 +180,6 @@ class _BugReportScreenState extends ConsumerState<BugReportScreen> {
                     ? report.progress
                     : null,
               ),
-              const SizedBox(height: 8),
-              Text(l.bugLeave),
             ] else ...[
               if (report.phase == ReportPhase.failed)
                 Text(

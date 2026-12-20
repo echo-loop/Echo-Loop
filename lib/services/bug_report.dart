@@ -9,15 +9,19 @@ import 'package:path_provider/path_provider.dart';
 import '../utils/app_data_dir.dart';
 import 'app_logger.dart';
 
+/// 选择器返回的显示名可能与本地缓存文件名不同。
+typedef ReportAttachment = ({String name, String path});
+
 typedef UploadedReport = ({String id, int size});
 
+// 单独创建闭包，避免与上传进度回调共享上下文，把页面状态传入 isolate。
 Future<void> packBugReport(
   String path,
   String description,
-  List<String> attachments,
+  List<ReportAttachment> attachments,
   String logs,
   String fallback,
-) async {
+) => Isolate.run(() async {
   final zip = ZipFileEncoder()..create(path);
   try {
     zip.addArchiveFile(ArchiveFile.string('report.txt', description));
@@ -37,21 +41,21 @@ Future<void> packBugReport(
     if (!added) {
       zip.addArchiveFile(ArchiveFile.string('logs/app.log', fallback));
     }
-    for (final (index, path) in attachments.indexed) {
-      final name = p.basename(path).replaceAll(RegExp(r'[\\/:]'), '_');
-      await zip.addFile(File(path), 'attachments/${index + 1}-$name', 1);
+    for (final (index, file) in attachments.indexed) {
+      final name = file.name.replaceAll(RegExp(r'[\\/:]'), '_');
+      await zip.addFile(File(file.path), 'attachments/${index + 1}-$name', 1);
     }
   } finally {
     await zip.close();
   }
-}
+});
 
 const _endpoint = '/api/v2/bug-reports';
 
 Future<UploadedReport> uploadBugReport(
   Dio api,
   String description,
-  List<String> files,
+  List<ReportAttachment> files,
   void Function(double) progress, {
   HttpClientAdapter? storageAdapter,
 }) async {
@@ -68,9 +72,7 @@ Future<UploadedReport> uploadBugReport(
   );
   if (storageAdapter != null) storage.httpClientAdapter = storageAdapter;
   try {
-    await Isolate.run(
-      () => packBugReport(file.path, description, files, logs, fallback),
-    );
+    await packBugReport(file.path, description, files, logs, fallback);
     final size = await file.length();
     final response = await api.post<Map<String, dynamic>>(
       _endpoint,

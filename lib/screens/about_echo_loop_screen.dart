@@ -76,7 +76,7 @@ class _AboutEchoLoopScreenState extends ConsumerState<AboutEchoLoopScreen> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.bug_report_outlined),
+              leading: _svgIcon(context, 'assets/icon/feedback.svg'),
               title: Text(l10n.bugReport),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
@@ -84,12 +84,6 @@ class _AboutEchoLoopScreenState extends ConsumerState<AboutEchoLoopScreen> {
                   builder: (_) => const BugReportScreen(),
                 ),
               ),
-            ),
-            ListTile(
-              leading: _svgIcon(context, 'assets/icon/feedback.svg'),
-              title: Text(l10n.writeFeedback),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => launchUrl(Uri.parse('mailto:support@echo-loop.top')),
             ),
             ListTile(
               leading: _svgIcon(context, 'assets/icon/refresh.svg'),

@@ -4565,13 +4565,13 @@ abstract class AppLocalizations {
   /// No description provided for @bugReport.
   ///
   /// In en, this message translates to:
-  /// **'Report a bug'**
+  /// **'Feedback & Suggestions'**
   String get bugReport;
 
   /// No description provided for @bugHint.
   ///
   /// In en, this message translates to:
-  /// **'What happened? Include steps, actual results and expected results.'**
+  /// **'Share your suggestions or describe any issues you\'ve encountered.'**
   String get bugHint;
 
   /// No description provided for @bugAdd.
@@ -4583,43 +4583,31 @@ abstract class AppLocalizations {
   /// No description provided for @bugPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Optional photos, video, audio or other files. Up to 10 files, 100 MB total. Recent app logs may include filenames and activity. Please avoid sensitive information.'**
+  /// **'Up to 10 attachments, 100 MB in total.'**
   String get bugPrivacy;
 
   /// No description provided for @bugLogin.
   ///
   /// In en, this message translates to:
-  /// **'Sign in to report a bug'**
+  /// **'Sign in to send feedback'**
   String get bugLogin;
 
   /// No description provided for @bugSubmit.
   ///
   /// In en, this message translates to:
-  /// **'Submit report'**
+  /// **'Send feedback'**
   String get bugSubmit;
 
-  /// No description provided for @bugPacking.
+  /// No description provided for @bugSubmitting.
   ///
   /// In en, this message translates to:
-  /// **'Packing logs and attachments…'**
-  String get bugPacking;
-
-  /// No description provided for @bugUpload.
-  ///
-  /// In en, this message translates to:
-  /// **'Uploading'**
-  String get bugUpload;
-
-  /// No description provided for @bugConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirming submission…'**
-  String get bugConfirm;
+  /// **'Submitting…'**
+  String get bugSubmitting;
 
   /// No description provided for @bugSuccess.
   ///
   /// In en, this message translates to:
-  /// **'Report sent. Thank you!'**
+  /// **'Thanks for your feedback!'**
   String get bugSuccess;
 
   /// No description provided for @bugFailed.
@@ -4633,18 +4621,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check file access, count and size.'**
   String get bugInvalid;
-
-  /// No description provided for @bugLeave.
-  ///
-  /// In en, this message translates to:
-  /// **'You can leave this page. Keep the app running.'**
-  String get bugLeave;
-
-  /// No description provided for @writeFeedback.
-  ///
-  /// In en, this message translates to:
-  /// **'Write Feedback'**
-  String get writeFeedback;
 
   /// No description provided for @rateOnAppStore.
   ///

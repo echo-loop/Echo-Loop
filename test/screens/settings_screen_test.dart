@@ -415,7 +415,7 @@ void main() {
           isNull,
         );
         expect(find.text('FAQ'), findsNothing);
-        expect(find.text('Write Feedback'), findsNothing);
+        expect(find.text('Feedback & Suggestions'), findsNothing);
 
         await tester.tap(find.text('About Echo Loop'));
         await tester.pumpAndSettle();
@@ -427,7 +427,7 @@ void main() {
         expect(find.text('Terms of Service'), findsOneWidget);
         expect(find.text('Privacy Policy'), findsOneWidget);
         expect(find.text('FAQ'), findsOneWidget);
-        expect(find.text('Write Feedback'), findsOneWidget);
+        expect(find.text('Feedback & Suggestions'), findsOneWidget);
         expect(find.text('Open Source Project'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Version 1.0.0+1 (Debug)'),

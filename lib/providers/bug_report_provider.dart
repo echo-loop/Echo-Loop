@@ -19,9 +19,9 @@ final bugReportProvider = NotifierProvider<BugReportNotifier, ReportState>(
 class BugReportNotifier extends Notifier<ReportState> {
   UploadedReport? _pending;
   String _description = '';
-  List<String> _files = const [];
+  List<ReportAttachment> _files = const [];
   String get description => _description;
-  List<String> get files => _files;
+  List<ReportAttachment> get files => _files;
 
   @override
   ReportState build() {
@@ -34,15 +34,19 @@ class BugReportNotifier extends Notifier<ReportState> {
     return (phase: ReportPhase.idle, progress: 0.0);
   }
 
-  Future<bool> submit(String text, List<String> paths, String version) async {
+  Future<bool> submit(
+    String text,
+    List<ReportAttachment> attachments,
+    Future<String> reportHeader,
+  ) async {
     if (state.phase != ReportPhase.idle && state.phase != ReportPhase.failed) {
       return false;
     }
-    if (text != _description || !listEquals(paths, _files)) {
+    if (text != _description || !listEquals(attachments, _files)) {
       _pending = null;
     }
     _description = text;
-    _files = List.unmodifiable(paths);
+    _files = List.unmodifiable(attachments);
     state = (phase: ReportPhase.packing, progress: 0.0);
     final owner = ref;
     final api = createAuthenticatedBackendDio(
@@ -52,9 +56,11 @@ class BugReportNotifier extends Notifier<ReportState> {
       logBodies: false,
     );
     try {
+      final header = await reportHeader;
+      if (!owner.mounted) return false;
       final report =
           _pending ??
-          await uploadBugReport(api, '$version\n\n$text', _files, (
+          await uploadBugReport(api, '$header\n\n$text', _files, (
             double value,
           ) {
             if (owner.mounted) {

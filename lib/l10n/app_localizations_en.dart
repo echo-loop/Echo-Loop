@@ -2558,48 +2558,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyPolicy => 'Privacy Policy';
 
   @override
-  String get bugReport => 'Report a bug';
+  String get bugReport => 'Feedback & Suggestions';
 
   @override
   String get bugHint =>
-      'What happened? Include steps, actual results and expected results.';
+      'Share your suggestions or describe any issues you\'ve encountered.';
 
   @override
   String get bugAdd => 'Add attachments';
 
   @override
-  String get bugPrivacy =>
-      'Optional photos, video, audio or other files. Up to 10 files, 100 MB total. Recent app logs may include filenames and activity. Please avoid sensitive information.';
+  String get bugPrivacy => 'Up to 10 attachments, 100 MB in total.';
 
   @override
-  String get bugLogin => 'Sign in to report a bug';
+  String get bugLogin => 'Sign in to send feedback';
 
   @override
-  String get bugSubmit => 'Submit report';
+  String get bugSubmit => 'Send feedback';
 
   @override
-  String get bugPacking => 'Packing logs and attachments…';
+  String get bugSubmitting => 'Submitting…';
 
   @override
-  String get bugUpload => 'Uploading';
-
-  @override
-  String get bugConfirm => 'Confirming submission…';
-
-  @override
-  String get bugSuccess => 'Report sent. Thank you!';
+  String get bugSuccess => 'Thanks for your feedback!';
 
   @override
   String get bugFailed => 'Submission failed. Please try again.';
 
   @override
   String get bugInvalid => 'Check file access, count and size.';
-
-  @override
-  String get bugLeave => 'You can leave this page. Keep the app running.';
-
-  @override
-  String get writeFeedback => 'Write Feedback';
 
   @override
   String get rateOnAppStore => 'Rate on the App Store';
