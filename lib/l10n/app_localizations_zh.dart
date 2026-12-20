@@ -2433,6 +2433,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyPolicy => '隐私政策';
 
   @override
+  String get bugReport => '上报 Bug';
+
+  @override
+  String get bugHint => '遇到了什么问题？请描述操作步骤、实际结果和预期结果。';
+
+  @override
+  String get bugAdd => '添加附件';
+
+  @override
+  String get bugPrivacy =>
+      '可选图片、视频、音频等文件，最多 10 个，共 100 MB。提交时会附上近期应用日志，可能包含文件名和使用记录。请勿提交敏感信息。';
+
+  @override
+  String get bugLogin => '请登录后上报';
+
+  @override
+  String get bugSubmit => '提交报告';
+
+  @override
+  String get bugPacking => '正在打包日志和附件…';
+
+  @override
+  String get bugUpload => '正在上传';
+
+  @override
+  String get bugConfirm => '正在确认提交…';
+
+  @override
+  String get bugSuccess => '报告已提交，谢谢你的反馈！';
+
+  @override
+  String get bugFailed => '提交失败，请重试';
+
+  @override
+  String get bugInvalid => '无法添加附件，请检查文件和大小限制';
+
+  @override
+  String get bugLeave => '可以离开此页面，请保持应用运行。';
+
+  @override
   String get writeFeedback => '意见反馈';
 
   @override

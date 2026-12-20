@@ -15,6 +15,7 @@ import '../providers/package_info_provider.dart';
 import '../services/app_update_launcher.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_update_dialog.dart';
+import 'bug_report_screen.dart';
 
 const _faqUrl = 'https://my.feishu.cn/docx/OPZRdXkRvoAW5Bx78LocBUdqn80';
 
@@ -72,6 +73,16 @@ class _AboutEchoLoopScreenState extends ConsumerState<AboutEchoLoopScreen> {
               onTap: () => launchUrl(
                 Uri.parse(_faqUrl),
                 mode: LaunchMode.externalApplication,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: Text(l10n.bugReport),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const BugReportScreen(),
+                ),
               ),
             ),
             ListTile(

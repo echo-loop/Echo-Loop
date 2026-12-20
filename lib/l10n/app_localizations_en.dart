@@ -2558,6 +2558,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyPolicy => 'Privacy Policy';
 
   @override
+  String get bugReport => 'Report a bug';
+
+  @override
+  String get bugHint =>
+      'What happened? Include steps, actual results and expected results.';
+
+  @override
+  String get bugAdd => 'Add attachments';
+
+  @override
+  String get bugPrivacy =>
+      'Optional photos, video, audio or other files. Up to 10 files, 100 MB total. Recent app logs may include filenames and activity. Please avoid sensitive information.';
+
+  @override
+  String get bugLogin => 'Sign in to report a bug';
+
+  @override
+  String get bugSubmit => 'Submit report';
+
+  @override
+  String get bugPacking => 'Packing logs and attachments…';
+
+  @override
+  String get bugUpload => 'Uploading';
+
+  @override
+  String get bugConfirm => 'Confirming submission…';
+
+  @override
+  String get bugSuccess => 'Report sent. Thank you!';
+
+  @override
+  String get bugFailed => 'Submission failed. Please try again.';
+
+  @override
+  String get bugInvalid => 'Check file access, count and size.';
+
+  @override
+  String get bugLeave => 'You can leave this page. Keep the app running.';
+
+  @override
   String get writeFeedback => 'Write Feedback';
 
   @override
