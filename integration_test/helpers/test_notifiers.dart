@@ -191,9 +191,6 @@ class TestSpeechPracticePlatform implements SpeechPracticeBackend {
   Future<int> getDeviceRamBytes() async => 0;
 
   @override
-  Future<void> setRecognitionEnabled(bool enabled) async {}
-
-  @override
   Future<void> shutdown() async {}
 
   @override
@@ -208,6 +205,10 @@ class TestSpeechPracticePlatform implements SpeechPracticeBackend {
     transcriptsByPath[path] = '';
     return path;
   }
+
+  @override
+  Future<String> trimRecording(String filePath, SpeechTrimRange range) async =>
+      '测试裁剪';
 
   @override
   Future<SpeechPracticeStopResult> stopSession() async {

@@ -8,6 +8,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/services/vad_model.dart';
 
 void main() {
+  test('以候选首帧和末段结束位置裁剪，保留中间停顿，忽略孤立噪声', () async {
+    final probabilities = [
+      0.9,
+      ...List<double>.filled(19, 0),
+      0.8,
+      0.42,
+      0.9,
+      0.9,
+      ...List<double>.filled(40, 0),
+      0.9,
+      0.9,
+      0.9,
+      0.4,
+      ...List<double>.filled(40, 0),
+      0.9,
+    ];
+    final pipeline = SpeechVadPipeline(
+      promptId: 'segments',
+      model: _FakeSpeechVadModel(probabilities),
+    );
+    addTearDown(pipeline.dispose);
+    await pipeline.start();
+    final bytes = Uint8List(1024 * probabilities.length);
+    pipeline.addPcm(Uint8List.sublistView(bytes, 0, 735));
+    pipeline.addPcm(Uint8List.sublistView(bytes, 735));
+    await pipeline.drain();
+    expect(pipeline.trimRange, (startMs: 340, endMs: 2476, inputMs: 3488));
+  });
+
+  test('手动停止时保留不满一帧的尾音，未确认语音不裁剪', () async {
+    final pipeline = SpeechVadPipeline(
+      promptId: 'manual',
+      model: _FakeSpeechVadModel([0.9, 0.9, 0.9]),
+    );
+    addTearDown(pipeline.dispose);
+    await pipeline.start();
+    pipeline.addPcm(Uint8List(2048));
+    await pipeline.drain();
+    expect(pipeline.trimRange, isNull);
+    pipeline.addPcm(Uint8List(1024 + 320));
+    await pipeline.drain();
+    expect(pipeline.trimRange, (startMs: 0, endMs: 106, inputMs: 106));
+  });
+
   test('VAD config uses 3 speech frames and 8 silence frames by default', () {
     const config = SpeechVadConfig();
 

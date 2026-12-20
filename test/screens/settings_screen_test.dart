@@ -902,6 +902,43 @@ void main() {
         );
       });
 
+      testWidgets('开发者可反复预览高频和停用提醒', (tester) async {
+        await tester.pumpWidget(
+          createTestScreen(const SettingsScreen(), overrides: buildOverrides()),
+        );
+        await tester.pumpAndSettle();
+        for (final title in ['模拟 AI 高频使用提醒', '模拟 AI 暂时停用提醒']) {
+          await tester.scrollUntilVisible(find.text(title), 200);
+          await tester.pumpAndSettle();
+          for (var i = 0; i < 2; i++) {
+            await tester.tap(find.text(title));
+            await tester.pumpAndSettle();
+            if (title == '模拟 AI 高频使用提醒') {
+              expect(
+                find.text('Use AI explanations on demand'),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(SwitchListTile),
+                ),
+                findsNWidgets(3),
+              );
+            } else {
+              expect(
+                find.text('AI assistance is taking a short break'),
+                findsOneWidget,
+              );
+              expect(find.text('Resumes at'), findsOneWidget);
+              expect(find.text('Upgrade Now'), findsNothing);
+            }
+            await tester.tap(find.text('Got it'));
+            await tester.pumpAndSettle();
+          }
+        }
+      });
+
       testWidgets('开发者选项可切换收藏复习到期「听不懂」卡插队，默认开启', (tester) async {
         await tester.pumpWidget(
           createTestScreen(const SettingsScreen(), overrides: buildOverrides()),

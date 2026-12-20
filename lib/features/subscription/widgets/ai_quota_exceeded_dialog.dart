@@ -1,9 +1,13 @@
 /// 共享 AI 积分提醒弹窗。
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../analytics/analytics_providers.dart';
+import '../../../analytics/models/event_names.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../services/app_logger.dart';
 import '../../../theme/app_theme.dart';
@@ -29,25 +33,15 @@ Future<void> showAiQuotaExceededDialog({
   AiQuotaRejectionReason reason = AiQuotaRejectionReason.exhausted,
   AiQuotaRejection? rejection,
   bool respectReminderCooldown = false,
+  bool isPreview = false,
 }) async {
-  final userId = ref.read(subscriptionIdentityProvider).userId;
+  // 开发者预览不读取账号，也不占用正式提醒的冷却时间。
+  final userId = isPreview
+      ? null
+      : ref.read(subscriptionIdentityProvider).userId;
   final store = ref.read(aiQuotaReminderStoreProvider);
-  if (respectReminderCooldown &&
-      userId != null &&
-      !store.shouldShowReminder(userId)) {
-    AppLogger.log(
-      'AiQuotaLimit',
-      '额度提醒仍在冷却期，不弹窗 feature=${feature?.name ?? 'none'}',
-    );
-    return;
-  }
-
   final l10n = AppLocalizations.of(context)!;
   final quotaRejection = rejection ?? AiQuotaRejection(reason: reason);
-  AppLogger.log(
-    'AiQuotaLimit',
-    '展示额度提醒 feature=${feature?.name ?? 'none'} ${quotaRejection.logFields} respectCooldown=$respectReminderCooldown',
-  );
   final quotaReason = quotaRejection.reason;
   final plan = quotaRejection.plan?.trim();
   final planStatus = plan != null && plan.isNotEmpty
@@ -67,7 +61,21 @@ Future<void> showAiQuotaExceededDialog({
   final resetAt = quotaReason == AiQuotaRejectionReason.exhausted
       ? quotaRejection.resetAt
       : null;
+  final paused =
+      planStatus == EntitlementStatus.premium &&
+      quotaReason == AiQuotaRejectionReason.exhausted;
+  if (respectReminderCooldown &&
+      userId != null &&
+      !store.shouldShowReminder(userId, paidPause: paused)) {
+    AppLogger.log('AiQuotaLimit', '自动提醒仍在冷却期，跳过弹窗');
+    return;
+  }
+  AppLogger.log(
+    'AiQuotaLimit',
+    '展示额度提醒 feature=${feature?.name ?? 'none'} ${quotaRejection.logFields} respectCooldown=$respectReminderCooldown',
+  );
   final message = switch (quotaReason) {
+    AiQuotaRejectionReason.exhausted when paused => l10n.aiQuotaPauseBody,
     AiQuotaRejectionReason.exhausted when canUpgrade =>
       l10n.aiQuotaFreePlanLimitMessage,
     AiQuotaRejectionReason.exhausted when resetAt != null =>
@@ -78,7 +86,7 @@ Future<void> showAiQuotaExceededDialog({
     _ => aiQuotaMessageFor(l10n, quotaReason),
   };
 
-  final result = await showDialog<String>(
+  final dialog = showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) {
@@ -93,7 +101,9 @@ Future<void> showAiQuotaExceededDialog({
           vertical: AppSpacing.m,
         ),
         title: Text(
-          aiQuotaTitleFor(l10n, feature, quotaReason),
+          paused
+              ? l10n.aiQuotaPauseTitle
+              : aiQuotaTitleFor(l10n, feature, quotaReason),
           style: theme.textTheme.titleLarge,
         ),
         content: Column(
@@ -102,31 +112,35 @@ Future<void> showAiQuotaExceededDialog({
           spacing: AppSpacing.m,
           children: [
             Text(message),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppSpacing.m),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.m),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: AppSpacing.m,
-                  children: [
-                    _QuotaDetail(
-                      label: l10n.aiQuotaCurrentPlan,
-                      value: planName,
-                    ),
-                    if (resetAt != null)
-                      _QuotaDetail(
-                        label: l10n.aiQuotaNextReset,
-                        value: formatAiQuotaReset(l10n, resetAt),
-                      ),
-                  ],
+            if (!paused || resetAt != null)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(AppSpacing.m),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.m,
+                    children: [
+                      if (!paused)
+                        _QuotaDetail(
+                          label: l10n.aiQuotaCurrentPlan,
+                          value: planName,
+                        ),
+                      if (resetAt != null)
+                        _QuotaDetail(
+                          label: paused
+                              ? l10n.aiQuotaResumeAt
+                              : l10n.aiQuotaNextReset,
+                          value: formatAiQuotaReset(l10n, resetAt),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         actions: [
@@ -143,9 +157,16 @@ Future<void> showAiQuotaExceededDialog({
       );
     },
   );
+  if (paused && !isPreview) {
+    final analytics = ref.read(analyticsServiceProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(analytics.track(Events.aiPauseReminderShown));
+    });
+  }
+  final result = await dialog;
   if (!context.mounted) return;
   if (userId != null) {
-    await store.markReminderShown(userId);
+    await store.markReminderShown(userId, paidPause: paused);
   }
   if (!context.mounted) return;
   switch (result) {

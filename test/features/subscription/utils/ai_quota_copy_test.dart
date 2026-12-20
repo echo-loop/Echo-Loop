@@ -33,7 +33,7 @@ void main() {
   test('付费套餐显示共享积分恢复时间', () {
     expect(
       AppLocalizationsEn().aiQuotaPaidResetMessage('Friday, January 1'),
-      'Your plan’s AI credits reset on Friday, January 1.',
+      'AI assistance is paused until Friday, January 1.',
     );
   });
 

@@ -248,6 +248,54 @@ abstract class AppLocalizations {
   /// **'You can use AI again after your credits reset.'**
   String get aiQuotaWaitForResetMessage;
 
+  /// No description provided for @aiQuotaPaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use AI explanations on demand'**
+  String get aiQuotaPaceTitle;
+
+  /// No description provided for @aiQuotaPaceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistance has been used frequently lately. Turn off automatic display for items you use less often to reduce AI requests. You can still open them manually.'**
+  String get aiQuotaPaceBody;
+
+  /// No description provided for @aiQuotaPaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic display is off in Learning Settings. You can still open AI explanations manually.'**
+  String get aiQuotaPaceHint;
+
+  /// No description provided for @aiQuotaPauseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistance is taking a short break'**
+  String get aiQuotaPauseTitle;
+
+  /// No description provided for @aiQuotaPauseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistance has been paused due to frequent use. It will resume automatically.'**
+  String get aiQuotaPauseBody;
+
+  /// No description provided for @aiQuotaResumeAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumes at'**
+  String get aiQuotaResumeAt;
+
+  /// No description provided for @aiQuotaPauseMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistance is temporarily paused and will resume automatically.'**
+  String get aiQuotaPauseMessage;
+
+  /// No description provided for @aiQuotaPausedRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud recognition is paused. Your recording has been saved.'**
+  String get aiQuotaPausedRecording;
+
   /// No description provided for @aiQuotaPaidMessage.
   ///
   /// In en, this message translates to:
@@ -257,7 +305,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiQuotaPaidResetMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your plan’s AI credits reset on {resetDate}.'**
+  /// **'AI assistance is paused until {resetDate}.'**
   String aiQuotaPaidResetMessage(String resetDate);
 
   /// No description provided for @aiQuotaUnsupportedGenericTitle.

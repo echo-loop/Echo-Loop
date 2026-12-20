@@ -22,7 +22,9 @@ void main() {
       0.42,
       ...List<double>.filled(4, 0.1),
       0.42,
-      0.1,
+      // 已确认语音需累计 32 帧静音才结束，中间概率不清零也不计入。
+      ...List<double>.filled(24, 0.1),
+      0.1, // 分段后的静音不再送往实时转录。
     ];
     final pipeline = SpeechVadPipeline(
       promptId: 'state-machine-integration',
@@ -47,8 +49,10 @@ void main() {
         events.where(
           (event) => event.type == SpeechPracticeEventType.realtimeAudioChunk,
         ),
-        hasLength(14),
+        hasLength(39),
       );
+      // 文件仅保留到最后一帧不确定语音之后 300ms，不包含整段判停等待时间。
+      expect(pipeline.trimRange, (startMs: 0, endMs: 780, inputMs: 1280));
     } finally {
       await subscription.cancel();
       await pipeline.dispose();

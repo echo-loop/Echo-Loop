@@ -450,10 +450,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Plus plan'), findsOneWidget);
-        expect(find.text('Next reset'), findsOneWidget);
+        expect(find.text('Plus plan'), findsNothing);
+        expect(find.text('Resumes at'), findsOneWidget);
         expect(
-          find.text('You can use AI again after your credits reset.'),
+          find.text('AI assistance is taking a short break'),
           findsOneWidget,
         );
         expect(find.text('View usage'), findsNothing);

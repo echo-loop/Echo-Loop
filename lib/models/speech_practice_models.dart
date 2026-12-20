@@ -353,3 +353,6 @@ class SpeechPracticeAttempt {
     );
   }
 }
+
+/// Silero 的采样时间轴，包含首尾缓冲，结束位置不包含在内。
+typedef SpeechTrimRange = ({int startMs, int endMs, int inputMs});

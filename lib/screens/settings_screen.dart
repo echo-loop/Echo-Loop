@@ -46,6 +46,9 @@ import '../features/rating_prompt/presentation/rating_prompt_status_dialog.dart'
 import '../features/user_region/user_region_override.dart';
 import '../features/user_region/user_region_providers.dart';
 import '../features/user_region/widgets/user_region_override_tile.dart';
+import '../features/account_usage/ai_pace_presenter.dart';
+import '../features/subscription/models/ai_quota_rejection.dart';
+import '../features/subscription/widgets/ai_quota_exceeded_dialog.dart';
 import '../features/subscription/providers/subscription_availability.dart';
 import '../features/subscription/providers/subscription_controller.dart';
 import '../router/app_router.dart';
@@ -828,6 +831,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: const Text('词典查询'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _showDictionaryLookupDialog(context),
+        ),
+        ListTile(
+          leading: _emojiIcon('🌱'),
+          title: const Text('模拟 AI 高频使用提醒'),
+          subtitle: const Text('弹窗中的开关会同步修改学习设置'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => const AiPaceDialog(),
+          ),
+        ),
+        ListTile(
+          leading: _emojiIcon('⏸️'),
+          title: const Text('模拟 AI 暂时停用提醒'),
+          subtitle: const Text('模拟 1 小时后恢复'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showAiQuotaExceededDialog(
+            context: context,
+            ref: ref,
+            isPreview: true,
+            rejection: AiQuotaRejection(
+              plan: 'plus',
+              resetAt: DateTime.now().add(const Duration(hours: 1)),
+            ),
+          ),
         ),
         ListTile(
           leading: _emojiIcon('⭐'),

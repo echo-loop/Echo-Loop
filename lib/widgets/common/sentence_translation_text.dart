@@ -78,7 +78,7 @@ class SentenceTranslationText extends ConsumerWidget {
         (l10n.aiQuotaFeatureDisabledTitle, null),
       AiFeatureQuotaExceededException(:final rejection)
           when rejection?.isPaidPlan == true =>
-        (l10n.aiQuotaExceededGenericTitle, () => ref.invalidate(provider)),
+        (l10n.aiQuotaPauseTitle, () => ref.invalidate(provider)),
       AiFeatureQuotaExceededException() => (
         l10n.sentenceTranslationQuotaExceeded,
         () => unawaited(openPaywall(context, ref)),

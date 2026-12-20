@@ -82,6 +82,11 @@ class SpeechVadPipeline {
   int _speechFrames = 0;
   int _silenceFrames = 0;
   int _processedFrames = 0;
+  int _candidateStartMs = 0;
+  int? _firstSpeechMs;
+  int? _lastSpeechEndMs;
+  int _inputBytes = 0;
+
   int _positiveFrames = 0;
   int _lowProbabilityFrames = 0;
   int _uncertainFrames = 0;
@@ -96,6 +101,20 @@ class SpeechVadPipeline {
 
   Stream<SpeechPracticeEvent> get events => _events.stream;
   bool get isActive => _acceptingInput && !_closed;
+
+  /// 只去掉首尾静音，保留中间停顿。按 PCM 位置计时，避免推理延迟影响边界。
+  SpeechTrimRange? get trimRange {
+    final first = _firstSpeechMs;
+    final last = _lastSpeechEndMs;
+    if (_failed || _closed || first == null || last == null) return null;
+    const paddingMs = 300;
+    final inputMs = _inputBytes ~/ 32; // 单声道 16 kHz、16 位。
+    return (
+      startMs: (first - paddingMs).clamp(0, inputMs),
+      endMs: (last + paddingMs).clamp(0, inputMs),
+      inputMs: inputMs,
+    );
+  }
 
   Future<void> start() {
     if (_startFuture != null) return _startFuture!;
@@ -145,6 +164,7 @@ class SpeechVadPipeline {
 
   void addPcm(Uint8List bytes) {
     if (!_acceptingInput || _closed || bytes.isEmpty) return;
+    _inputBytes += bytes.length;
     if (!_loggedFirstAudioInput) {
       _loggedFirstAudioInput = true;
       AppLogger.log(
@@ -180,9 +200,17 @@ class SpeechVadPipeline {
 
   /// 等待当前录音帧完成推理，再将属于已确认语音的末尾 PCM 交给 ASR。
   Future<void> drain() async {
-    if (_closed) return;
-    await _startFuture;
-    while (_processingFuture != null || _frames.isNotEmpty) {
+    if (_closed || _failed) return;
+    try {
+      await _startFuture;
+    } catch (_) {
+      // 初始化失败已记录并通知控制器，不能继续等待未消费的队列。
+      if (!_failed) rethrow;
+      return;
+    }
+    while (!_closed &&
+        !_failed &&
+        (_processingFuture != null || _frames.isNotEmpty)) {
       await _processingFuture;
       _scheduleProcessing();
     }
@@ -276,10 +304,12 @@ class SpeechVadPipeline {
 
   void _processFrame(SpeechAudioFrame frame, double probability) {
     try {
+      final endMs = _processedFrames * _frameDuration.inMilliseconds;
       if (!_speaking) {
         buffers.addPreRoll(frame);
         if (probability >= config.speechThreshold) {
           if (_speechFrames == 0) {
+            _candidateStartMs = endMs - _frameDuration.inMilliseconds;
             AppLogger.log(
               'SileroVad',
               '检测到候选语音 promptId=$promptId '
@@ -308,6 +338,8 @@ class SpeechVadPipeline {
           }
         }
         if (_speechFrames >= config.minSpeechFrames) {
+          _firstSpeechMs ??= _candidateStartMs;
+          _lastSpeechEndMs = endMs;
           _speaking = true;
           _hasDetectedSpeech = true;
           _confirmedSpeechSegments++;
@@ -330,6 +362,9 @@ class SpeechVadPipeline {
         return;
       }
 
+      if (probability >= config.negativeSpeechThreshold) {
+        _lastSpeechEndMs = endMs;
+      }
       buffers.addPending(frame);
       _drainPending();
       if (probability >= config.speechThreshold) {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/services/recording_service.dart';
+import 'package:echo_loop/services/speech_vad_pipeline.dart';
 import 'package:echo_loop/services/speech_practice_platform.dart';
 
 class _Backend implements SpeechPracticeBackend {
@@ -37,7 +38,6 @@ class _Backend implements SpeechPracticeBackend {
   Future<int> getDeviceRamBytes() async => 0;
 
   @override
-  @override
   Future<void> warmup({String locale = 'en-US'}) async {
     await warmupGate?.future;
   }
@@ -51,6 +51,13 @@ class _Backend implements SpeechPracticeBackend {
     startCalls += 1;
     activePromptId = promptId;
     return '/tmp/$promptId.caf';
+  }
+
+  SpeechTrimRange? requestedRange;
+  @override
+  Future<String> trimRecording(String filePath, SpeechTrimRange range) async {
+    requestedRange = range;
+    throw const SpeechPracticePlatformException('trimFailed', '模拟文件写入失败');
   }
 
   @override
@@ -79,8 +86,40 @@ class _Backend implements SpeechPracticeBackend {
   Future<void> dispose() => eventsController.close();
 }
 
+class _PendingVad extends SpeechVadPipeline {
+  _PendingVad() : super(promptId: 'pending');
+  bool drained = false;
+
+  @override
+  Future<void> drain() async {
+    drained = true;
+  }
+
+  @override
+  SpeechTrimRange? get trimRange =>
+      drained ? (startMs: 500, endMs: 2500, inputMs: 3000) : null;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('停录后先等待 Silero，再裁剪；写入失败仍返回原录音', () async {
+    final backend = _Backend();
+    final service = RecordingService(backend);
+    final pipeline = _PendingVad();
+    addTearDown(backend.dispose);
+    addTearDown(service.dispose);
+    addTearDown(pipeline.dispose);
+    final path = await service.startRecording(promptId: 'pending');
+    final result = await service.stopSession(
+      promptId: 'pending',
+      vadPipeline: pipeline,
+    );
+    expect(backend.requestedRange, (startMs: 500, endMs: 2500, inputMs: 3000));
+    expect(result.filePath, path);
+    expect(result.errorCode, isNull);
+    expect(backend.deletedRecordings, isEmpty);
+  });
 
   test('释放期间 warmup 完成后也不会启动麦克风', () async {
     final backend = _Backend()..warmupGate = Completer<void>();

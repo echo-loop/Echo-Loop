@@ -536,8 +536,8 @@
 
 ### 7.30 跟读实时 VAD：固定 RMS 门槛把小声用户判成静音 → 说话中途被自动结束录音
 
-- 根因：Android `AndroidSpeechPracticeHandler` 与 iOS/macOS `AppDelegate.swift` 都用固定门槛 0.015（**增益前** RMS；写入 WAV 时才 ×2.2，离线 ASR 日志里的 rms² 是增益后的值，换算时别搞混）。Android 离线 ASR 录音中无实时转写，自动停止只靠声学静音兜底，判错即截断。
-- 规则：门槛按底噪自适应（`AdaptiveVadThreshold`，Kotlin + Swift 三端同源，改参数必须三端同步），**必须有上限（= 旧门槛）和下限**；底噪只统计判为静音的 buffer。排查时对比 `[RecordingDiag]` 的 `vadThreshold/vadNoiseFloor/vadVoicedBuffers` 与 `[ASREngine] VAD: x → y` 是否矛盾。
+- 固定音量门槛会误删低音量语音。旧版 Android 若只命中一个 128ms 窗口，加上前后缓冲，裁剪结果会反复出现 428ms。
+- 复述和跟读现在统一使用 Silero 判断人声。三端将增益前的 PCM 送入 Silero 和实时转录，写入录音文件时才放大 2.2 倍。Android 可在 `[RecordingDiag]` 中核对 `streamGain` 和 `fileGain`。检查 `[SileroVad]` 的确认段数和处理帧数，再看 `[RecordingDiag]` 的输入时长、裁剪范围和输出时长。只裁首尾，前后各留 300ms。无确认人声、流与文件相差超过 200ms 或写入失败时保留原录音。
 - 相关：跟读引擎的 `referenceDuration`/`maxDuration` 必须按播放倍速换算（`RepeatFlowConfig.playbackSpeed`），否则慢速播放时动态兜底降到 1s。
 
 ### 7.31 复述重听本段：清理录音置 idle 触发自动录音，抢在原文播放前启动 → 原音被录进去

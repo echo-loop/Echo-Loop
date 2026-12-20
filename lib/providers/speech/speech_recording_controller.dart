@@ -606,10 +606,11 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
                 state.silenceDuration.inMilliseconds,
           );
 
-    // ── 阶段 1：停止录音（立即返回）──
+    // ── 阶段 1：停止采集并按语音范围裁剪──
     final stopResult = await service.stopSession(
       promptId: promptId,
       effectiveDurationMs: effectiveDurationMs,
+      vadPipeline: _vadPipeline,
     );
     if (!_isCurrentRound(generation, promptId)) {
       await service.cancelRecording();
@@ -662,7 +663,6 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
     final realtimeAsr = _realtimeCapture;
     if (realtimeAsr != null) {
       try {
-        await _vadPipeline?.drain();
         final transcript = await realtimeAsr.finish();
         if (!_isCurrentRound(generation, promptId)) return;
         ref
@@ -873,6 +873,12 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
         !_isCurrentRound(generation, promptId)) {
       return;
     }
+    // 停录后仍需交付队列中的尾音，但不能让迟到的语音事件重新启动计时器。
+    if (fromVad && event.type == SpeechPracticeEventType.realtimeAudioChunk) {
+      final chunk = event.audioChunk;
+      if (chunk != null) _realtimeCapture?.addAudio(chunk);
+      return;
+    }
     if (_isStopping) return;
     if (state.phase != SpeechRecordingPhase.awaitingSpeech &&
         state.phase != SpeechRecordingPhase.speaking) {
@@ -895,25 +901,10 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
       return;
     }
 
-    if (!fromVad) {
-      final vadActive = _vadPipeline?.isActive == true;
-      if (vadActive &&
-          event.type == SpeechPracticeEventType.realtimeAudioChunk &&
-          event.audioChunk != null) {
-        _vadPipeline?.addPcm(event.audioChunk!);
-      }
-      if (vadActive &&
-          (event.type == SpeechPracticeEventType.speechStarted ||
-              event.type == SpeechPracticeEventType.silenceProgress ||
-              event.type == SpeechPracticeEventType.realtimeAudioChunk)) {
-        return;
-      }
-    }
-
     switch (event.type) {
       case SpeechPracticeEventType.realtimeAudioChunk:
         final chunk = event.audioChunk;
-        if (chunk != null) _realtimeCapture?.addAudio(chunk);
+        if (chunk != null) _vadPipeline?.addPcm(chunk);
       case SpeechPracticeEventType.partialTranscriptUpdated:
         _handlePartialTranscript(event, generation);
       case SpeechPracticeEventType.speechStarted:

@@ -17,6 +17,28 @@ void main() {
     store = AiQuotaReminderStore(prefs);
   });
 
+  test('付费停用自动提示按本地日期去重，独立于免费版冷却', () async {
+    final evening = DateTime(2026, 12, 20, 23, 59);
+    await store.markReminderShown(userId, now: evening);
+    expect(
+      store.shouldShowReminder(userId, now: evening, paidPause: true),
+      isTrue,
+    );
+    await store.markReminderShown(userId, now: evening, paidPause: true);
+    expect(
+      store.shouldShowReminder(userId, now: evening, paidPause: true),
+      isFalse,
+    );
+    expect(
+      store.shouldShowReminder(
+        userId,
+        now: DateTime(2026, 12, 21),
+        paidPause: true,
+      ),
+      isTrue,
+    );
+  });
+
   test('付费额度 429 与普通限流可区分', () {
     expect(
       AiQuotaRejection.isQuotaResponse(429, {'code': 'rate_limited'}),

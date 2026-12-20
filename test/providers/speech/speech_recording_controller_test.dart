@@ -98,6 +98,10 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   }
 
   @override
+  Future<String> trimRecording(String filePath, SpeechTrimRange range) async =>
+      '测试裁剪';
+
+  @override
   Future<SpeechPracticeStopResult> stopSession() async {
     stopSessionCalls += 1;
     final promptId = activePromptId ?? 'shadowing:a1:0';

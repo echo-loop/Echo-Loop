@@ -31,6 +31,8 @@ abstract final class PostHogEventPolicy {
     Events.transcriptionComplete,
     Events.subtitleEditorOpened,
     Events.subtitleUploaded,
+    Events.aiPaceReminderShown,
+    Events.aiPauseReminderShown,
     Events.subscriptionPageViewed,
     Events.subscriptionCheckoutStarted,
     Events.subscriptionPurchaseResult,

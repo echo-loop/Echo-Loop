@@ -339,11 +339,13 @@ class ChatMessageBubble extends StatelessWidget {
               const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
-                  aiQuotaTitleFor(
-                    l10n,
-                    PremiumFeature.aiChat,
-                    message.quotaReason,
-                  ),
+                  isPaidQuotaExhausted
+                      ? l10n.aiQuotaPauseTitle
+                      : aiQuotaTitleFor(
+                          l10n,
+                          PremiumFeature.aiChat,
+                          message.quotaReason,
+                        ),
                   style: TextStyle(
                     color: scheme.error,
                     fontWeight: FontWeight.w600,

@@ -88,6 +88,10 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   }
 
   @override
+  Future<String> trimRecording(String filePath, SpeechTrimRange range) async =>
+      '测试裁剪';
+
+  @override
   Future<SpeechPracticeStopResult> stopSession() async {
     if (failStopSession) {
       throw StateError('stop failed');

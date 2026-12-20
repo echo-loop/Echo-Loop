@@ -21,17 +21,32 @@ class AiQuotaReminderStore {
   static const String _reminderKey = 'ai_quota_reminder_v1';
 
   /// quota 提醒弹窗是否已过冷却期。
-  bool shouldShowReminder(String userId, {DateTime? now}) {
-    final lastShownAt = _lastReminderAt(userId);
+  bool shouldShowReminder(
+    String userId, {
+    DateTime? now,
+    bool paidPause = false,
+  }) {
+    final lastShownAt = _lastReminderAt(paidPause ? 'pause:$userId' : userId);
     if (lastShownAt == null) return true;
     final current = (now ?? clock.now()).toUtc();
+    if (paidPause) {
+      final last = lastShownAt.toLocal();
+      final today = current.toLocal();
+      return last.year != today.year ||
+          last.month != today.month ||
+          last.day != today.day;
+    }
     return current.difference(lastShownAt) >= aiQuotaReminderCooldown;
   }
 
   /// 记录用户已处理 quota 提醒；该时间会跨应用重启保留。
-  Future<void> markReminderShown(String userId, {DateTime? now}) async {
+  Future<void> markReminderShown(
+    String userId, {
+    DateTime? now,
+    bool paidPause = false,
+  }) async {
     final reminders = _readReminders();
-    reminders[userId] = {
+    reminders[paidPause ? 'pause:$userId' : userId] = {
       'lastReminderAt': (now ?? clock.now()).toUtc().toIso8601String(),
     };
     await _prefs.setString(_reminderKey, jsonEncode(reminders));

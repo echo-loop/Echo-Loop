@@ -24,6 +24,7 @@ import 'providers/download_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/startup_bootstrap_provider.dart';
 import 'router/app_router.dart';
+import 'features/account_usage/ai_pace_presenter.dart';
 import 'theme/app_theme.dart';
 import 'providers/review_reminder_provider.dart';
 import 'services/notification_tap_router_bridge.dart';
@@ -563,7 +564,12 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
       routerConfig: router,
       builder: (context, child) => DailyGoalCheckInPresenter(
         child: AppStartupGate(
-          child: AppNoticePresenter(child: child ?? const SizedBox.shrink()),
+          child: AppNoticePresenter(
+            child: AiPacePresenter(
+              router: router,
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         ),
       ),
       scaffoldMessengerKey: communityDownloadScaffoldMessengerKey,

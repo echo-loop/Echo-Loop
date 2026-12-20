@@ -181,11 +181,13 @@ class AiDictResultView extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    aiQuotaTitleFor(
-                      l10n,
-                      PremiumFeature.aiWordAnalysis,
-                      reason,
-                    ),
+                    isPaidQuotaExhausted
+                        ? l10n.aiQuotaPauseTitle
+                        : aiQuotaTitleFor(
+                            l10n,
+                            PremiumFeature.aiWordAnalysis,
+                            reason,
+                          ),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: cs.onSurface,
                       fontWeight: FontWeight.w600,

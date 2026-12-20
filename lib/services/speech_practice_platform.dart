@@ -60,6 +60,9 @@ abstract class SpeechPracticeBackend {
   /// 停止 live ASR 录音。
   Future<SpeechPracticeStopResult> stopSession();
 
+  /// 返回裁剪结果和文件时长，范围不匹配时保留原录音。
+  Future<String> trimRecording(String filePath, SpeechTrimRange range);
+
   /// 取消当前录音识别会话。
   Future<void> cancelSession();
 
@@ -201,6 +204,21 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
   }
 
   @override
+  Future<String> trimRecording(String filePath, SpeechTrimRange range) async {
+    final result = await _invokeMap('trimRecording', {
+      'filePath': filePath,
+      'startMs': range.startMs,
+      'endMs': range.endMs,
+      'inputMs': range.inputMs,
+    });
+    final diagnostics = result['diagnostics'];
+    if (diagnostics is! String) {
+      throw const SpeechPracticePlatformException('invalidResult', '缺少裁剪结果');
+    }
+    return diagnostics;
+  }
+
+  @override
   Future<void> cancelSession() async {
     _ensureSupported();
     AppLogger.log('SpeechPlatform', '● cancelSession');
@@ -254,8 +272,6 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
     final type = switch (event['type'] as String?) {
       'partialTranscriptUpdated' =>
         SpeechPracticeEventType.partialTranscriptUpdated,
-      'speechStarted' => SpeechPracticeEventType.speechStarted,
-      'silenceProgress' => SpeechPracticeEventType.silenceProgress,
       'finalTranscriptReady' => SpeechPracticeEventType.finalTranscriptReady,
       'realtimeAudioChunk' => SpeechPracticeEventType.realtimeAudioChunk,
       _ => SpeechPracticeEventType.error,
@@ -266,11 +282,6 @@ class SpeechPracticePlatform implements SpeechPracticeBackend {
       transcript: event['transcript'] as String?,
       errorCode: event['errorCode'] as String?,
       errorMessage: event['errorMessage'] as String?,
-      silenceDuration: switch (event['silenceMs']) {
-        final int ms => Duration(milliseconds: ms),
-        final num ms => Duration(milliseconds: ms.round()),
-        _ => null,
-      },
       audioChunk: event['audioChunk'] as Uint8List?,
     );
   }

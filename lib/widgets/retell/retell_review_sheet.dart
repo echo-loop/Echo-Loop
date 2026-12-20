@@ -149,11 +149,17 @@ class _RetellReviewSheet extends ConsumerWidget {
     if (state.phase == RetellReviewEvaluationPhase.failed) {
       return _ReviewFailure(
         errorCode: state.errorCode,
-        message: retellReviewErrorMessage(
-          l10n,
-          state.errorCode,
-          quotaReason: state.quotaReason,
-        ),
+        message:
+            isPaidPlan &&
+                state.quotaReason == AiQuotaRejectionReason.exhausted &&
+                (state.errorCode == 'quota_exceeded' ||
+                    state.errorCode == 'transcription_quota_exceeded')
+            ? aiQuotaPaidMessageFor(l10n, state.quotaRejection?.resetAt)
+            : retellReviewErrorMessage(
+                l10n,
+                state.errorCode,
+                quotaReason: state.quotaReason,
+              ),
         onRetry: onRetry,
         onUpgrade: onUpgrade,
         onSignIn: onSignIn,

@@ -108,16 +108,6 @@ class LearningSettingsScreen extends ConsumerWidget {
                 if (settings.autoShowAiExplanation) ...[
                   const Divider(height: 1),
                   _AiExplanationSubSwitch(
-                    title: l10n.autoShowAiAnalysisToggle,
-                    icon: Icons.psychology_alt_outlined,
-                    value: settings.autoShowAiAnalysis,
-                    onChanged: (value) async {
-                      await ref
-                          .read(learningSettingsProvider.notifier)
-                          .setAutoShowAiAnalysis(value);
-                    },
-                  ),
-                  _AiExplanationSubSwitch(
                     title: l10n.autoShowAiTranslationToggle,
                     icon: Icons.translate,
                     value: settings.autoShowAiTranslation,
@@ -125,6 +115,16 @@ class LearningSettingsScreen extends ConsumerWidget {
                       await ref
                           .read(learningSettingsProvider.notifier)
                           .setAutoShowAiTranslation(value);
+                    },
+                  ),
+                  _AiExplanationSubSwitch(
+                    title: l10n.autoShowAiAnalysisToggle,
+                    icon: Icons.psychology_alt_outlined,
+                    value: settings.autoShowAiAnalysis,
+                    onChanged: (value) async {
+                      await ref
+                          .read(learningSettingsProvider.notifier)
+                          .setAutoShowAiAnalysis(value);
                     },
                   ),
                   _AiExplanationSubSwitch(

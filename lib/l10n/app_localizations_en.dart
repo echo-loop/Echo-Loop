@@ -90,11 +90,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'You can use AI again after your credits reset.';
 
   @override
+  String get aiQuotaPaceTitle => 'Use AI explanations on demand';
+
+  @override
+  String get aiQuotaPaceBody =>
+      'AI assistance has been used frequently lately. Turn off automatic display for items you use less often to reduce AI requests. You can still open them manually.';
+
+  @override
+  String get aiQuotaPaceHint =>
+      'Automatic display is off in Learning Settings. You can still open AI explanations manually.';
+
+  @override
+  String get aiQuotaPauseTitle => 'AI assistance is taking a short break';
+
+  @override
+  String get aiQuotaPauseBody =>
+      'AI assistance has been paused due to frequent use. It will resume automatically.';
+
+  @override
+  String get aiQuotaResumeAt => 'Resumes at';
+
+  @override
+  String get aiQuotaPauseMessage =>
+      'AI assistance is temporarily paused and will resume automatically.';
+
+  @override
+  String get aiQuotaPausedRecording =>
+      'Cloud recognition is paused. Your recording has been saved.';
+
+  @override
   String get aiQuotaPaidMessage => 'Please try again later.';
 
   @override
   String aiQuotaPaidResetMessage(String resetDate) {
-    return 'Your plan’s AI credits reset on $resetDate.';
+    return 'AI assistance is paused until $resetDate.';
   }
 
   @override

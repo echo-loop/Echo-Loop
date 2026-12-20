@@ -1,26 +1,15 @@
 package app.echoloop
 
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.math.sin
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
-/**
- * WavRecorder.trimSilence 的 JVM 单元测试。
- *
- * 通过构造不同特征的 WAV 文件验证裁剪行为：
- * - 正常裁剪：静音 + 语音 + 静音 → 裁剪首尾
- * - 全静音：不裁剪，保留原文件
- * - 全语音：不裁剪（无可去除的静音）
- * - 极短语音：< 120ms 不裁剪
- */
 class WavRecorderTrimTest {
 
     private lateinit var tempDir: File
@@ -39,7 +28,6 @@ class WavRecorderTrimTest {
 
         /**
          * 生成指定时长（毫秒）的正弦波采样。
-         * 振幅足够大以超过 TRIM_RMS_THRESHOLD (0.022)。
          */
         fun speechSamples(durationMs: Int, amplitude: Short = 3000): ShortArray {
             val frames = (SAMPLE_RATE * durationMs) / 1000
@@ -125,111 +113,58 @@ class WavRecorderTrimTest {
     }
 
     @Test
-    fun `trimSilence removes leading and trailing silence`() {
-        // 500ms 静音 + 500ms 语音 + 500ms 静音 = 1500ms 总时长
+    fun `live PCM stays unamplified even when playback clips`() {
+        val file = File(tempDir, "gain.pcm")
+        var live: ByteArray? = null
+        recorder.onPcmChunk = { live = it }
+        // 最后一项模拟复用缓冲区里不属于本次读取的旧采样。
+        val samples = shortArrayOf(100, -100, 20000, -20000, 999)
+        RandomAccessFile(file, "rw").use { output ->
+            recorder.writePcmChunk(output, samples, 4)
+        }
+        samples.fill(0)
+        assertArrayEquals(byteArrayOf(100, 0, -100, -1, 32, 78, -32, -79), live)
+        assertArrayEquals(byteArrayOf(-36, 0, 36, -1, -1, 127, 0, -128), file.readBytes())
+    }
+
+    @Test
+    fun `single loud window must not reduce 12416 ms of quiet audio to 428 ms`() {
         val samples = concat(
-            silenceSamples(500),
-            speechSamples(500),
-            silenceSamples(500),
+            silenceSamples(1000),
+            speechSamples(4000, 80),
+            silenceSamples(1500),
+            speechSamples(4000, 80),
+            silenceSamples(1916),
         )
-        val file = File(tempDir, "trim_normal.wav")
+        // 旧算法只有一个 2048 采样点窗口超过门槛，最终仅保留 120 + 128 + 180 毫秒。
+        speechSamples(128, 3000).copyInto(samples, destinationOffset = 16 * 2048)
+        val file = File(tempDir, "quiet.wav")
         writeWav(file, samples)
+        val before = file.readBytes()
+        assertEquals(12416.0, wavDurationMs(file), 0.0)
 
-        val originalSize = file.length()
-        recorder.trimSilence(file.absolutePath)
-
-        // 文件应变小（首尾静音被裁掉）。
-        assertTrue("File should be smaller after trimming", file.length() < originalSize)
-
-        // 裁剪后时长 ≈ 语音 500ms + leading padding 120ms + trailing padding 180ms = ~800ms
-        // 允许 ±200ms 误差（chunk 对齐）。
-        val duration = wavDurationMs(file)
-        assertTrue(
-            "Trimmed duration ($duration ms) should be roughly 500-1000ms",
-            duration in 400.0..1100.0,
-        )
-    }
-
-    @Test
-    fun `trimSilence preserves file when all silence`() {
-        val samples = silenceSamples(1000)
-        val file = File(tempDir, "all_silence.wav")
-        writeWav(file, samples)
-
-        val originalSize = file.length()
-        recorder.trimSilence(file.absolutePath)
-
-        // 全静音 → 不裁剪，文件大小不变。
-        assertEquals("File size should not change for all-silence", originalSize, file.length())
-    }
-
-    @Test
-    fun `trimSilence preserves file when all speech`() {
-        val samples = speechSamples(1000)
-        val file = File(tempDir, "all_speech.wav")
-        writeWav(file, samples)
-
-        val originalSize = file.length()
-        recorder.trimSilence(file.absolutePath)
-
-        // 全语音 → padding 向外扩展被 clamp 到文件边界，结果接近原始大小。
-        // 允许极小偏差（chunk 对齐可能导致微小差异）。
-        val ratio = file.length().toDouble() / originalSize
-        assertTrue(
-            "File size ratio ($ratio) should be close to 1.0 for all-speech",
-            ratio in 0.9..1.01,
+        // 两段语音覆盖 1000 至 10500 毫秒，首尾各保留 300 毫秒。
+        recorder.trimRecording(file.absolutePath, 700, 10800, 12416)
+        assertEquals(10100.0, wavDurationMs(file), 0.0)
+        val after = file.readBytes()
+        assertArrayEquals(
+            before.copyOfRange(44 + 700 * 32, 44 + 10800 * 32),
+            after.copyOfRange(44, after.size),
         )
     }
 
     @Test
-    fun `trimSilence skips when speech portion too short`() {
-        // 50ms 语音 → 加上 padding 后 < 120ms 的情况不太可能，
-        // 但用 10ms 语音 + 极小振幅来让有效区间 < MIN_TRIM_DURATION_MS。
-        // 实际是让 detectSpeechRange 返回的区间 + padding < 120ms。
-        val samples = concat(
-            silenceSamples(500),
-            speechSamples(5, amplitude = 800), // 很短且幅度刚过阈值
-            silenceSamples(500),
-        )
-        val file = File(tempDir, "too_short.wav")
-        writeWav(file, samples)
-
-        val originalSize = file.length()
-        recorder.trimSilence(file.absolutePath)
-
-        // 5ms 语音，detectSpeechRange 可能找到一个 chunk（~128ms），
-        // 加 padding 后 > 120ms 就会裁剪。这里主要验证不崩溃。
-        assertTrue("File should still exist", file.exists())
-        assertTrue("File should have valid WAV header", file.length() >= WAV_HEADER_SIZE)
+    fun `invalid or stale ranges keep original bytes`() {
+        val file = File(tempDir, "original.wav")
+        writeWav(file, speechSamples(2000))
+        val before = file.readBytes()
+        recorder.trimRecording(file.absolutePath, 500, 100, 2000)
+        recorder.trimRecording(file.absolutePath, 0, 428, 500)
+        assertArrayEquals(before, file.readBytes())
     }
 
     @Test
-    fun `trimSilence handles nonexistent file gracefully`() {
-        // 不应抛异常。
-        recorder.trimSilence("/nonexistent/path/to/file.wav")
-    }
-
-    @Test
-    fun `trimSilence handles empty file gracefully`() {
-        val file = File(tempDir, "empty.wav")
-        file.createNewFile()
-        recorder.trimSilence(file.absolutePath)
-        // 不应崩溃。
-        assertTrue("Empty file should still exist", file.exists())
-    }
-
-    @Test
-    fun `trimSilence handles header-only WAV gracefully`() {
-        // 只有 44 字节头，无 PCM 数据。
-        val file = File(tempDir, "header_only.wav")
-        writeWav(file, ShortArray(0))
-        val originalSize = file.length()
-        recorder.trimSilence(file.absolutePath)
-        assertEquals("Header-only file should not change", originalSize, file.length())
-    }
-
-    @Test
-    fun `trimSilence preserves WAV header validity after trim`() {
+    fun `trim preserves WAV header validity`() {
         val samples = concat(
             silenceSamples(1000),
             speechSamples(500),
@@ -238,7 +173,7 @@ class WavRecorderTrimTest {
         val file = File(tempDir, "check_header.wav")
         writeWav(file, samples)
 
-        recorder.trimSilence(file.absolutePath)
+        recorder.trimRecording(file.absolutePath, 700, 1800, 2500)
 
         // 验证裁剪后的 WAV 头数据一致性。
         RandomAccessFile(file, "r").use { raf ->

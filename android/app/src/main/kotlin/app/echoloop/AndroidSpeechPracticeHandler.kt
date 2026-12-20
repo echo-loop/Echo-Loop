@@ -18,11 +18,11 @@ import java.io.File
  * Android 语音练习平台桥接。
  *
  * 通过 MethodChannel/EventChannel 与 Dart 侧通信，
- * 使用 AudioRecord（WAV 录音 + VAD）实现
+ * 使用 AudioRecord（WAV 录音）实现
  * 与 iOS 侧 IOSSpeechPracticeHandler 相同的协议。
  *
  * 语音识别由云端服务负责，
- * 原生层仅负责录音和 VAD。
+ * 原生层仅负责采集和文件操作。
  */
 class AndroidSpeechPracticeHandler(
     private val activity: Activity,
@@ -46,19 +46,7 @@ class AndroidSpeechPracticeHandler(
     @Volatile private var streamAudioEnabled = false
     private var currentPromptId: String? = null
     private var currentFilePath: String? = null
-    private var sessionGeneration = 0
     private var finalTranscriptEmitted = false
-
-    // VAD 状态
-    private var hasDetectedSpeech = false
-    private var silenceStartAt: Long = 0L
-    private var lastReportedSilenceMs = -1
-    private var recordedDurationMs: Double = 0.0
-    private var firstDetectedSpeechMs: Double? = null
-    private var lastDetectedSpeechMs: Double? = null
-
-    /** 有声判定门槛，按环境底噪自适应（替代旧固定门槛 0.015）。 */
-    private val vadThreshold = AdaptiveVadThreshold()
 
     // 权限请求回调
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -71,17 +59,6 @@ class AndroidSpeechPracticeHandler(
     init {
         methodChannel.setMethodCallHandler(this)
         eventChannel.setStreamHandler(this)
-        wavRecorder.onBuffer = { rms, frameCount -> handleVoiceActivity(rms, frameCount) }
-        wavRecorder.onPcmChunk = { pcm ->
-            val promptId = currentPromptId
-            if (streamAudioEnabled && promptId != null) {
-                emitEvent(mapOf(
-                    "type" to "realtimeAudioChunk",
-                    "promptId" to promptId,
-                    "audioChunk" to pcm,
-                ))
-            }
-        }
     }
 
     // region StreamHandler
@@ -105,6 +82,22 @@ class AndroidSpeechPracticeHandler(
             "warmup" -> warmup(result)
             "startSession" -> startSession(call, result)
             "stopSession" -> stopSession(result)
+            "trimRecording" -> {
+                val path = call.argument<String>("filePath")
+                val start = call.argument<Int>("startMs")
+                val end = call.argument<Int>("endMs")
+                val input = call.argument<Int>("inputMs")
+                if (isRecording || path == null || path != currentFilePath ||
+                    start == null || end == null || input == null) {
+                    result.error("invalidArguments", "录音已切换或裁剪参数缺失", null)
+                    return
+                }
+                try {
+                    result.success(mapOf("diagnostics" to wavRecorder.trimRecording(path, start, end, input)))
+                } catch (error: java.io.IOException) {
+                    result.error("trimFailed", "写入裁剪录音失败", null)
+                }
+            }
             "cancelSession" -> cancelSession(result)
             "shutdown" -> shutdown(result)
             "deleteRecording" -> deleteRecording(call, result)
@@ -195,8 +188,7 @@ class AndroidSpeechPracticeHandler(
             val ok = wavRecorder.initialize()
             if (!ok) Log.w(TAG, "WavRecorder initialization failed")
         }
-        // release() 会清空 onBuffer，重新初始化后必须恢复。
-        wavRecorder.onBuffer = { rms, frameCount -> handleVoiceActivity(rms, frameCount) }
+        // release() 会清空 onPcmChunk，重新初始化后必须恢复。
         wavRecorder.onPcmChunk = { pcm ->
             val promptId = currentPromptId
             if (streamAudioEnabled && promptId != null) {
@@ -274,20 +266,6 @@ class AndroidSpeechPracticeHandler(
             currentFilePath
         }
 
-        val wavBeforeTrim = filePath?.let(wavRecorder::wavFileMetrics)
-
-        // 裁剪首尾静音（对齐 iOS/macOS）。
-        if (!filePath.isNullOrEmpty()) {
-            wavRecorder.trimSilence(filePath)
-        }
-        val wavAfterTrim = filePath?.let(wavRecorder::wavFileMetrics)
-        val diagnostics = buildString {
-            append(wavRecorder.captureDiagnostics())
-            append(" ${vadThreshold.describe()}")
-            append(" wavBeforeTrim=$wavBeforeTrim")
-            append(" wavAfterTrim=$wavAfterTrim")
-        }
-
         // 确保 Dart 侧总能收到 finalTranscriptReady，避免等超时。
         if (!finalTranscriptEmitted) {
             finalTranscriptEmitted = true
@@ -301,7 +279,7 @@ class AndroidSpeechPracticeHandler(
         result.success(
             mapOf(
                 "filePath" to (filePath ?: ""),
-                "diagnostics" to diagnostics,
+                "diagnostics" to wavRecorder.captureDiagnostics(),
             ),
         )
     }
@@ -330,70 +308,12 @@ class AndroidSpeechPracticeHandler(
 
     // endregion
 
-    // region VAD
-
-    /** 在 IO 线程被 WavRecorder 调用，处理 VAD 逻辑并发事件到主线程。 */
-    private fun handleVoiceActivity(rms: Float, frameCount: Int) {
-        if (!isRecording) return
-        val promptId = currentPromptId ?: return
-
-        val bufferDurationMs = (frameCount.toDouble() / 16000.0) * 1000.0
-        val bufferStartMs = recordedDurationMs
-        val bufferEndMs = bufferStartMs + bufferDurationMs
-
-        if (vadThreshold.isVoiced(rms)) {
-            if (!hasDetectedSpeech) {
-                hasDetectedSpeech = true
-                emitEvent(mapOf("type" to "speechStarted", "promptId" to promptId))
-            }
-            if (firstDetectedSpeechMs == null) firstDetectedSpeechMs = bufferStartMs
-            lastDetectedSpeechMs = bufferEndMs
-
-            if (silenceStartAt > 0 || lastReportedSilenceMs > 0) {
-                emitEvent(mapOf(
-                    "type" to "silenceProgress",
-                    "promptId" to promptId,
-                    "silenceMs" to 0,
-                ))
-            }
-            silenceStartAt = 0L
-            lastReportedSilenceMs = 0
-            recordedDurationMs = bufferEndMs
-            return
-        }
-
-        recordedDurationMs = bufferEndMs
-        if (!hasDetectedSpeech) return
-
-        val now = System.currentTimeMillis()
-        if (silenceStartAt == 0L) silenceStartAt = now
-        val silenceMs = (now - silenceStartAt).toInt()
-        if (silenceMs == 0 || silenceMs - lastReportedSilenceMs >= 200) {
-            lastReportedSilenceMs = silenceMs
-            emitEvent(mapOf(
-                "type" to "silenceProgress",
-                "promptId" to promptId,
-                "silenceMs" to silenceMs,
-            ))
-        }
-    }
-
-    // endregion
-
     // region 内部工具
 
     private fun resetSentenceState(promptId: String) {
-        sessionGeneration++
         currentPromptId = promptId
         currentFilePath = null
         finalTranscriptEmitted = false
-        hasDetectedSpeech = false
-        silenceStartAt = 0L
-        lastReportedSilenceMs = -1
-        recordedDurationMs = 0.0
-        firstDetectedSpeechMs = null
-        lastDetectedSpeechMs = null
-        vadThreshold.reset()
     }
 
     private fun cleanupSentenceState() {
@@ -401,14 +321,7 @@ class AndroidSpeechPracticeHandler(
             try { wavRecorder.stopRecording() } catch (_: Exception) {}
         }
         currentPromptId = null
-        hasDetectedSpeech = false
-        silenceStartAt = 0L
-        lastReportedSilenceMs = -1
         finalTranscriptEmitted = false
-        recordedDurationMs = 0.0
-        firstDetectedSpeechMs = null
-        lastDetectedSpeechMs = null
-        vadThreshold.reset()
     }
 
     private fun emitEvent(event: Map<String, Any>) {

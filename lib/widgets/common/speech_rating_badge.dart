@@ -357,7 +357,9 @@ class _SpeechRatingBadgeState extends State<SpeechRatingBadge> {
       SpeechPracticeAttemptStatus.error =>
         widget.l10n.listenAndRepeatRecognitionError,
       SpeechPracticeAttemptStatus.quotaExceeded =>
-        widget.l10n.listenAndRepeatRecognitionQuotaExceeded,
+        widget.attempt.quotaRejection?.isPaidPlan == true
+            ? widget.l10n.aiQuotaPausedRecording
+            : widget.l10n.listenAndRepeatRecognitionQuotaExceeded,
       SpeechPracticeAttemptStatus.authRequired =>
         widget.l10n.listenAndRepeatRecognitionAuthRequired,
       SpeechPracticeAttemptStatus.awaitingFinal ||

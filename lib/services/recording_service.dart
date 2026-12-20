@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import '../models/speech_practice_models.dart';
 import 'app_logger.dart';
+import 'speech_vad_pipeline.dart';
 import '../services/speech_practice_platform.dart';
 
 /// 录音结果。
@@ -78,7 +79,7 @@ class RecordingService {
   /// 当前权限状态。
   SpeechPracticePermissionState get permissions => _permissions;
 
-  /// 原生录音事件流（speechStarted / silenceProgress / realtimeAudioChunk）。
+  /// 原生录音事件流，语音活动事件由 Silero 生成。
   Stream<SpeechPracticeEvent> get events => _eventController.stream;
 
   /// 确保已获取麦克风权限。
@@ -217,6 +218,7 @@ class RecordingService {
   Future<RecordingResult> stopSession({
     required String promptId,
     int? effectiveDurationMs,
+    SpeechVadPipeline? vadPipeline,
   }) async {
     AppLogger.log(
       'Recording',
@@ -271,11 +273,38 @@ class RecordingService {
       '└ stopSession done filePath=${filePath ?? '(null)'}',
     );
 
+    if (vadPipeline != null && filePath != null && filePath.isNotEmpty) {
+      await _trimRecording(filePath, vadPipeline);
+    }
     final recordedDuration = Duration(milliseconds: math.max(0, durationMs));
     return RecordingResult(
       filePath: filePath,
       recordedDuration: recordedDuration,
     );
+  }
+
+  /// 停止原生采集后等待本轮推理完成，回放和上传共用同一份文件。
+  Future<void> _trimRecording(
+    String filePath,
+    SpeechVadPipeline vadPipeline,
+  ) async {
+    await vadPipeline.drain();
+    final range = vadPipeline.trimRange;
+    if (range == null || _cancelRequested || _currentFilePath != filePath) {
+      AppLogger.log('RecordingDiag', '保留原录音：无可用语音范围或录音已取消');
+    } else if (range.startMs == 0 && range.endMs == range.inputMs) {
+      AppLogger.log('RecordingDiag', '保留完整语音 inputMs=${range.inputMs}');
+    } else {
+      try {
+        final result = await _backend.trimRecording(filePath, range);
+        AppLogger.log('RecordingDiag', 'Silero 裁剪 range=$range $result');
+      } on SpeechPracticePlatformException catch (error) {
+        AppLogger.log(
+          'RecordingDiag',
+          '裁剪失败，保留原录音 range=$range code=${error.code}',
+        );
+      }
+    }
   }
 
   /// 取消当前录音并释放麦克风。
@@ -375,19 +404,9 @@ class RecordingService {
         'Recording',
         '│ event type=${event.type.name} promptId=${event.promptId} '
             'transcriptLen=${event.transcript?.trim().length ?? 0} '
-            'errorCode=${event.errorCode ?? '(null)'} '
-            'silenceMs=${event.silenceDuration?.inMilliseconds ?? -1}',
+            'errorCode=${event.errorCode ?? '(null)'}',
       );
     }
-    switch (event.type) {
-      case SpeechPracticeEventType.partialTranscriptUpdated ||
-          SpeechPracticeEventType.speechStarted ||
-          SpeechPracticeEventType.silenceProgress ||
-          SpeechPracticeEventType.realtimeAudioChunk ||
-          SpeechPracticeEventType.finalTranscriptReady ||
-          SpeechPracticeEventType.error:
-        // 转发给调用方
-        _eventController.add(event);
-    }
+    _eventController.add(event);
   }
 }

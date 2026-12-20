@@ -85,11 +85,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiQuotaWaitForResetMessage => '积分重置后可继续使用 AI 功能。';
 
   @override
+  String get aiQuotaPaceTitle => '按需查看 AI 讲解';
+
+  @override
+  String get aiQuotaPaceBody =>
+      '最近 AI 辅助使用较频繁。关闭不常用的自动显示项，可以减少 AI 调用。需要时，仍可手动查看。';
+
+  @override
+  String get aiQuotaPaceHint => '你已在学习设置中关闭自动显示，仍可手动查看 AI 讲解。';
+
+  @override
+  String get aiQuotaPauseTitle => 'AI 辅助暂时休息一下';
+
+  @override
+  String get aiQuotaPauseBody => '近期使用较频繁，AI 辅助已暂时停用，稍后将自动恢复。';
+
+  @override
+  String get aiQuotaResumeAt => '恢复时间';
+
+  @override
+  String get aiQuotaPauseMessage => 'AI 辅助已暂时停用，稍后将自动恢复。';
+
+  @override
+  String get aiQuotaPausedRecording => '云端识别暂时停用，录音已保存';
+
+  @override
   String get aiQuotaPaidMessage => '请稍后再试。';
 
   @override
   String aiQuotaPaidResetMessage(String resetDate) {
-    return '当前套餐的 AI 积分将于 $resetDate 重置。';
+    return 'AI 辅助已暂时停用，将于 $resetDate 自动恢复。';
   }
 
   @override

@@ -51,7 +51,7 @@ String aiQuotaMessageFor(
 /// 使用本地时间展示额度恢复时刻，支持一天内重置的周期。
 String aiQuotaPaidMessageFor(AppLocalizations l10n, DateTime? resetAt) =>
     resetAt == null
-    ? l10n.aiQuotaPaidMessage
+    ? l10n.aiQuotaPauseMessage
     : l10n.aiQuotaPaidResetMessage(formatAiQuotaReset(l10n, resetAt));
 
 /// 使用设备本地时区格式化后端提供的重置时刻。

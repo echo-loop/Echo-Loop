@@ -904,7 +904,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Not enough AI credits'), findsOneWidget);
+    expect(
+      find.textContaining('AI assistance is paused until'),
+      findsOneWidget,
+    );
     expect(find.text('Upgrade Now'), findsNothing);
     expect(find.text('Retry'), findsNothing);
   });

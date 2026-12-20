@@ -30,8 +30,8 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		64A8CFF4A779B20674977433 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 06460A42932B1EAAE83B39C9 /* Pods_Runner.framework */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
-		AD4A7E0C1B2D3E4F5A6B8002 /* AdaptiveVadThreshold.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4A7E0C1B2D3E4F5A6B8001 /* AdaptiveVadThreshold.swift */; };
-		AD4A7E0C1B2D3E4F5A6B8003 /* AdaptiveVadThreshold.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4A7E0C1B2D3E4F5A6B8001 /* AdaptiveVadThreshold.swift */; };
+		AD4A7E0C1B2D3E4F5A6B8002 /* RecordingTrimmer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4A7E0C1B2D3E4F5A6B8001 /* RecordingTrimmer.swift */; };
+		AD4A7E0C1B2D3E4F5A6B8003 /* RecordingTrimmer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD4A7E0C1B2D3E4F5A6B8001 /* RecordingTrimmer.swift */; };
 		B2E63C0C2FE985F600D83DA7 /* EchoLoop.storekit in Resources */ = {isa = PBXBuildFile; fileRef = B2E63C0B2FE985F600D83DA7 /* EchoLoop.storekit */; };
 		B3E06EA7562C42894B58B0B7 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = DB2852EF44C1F13072EFC52B /* GoogleService-Info.plist */; };
 		DF01A2B3C4D5E6F7A8B90002 /* NotificationPermissionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF01A2B3C4D5E6F7A8B90001 /* NotificationPermissionHandler.swift */; };
@@ -101,7 +101,7 @@
 		8C4120E57DC4D0F2E9C7253C /* Pods-RunnerTests.debug-prod.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug-prod.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug-prod.xcconfig"; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		9C1A8DDC9986F251AB0CAC9D /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
-		AD4A7E0C1B2D3E4F5A6B8001 /* AdaptiveVadThreshold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveVadThreshold.swift; sourceTree = "<group>"; };
+		AD4A7E0C1B2D3E4F5A6B8001 /* RecordingTrimmer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../apple/RecordingTrimmer.swift; sourceTree = SOURCE_ROOT; };
 		B2E63C0B2FE985F600D83DA7 /* EchoLoop.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = EchoLoop.storekit; sourceTree = "<group>"; };
 		D707EE21A876AAC4587311EA /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		DB2852EF44C1F13072EFC52B /* GoogleService-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "Runner/GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -205,7 +205,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				DF01A2B3C4D5E6F7A8B90001 /* NotificationPermissionHandler.swift */,
-				AD4A7E0C1B2D3E4F5A6B8001 /* AdaptiveVadThreshold.swift */,
+				AD4A7E0C1B2D3E4F5A6B8001 /* RecordingTrimmer.swift */,
 				DF01A2B3C4D5E6F7A8B90005 /* MacosWindowHandler.swift */,
 				DF01A2B3C4D5E6F7A8B9000B /* MacosSystemProxyHandler.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -476,7 +476,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
-				AD4A7E0C1B2D3E4F5A6B8003 /* AdaptiveVadThreshold.swift in Sources */,
+				AD4A7E0C1B2D3E4F5A6B8003 /* RecordingTrimmer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -486,7 +486,7 @@
 			files = (
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				DF01A2B3C4D5E6F7A8B90002 /* NotificationPermissionHandler.swift in Sources */,
-				AD4A7E0C1B2D3E4F5A6B8002 /* AdaptiveVadThreshold.swift in Sources */,
+				AD4A7E0C1B2D3E4F5A6B8002 /* RecordingTrimmer.swift in Sources */,
 				DF01A2B3C4D5E6F7A8B90006 /* MacosWindowHandler.swift in Sources */,
 				DF01A2B3C4D5E6F7A8B9000A /* MacosSystemProxyHandler.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,

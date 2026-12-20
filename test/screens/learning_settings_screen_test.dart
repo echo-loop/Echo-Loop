@@ -114,6 +114,15 @@ void main() {
     expect(find.text('AI Analysis'), findsOneWidget);
     expect(find.text('AI Translation'), findsOneWidget);
     expect(find.text('AI Chunking'), findsOneWidget);
+    final analysisY = tester.getCenter(find.text('AI Analysis')).dy;
+    expect(
+      tester.getCenter(find.text('AI Translation')).dy,
+      lessThan(analysisY),
+    );
+    expect(
+      tester.getCenter(find.text('AI Chunking')).dy,
+      greaterThan(analysisY),
+    );
     expect(find.byIcon(Icons.psychology_alt_outlined), findsOneWidget);
     expect(find.byIcon(Icons.translate), findsOneWidget);
     expect(find.byIcon(Icons.account_tree_outlined), findsOneWidget);
