@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../database/app_database.dart';
 import '../../../services/app_logger.dart';
+import '../domain/favorite_review_sync_model.dart';
 import '../domain/sync_json.dart';
 import '../domain/sync_local_state.dart';
 import '../domain/sync_protocol.dart';
@@ -378,7 +379,7 @@ class SyncRepository {
   /// 这些实体的基线，快照中没有的记录按已删除保留版本；其它实体（未声明拉取的关闭
   /// 类别）的基线不受影响。null 表示增量 Pull。
   ///
-  /// [appliedMutations] 是本页中由本机操作产生的变更（Mutation ID → 权威记录），
+  /// [appliedMutations] 是本页中由本机操作产生的变更（保留同一来源的全部记录），
   /// 用于恢复响应丢失操作的准确结果；[onIntentFailed] 在本机意图确定未生效时、
   /// 业务投影之前调用，由 Handler 决定如何保留本机资料。
   Future<void> applyRemotePage({
@@ -388,7 +389,7 @@ class SyncRepository {
     required int? serverLastMutationId,
     required int? acknowledgedMutationId,
     required Set<String>? replacedEntityTypes,
-    required Map<int, SyncAuthoritativeRecord> appliedMutations,
+    required List<SyncOriginChange> appliedMutations,
     required bool Function(SyncAuthoritativeRecord?, SyncMutation)
     matchesIntent,
     required Future<void> Function(SyncJournalEntry) onIntentFailed,
@@ -534,25 +535,44 @@ class SyncRepository {
     if (!isCurrent()) throw StateError('同步会话已失效');
   });
 
+  bool _isRelatedReviewDeletion(
+    SyncMutation mutation,
+    SyncAuthoritativeRecord record,
+  ) {
+    if (mutation.action != 'delete' ||
+        !record.deleted ||
+        record.entityType != favoriteReviewEntityType) {
+      return false;
+    }
+    final kind = FavoriteReviewKind.values
+        .where((kind) => kind.favoriteEntityType == mutation.entityType)
+        .firstOrNull;
+    return kind != null &&
+        record.naturalKey ==
+            FavoriteReviewSubject(kind, mutation.naturalKey).naturalKey;
+  }
+
   /// Pull 中带本机来源编号的变更证明该操作已被应用；原 Push 响应丢失时据此
   /// 恢复准确结果，后继操作才能继承真实版本，而不是退回原版本约束而冲突。
   Future<void> _recoverAppliedResults(
     SyncScope scope,
     List<SyncJournalEntry> pending,
-    Map<int, SyncAuthoritativeRecord> appliedMutations,
+    List<SyncOriginChange> appliedMutations,
     int committed,
   ) async {
     final byId = {
       for (final entry in pending) entry.mutation.mutationId: entry,
     };
-    for (final MapEntry(key: mutationId, value: record)
-        in appliedMutations.entries) {
+    for (final (:mutationId, :record) in appliedMutations) {
       // 已安全确认的操作可能已清理，只恢复仍在队列中的操作。
       final entry = byId[mutationId];
       if (entry == null) continue;
-      if (mutationId > committed ||
-          entry.firstSentAt == null ||
-          entry.mutation.entityType != record.entityType ||
+      if (mutationId > committed || entry.firstSentAt == null) {
+        throw const SyncIdentityException('服务端来源操作与本机日志不一致');
+      }
+      // 关联复习删除仍写入基线，但不能用它的版本确认收藏删除。
+      if (_isRelatedReviewDeletion(entry.mutation, record)) continue;
+      if (entry.mutation.entityType != record.entityType ||
           entry.mutation.naturalKey != record.naturalKey) {
         throw const SyncIdentityException('服务端来源操作与本机日志不一致');
       }

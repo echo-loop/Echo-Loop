@@ -477,7 +477,7 @@ void main() {
         serverLastMutationId: null,
         acknowledgedMutationId: null,
         replacedEntityTypes: const {'collection_subscription'},
-        appliedMutations: const {},
+        appliedMutations: const [],
         matchesIntent: (_, _) => false,
         onIntentFailed: (_) async {},
         isCurrent: () => current,

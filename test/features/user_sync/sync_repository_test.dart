@@ -62,11 +62,12 @@ void main() {
   Future<void> applyPage({
     required int? serverLast,
     required int? acknowledged,
-    Map<int, SyncAuthoritativeRecord> applied = const {},
+    List<SyncOriginChange> applied = const [],
+    int cursor = 5,
   }) => repository.applyRemotePage(
     scope: scope,
-    records: applied.values.toList(),
-    cursor: 5,
+    records: [for (final change in applied) change.record],
+    cursor: cursor,
     serverLastMutationId: serverLast,
     acknowledgedMutationId: acknowledged,
     replacedEntityTypes: null,
@@ -341,6 +342,79 @@ void main() {
     expect(pending.firstSentAt, isNotNull);
   });
 
+  for (final kind in ['sentence', 'word', 'sense_group']) {
+    test('删除 $kind 收藏时，关联复习删除不覆盖主操作结果', () async {
+      final key = kind == 'sentence'
+          ? '12345678-1234-4234-8234-123456789abc'
+          : 'echo';
+      final type = 'favorite_$kind';
+      await repository.enqueue(
+        scope: scope,
+        entityType: type,
+        naturalKey: key,
+        action: 'delete',
+        baseVersion: 1,
+        data: {},
+        writeLocal: (_) async {},
+      );
+      await repository.prepareToSend(scope, 1);
+      await repository.savePushResponse(
+        scope,
+        pushResponse({'status': 'duplicate'}),
+      );
+      SyncAuthoritativeRecord deletion(
+        String entityType,
+        String naturalKey,
+        int version,
+      ) => SyncAuthoritativeRecord(
+        entityType: entityType,
+        naturalKey: naturalKey,
+        entityId: 'entity-$version',
+        serverVersion: version,
+        deleted: true,
+        data: {},
+      );
+      final primary = (mutationId: 1, record: deletion(type, key, 3));
+      final review = (
+        mutationId: 1,
+        record: deletion('favorite_review', '$kind/$key', 4),
+      );
+      if (kind == 'word') {
+        await expectLater(
+          applyPage(
+            serverLast: 1,
+            acknowledged: 0,
+            applied: [
+              (
+                mutationId: 1,
+                record: deletion('favorite_review', 'word/other', 4),
+              ),
+            ],
+          ),
+          throwsA(isA<SyncIdentityException>()),
+        );
+        await applyPage(
+          serverLast: 1,
+          acknowledged: 0,
+          cursor: 3,
+          applied: [primary],
+        );
+        await applyPage(serverLast: 1, acknowledged: 0, applied: [review]);
+      } else {
+        await applyPage(
+          serverLast: 1,
+          acknowledged: 0,
+          applied: kind == 'sense_group'
+              ? [review, primary]
+              : [primary, review],
+        );
+      }
+      final entry = await repository.journalEntry(scope, 1);
+      expect((entry!.result as SyncMutationAccepted).serverVersion, 3);
+      expect(await repository.authoritativeRecords(scope), hasLength(2));
+    });
+  }
+
   test('来源编号恢复丢失结果，未发送后继依赖的前驱在修剪时保留', () async {
     await enqueue();
     await repository.prepareToSend(scope, 1);
@@ -357,7 +431,11 @@ void main() {
       data: {'collectionId': 'collection-1'},
       writeLocal: (_) async {},
     );
-    await applyPage(serverLast: 1, acknowledged: 1, applied: {1: record()});
+    await applyPage(
+      serverLast: 1,
+      acknowledged: 1,
+      applied: [(mutationId: 1, record: record())],
+    );
     final recovered = await repository.journalEntry(scope, 1);
     expect(recovered!.reconciliation, isNull);
     expect((recovered.result! as SyncMutationAccepted).serverVersion, 5);
@@ -374,7 +452,7 @@ void main() {
       applyPage(
         serverLast: 1,
         acknowledged: null,
-        applied: {1: record(naturalKey: 'collection-2')},
+        applied: [(mutationId: 1, record: record(naturalKey: 'collection-2'))],
       ),
       throwsA(isA<SyncIdentityException>()),
     );
@@ -397,7 +475,11 @@ void main() {
       }),
     );
     await expectLater(
-      applyPage(serverLast: 1, acknowledged: 1, applied: {1: record()}),
+      applyPage(
+        serverLast: 1,
+        acknowledged: 1,
+        applied: [(mutationId: 1, record: record())],
+      ),
       throwsStateError,
     );
     expect(

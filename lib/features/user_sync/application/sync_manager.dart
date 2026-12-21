@@ -493,15 +493,23 @@ class SyncManager {
         );
       }
       final SyncPushResponse response;
+      final pushTimer = Stopwatch()..start();
+      var received = false;
       try {
         response = await _remote.push(
           clientId: scope.clientId,
           mutations: mutations,
           cancelToken: cancel,
         );
+        received = true;
       } on SyncApiException catch (error) {
         if (error.code != 'MUTATION_GAP') rethrow;
         throw const SyncIdentityException('服务端期望的 Mutation 编号与本机不连续');
+      } finally {
+        _log(
+          '推送请求结束 event=push_request first=${mutations.first.mutationId} '
+          'count=${mutations.length} received=$received durationMs=${pushTimer.elapsedMilliseconds}',
+        );
       }
       if (!isCurrent()) return;
       if (response.results.length != mutations.length ||
@@ -613,13 +621,14 @@ class SyncManager {
   };
 
   /// 本机操作产生的变更，用于恢复响应丢失操作的结果。
-  Map<int, SyncAuthoritativeRecord> _appliedMutations(
-    Iterable<SyncChange> changes,
-  ) => {
+  List<SyncOriginChange> _appliedMutations(Iterable<SyncChange> changes) => [
     for (final change in changes)
       if (change.originMutationId case final mutationId?)
-        mutationId: _handler(change.record.entityType).decode(change.record),
-  };
+        (
+          mutationId: mutationId,
+          record: _handler(change.record.entityType).decode(change.record),
+        ),
+  ];
 
   Future<List<SyncAuthoritativeRecord>> _resultRecords(SyncScope scope) async =>
       [
@@ -756,7 +765,7 @@ class SyncManager {
     );
     if (baseCursor == null) return;
     var cursor = baseCursor;
-    final applied = <int, SyncAuthoritativeRecord>{};
+    final applied = <SyncOriginChange>[];
     SyncPullResponse page;
     do {
       if (!isCurrent()) return;
@@ -828,7 +837,7 @@ class SyncManager {
       serverLastMutationId: null,
       acknowledgedMutationId: null,
       replacedEntityTypes: entityTypes,
-      appliedMutations: const {},
+      appliedMutations: const [],
       matchesIntent: _matchesIntent,
       onIntentFailed: (entry) => _onIntentFailed(scope, entry),
       isCurrent: isCurrent,

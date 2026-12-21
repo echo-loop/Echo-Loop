@@ -29,6 +29,19 @@ import 'support/memory_sync_server.dart';
 class MockCommunityApi extends Mock implements CommunityCollectionApi {}
 
 void main() {
+  test('首次同步与补录先处理收藏，未启用的复习类别不会被加入', () {
+    const favorites = [
+      'favorite_sense_group',
+      'favorite_sentence',
+      'favorite_word',
+    ];
+    expect(initialSyncOrder(['favorite_review', ...favorites]), [
+      ...favorites,
+      'favorite_review',
+    ]);
+    expect(initialSyncOrder(favorites.reversed), favorites);
+  });
+
   late AppDatabase database;
   late SyncRepository repository;
   late CommunityCollectionRepository collections;
@@ -555,7 +568,14 @@ void main() {
         (await database.collectionDao.getById('legacy'))!.syncOwnerUserId,
         isNull,
       );
+      AppLogger.instance.clear();
       await service.chooseInitialStrategy(strategy);
+      expect(
+        AppLogger.instance.entries.where(
+          (entry) => entry.message.contains('event=session_reconciled'),
+        ),
+        hasLength(1),
+      );
       await service.requestSync();
       final client = await repository.requireClient(await scope());
       expect(client.firstSyncCompleted, isTrue);

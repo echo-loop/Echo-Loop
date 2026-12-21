@@ -97,3 +97,6 @@ class SyncAuthoritativeRecord {
   final bool deleted;
   final Map<String, Object?> data;
 }
+
+/// 同一次本机操作可能产生多条变更，来源编号不能作为唯一键。
+typedef SyncOriginChange = ({int mutationId, SyncAuthoritativeRecord record});

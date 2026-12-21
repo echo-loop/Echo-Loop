@@ -793,7 +793,7 @@ class UserSyncService {
         );
       }
       final planners = _entityPlanners;
-      for (final entityType in planners.keys.toList()..sort()) {
+      for (final entityType in initialSyncOrder(planners.keys)) {
         final summary = await planners[entityType]!(
           scope!,
           strategy,
@@ -921,7 +921,7 @@ class UserSyncService {
       }
       _settledCycle = cycle;
       final scope = _scope!;
-      final client = await _repository.requireClient(scope);
+      var client = await _repository.requireClient(scope);
       if (!client.firstSyncCompleted &&
           client.initialSyncPlanJson != null &&
           _manager?.status.phase == SyncPhase.idle) {
@@ -938,6 +938,8 @@ class UserSyncService {
           },
         );
         if (completed) {
+          if (!_isCurrent(generation, userId)) return;
+          client = await _repository.requireClient(scope);
           _log('首次同步已确认 event=first_sync_completed');
         }
       }
@@ -958,11 +960,16 @@ class UserSyncService {
             () => studyTimeSync.reconcile(scope),
           );
         }
+        if (!_isCurrent(generation, userId)) return;
         _favoritesReconciled = true;
         // 对账在同步循环结束后进行，补传的操作不属于刚结束的这一轮；立即请求下一轮，
         // 不等定时轮询。
-        if ((await _repository.pendingMutations(scope)).isNotEmpty &&
-            _isCurrent(generation, userId)) {
+        final pending = await _repository.pendingMutations(scope);
+        if (!_isCurrent(generation, userId)) return;
+        _log(
+          '会话对账完成 event=session_reconciled cycle=$cycle pending=${pending.length}',
+        );
+        if (pending.isNotEmpty) {
           unawaited(requestSync(reason: 'reconcile'));
         }
       }
@@ -1564,7 +1571,7 @@ class UserSyncService {
     if (!complete || missing.isEmpty) return missing;
     final records = await _repository.authoritativeRecords(scope);
     final planners = _entityPlanners;
-    for (final entityType in missing.toList()..sort()) {
+    for (final entityType in initialSyncOrder(missing)) {
       final planner = planners[entityType];
       if (planner == null) throw StateError('同步实体缺少准备入口：$entityType');
       await planner(scope, plan.strategy, records, isUpgrade: true);

@@ -1,10 +1,20 @@
 import 'dart:convert';
 
+import 'favorite_review_sync_model.dart';
 import 'sync_json.dart';
 
 enum InitialSyncStrategy { cloud, merge, local }
 
 const _legacyInitialSyncEntityTypes = {'collection_subscription'};
+
+/// 首次选择和补录都必须先创建收藏，复习快照才能引用它。
+List<String> initialSyncOrder(Iterable<String> entityTypes) {
+  final ordered = entityTypes.toList()..sort();
+  if (ordered.remove(favoriteReviewEntityType)) {
+    ordered.add(favoriteReviewEntityType);
+  }
+  return ordered;
+}
 
 /// 按同一实体的本机与云端键计算首次同步目标。
 Set<String> initialSubscriptionTarget(
