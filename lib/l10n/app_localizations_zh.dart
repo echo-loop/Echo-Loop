@@ -10,6 +10,18 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get pushSection => '本机远程通知';
+
+  @override
+  String get pushToggle => '接收推送通知';
+
+  @override
+  String get pushDescription => '允许在本机接收学习提醒和优惠信息。';
+
+  @override
+  String get pushPending => '更改尚未生效，点此重试';
+
+  @override
   String get startupLocalDataErrorTitle => '抱歉，出错了';
 
   @override

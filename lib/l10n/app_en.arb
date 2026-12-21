@@ -1,4 +1,8 @@
 {
+  "pushSection": "Push notifications on this device",
+  "pushToggle": "Receive push notifications",
+  "pushDescription": "Allow study reminders and special offers on this device.",
+  "pushPending": "Change pending. Tap to retry.",
   "startupLocalDataErrorTitle": "Sorry, something went wrong",
   "startupLocalDataErrorMessage": "Your data couldn't load normally. Please retry. If the problem persists, contact us.",
   "startupLocalDataContactUs": "Contact us",

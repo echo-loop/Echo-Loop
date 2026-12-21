@@ -205,7 +205,10 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>remote-notification</string>
 	</array>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
 	<key>FirebaseAutomaticScreenReportingEnabled</key>
 	<false/>
 	<!-- PostHog 配置：API Key/Host 通过 plist 暴露，由 AppDelegate 读取后手动 setup。

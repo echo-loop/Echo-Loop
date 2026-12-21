@@ -10,6 +10,19 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get pushSection => 'Push notifications on this device';
+
+  @override
+  String get pushToggle => 'Receive push notifications';
+
+  @override
+  String get pushDescription =>
+      'Allow study reminders and special offers on this device.';
+
+  @override
+  String get pushPending => 'Change pending. Tap to retry.';
+
+  @override
   String get startupLocalDataErrorTitle => 'Sorry, something went wrong';
 
   @override

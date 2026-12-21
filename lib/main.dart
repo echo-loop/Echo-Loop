@@ -2,6 +2,8 @@ import 'features/local_account/providers/local_account_providers.dart';
 import 'features/user_sync/providers/user_sync_providers.dart';
 import 'features/user_sync/providers/user_sync_settings_providers.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:async';
@@ -24,6 +26,10 @@ import 'providers/package_info_provider.dart';
 import 'providers/download_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/startup_bootstrap_provider.dart';
+import 'providers/push_provider.dart';
+import 'models/push_action.dart';
+import 'widgets/manual_update_check.dart';
+import 'features/subscription/state/entitlement_state.dart';
 import 'router/app_router.dart';
 import 'features/account_usage/ai_pace_presenter.dart';
 import 'theme/app_theme.dart';
@@ -248,6 +254,75 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
   bool _hasLoggedRouterCreated = false;
   bool _didStartLocalEffects = false;
   Future<void>? _thirdPartyEffectsFuture;
+  ProviderSubscription<EntitlementStatus>? _pushMembership;
+  StreamSubscription<RemoteMessage>? _pushMessages;
+
+  StreamSubscription<RemoteMessage>? _pushTaps;
+  String? _lastOpenedPushId;
+
+  Future<void> _readInitialPush() async {
+    try {
+      final message = await FirebaseMessaging.instance.getInitialMessage();
+      if (message != null) _openPush(message);
+    } on FirebaseException catch (error) {
+      AppLogger.log('Push', '读取启动通知失败：${error.code}');
+    }
+  }
+
+  void _openPush(RemoteMessage message) {
+    if (!mounted) return;
+    final id = message.messageId;
+    if (id != null && id == _lastOpenedPushId) return;
+    _lastOpenedPushId = id;
+    final action = PushAction.parse(message.data['action']);
+    if (action == PushAction.openApp) return;
+    // 冷启动时等待路由和弹窗所需的 Overlay 挂载。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final router = ref.read(appRouterProvider);
+      switch (action) {
+        case PushAction.openApp:
+          return;
+        case PushAction.openPaywall:
+          if (router.state.uri.path != AppRoutes.paywall) {
+            unawaited(router.push<void>(AppRoutes.paywall));
+          }
+        case PushAction.checkUpdate:
+          final overlay = rootNavigatorKey.currentState?.overlay;
+          if (overlay != null) {
+            unawaited(checkForAppUpdate(overlay.context, ref));
+          }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _startPush() {
+    if (!supportsPush || _pushMessages != null) return;
+    _pushTaps = FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
+    unawaited(_readInitialPush());
+    _pushMessages = FirebaseMessaging.onMessage.listen((message) {
+      if (!mounted) return;
+      final notification = message.notification;
+      final text = [
+        notification?.title,
+        notification?.body,
+      ].whereType<String>().join('\n');
+      if (text.isEmpty) return;
+      final messenger = communityDownloadScaffoldMessengerKey.currentState;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: InkWell(
+            onTap: () {
+              messenger.hideCurrentSnackBar();
+              _openPush(message);
+            },
+            child: Text(text),
+          ),
+        ),
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -277,7 +352,10 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
         .listenManual<AsyncValue<ThirdPartyStartupReport>>(
           thirdPartyStartupProvider,
           (_, next) {
-            if (next.hasValue) unawaited(_ensureThirdPartyDependentTasks());
+            if (next.hasValue) {
+              _startPush();
+              unawaited(_ensureThirdPartyDependentTasks());
+            }
           },
           fireImmediately: true,
         );
@@ -451,6 +529,10 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
     }
     if (!mounted) return;
     ref.read(subscriptionControllerProvider);
+    if (supportsPush) {
+      _pushMembership = startPushTracking(ProviderScope.containerOf(context));
+      unawaited(ref.read(pushProvider.notifier).restore());
+    }
     ref.read(subscriptionPlansProvider);
   }
 
@@ -467,6 +549,9 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
     _localStartupSubscription?.close();
     _userRegionStartupSubscription?.close();
     _thirdPartyStartupSubscription?.close();
+    _pushMembership?.close();
+    unawaited(_pushMessages?.cancel());
+    unawaited(_pushTaps?.cancel());
     _showcase.unregister();
     super.dispose();
   }

@@ -1,4 +1,8 @@
 {
+  "pushSection": "本机远程通知",
+  "pushToggle": "接收推送通知",
+  "pushDescription": "允许在本机接收学习提醒和优惠信息。",
+  "pushPending": "更改尚未生效，点此重试",
   "startupLocalDataErrorTitle": "抱歉，出错了",
   "startupLocalDataErrorMessage": "数据暂时无法正常加载。请重试；如果问题持续，请联系我们。",
   "startupLocalDataContactUs": "联系我们",

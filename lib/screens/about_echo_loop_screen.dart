@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,12 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_update_info.dart';
+import '../widgets/manual_update_check.dart';
 import '../providers/app_update_provider.dart';
 import '../providers/developer_options_provider.dart';
 import '../providers/package_info_provider.dart';
-import '../services/app_update_launcher.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_update_dialog.dart';
 import 'feedback_screen.dart';
 
 const _faqUrl = 'https://my.feishu.cn/docx/OPZRdXkRvoAW5Bx78LocBUdqn80';
@@ -93,7 +90,7 @@ class _AboutEchoLoopScreenState extends ConsumerState<AboutEchoLoopScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.chevron_right),
-              onTap: isChecking ? null : () => _checkForUpdate(context, l10n),
+              onTap: isChecking ? null : () => checkForAppUpdate(context, ref),
             ),
           ]),
           const SizedBox(height: AppSpacing.m),
@@ -227,34 +224,5 @@ class _AboutEchoLoopScreenState extends ConsumerState<AboutEchoLoopScreen> {
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(l10n.developerOptionsEnabled)));
     }
-  }
-
-  Future<void> _checkForUpdate(
-    BuildContext context,
-    AppLocalizations l10n,
-  ) async {
-    final result = await ref.read(appUpdateProvider.notifier).manualCheck();
-    if (!context.mounted) return;
-    if (result.type == AppUpdateType.none || result.info == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.info == null ? l10n.checkUpdateFailed : l10n.alreadyLatest,
-          ),
-        ),
-      );
-      return;
-    }
-    final downloadUrl = AppUpdate.getDownloadUrl(result.info!);
-    final launcher = AppUpdateLauncher();
-    showAppUpdateDialog(
-      context: context,
-      info: result.info!,
-      isForceUpdate: result.type == AppUpdateType.forceUpdate,
-      downloadUrl: downloadUrl,
-      onUpdate: () =>
-          launcher.launch(info: result.info!, primaryUrl: downloadUrl),
-      onDismiss: () => ref.read(appUpdateProvider.notifier).dismiss(),
-    );
   }
 }
