@@ -1,5 +1,6 @@
 import 'features/local_account/providers/local_account_providers.dart';
 import 'features/user_sync/providers/user_sync_providers.dart';
+import 'features/user_sync/providers/user_sync_settings_providers.dart';
 
 import 'package:flutter/material.dart';
 
@@ -376,10 +377,25 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
     ref.invalidate(supabaseSessionProvider);
     // 必须先由常驻监听持有 session provider 再等待首值，否则 Riverpod 3 暂停
     // 无监听的 StreamProvider 会让等待永久挂起（详见 startSupabaseSessionTracking）。
+    var sessionKnown = false;
+    String? previousUserId;
     final sessionTracking = startSupabaseSessionTracking(
       ProviderScope.containerOf(context),
       onChanged: (previous, next) {
         if (next.hasValue) {
+          // 首个快照是启动时恢复的会话，刷新令牌也不代表重新登录。
+          final userId = next.value?.user.id;
+          if (sessionKnown && previousUserId != userId) {
+            final prompt = ref.read(syncLoginPromptProvider.notifier);
+            if (userId != null &&
+                ref.read(userSyncSettingsProvider).isEnabled) {
+              prompt.request(userId);
+            } else {
+              prompt.clear();
+            }
+          }
+          previousUserId = userId;
+          sessionKnown = true;
           final sync = ref.read(userSyncServiceProvider);
           final lifecycle = WidgetsBinding.instance.lifecycleState;
           unawaited(

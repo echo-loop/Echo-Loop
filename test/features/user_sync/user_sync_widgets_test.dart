@@ -211,8 +211,28 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
+    // 单纯从设置页返回时，即便仍在等待选择也不弹窗。
     visible.value = true;
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    visible.value = false;
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(UserSyncPromptListener)),
+    );
+    final prompt = container.read(syncLoginPromptProvider.notifier);
+    prompt.request('user-b');
+    visible.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    visible.value = false;
+    await tester.pumpAndSettle();
+    prompt.request('user-a');
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    visible.value = true;
+    await tester.pumpAndSettle();
+    expect(container.read(syncLoginPromptProvider), isNull);
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('稍后可在设置中继续。'), findsOneWidget);
     await tester.tap(find.text('稍后'));
@@ -244,6 +264,9 @@ void main() {
         ),
       ),
     );
+    ProviderScope.containerOf(
+      tester.element(find.byType(UserSyncPromptListener)),
+    ).read(syncLoginPromptProvider.notifier).request('user-a');
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

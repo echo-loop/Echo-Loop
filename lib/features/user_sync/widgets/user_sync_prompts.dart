@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../widgets/app_toast.dart';
+import '../../../services/app_logger.dart';
 import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
 import '../domain/initial_sync_plan.dart';
@@ -11,12 +12,17 @@ import '../providers/user_sync_providers.dart';
 Future<void> showInitialSyncChoice(
   BuildContext context,
   WidgetRef ref,
-  UserSyncState state,
-) async {
+  UserSyncState state, {
+  String source = 'manual',
+}) async {
   final l10n = AppLocalizations.of(context)!;
   final service = ref.read(userSyncServiceProvider);
   final userId = state.userId ?? service.activeUserId;
   if (service.activeUserId != userId) return;
+  AppLogger.log(
+    'UserSync',
+    '展示首次同步选择 event=initial_choice_shown source=$source hasCloudHistory=${state.hasCloudHistory}',
+  );
   var strategy = InitialSyncStrategy.merge;
   final chosen = await showDialog<InitialSyncStrategy>(
     context: context,
@@ -88,7 +94,7 @@ Future<void> showInitialSyncChoice(
   }
 }
 
-/// 导航壳持有提示生命周期；选择可推迟，合集页保留入口。
+/// 登录提示可以等登录路由退出，但普通页面返回不会创建新的提示。
 class UserSyncPromptListener extends ConsumerStatefulWidget {
   const UserSyncPromptListener({super.key, this.enabled = true});
   final bool enabled;
@@ -99,59 +105,49 @@ class UserSyncPromptListener extends ConsumerStatefulWidget {
 
 class _UserSyncPromptListenerState
     extends ConsumerState<UserSyncPromptListener> {
-  bool _offered = false;
-  bool _open = false;
+  bool _scheduled = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _offer(ref.read(userSyncStateProvider).value);
-    });
+    _scheduleLoginPrompt();
   }
 
   @override
   void didUpdateWidget(covariant UserSyncPromptListener oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled && !oldWidget.enabled) {
-      _offer(ref.read(userSyncStateProvider).value);
-    }
+    if (!oldWidget.enabled && widget.enabled) _scheduleLoginPrompt();
   }
 
-  void _offer(UserSyncState? state) {
-    if (state == null) return;
-    if (state.phase == SyncPhase.stopped) _offered = false;
-    if (!widget.enabled ||
-        !state.awaitingChoice ||
-        state.initialChoiceDeferred ||
-        _offered ||
-        _open) {
+  void _scheduleLoginPrompt() {
+    if (_scheduled ||
+        !widget.enabled ||
+        ref.read(syncLoginPromptProvider) == null) {
       return;
     }
-    _offered = true;
+    _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      if (!widget.enabled) {
-        _offered = false;
-        return;
-      }
+      _scheduled = false;
+      if (!mounted || !widget.enabled) return;
+      final userId = ref.read(syncLoginPromptProvider);
+      if (userId == null) return;
       final current = ref.read(userSyncStateProvider).value;
-      if (current == null || !current.awaitingChoice) {
-        _offered = false;
+      if (current == null ||
+          current.userId != userId ||
+          current.phase != SyncPhase.idle) {
         return;
       }
-      _open = true;
-      try {
-        await showInitialSyncChoice(context, ref, current);
-      } finally {
-        _open = false;
-      }
+      ref.read(syncLoginPromptProvider.notifier).clear();
+      if (!current.awaitingChoice || current.initialChoiceDeferred) return;
+      await showInitialSyncChoice(context, ref, current, source: 'login');
     });
     WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(userSyncStateProvider, (previous, next) => _offer(next.value));
+    ref.listen(syncLoginPromptProvider, (_, _) => _scheduleLoginPrompt());
+    ref.listen(userSyncStateProvider, (_, _) => _scheduleLoginPrompt());
     return const SizedBox.shrink();
   }
 }

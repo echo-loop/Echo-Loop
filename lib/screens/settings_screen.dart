@@ -464,7 +464,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const Icon(Icons.chevron_right),
               ],
             ),
-            onTap: () => context.push(AppRoutes.userSyncSettings),
+            onTap: () {
+              // 进入配置页后由用户主动选择，返回时不再补弹登录提示。
+              ref.read(syncLoginPromptProvider.notifier).clear();
+              context.push(AppRoutes.userSyncSettings);
+            },
           ),
         ListTile(
           leading: _settingsThemedSvgIcon(context, 'assets/icon/trash-bin.svg'),

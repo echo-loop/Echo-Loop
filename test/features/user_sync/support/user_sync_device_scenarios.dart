@@ -484,6 +484,13 @@ void userSyncDeviceScenarios() {
       expect((await s.collectionOf(a, collection(1)))!.syncOwnerUserId, isNull);
       expect(await s.learning(a, 'audio-a'), isTrue);
 
+      await s.waitState(
+        a,
+        (state) => state.awaitingChoice && state.phase == SyncPhase.idle,
+        '重置后等待手动选择',
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      await s.tap(s.on(a, find.text('同步数据')), 'manual_initial_choice');
       final choose = s.logs.mark;
       await s.confirmInitialChoice(option: '合并两端', from: choose);
       s.logs.expectInOrder([

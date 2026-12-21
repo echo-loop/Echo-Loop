@@ -111,7 +111,13 @@ class SyncDevice {
     visibleCollections.value = await database.collectionDao.getAllActive();
   }
 
-  Future<void> start() => service.onSessionChanged(userId);
+  Future<void> start() {
+    final id = userId;
+    if (id != null && service.activeUserId != id) {
+      container.read(syncLoginPromptProvider.notifier).request(id);
+    }
+    return service.onSessionChanged(id);
+  }
 
   Future<String> clientId() async =>
       (await repository.getOrCreateClient(userId!)).scope.clientId;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
@@ -7,16 +9,20 @@ import 'package:echo_loop/features/user_sync/domain/user_sync_settings.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_providers.dart';
 import 'package:echo_loop/features/user_sync/providers/user_sync_settings_providers.dart';
 import 'package:echo_loop/features/user_sync/screens/user_sync_settings_screen.dart';
+import 'package:echo_loop/features/user_sync/widgets/user_sync_prompts.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
 import 'package:flutter/material.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/mock_providers.dart';
+
+class _SyncService extends Mock implements UserSyncService {}
 
 final _session = Session(
   accessToken: 'token',
@@ -39,6 +45,9 @@ void main() {
     bool member = true,
     UserSyncSettings? stored,
     UserSyncState syncState = const UserSyncState(),
+    Stream<UserSyncState>? updates,
+    UserSyncService? service,
+    Widget home = const UserSyncSettingsScreen(),
   }) async {
     SharedPreferences.setMockInitialValues({
       if (stored != null) userSyncSettingsPreferenceKey: stored.encode(),
@@ -53,18 +62,21 @@ void main() {
         subscriptionEntitlementOverride(pro: member),
         remoteFeatureEnabledProvider(RemoteFeature.userSync)
             .overrideWithValue(true),
-        userSyncStateProvider.overrideWith((ref) => Stream.value(syncState)),
+        if (service != null) userSyncServiceProvider.overrideWithValue(service),
+        userSyncStateProvider.overrideWith(
+          (ref) => updates ?? Stream.value(syncState),
+        ),
       ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(
-          locale: Locale('zh'),
+        child: MaterialApp(
+          locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: UserSyncSettingsScreen(),
+          home: home,
         ),
       ),
     );
@@ -119,6 +131,77 @@ void main() {
           .getString(userSyncSettingsPreferenceKey)!,
     );
     expect(stored, settings);
+  });
+
+  testWidgets('开启后立即返回，迟到的首次选择状态不会在上一级补弹', (tester) async {
+    final updates = StreamController<UserSyncState>();
+    addTearDown(updates.close);
+    final service = _SyncService();
+    when(() => service.activeUserId).thenReturn('user-a');
+    await pumpScreen(
+      tester,
+      service: service,
+      updates: updates.stream,
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: UserSyncPromptListener(
+            enabled: ModalRoute.isCurrentOf(context) == true,
+          ),
+        ),
+      ),
+    );
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const UserSyncSettingsScreen()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    updates.add(
+      const UserSyncState(
+        userId: 'user-a',
+        phase: SyncPhase.idle,
+        awaitingChoice: true,
+        hasCloudHistory: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(UserSyncSettingsScreen), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    verifyNever(() => service.deferInitialChoice(expectedUserId: 'user-a'));
+  });
+
+  testWidgets('主动开启后在当前页等待首次选择，后续同步不重复提示', (tester) async {
+    final updates = StreamController<UserSyncState>();
+    addTearDown(updates.close);
+    final service = _SyncService();
+    when(() => service.activeUserId).thenReturn('user-a');
+    when(() => service.deferInitialChoice(expectedUserId: 'user-a'))
+        .thenAnswer((_) async {});
+    await pumpScreen(tester, service: service, updates: updates.stream);
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    const pending = UserSyncState(
+      userId: 'user-a',
+      phase: SyncPhase.idle,
+      awaitingChoice: true,
+      hasCloudHistory: true,
+    );
+    updates.add(pending);
+    await tester.pumpAndSettle();
+    expect(find.text('以本机为准'), findsOneWidget);
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    updates.add(
+      const UserSyncState(userId: 'user-a', phase: SyncPhase.syncing),
+    );
+    updates.add(pending);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('启动同步'), findsOneWidget);
   });
 
   testWidgets('待选择首次同步方式时显示尚未同步，同一行只提供启动同步', (tester) async {
