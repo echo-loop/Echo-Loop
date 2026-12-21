@@ -445,6 +445,61 @@ void main() {
     );
   });
 
+  test('推送响应丢失后拉取级联复习删除，按来源编号恢复结果且不判为身份异常', () async {
+    // 按同步契约，收藏删除会级联产生复习删除，两条记录共享同一来源编号。
+    String keyOf(int id) => '00000000-0000-4000-8000-00000000000$id';
+    SyncAuthoritativeRecord deletion(
+      String entityType,
+      String naturalKey,
+      int version,
+    ) => SyncAuthoritativeRecord(
+      entityType: entityType,
+      naturalKey: naturalKey,
+      entityId: 'entity-$version',
+      serverVersion: version,
+      deleted: true,
+      data: {},
+    );
+
+    for (var id = 1; id <= 3; id++) {
+      await repository.enqueue(
+        scope: scope,
+        entityType: 'favorite_sentence',
+        naturalKey: keyOf(id),
+        action: 'delete',
+        baseVersion: id,
+        data: {},
+        writeLocal: (_) async {},
+      );
+      await repository.prepareToSend(scope, id);
+    }
+    // 推送响应丢失：服务端已提交 1-3，本机没有收到任何 Push 结果。
+    await applyPage(
+      serverLast: 3,
+      acknowledged: 0,
+      applied: [
+        for (var id = 1; id <= 3; id++) ...[
+          (
+            mutationId: id,
+            record: deletion('favorite_sentence', keyOf(id), 10 + id),
+          ),
+          (
+            mutationId: id,
+            record: deletion(
+              'favorite_review',
+              'sentence/${keyOf(id)}',
+              20 + id,
+            ),
+          ),
+        ],
+      ],
+    );
+    for (var id = 1; id <= 3; id++) {
+      final entry = await repository.journalEntry(scope, id);
+      expect((entry!.result! as SyncMutationAccepted).serverVersion, 10 + id);
+    }
+  });
+
   test('来源编号与本机日志不符时视为身份异常，整页不提交', () async {
     await enqueue();
     await repository.prepareToSend(scope, 1);

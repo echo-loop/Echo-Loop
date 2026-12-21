@@ -13,6 +13,7 @@ import '../../subscription/state/entitlement_state.dart';
 import '../../subscription/widgets/feature_gate.dart';
 import '../application/sync_manager.dart';
 import '../application/user_sync_service.dart';
+import '../domain/sync_local_state.dart';
 import '../domain/user_sync_settings.dart';
 import '../providers/user_sync_providers.dart';
 import '../providers/user_sync_settings_providers.dart';
@@ -295,6 +296,9 @@ class _SyncStatusTiles extends ConsumerWidget {
     AppLocalizations l10n,
     UserSyncState? state,
   ) {
+    if (state?.error is SyncIdentityException) {
+      return l10n.userSyncIdentityHalted;
+    }
     switch (state?.phase) {
       case SyncPhase.syncing:
         return l10n.userSyncSyncingNow;

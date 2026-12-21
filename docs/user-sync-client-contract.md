@@ -31,7 +31,7 @@
 - Bootstrap 收齐全部分页并重放增量后整体提交，只替换本次声明实体的基线，未声明（关闭类别）实体的基线保留。普通 Pull 每页原子提交基线、水位、业务投影及 Cursor。Cursor 过期重新 Bootstrap，保留本机已知的删除记录及待传意图。计划缺少的新实体（升级新增或重新开启）只为这些实体单独 Bootstrap，不移动共享 Cursor。
 - 已处理日志只保留未发送后继依赖的成功前驱；已安全确认的失败处理结果已在保存时写入业务表，随日志修剪删除，不再保留在队列中。失败不向用户展示，只记入诊断日志 `mutation_failed`。`pendingMutations` 始终只返回尚未安全确认的操作。
 - 原 Push 响应丢失或仅收到 duplicate 时，在安全确认事务内保存本地 `SyncReconciliation`。`outcomeUnavailable` 表示当前状态与意图一致但原处理结果未知；`intentNotPresent` 表示当前权威状态未保留该意图。两者都不冒充原服务端成功或错误码。
-- 服务端水位超前、倒退、确认未发送操作、日志缺失或编号缺口（含服务端 `MUTATION_GAP`）以 `SyncIdentityException` 停止循环，核心不会自行重置编号。接入层收到后按账号清空同步状态、释放合集归属并重新 Bootstrap 和首次选择；同一次运行只自动重置一次。
+- 服务端水位超前、倒退、确认未发送操作、日志缺失或编号缺口（含服务端 `MUTATION_GAP`）以 `SyncIdentityException` 停止循环，核心不会自行重置编号。接入层收到后只暂停该账号的同步，保留本机资料与待上传修改，不自动清空同步状态。恢复只能由用户或开发者手动重置：清空同步状态、释放合集归属、重新 Bootstrap 并重新首次选择，确认前需提示将丢弃的待上传修改数量。
 
 ## 调度与状态
 
@@ -64,8 +64,8 @@
 | `UserSync` | `mutation_failed mutationId= entityType= cause=` | 本机操作确定未生效（`cause=rejected code=` / `conflict` / `intentNotPresent`）；失败的唯一留痕位置，不含 Natural Key |
 | `UserSync` | `pull_page from= cursor= count= own= serverLast= acknowledged= hasMore=` / `bootstrap_done records= own=` / `cursor_expired` | 拉取进度、本机来源变更数和水位 |
 | `UserSync` | `paused inFlight=` / `resumed` / `sync_deferred reason= remainingMs=` | 前后台与 Retry-After 冷却 |
-| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted` | 队列、结果恢复、对账与身份重置 |
-| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh cycle= sources=` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_reset` / `identity_reset_skipped` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_database_replacement` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
+| `UserSyncStore` | `mutation_enqueued` / `push_saved` / `result_recovered` / `reconciled outcome=` / `journal_pruned` / `client_renewed` / `sync_state_deleted` | 队列、结果恢复、对账与手动重置 |
+| `UserSyncSession` | `session_start` / `initial_choice_saved strategy= uploads= cancels= localOnly= claimed=` / `entity_backfill_planned count=` / `first_sync_completed` / `local_refresh cycle= sources=` / `content_refresh reason= targets=` / `subscribe_content_requested` / `subscribe_content_deferred` / `identity_halted` / `foreground_changed` / `sync_enabled_changed` / `sign_out` / `local_only_removed` / `feed_subscribed entityType= synced= syncable=` / `feed_unsubscribed entityType= synced=` / `suspended_for_database_replacement` / `service_error` | 会话、首次选择、实体升级补录、界面刷新与异常处理 |
 | `UserSyncProgress` | `progress_projected entityType= action= count=` / `progress_pending reason=` / `progress_conflict currentState=` / `progress_rejected code=` / `progress_local_only reason=` / `progress_backfill_planned` / `progress_reconciled` / `progress_cleared` | 学习进度实体（当前为收藏复习）的投影、待挂载、冲突与补录，规则见[学习进度多端同步计划](./user-sync-progress-plan.md) |
 | `CommunityCollectionRepo` | `subscriptions_projected added= removed=` / `subscription_detached unavailable= audioCount=` / `ownership_released count=` / `owned_subscriptions_cleared count=` | 本机资料的增删与归属变化 |
 | `CommunitySync` | `sync_requested scope= merged=` / `sync_started scope= waitedMs=` / `sync_snapshot snapshot= pending=` / `sync_skipped target= reason=` / `collection_unchanged target= fetchMs=` / `collection_synced target= files= added= removed= fetchMs= applyMs=` / `full_fetch_cleared target= failedFiles=` / `sync_summary scanned= unchanged= added= removed= failed=` / `sync_done scope= outcome= durationMs=` | 社区合集同步请求是否被在途任务合并、排队等待、快照内待补全数量、未变化跳过与完整拉取、单合集拉取与入库耗时；合集标识只含本地 ID 前 8 位 |

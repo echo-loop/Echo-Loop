@@ -965,11 +965,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppLocalizations l10n,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final service = ref.read(userSyncServiceProvider);
+    final expectedUserId = service.activeUserId;
+    if (expectedUserId == null) return;
+    final pendingCount = await service.pendingCount();
+    if (!context.mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(l10n.userSyncResetStateTitle),
-        content: Text(l10n.userSyncResetStateMessage),
+        content: Text(
+          pendingCount == 0
+              ? l10n.userSyncResetStateMessage
+              : '${l10n.userSyncResetStateMessage}\n'
+                    '${l10n.userSyncResetStatePending(pendingCount)}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -983,10 +993,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-
-    final service = ref.read(userSyncServiceProvider);
-    final expectedUserId = service.activeUserId;
-    if (expectedUserId == null) return;
 
     setState(() => _resettingUserSync = true);
     try {

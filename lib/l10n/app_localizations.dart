@@ -9650,6 +9650,12 @@ abstract class AppLocalizations {
   /// **'This clears sync progress and pending uploads on this device, keeps local data, and starts sync setup again. Changes that have not reached the cloud will be lost.'**
   String get userSyncResetStateMessage;
 
+  /// No description provided for @userSyncResetStatePending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unsent changes will be discarded.'**
+  String userSyncResetStatePending(int count);
+
   /// No description provided for @userSyncResetStateConfirm.
   ///
   /// In en, this message translates to:
@@ -9865,6 +9871,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync failed. Retrying automatically.'**
   String get userSyncRetrying;
+
+  /// No description provided for @userSyncIdentityHalted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync is paused because this device\'s sync records do not match the cloud. Local data and unsent changes are kept.'**
+  String get userSyncIdentityHalted;
 
   /// No description provided for @userSyncSignInExpired.
   ///

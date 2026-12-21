@@ -967,28 +967,29 @@ void main() {
     expect(contentTargets, isEmpty);
   });
 
-  test('同步身份与服务端不一致时重置该账号，保留资料并重新首次选择', () async {
+  test('同步身份与服务端不一致时暂停并保留资料与待上传修改，不自动重置', () async {
     server.version = 1;
     await start();
     await service.chooseInitialStrategy(InitialSyncStrategy.merge);
-    final id = await service.subscribe(collectionId);
-    await service.requestSync();
     final previous = await scope();
+    final id = await service.subscribe(collectionId);
+    final pending = await service.pendingCount();
+    expect(pending, greaterThan(0));
     // 另一台设备从系统备份恢复后用同一身份推进了编号。
     server.committed[previous.clientId] = 5;
     await service.requestSync();
     await pumpEventQueue();
-    final renewed = await scope();
-    expect(renewed.clientId, isNot(previous.clientId));
-    expect(service.state.awaitingChoice, isTrue);
+    expect((await scope()).clientId, previous.clientId);
+    expect(service.state.error, isA<SyncIdentityException>());
+    expect(await service.pendingCount(), pending);
     final local = await database.collectionDao.getById(id);
     expect(local, isNotNull);
-    expect(local!.syncOwnerUserId, isNull);
-    // 只自动重置一次，避免异常循环触发首次选择。
-    server.committed[renewed.clientId] = 9;
+    expect(local!.syncOwnerUserId, isNotNull);
+    // 之后的触发也不会自动重置，只会再次停在同一异常。
     await service.requestSync();
     await pumpEventQueue();
-    expect((await scope()).clientId, renewed.clientId);
+    expect((await scope()).clientId, previous.clientId);
+    expect(await service.pendingCount(), pending);
   });
 
   test('远程开关关闭时不请求同步、不提示选择，本地操作照常入队', () async {

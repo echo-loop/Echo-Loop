@@ -5440,6 +5440,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'This clears sync progress and pending uploads on this device, keeps local data, and starts sync setup again. Changes that have not reached the cloud will be lost.';
 
   @override
+  String userSyncResetStatePending(int count) {
+    return '$count unsent changes will be discarded.';
+  }
+
+  @override
   String get userSyncResetStateConfirm => 'Reset';
 
   @override
@@ -5558,6 +5563,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncRetrying => 'Sync failed. Retrying automatically.';
+
+  @override
+  String get userSyncIdentityHalted =>
+      'Sync is paused because this device\'s sync records do not match the cloud. Local data and unsent changes are kept.';
 
   @override
   String get userSyncSignInExpired =>

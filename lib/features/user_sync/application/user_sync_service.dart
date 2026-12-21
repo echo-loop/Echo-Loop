@@ -210,9 +210,8 @@ class UserSyncService {
   /// 上次整理后本地业务数据发生变化的来源；非空时才刷新界面与内容，来源写入诊断日志。
   final Set<String> _localChanges = {};
 
-  /// 本次运行已自动重置过同步身份的账号，避免异常反复触发重置和首次选择。
-  final Set<String> _identityResets = {};
-  bool _resettingIdentity = false;
+  /// 手动重置同步状态进行中，期间拒绝其它同步状态变更。
+  bool _resettingSyncState = false;
 
   /// 没有任何参与同步的实体时不运行：空声明会被服务端当作「全部实体」。
   bool get _shouldRun =>
@@ -446,7 +445,12 @@ class UserSyncService {
         if (!_isCurrent(generation, userId)) return;
         if (status.phase == SyncPhase.syncing) _lastSyncStartedAt = clock.now();
         if (status.error is SyncIdentityException) {
-          unawaited(_resetIdentity(generation, userId));
+          // 身份不一致时只暂停并保留本机数据：无法区分身份复制与本机记录缺失，
+          // 自动清空会丢掉未上传的修改；恢复只能通过手动重置（见 resetSyncState）。
+          _log(
+            '同步身份与云端不一致，已暂停同步，本机数据与待上传修改保留 event=identity_halted generation=$generation',
+          );
+          unawaited(_updateState(generation, userId));
           return;
         }
         unawaited(_updateState(generation, userId));
@@ -472,42 +476,6 @@ class UserSyncService {
       }
     } catch (error, stackTrace) {
       _report(error, stackTrace, generation, userId);
-    }
-  }
-
-  /// 本机同步身份与服务端不一致（例如系统级备份恢复后两台设备共用同一身份）：
-  /// 丢弃该账号的同步记录，资料保留为仅本机，重新 Bootstrap 并让用户重新选择。
-  Future<void> _resetIdentity(int generation, String userId) async {
-    if (_resettingIdentity || !_isCurrent(generation, userId)) return;
-    if (!_identityResets.add(userId)) {
-      // 同一次运行再次发生说明不是身份复制问题，保留错误状态供排查，不循环重置。
-      _log('同步身份再次异常，保留错误状态不再自动重置 event=identity_reset_skipped');
-      unawaited(_updateState(generation, userId));
-      return;
-    }
-    _resettingIdentity = true;
-    try {
-      _log('同步身份与服务端不一致，重置后重新首次同步 event=identity_reset');
-      _poll?.cancel();
-      _poll = null;
-      await _manager?.stopAndWait();
-      await _settling;
-      await _repository.inSession(
-        () => _isCurrent(generation, userId),
-        () async {
-          await _repository.deleteSyncState(userId: userId);
-          await _collections.releaseSyncOwnership(userId: userId);
-          for (final source in _keyedSubscriptions) {
-            await source.releaseOwnership(userId: userId);
-          }
-        },
-      );
-      if (!_isCurrent(generation, userId)) return;
-      await _restartSession(userId);
-    } catch (error, stackTrace) {
-      _report(error, stackTrace, generation, userId);
-    } finally {
-      _resettingIdentity = false;
     }
   }
 
@@ -689,9 +657,9 @@ class UserSyncService {
     if (expectedUserId != null && userId != expectedUserId) {
       throw StateError('重置同步状态时登录身份已变化');
     }
-    if (_resettingIdentity) throw StateError('同步身份正在重置');
+    if (_resettingSyncState) throw StateError('同步状态正在重置');
 
-    _resettingIdentity = true;
+    _resettingSyncState = true;
     try {
       _log('开发者手动重置同步状态 event=manual_reset');
       _poll?.cancel();
@@ -714,10 +682,9 @@ class UserSyncService {
       if (!_isCurrent(generation, userId)) {
         throw StateError('重置同步状态时登录身份已变化');
       }
-      _identityResets.remove(userId);
       await _restartSession(userId);
     } finally {
-      _resettingIdentity = false;
+      _resettingSyncState = false;
     }
   }
 

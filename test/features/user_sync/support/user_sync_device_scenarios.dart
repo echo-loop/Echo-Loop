@@ -463,31 +463,48 @@ void userSyncDeviceScenarios() {
       expect(s.server.isSubscribed(collection(1)), isTrue);
     });
 
-    _scenario('同步身份与服务端不一致：自动重置并重新首次选择，资料保留，只重置一次', (s) async {
+    _scenario('同步身份与服务端不一致：暂停同步并保留全部本机数据，不自动重置，手动重置后重新首次选择', (s) async {
       final a = await s.device('A');
       await s.show();
       await s.firstSync(a);
       final id = await s.subscribe(a, collection(1));
       await s.act(() => a.addStudiedAudio(id, 'audio-a'));
       final previous = await s.act(a.clientId);
+      final pending = await s.act(a.service.pendingCount);
       final mark = s.logs.mark;
       s.server.committed[previous] = 50;
       await s.act(() => a.service.requestSync(reason: 'poll'));
-      await s.until('session_start', from: mark);
+      await s.until('identity_halted', from: mark);
       s.logs.expectInOrder([
         ('cycle_failed', {'errorType': 'SyncIdentityException'}),
-        ('identity_reset', {}),
-        ('sync_state_deleted', {}),
-        ('ownership_released', {'count': '1'}),
-        ('session_start', {'firstSyncCompleted': 'false'}),
+        ('identity_halted', {}),
       ], from: mark);
+      expect(s.logs.count('identity_reset', from: mark), 0);
+      expect(s.logs.count('sync_state_deleted', from: mark), 0);
+      expect(await s.act(a.clientId), previous);
+      expect(await s.act(a.service.pendingCount), pending);
+      expect(
+        (await s.collectionOf(a, collection(1)))!.syncOwnerUserId,
+        'user-a',
+      );
+      expect(await s.learning(a, 'audio-a'), isTrue);
+      await s.expectPhase(a, SyncPhase.error);
+
+      // 之后的每次触发都只会再次报告同一异常，同步身份保持不变。
+      final again = s.logs.mark;
+      await s.act(() => a.service.requestSync(reason: 'poll'));
+      await s.until('identity_halted', from: again);
+      expect(s.logs.count('identity_reset', from: again), 0);
+      expect(await s.act(a.clientId), previous);
+
+      // 只有手动重置会清空同步状态，并重新开始首次选择。
+      await s.act(() => a.service.resetSyncState(expectedUserId: 'user-a'));
       expect((await s.collectionOf(a, collection(1)))!.syncOwnerUserId, isNull);
       expect(await s.learning(a, 'audio-a'), isTrue);
-
       await s.waitState(
         a,
         (state) => state.awaitingChoice && state.phase == SyncPhase.idle,
-        '重置后等待手动选择',
+        '手动重置后等待手动选择',
       );
       expect(find.byType(AlertDialog), findsNothing);
       await s.tap(s.on(a, find.text('同步数据')), 'manual_initial_choice');
@@ -497,20 +514,12 @@ void userSyncDeviceScenarios() {
         ('initial_choice_saved', {'uploads': '0', 'claimed': '1'}),
         ('first_sync_completed', {}),
       ], from: choose);
-      final renewed = await s.act(a.clientId);
-      expect(renewed, isNot(previous));
+      expect(await s.act(a.clientId), isNot(previous));
       expect(
         (await s.collectionOf(a, collection(1)))!.syncOwnerUserId,
         'user-a',
       );
       expect(await s.learning(a, 'audio-a'), isTrue);
-
-      final again = s.logs.mark;
-      s.server.committed[renewed] = 99;
-      await s.act(() => a.service.requestSync(reason: 'poll'));
-      await s.until('identity_reset_skipped', from: again);
-      expect(await s.act(a.clientId), renewed);
-      await s.expectPhase(a, SyncPhase.error);
     });
 
     _scenario('远程开关关闭时不发请求、不提示；开启后检查云端并首次选择', (s) async {

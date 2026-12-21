@@ -5157,6 +5157,11 @@ class AppLocalizationsZh extends AppLocalizations {
       '将清除本机的同步进度和待上传修改，保留本机资料，并重新开始同步初始化。尚未上传的修改将无法恢复。';
 
   @override
+  String userSyncResetStatePending(int count) {
+    return '其中 $count 条尚未上传的修改将被丢弃。';
+  }
+
+  @override
   String get userSyncResetStateConfirm => '重置';
 
   @override
@@ -5263,6 +5268,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userSyncRetrying => '同步暂时失败，将自动重试';
+
+  @override
+  String get userSyncIdentityHalted => '同步已暂停：本机与云端的同步记录不一致。本机资料和未上传的修改已保留。';
 
   @override
   String get userSyncSignInExpired => '登录已失效，请重新登录';

@@ -411,7 +411,7 @@ void main() {
       expect(await s.act(a.service.pendingCount), 0);
     });
 
-    scenario('复制数据库得到同一 Client ID：识别身份冲突后换新身份，不污染原设备', (s) async {
+    scenario('复制数据库得到同一 Client ID：识别身份冲突后暂停，不污染原设备，手动重置后换新身份', (s) async {
       final first = published[7];
       final second = published[8];
       final a = await s.device('A');
@@ -420,7 +420,7 @@ void main() {
       await s.subscribe(a, first);
       final cloned = await s.act(a.clientId);
 
-      // 只有第一次生成的 Client ID 与 A 相同，重置后生成新身份。
+      // 只有第一次生成的 Client ID 与 A 相同，手动重置后生成新身份。
       var generated = 0;
       final b = await s.device(
         'B',
@@ -429,14 +429,21 @@ void main() {
       await s.show();
       final mark = s.logs.mark;
       await s.act(b.start);
-      await s.until('identity_reset', from: mark);
-      await s.confirmInitialChoice(option: '合并两端', from: mark);
+      await s.until('identity_halted', from: mark);
+      // 身份冲突只暂停 B，不自动清空它的同步状态，也不影响原设备 A。
+      expect(s.logs.count('identity_reset', from: mark), 0);
+      expect(await s.act(b.clientId), cloned);
+      expect(await s.act(a.clientId), cloned);
+
+      await s.act(() => b.service.resetSyncState(expectedUserId: s.userId));
+      final choose = s.logs.mark;
+      await s.confirmInitialChoice(option: '合并两端', from: choose);
       final renewed = await s.act(b.clientId);
       expect(renewed, isNot(cloned));
       expect((await s.collectionOf(b, first))!.syncOwnerUserId, s.userId);
 
       await s.subscribe(b, second);
-      // 身份重置后的 B 仍能正常提交；A 与 B 的订阅各记录一次。
+      // 手动重置后的 B 仍能正常提交；A 与 B 的订阅各记录一次。
       final changes = await s.changes();
       expect(changes.map((change) => change.collectionId), [first, second]);
     });
