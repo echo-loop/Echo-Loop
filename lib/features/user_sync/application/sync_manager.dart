@@ -97,6 +97,7 @@ class SyncManager {
   /// 合并到下一次循环的触发原因，只用于诊断日志。
   final Set<String> _reasons = {};
   bool _synchronizeLocal = false;
+  bool _canSkipUnchangedPull = false;
   bool _paused = false;
   bool _disposed = false;
   int _generation = 0;
@@ -124,6 +125,7 @@ class SyncManager {
     }
     _scope = scope;
     _synchronizeLocal = synchronizeLocal;
+    _canSkipUnchangedPull = false;
     _paused = false;
     _cancel = CancelToken();
     _failures = 0;
@@ -168,9 +170,9 @@ class SyncManager {
     await _running;
   }
 
-  /// [reason] 只用于诊断日志，例如 poll、local_change、network、manual。
+  /// [reason] 只用于诊断日志，例如 poll、local_change、resume、manual。
   ///
-  /// [uploadDeferred] 为假时（定时轮询、网络恢复等自动触发）待传若只有延后上传的实体，
+  /// [uploadDeferred] 为假时（定时轮询、窗口重新获得焦点等自动触发）待传若只有延后上传的实体，
   /// 本轮不推送；其它触发都会把它们随批次一起上传。
   Future<void> requestSync({
     String reason = 'manual',
@@ -244,6 +246,7 @@ class SyncManager {
         );
         if (!isCurrent()) return;
         _failures = 0;
+        _canSkipUnchangedPull = _synchronizeLocal;
         _completedCycles++;
         _publish(const SyncStatus(SyncPhase.idle));
         _log(
@@ -252,6 +255,7 @@ class SyncManager {
       } catch (error) {
         // 编排边界统一暴露失败；持久化和协议层保留原始异常，不伪装成功。
         if (!isCurrent()) return;
+        _canSkipUnchangedPull = false;
         _requested = false;
         final statusCode = switch (error) {
           SyncApiException(:final statusCode) => statusCode,
@@ -395,7 +399,12 @@ class SyncManager {
         if (added.isNotEmpty) {
           await _bootstrapAddedEntities(scope, cancel, isCurrent, added);
         }
-        await _pull(scope, cancel, isCurrent);
+        await _pull(
+          scope,
+          cancel,
+          isCurrent,
+          allowSkip: _canSkipUnchangedPull && added.isEmpty,
+        );
       }
     } on SyncApiException catch (error) {
       if (error.code != 'SYNC_CURSOR_EXPIRED') rethrow;
@@ -641,8 +650,9 @@ class SyncManager {
   Future<void> _pull(
     SyncScope scope,
     CancelToken cancel,
-    bool Function() isCurrent,
-  ) async {
+    bool Function() isCurrent, {
+    bool allowSkip = false,
+  }) async {
     var cursor = (await _repository.requireClient(scope)).pullCursor;
     while (isCurrent()) {
       final page = await _remote.pull(
@@ -675,6 +685,7 @@ class SyncManager {
       await _repository.applyRemotePage(
         scope: scope,
         records: [...recovered, ...records],
+        skipIfUnchanged: allowSkip && !page.hasMore,
         cursor: page.nextCursor,
         serverLastMutationId: page.serverLastMutationId,
         acknowledgedMutationId: page.acknowledgedMutationId,
@@ -691,6 +702,8 @@ class SyncManager {
       _log(
         'Pull 原子提交 event=pull_page from=$cursor cursor=${page.nextCursor} count=${records.length} own=${applied.length} serverLast=${page.serverLastMutationId} acknowledged=${page.acknowledgedMutationId} hasMore=${page.hasMore}',
       );
+      // 分页末尾即使为空也要完成前面页面延后的投影。
+      allowSkip = false;
       cursor = page.nextCursor;
       if (!page.hasMore) return;
     }

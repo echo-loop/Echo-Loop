@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../database/providers.dart';
@@ -46,6 +45,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
         ? userId
         : null;
   }
+
   Future<void> refreshLocal() async {
     if (!ref.mounted) return;
     await Future.wait([
@@ -164,21 +164,9 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       .listen((_) {
         unawaited(service.requestSync(reason: 'study_session_end'));
       });
-  final connectivity = Connectivity().onConnectivityChanged.listen(
-    (_) {
-      unawaited(service.requestSync(reason: 'network', uploadDeferred: false));
-    },
-    onError: (Object error) {
-      AppLogger.log(
-        'UserSyncNetwork',
-        '网络辅助监听不可用 errorType=${error.runtimeType}',
-      );
-    },
-  );
   ref.onDispose(() {
     unawaited(favoriteEnqueued.cancel());
     unawaited(studySessionEnded.cancel());
-    unawaited(connectivity.cancel());
     unawaited(service.dispose());
   });
   return service;

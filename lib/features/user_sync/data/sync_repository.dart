@@ -383,6 +383,7 @@ class SyncRepository {
   /// 用于恢复响应丢失操作的准确结果；[onIntentFailed] 在本机意图确定未生效时、
   /// 业务投影之前调用，由 Handler 决定如何保留本机资料。
   Future<void> applyRemotePage({
+    bool skipIfUnchanged = false,
     required SyncScope scope,
     required List<SyncAuthoritativeRecord> records,
     required int cursor,
@@ -424,6 +425,20 @@ class SyncRepository {
               client.acknowledgedMutationId + entry.$1 + 1,
         )) {
       throw const SyncIdentityException('Mutation 日志缺失或编号不连续');
+    }
+    // 在事务内复核待传操作，避免漏掉拉取期间入队的本地修改。
+    if (skipIfUnchanged &&
+        client.bootstrapCompleted &&
+        replacedEntityTypes == null &&
+        records.isEmpty &&
+        appliedMutations.isEmpty &&
+        pending.isEmpty &&
+        cursor == client.pullCursor &&
+        committed == client.committedMutationId &&
+        acknowledged == client.acknowledgedMutationId) {
+      if (!isCurrent()) throw StateError('同步会话已失效');
+      _log('同步状态无变化，跳过本地投影 event=projection_skipped cursor=$cursor');
+      return;
     }
     final newlyCommitted = pending
         .where(

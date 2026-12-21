@@ -662,7 +662,7 @@ class UserSyncService {
 
   /// [reason] 只用于诊断日志，记录本次同步的触发来源。
   ///
-  /// [uploadDeferred] 为假的自动触发（轮询、网络恢复）不为学习时长与学习进度单独推送，
+  /// [uploadDeferred] 为假的自动触发（轮询、窗口重新获得焦点）不为学习时长与学习进度单独推送，
   /// 它们在学习结束、回到前台或随其它操作一起批量上传。
   Future<void> requestSync({
     String reason = 'manual',

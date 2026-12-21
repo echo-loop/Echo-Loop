@@ -48,6 +48,7 @@ class TestClient {
         CollectionSubscriptionSyncHandler(
           // 与生产投影一致：只管理本账号拥有的合集，仅本机合集不受影响。
           writeSubscriptions: (scope, ids) async {
+            projectionCount++;
             if (failProjection) throw StateError('模拟业务投影失败');
             await (database.delete(
               database.collections,
@@ -83,6 +84,7 @@ class TestClient {
   late final SyncRepository repository;
   late final SyncManager manager;
   late SyncScope scope;
+  int projectionCount = 0;
   bool failProjection = false;
   final List<(String, bool)> detached = [];
   final List<String> podcastDetached = [];
@@ -140,6 +142,24 @@ void main() {
   tearDown(() async {
     await a.close();
     await b.close();
+  });
+
+  test('同一会话空拉取跳过投影，远端变更和会话重启仍投影', () async {
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    expect(a.projectionCount, 1);
+    await a.manager.requestSync();
+    expect(a.manager.status.phase, SyncPhase.idle);
+    expect(a.projectionCount, 1);
+
+    await b.enqueue('subscribe');
+    await b.manager.start(b.scope, synchronizeLocal: true);
+    await a.manager.requestSync();
+    expect(await a.owned, isTrue);
+    expect(a.projectionCount, 2);
+    await a.manager.requestSync();
+    expect(a.projectionCount, 2);
+    await a.manager.start(a.scope, synchronizeLocal: true);
+    expect(a.projectionCount, 3);
   });
 
   test('两个客户端完整往返收敛，连续操作继承前次成功版本', () async {
