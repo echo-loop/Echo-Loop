@@ -1,81 +1,148 @@
 {
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
   "identifier" : "A1B2C3D4-0000-4000-8000-000000000001",
   "nonRenewingSubscriptions" : [
+
   ],
   "products" : [
+
   ],
   "settings" : {
     "_applicationInternalID" : "",
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : false,
+    "_billingIssuesEnabled" : false,
     "_developerTeamID" : "",
+    "_disableDialogs" : false,
     "_failTransactionsEnabled" : false,
     "_lastSynchronizedDate" : 0,
-    "_locale" : "zh_CN",
+    "_locale" : "zh_Hans",
+    "_renewalBillingIssuesEnabled" : false,
     "_storefront" : "CHN",
     "_storeKitErrors" : [
-    ]
+
+    ],
+    "_timeRate" : 0
   },
+  "subscriptionBundleGroups" : [
+
+  ],
   "subscriptionGroups" : [
     {
       "id" : "A1B2C3D4-0000-4000-8000-000000000010",
       "localizations" : [
+
       ],
       "name" : "Echo Loop Plus",
       "subscriptions" : [
         {
           "adHocOffers" : [
+
+          ],
+          "billingPlans" : [
+            {
+              "billingPlanType" : "BILLED_UPFRONT",
+              "commitmentDisplayPrice" : "12.00",
+              "displayPrice" : "12.00",
+              "internalID" : "E5ED8D00",
+              "isEnabled" : true
+            }
           ],
           "codeOffers" : [
+
           ],
           "displayPrice" : "12.00",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "A1B2C3D4-0000-4000-8000-000000000011",
-          "introductoryOffer" : null,
+          "introductoryOffers" : [
+
+          ],
           "localizations" : [
             {
               "description" : "Echo Loop Plus 月度订阅",
               "displayName" : "Echo Loop Plus（Monthly）",
-              "locale" : "zh_CN"
+              "locale" : "zh_Hans"
             }
           ],
           "productID" : "echo_loop_plus_monthly",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Echo Loop Plus (Monthly)",
           "subscriptionGroupID" : "A1B2C3D4-0000-4000-8000-000000000010",
-          "type" : "RecurringSubscription"
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
         },
         {
           "adHocOffers" : [
+
+          ],
+          "billingPlans" : [
+            {
+              "billingPlanType" : "BILLED_UPFRONT",
+              "commitmentDisplayPrice" : "98.00",
+              "displayPrice" : "98.00",
+              "internalID" : "F0EDED1E",
+              "isEnabled" : true
+            }
           ],
           "codeOffers" : [
+
           ],
           "displayPrice" : "98.00",
           "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "A1B2C3D4-0000-4000-8000-000000000012",
           "introductoryOffer" : {
+            "billingPlanType" : "BILLED_UPFRONT",
             "internalID" : "A1B2C3D4-0000-4000-8000-000000000013",
+            "numberOfPeriods" : 1,
             "paymentMode" : "free",
             "subscriptionPeriod" : "P1W"
           },
+          "introductoryOffers" : [
+            {
+              "billingPlanType" : "BILLED_UPFRONT",
+              "internalID" : "A1B2C3D4-0000-4000-8000-000000000013",
+              "numberOfPeriods" : 1,
+              "paymentMode" : "free",
+              "subscriptionPeriod" : "P1W"
+            }
+          ],
           "localizations" : [
             {
               "description" : "Echo Loop Plus 年度订阅（含 7 天免费试用）",
               "displayName" : "Echo Loop Plus（Annual）",
-              "locale" : "zh_CN"
+              "locale" : "zh_Hans"
             }
           ],
           "productID" : "echo_loop_plus_annual",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Echo Loop Plus (Annual)",
           "subscriptionGroupID" : "A1B2C3D4-0000-4000-8000-000000000010",
-          "type" : "RecurringSubscription"
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
         }
       ]
     }
   ],
+  "subscriptionSuiteGroups" : [
+
+  ],
   "version" : {
-    "major" : 4,
-    "minor" : 0
+    "major" : 6,
+    "minor" : 3
   }
 }
