@@ -5,8 +5,6 @@
 /// 获取 [AnalyticsService] 实例。
 library;
 
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +14,6 @@ import 'analytics_service.dart';
 import 'channels/firebase_channel.dart';
 import 'channels/log_only_channel.dart';
 import 'channels/posthog_channel.dart';
-import 'channels/umeng_channel.dart';
 import 'consent_manager.dart';
 import '../services/app_logger.dart';
 
@@ -37,7 +34,7 @@ final analyticsServiceProvider = Provider<AnalyticsService>((ref) {
 /// - Release 模式 → PostHog（全平台，不依赖 GMS，中国大陆可用）
 /// - PostHog 未配置时 → LogOnly（需传入 POSTHOG_API_KEY dart-define）
 ///
-/// Firebase/友盟通道保留备用，当前不启用。
+/// Firebase 通道保留备用，当前不启用。
 Future<AnalyticsService> initAnalyticsService(
   SharedPreferences prefs, {
   AnalyticsChannel Function()? channelFactory,
@@ -75,7 +72,7 @@ Future<AnalyticsService> initializeAnalyticsWithFallback(
 /// 根据配置选择分析通道
 ///
 /// 当前策略：PostHog 全平台统一上报。
-/// 如需切回 Firebase/友盟，修改此函数即可。
+/// 如需切回 Firebase，修改此函数即可。
 AnalyticsChannel _createChannel() {
   if (kDebugMode) return LogOnlyChannel();
   if (PostHogChannel.isConfigured) return PostHogChannel();
@@ -85,14 +82,7 @@ AnalyticsChannel _createChannel() {
 
 // 以下通道备用，当前未启用
 // ignore: unused_element
-AnalyticsChannel _createChannelLegacy(bool isChina) {
+AnalyticsChannel _createChannelLegacy() {
   if (kDebugMode) return LogOnlyChannel();
-  if (Platform.isAndroid) {
-    if (isChina && UmengChannel.isConfigured) return UmengChannel();
-    return FirebaseChannel();
-  }
-  if (!Platform.isMacOS && isChina && UmengChannel.isConfigured) {
-    return UmengChannel();
-  }
   return FirebaseChannel();
 }

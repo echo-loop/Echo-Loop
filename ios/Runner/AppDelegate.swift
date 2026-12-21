@@ -2,7 +2,7 @@ import AVFoundation
 import Darwin
 import Flutter
 import NaturalLanguage
-import PostHog
+@_spi(PostHogInternal) import PostHog
 import StoreKit
 import UIKit
 import UserNotifications
@@ -963,7 +963,7 @@ private final class IOSAudioDecodeHandler: NSObject {
     }
   }
 
-  /// 从 Info.plist 读取 API Key/Host，构造完整 PostHog 配置（含 Session Replay）并启动 SDK。
+  /// 从 Info.plist 读取 Project Token/Host，构造完整 PostHog 配置（含 Session Replay）并启动 SDK。
   ///
   /// 与 posthog_flutter 插件 initPlugin 的差异：插件版本不支持 sessionReplay 配置项，
   /// 这里手动启用 sessionReplay=true 才能让 iOS 录制生效。
@@ -974,8 +974,8 @@ private final class IOSAudioDecodeHandler: NSObject {
   private func setupPostHogNative() {
     let bundle = Bundle.main
     guard
-      let apiKey = bundle.object(forInfoDictionaryKey: "com.posthog.posthog.API_KEY") as? String,
-      !apiKey.isEmpty
+      let projectToken = bundle.object(forInfoDictionaryKey: "com.posthog.posthog.PROJECT_TOKEN") as? String,
+      !projectToken.isEmpty
     else {
       return
     }
@@ -992,7 +992,7 @@ private final class IOSAudioDecodeHandler: NSObject {
     // 默认值是 "posthog-ios"，会导致原生 + Dart PostHogWidget 同时发 $snapshot，重复采集。
     postHogSdkName = "posthog-flutter"
 
-    let config = PostHogConfig(apiKey: apiKey, host: host)
+    let config = PostHogConfig(projectToken: projectToken, host: host)
     config.captureScreenViews = false
     config.captureApplicationLifecycleEvents = captureLifecycle
     config.personProfiles = .always

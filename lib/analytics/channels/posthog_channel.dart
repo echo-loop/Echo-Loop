@@ -7,7 +7,7 @@
 ///   `setupPostHogNative()` 完成 SDK setup（含 sessionReplay=true）。Info.plist 设置
 ///   `com.posthog.posthog.AUTO_INIT=false` 关闭插件自动 init，避免插件先用默认配置
 ///   抢跑（PostHog iOS SDK 二次 setup 是 no-op，会让 sessionReplay 失效）。
-/// - macOS：通过 Info.plist `com.posthog.posthog.API_KEY` 等 meta-data 由插件
+/// - macOS：通过 Info.plist `com.posthog.posthog.PROJECT_TOKEN` 等 meta-data 由插件
 ///   `register(with:)` 阶段自动初始化。macOS 不支持 Session Replay。
 /// - Android：原生侧不预初始化，此处 `Posthog().setup(config)` 是首次也是唯一一次 init。
 ///
@@ -40,8 +40,8 @@ class PostHogChannel implements AnalyticsChannel {
       ..host = _host
       ..flushAt = 5
       ..flushInterval = const Duration(seconds: 3)
-      // 保留 SDK 的 Application Opened；该配置同时会产生 Backgrounded，SDK
-      // 5.23.1 没有提供按生命周期事件分别开关，Backgrounded 需在 PostHog 端过滤。
+      // 保留 SDK 的 Application Opened；该配置同时会产生 Backgrounded，
+      // posthog_flutter 仍只提供整体开关，Backgrounded 需在 PostHog 端过滤。
       ..captureApplicationLifecycleEvents = true
       ..personProfiles = PostHogPersonProfiles.always
       ..sessionReplay = true
@@ -81,7 +81,7 @@ class PostHogChannel implements AnalyticsChannel {
 
   @override
   Future<void> registerSuperProperties(Map<String, Object> properties) async {
-    // PostHog SDK 5.x 的 register 一次只接受一个 key/value，循环写入即可。
+    // posthog_flutter 的 register 一次只接受一个 key/value，循环写入即可。
     for (final entry in properties.entries) {
       await Posthog().register(entry.key, entry.value);
     }

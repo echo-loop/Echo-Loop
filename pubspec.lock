@@ -1679,10 +1679,10 @@ packages:
     dependency: "direct main"
     description:
       name: posthog_flutter
-      sha256: "50a3a41b946635c4dcae289d58a27b76dc41dffeb7b8fa907020c05697c13bcb"
+      sha256: c5957cb1073acc83f4b37863b17b0cdbc82b0067c56575233faa4f2fc887ac50
       url: "https://pub.dev"
     source: hosted
-    version: "5.23.1"
+    version: "6.6.0"
   printing:
     dependency: "direct main"
     description:
@@ -2232,14 +2232,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
-  umeng_common_sdk:
-    dependency: "direct main"
-    description:
-      name: umeng_common_sdk
-      sha256: "8374ced1ab1d89f596ff71c0eff044d5395337145c9a69a6be02f5d8a678e42c"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.3.0"
   universal_io:
     dependency: "direct main"
     description:

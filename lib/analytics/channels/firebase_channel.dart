@@ -2,9 +2,6 @@
 ///
 /// 封装 `firebase_analytics` 包。Firebase 在 `main()` 中通过
 /// `Firebase.initializeApp()` 初始化，此 Channel 只负责启用采集和转发事件。
-///
-/// 中国大陆移动端使用 [UmengChannel]，此时 Firebase 采集会被
-/// `setAnalyticsCollectionEnabled(false)` 关闭。
 library;
 
 import 'package:firebase_analytics/firebase_analytics.dart';

@@ -211,7 +211,7 @@
 	<false/>
 	<key>FirebaseAutomaticScreenReportingEnabled</key>
 	<false/>
-	<!-- PostHog 配置：API Key/Host 通过 plist 暴露，由 AppDelegate 读取后手动 setup。
+	<!-- PostHog 配置：Project Token/Host 通过 plist 暴露，由 AppDelegate 读取后手动 setup。
 	     AUTO_INIT=false 关闭 posthog_flutter 插件 register() 阶段的自动 init，
 	     原因：插件 initPlugin 不支持 sessionReplay 配置项，会先用默认配置初始化 SDK，
 	     之后 Dart 端 Posthog().setup(sessionReplay:true) 因 SDK 已初始化而被忽略，
@@ -221,7 +221,7 @@
 	     注册，不丢首次 Application Opened / Backgrounded 事件。 -->
 	<key>com.posthog.posthog.AUTO_INIT</key>
 	<false/>
-	<key>com.posthog.posthog.API_KEY</key>
+	<key>com.posthog.posthog.PROJECT_TOKEN</key>
 	<string>phc_s2ZWTJV3n57Tcz16OYZailIJroIUJhWEXmHMothJ5MZ</string>
 	<key>com.posthog.posthog.POSTHOG_HOST</key>
 	<string>https://us.i.posthog.com</string>

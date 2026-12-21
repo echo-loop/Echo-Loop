@@ -14,13 +14,6 @@ PODS:
   - OrderedSet (6.0.3)
   - permission_handler_apple (9.3.0):
     - Flutter
-  - UMCommon (7.5.10):
-    - UMDevice
-  - UMDevice (3.5.0)
-  - umeng_common_sdk (0.0.1):
-    - Flutter
-    - UMCommon
-    - UMDevice
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
@@ -28,13 +21,10 @@ DEPENDENCIES:
   - media_kit_libs_ios_video (from `.symlinks/plugins/media_kit_libs_ios_video/ios`)
   - media_kit_video (from `.symlinks/plugins/media_kit_video/ios`)
   - permission_handler_apple (from `.symlinks/plugins/permission_handler_apple/ios`)
-  - umeng_common_sdk (from `.symlinks/plugins/umeng_common_sdk/ios`)
 
 SPEC REPOS:
   trunk:
     - OrderedSet
-    - UMCommon
-    - UMDevice
 
 EXTERNAL SOURCES:
   Flutter:
@@ -47,8 +37,6 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/media_kit_video/ios"
   permission_handler_apple:
     :path: ".symlinks/plugins/permission_handler_apple/ios"
-  umeng_common_sdk:
-    :path: ".symlinks/plugins/umeng_common_sdk/ios"
 
 SPEC CHECKSUMS:
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
@@ -57,9 +45,6 @@ SPEC CHECKSUMS:
   media_kit_video: 1746e198cb697d1ffb734b1d05ec429d1fcd1474
   OrderedSet: e539b66b644ff081c73a262d24ad552a69be3a94
   permission_handler_apple: 4ed2196e43d0651e8ff7ca3483a069d469701f2d
-  UMCommon: edbe91753ffc2b9daa69a6753fc3ec6151e97bb0
-  UMDevice: bfb480e21a43c8a9a9479e7a8b43b1c4994149c2
-  umeng_common_sdk: 095b63e6f83b71548725a7c03a6c17b23be6674b
 
 PODFILE CHECKSUM: 6a31aead491997c5a5674f09447d47dbd52a99cd
 

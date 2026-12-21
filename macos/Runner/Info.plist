@@ -57,7 +57,7 @@
 	     等生命周期事件。macOS 使用 NSApplication.didResignActiveNotification
 	     作为"进入后台"信号（窗口失焦即触发），与 iOS didEnterBackground 行为略有差异，
 	     但事件捕获机制一致。 -->
-	<key>com.posthog.posthog.API_KEY</key>
+	<key>com.posthog.posthog.PROJECT_TOKEN</key>
 	<string>phc_s2ZWTJV3n57Tcz16OYZailIJroIUJhWEXmHMothJ5MZ</string>
 	<key>com.posthog.posthog.POSTHOG_HOST</key>
 	<string>https://us.i.posthog.com</string>
