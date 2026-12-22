@@ -9,13 +9,20 @@ import 'package:flutter/cupertino.dart';
 
 /// 共享操作栏动作。
 class AnchoredActionBarAction {
-  const AnchoredActionBarAction({required this.label, required this.onPressed});
+  const AnchoredActionBarAction({
+    required this.label,
+    required this.onPressed,
+    this.isSelected = false,
+  });
 
   /// 已本地化的按钮文案。
   final String label;
 
   /// 点击回调。
   final VoidCallback onPressed;
+
+  /// 是否为一组选项中的当前项，选中时以主题色加粗显示。
+  final bool isSelected;
 }
 
 /// 围绕指定锚点显示的共享文字操作栏。
@@ -24,12 +31,18 @@ class AnchoredActionBar extends StatelessWidget {
     super.key,
     required this.anchors,
     required this.actions,
+    this.isCompact = false,
   });
 
   final TextSelectionToolbarAnchors anchors;
   final List<AnchoredActionBarAction> actions;
 
+  /// 按钮较多时收窄按钮，避免手机窄屏把末尾按钮挤到第二页。
+  final bool isCompact;
+
   static const double _buttonHorizontalPadding = 16;
+  static const double _compactButtonHorizontalPadding = 11;
+  static const double _compactButtonMinWidth = 52;
   static const double _buttonVerticalPadding = 4;
   static const double _buttonFontSize = 15;
   static const double _buttonMinWidth = 72;
@@ -48,28 +61,40 @@ class AnchoredActionBar extends StatelessWidget {
           _AnchoredActionBarButton(
             key: ValueKey('selection_toolbar_button_${action.label}'),
             text: action.label,
-            width: _buttonWidth(context, action.label),
+            width: _buttonWidth(context, action),
+            horizontalPadding: _horizontalPadding,
+            isSelected: action.isSelected,
             onPressed: action.onPressed,
           ),
       ],
     );
   }
 
+  double get _horizontalPadding =>
+      isCompact ? _compactButtonHorizontalPadding : _buttonHorizontalPadding;
+
+  static FontWeight _fontWeight(bool isSelected) =>
+      isSelected ? FontWeight.w600 : FontWeight.normal;
+
   /// 按自身文案计算按钮宽度，保证单个按钮文案变化不影响其余按钮。
-  static double _buttonWidth(BuildContext context, String label) {
+  double _buttonWidth(BuildContext context, AnchoredActionBarAction action) {
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final painter = TextPainter(
       text: TextSpan(
-        text: label,
-        style: const TextStyle(fontSize: _buttonFontSize),
+        text: action.label,
+        style: TextStyle(
+          fontSize: _buttonFontSize,
+          fontWeight: _fontWeight(action.isSelected),
+        ),
       ),
       textDirection: direction,
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-    final contentWidth = painter.width + _buttonHorizontalPadding * 2;
-    return contentWidth < _buttonMinWidth ? _buttonMinWidth : contentWidth;
+    final contentWidth = painter.width + _horizontalPadding * 2;
+    final minWidth = isCompact ? _compactButtonMinWidth : _buttonMinWidth;
+    return contentWidth < minWidth ? minWidth : contentWidth;
   }
 
   /// 无箭头工具条外壳；定位和分页仍交给 Flutter 官方组件处理。
@@ -106,11 +131,15 @@ class _AnchoredActionBarButton extends StatefulWidget {
     super.key,
     required this.text,
     required this.width,
+    required this.horizontalPadding,
+    required this.isSelected,
     required this.onPressed,
   });
 
   final String text;
   final double width;
+  final double horizontalPadding;
+  final bool isSelected;
   final VoidCallback onPressed;
 
   @override
@@ -144,8 +173,8 @@ class _AnchoredActionBarButtonState extends State<_AnchoredActionBarButton> {
           width: widget.width,
           alignment: Alignment.center,
           color: tint.withValues(alpha: overlayAlpha),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AnchoredActionBar._buttonHorizontalPadding,
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.horizontalPadding,
             vertical: AnchoredActionBar._buttonVerticalPadding,
           ),
           child: Text(
@@ -154,8 +183,10 @@ class _AnchoredActionBarButtonState extends State<_AnchoredActionBarButton> {
             softWrap: false,
             style: TextStyle(
               fontSize: AnchoredActionBar._buttonFontSize,
-              fontWeight: FontWeight.normal,
-              color: tint,
+              fontWeight: AnchoredActionBar._fontWeight(widget.isSelected),
+              color: widget.isSelected
+                  ? CupertinoTheme.of(context).primaryColor
+                  : tint,
               decoration: TextDecoration.none,
             ),
           ),

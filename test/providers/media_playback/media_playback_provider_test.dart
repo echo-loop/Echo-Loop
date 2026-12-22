@@ -1237,6 +1237,30 @@ void main() {
     await controller.pause();
   });
 
+  test('意群以独立速度试听后，整篇续播恢复会话速度', () async {
+    final controller = await loadController();
+    final sessionSpeed = container
+        .read(mediaPlaybackProvider)
+        .settings
+        .playbackSpeed;
+
+    final group = controller.senseGroupRangePlayback.play(
+      'media-playback-test',
+      const Duration(seconds: 43),
+      const Duration(seconds: 45),
+      speed: 0.6,
+    );
+    await waitUntil(() => backend.playCalls == 1);
+    expect(backend.rateCalls.last, 0.6);
+    backend.emitPosition(const Duration(seconds: 45));
+    await group;
+
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 2);
+    expect(backend.rateCalls.last, sessionSpeed);
+    await controller.pause();
+  });
+
   test('按句媒体播放自然完成后异步记录学习统计', () {
     return runWithSkewedClock((advance) async {
       final controller = await loadController();

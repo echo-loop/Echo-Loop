@@ -38,6 +38,7 @@ class LocalAudioRangePlayer {
     required String audioItemId,
     required Duration start,
     required Duration end,
+    double speed = 1.0,
     String? playbackKey,
   }) async {
     final row = await _audioItemDao.getById(audioItemId);
@@ -48,6 +49,7 @@ class LocalAudioRangePlayer {
       filePath,
       start: start,
       end: end,
+      speed: speed,
       playbackKey: playbackKey,
     );
   }

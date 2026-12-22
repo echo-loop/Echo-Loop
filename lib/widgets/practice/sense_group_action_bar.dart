@@ -20,6 +20,10 @@ class SenseGroupActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnchoredActionBar(anchors: anchors, actions: actions);
+    return AnchoredActionBar(
+      anchors: anchors,
+      actions: actions,
+      isCompact: true,
+    );
   }
 }

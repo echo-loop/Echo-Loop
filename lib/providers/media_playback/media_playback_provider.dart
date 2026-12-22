@@ -1504,6 +1504,9 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
         state = state.copyWith(position: target.startTime);
       }
     }
+    // 意群试听会把共享引擎切到自己的速度，整篇播放前恢复会话速度。
+    await _applyTransportSpeed();
+    if (gen != _playbackGen) return;
     _resetGaplessStatsPosition(_engine.currentPosition);
     _setPlaying(true);
     AppLogger.log(

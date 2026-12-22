@@ -35,6 +35,7 @@ class _FailingRangePlayer extends LocalAudioClipPlayer {
     String filePath, {
     required Duration start,
     required Duration end,
+    double speed = 1.0,
     String? playbackKey,
   }) async {
     onPlay();

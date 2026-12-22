@@ -27,6 +27,9 @@ import 'package:path/path.dart' as p;
 import '../../helpers/mock_providers.dart';
 
 class _FakeBackend implements AudioClipPlayerBackend {
+  @override
+  Future<void> setRate(double rate) async {}
+
   _FakeBackend({this.failOnOpen = false});
 
   final bool failOnOpen;

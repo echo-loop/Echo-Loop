@@ -59,7 +59,12 @@ class _RecordingRangePlayback
   }
 
   @override
-  Future<void> play(String audioItemId, Duration start, Duration end) {
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) {
     playStarts.add(start);
     return _recordPlay(start, end);
   }

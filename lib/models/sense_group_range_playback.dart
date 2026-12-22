@@ -4,7 +4,14 @@
 /// 会话可各自注入实现，避免跨材料复用全局播放器。
 abstract interface class SenseGroupRangePlayback {
   /// 播放 [audioItemId] 的 [start] 至 [end]；新的调用会使旧播放失效。
-  Future<void> play(String audioItemId, Duration start, Duration end);
+  ///
+  /// [speed] 只作用于本次播放；为 null 时使用会话自身的播放速度。
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  });
 
   /// 取消当前意群播放，并使迟到的异步回调失效。
   Future<void> cancel();

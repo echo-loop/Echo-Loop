@@ -416,6 +416,46 @@ void main() {
     expect(prefs.getInt('subtitle_font_weight_percent'), 130);
   });
 
+  test('意群试听速度跨设备同步，未设置时不写入快照', () async {
+    SharedPreferences.setMockInitialValues({'sense_group_playback_speed': 0.6});
+    final documentA = LocalUserPreferencesStore(
+      await SharedPreferences.getInstance(),
+    ).capture();
+
+    SharedPreferences.setMockInitialValues({});
+    final prefsB = await SharedPreferences.getInstance();
+    final storeB = LocalUserPreferencesStore(prefsB);
+    final baseB = storeB.capture();
+    expect(
+      (baseB.preferences['playback'] as Map).containsKey(
+        'senseGroupPlaybackSpeed',
+      ),
+      isFalse,
+    );
+    await storeB.apply(
+      UserPreferencesDocument.mergeLocalChanges(
+        base: baseB,
+        local: baseB,
+        remote: documentA,
+      ),
+    );
+    expect(prefsB.getDouble('sense_group_playback_speed'), 0.6);
+
+    // JSON 会把 1.0 解码为整数；非法值回到默认。
+    await storeB.apply(
+      UserPreferencesDocument({
+        'playback': {'senseGroupPlaybackSpeed': 1},
+      }),
+    );
+    expect(prefsB.getDouble('sense_group_playback_speed'), 1.0);
+    await storeB.apply(
+      UserPreferencesDocument({
+        'playback': {'senseGroupPlaybackSpeed': 'slow'},
+      }),
+    );
+    expect(prefsB.containsKey('sense_group_playback_speed'), isFalse);
+  });
+
   group('播放间隔设置同步', () {
     const gapFields = [
       'playGapEnabled',

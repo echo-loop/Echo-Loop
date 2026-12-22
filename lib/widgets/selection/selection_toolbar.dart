@@ -25,6 +25,7 @@ class SelectionToolbarAction extends AnchoredActionBarAction {
   const SelectionToolbarAction({
     required super.label,
     required super.onPressed,
+    super.isSelected,
   });
 }
 

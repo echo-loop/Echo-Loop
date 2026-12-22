@@ -22,8 +22,12 @@ class LocalAudioSenseGroupRangePlayback
   Duration get currentPosition => _audioClipPlayer.currentPosition;
 
   @override
-  Future<void> play(String audioItemId, Duration start, Duration end) =>
-      _playRange(audioItemId, start, end);
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) => _playRange(audioItemId, start, end, speed: speed);
 
   @override
   Future<void> playFromPosition(
@@ -40,12 +44,14 @@ class LocalAudioSenseGroupRangePlayback
   Future<void> _playRange(
     String audioItemId,
     Duration start,
-    Duration end,
-  ) async {
+    Duration end, {
+    double? speed,
+  }) async {
     await _rangePlayer.play(
       audioItemId: audioItemId,
       start: start,
       end: end,
+      speed: speed ?? 1.0,
       playbackKey:
           'favorite-sentence-review-sense-group:$audioItemId:'
           '${start.inMilliseconds}:${end.inMilliseconds}',

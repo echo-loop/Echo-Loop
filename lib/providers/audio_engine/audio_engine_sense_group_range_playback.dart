@@ -21,8 +21,12 @@ class AudioEngineSenseGroupRangePlayback
   Duration get currentPosition => _engine.absoluteCurrentPosition;
 
   @override
-  Future<void> play(String audioItemId, Duration start, Duration end) =>
-      _playRange(audioItemId, start, end);
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) => _playRange(audioItemId, start, end, speed: speed);
 
   @override
   Future<void> playFromPosition(
@@ -39,14 +43,15 @@ class AudioEngineSenseGroupRangePlayback
   Future<void> _playRange(
     String audioItemId,
     Duration start,
-    Duration end,
-  ) async {
+    Duration end, {
+    double? speed,
+  }) async {
     final generation = ++_generation;
     await _engine.playRangeForAudio(
       audioItemId,
       start,
       end,
-      speed: _playbackSpeed(),
+      speed: speed ?? _playbackSpeed(),
     );
     if (generation != _generation) return;
   }

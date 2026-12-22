@@ -716,6 +716,29 @@ void main() {
     expect(backend.pauseCalls, 2);
   });
 
+  test('意群指定速度优先于会话速度，且不影响之后的会话播放', () async {
+    final engine = container.read(mediaEngineProvider.notifier);
+    await engine.loadMedia(item(), 1.0);
+    final playback = MediaSenseGroupRangePlayback(
+      engine: engine,
+      playbackSpeed: () => 1.25,
+    );
+    const start = Duration(seconds: 2);
+    const end = Duration(seconds: 4);
+
+    final group = playback.play('media-test', start, end, speed: 0.6);
+    await Future<void>.delayed(Duration.zero);
+    expect(backend.rateCalls.last, 0.6);
+    await playback.cancel();
+    await group;
+
+    final sentence = playback.play('media-test', start, end);
+    await Future<void>.delayed(Duration.zero);
+    expect(backend.rateCalls.last, 1.25);
+    await playback.cancel();
+    await sentence;
+  });
+
   test('媒体意群未开始播放时取消不会暂停主句 range', () async {
     final engine = container.read(mediaEngineProvider.notifier);
     await engine.loadMedia(item(), 1.0);

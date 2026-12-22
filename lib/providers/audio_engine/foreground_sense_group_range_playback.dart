@@ -27,8 +27,12 @@ class ForegroundSenseGroupRangePlayback
   Duration get currentPosition => _engine.absoluteCurrentPosition;
 
   @override
-  Future<void> play(String audioItemId, Duration start, Duration end) =>
-      _playRange(audioItemId, start, end);
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) => _playRange(audioItemId, start, end, speed: speed);
 
   @override
   Future<void> playFromPosition(
@@ -45,8 +49,9 @@ class ForegroundSenseGroupRangePlayback
   Future<void> _playRange(
     String audioItemId,
     Duration start,
-    Duration end,
-  ) async {
+    Duration end, {
+    double? speed,
+  }) async {
     final generation = ++_generation;
     int? startedSessionId;
     AppLogger.log(
@@ -59,7 +64,7 @@ class ForegroundSenseGroupRangePlayback
         audioItemId,
         start,
         end,
-        speed: _playbackSpeed(),
+        speed: speed ?? _playbackSpeed(),
         isRequestActive: () => generation == _generation,
         onSessionStarted: (sessionId) {
           startedSessionId = sessionId;

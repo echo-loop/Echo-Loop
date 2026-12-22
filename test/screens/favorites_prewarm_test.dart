@@ -151,6 +151,7 @@ class _RecordingShortAudioPlayer extends LocalAudioClipPlayer {
     String filePath, {
     required Duration start,
     required Duration end,
+    double speed = 1.0,
     String? playbackKey,
   }) async {
     openedPaths.add(filePath);
@@ -160,6 +161,9 @@ class _RecordingShortAudioPlayer extends LocalAudioClipPlayer {
 }
 
 class _NoopShortAudioBackend implements AudioClipPlayerBackend {
+  @override
+  Future<void> setRate(double rate) async {}
+
   @override
   Stream<void> get completed => const Stream<void>.empty();
 

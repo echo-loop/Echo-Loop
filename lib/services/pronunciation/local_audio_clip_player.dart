@@ -15,6 +15,7 @@ abstract interface class AudioClipPlayerBackend {
   Stream<Duration> get positions;
   Duration get position;
   Future<void> open(String filePath, {Duration start = Duration.zero});
+  Future<void> setRate(double rate);
   Future<void> stop();
   Future<void> dispose();
 }
@@ -38,6 +39,9 @@ class UnavailableAudioClipPlayerBackend implements AudioClipPlayerBackend {
 
   @override
   Future<void> open(String filePath, {Duration start = Duration.zero}) async {}
+
+  @override
+  Future<void> setRate(double rate) async {}
 
   @override
   Future<void> stop() async {}
@@ -78,6 +82,9 @@ class MediaKitAudioClipPlayerBackend implements AudioClipPlayerBackend {
         Media(filePath, start: start > Duration.zero ? start : null),
         play: true,
       );
+
+  @override
+  Future<void> setRate(double rate) => _player.setRate(rate);
 
   @override
   Future<void> stop() => _player.stop();
@@ -224,6 +231,9 @@ class LocalAudioClipPlayer {
       await backend.stop();
       if (sessionId != _sessionId) return AudioPlaybackResult.cancelled;
       AppLogger.log('AudioClipPlayer', '▶ open sid=$sessionId path=$filePath');
+      // 播放器全局共享，速率会保留到下一次播放，因此每次都显式设置。
+      await backend.setRate(1.0);
+      if (sessionId != _sessionId) return AudioPlaybackResult.cancelled;
       _watchCompletion(completion, sessionId);
       await backend.open(filePath);
       if (sessionId != _sessionId) return AudioPlaybackResult.cancelled;
@@ -250,6 +260,7 @@ class LocalAudioClipPlayer {
     String filePath, {
     required Duration start,
     required Duration end,
+    double speed = 1.0,
     String? playbackKey,
   }) async {
     if (start < Duration.zero || end <= start) {
@@ -280,8 +291,10 @@ class LocalAudioClipPlayer {
       AppLogger.log(
         'AudioClipPlayer',
         '▶ open range sid=$sessionId path=$filePath '
-            'start=${start.inMilliseconds} end=${end.inMilliseconds}',
+            'start=${start.inMilliseconds} end=${end.inMilliseconds} speed=$speed',
       );
+      await backend.setRate(speed);
+      if (sessionId != _sessionId) return AudioPlaybackResult.cancelled;
       positionSub = backend.positions.listen((position) {
         if (position >= end) stopAtEnd();
       });

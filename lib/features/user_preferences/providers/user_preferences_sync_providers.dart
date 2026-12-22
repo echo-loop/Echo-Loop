@@ -14,6 +14,7 @@ import '../../../providers/learning_settings_provider.dart';
 import '../../../providers/subtitle_text_prefs_provider.dart';
 import '../../../providers/reminder_settings_provider.dart';
 import '../../../providers/retell_prefs_provider.dart';
+import '../../../providers/sense_group_playback_speed_provider.dart';
 import '../../../providers/settings_provider.dart';
 import '../../../services/backend_dio.dart';
 import '../../../services/runtime_endpoint_router.dart';
@@ -81,6 +82,9 @@ final userPreferencesSyncServiceProvider = Provider<UserPreferencesSyncService>(
           ),
           // 字号与粗细的 Provider 从 SharedPreferences 重建，失效即可读到云端回写的值。
           Future<void>.sync(() => ref.invalidate(subtitleTextPrefsProvider)),
+          Future<void>.sync(
+            () => ref.invalidate(senseGroupPlaybackSpeedProvider),
+          ),
         ]);
       },
     );

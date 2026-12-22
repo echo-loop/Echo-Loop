@@ -75,6 +75,22 @@ double playbackSpeedFromSliderValue(double sliderValue) {
 /// 只做粗调，不复用完整的 [kUnifiedPlaybackSpeeds]，以免选择列表过长。
 const List<double> kQuickPlaybackSpeeds = [0.6, 0.8, 1.0, 1.2, 1.5];
 
+/// 意群试听的可选速度，升序排列。
+///
+/// 意群只有一两秒，放慢用于听清连读弱读，因此以慢速为主；1.2x 用于适应快语速。
+/// 只取 5 档，保证手机窄屏的快捷菜单一页放得下。
+const List<double> kSenseGroupPlaybackSpeeds = [0.5, 0.6, 0.8, 1.0, 1.2];
+
+/// 意群试听的默认速度。
+const double kDefaultSenseGroupPlaybackSpeed = 1.0;
+
+/// 把 [speed] 吸附到最接近的意群试听档位。
+double snapSenseGroupPlaybackSpeed(double speed) =>
+    kSenseGroupPlaybackSpeeds[nearestPlaybackSpeedIndex(
+      kSenseGroupPlaybackSpeeds,
+      speed,
+    )];
+
 /// 与 [speed] 最接近的快捷档位下标，用于速度选择器的初始高亮。
 int nearestQuickPlaybackSpeedIndex(double speed) =>
     nearestPlaybackSpeedIndex(kQuickPlaybackSpeeds, speed);

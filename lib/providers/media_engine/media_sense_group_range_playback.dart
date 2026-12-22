@@ -25,8 +25,12 @@ class MediaSenseGroupRangePlayback
   Duration get currentPosition => _engine.currentPosition;
 
   @override
-  Future<void> play(String audioItemId, Duration start, Duration end) =>
-      _playRange(start, end);
+  Future<void> play(
+    String audioItemId,
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) => _playRange(start, end, speed: speed);
 
   @override
   Future<void> playFromPosition(
@@ -36,11 +40,15 @@ class MediaSenseGroupRangePlayback
     Duration position,
   ) => _playRange(position >= start && position < end ? position : start, end);
 
-  Future<void> _playRange(Duration start, Duration end) async {
+  Future<void> _playRange(
+    Duration start,
+    Duration end, {
+    double? speed,
+  }) async {
     final generation = ++_generation;
     _isPlaying = true;
     try {
-      await _engine.playRange(start, end, speed: _playbackSpeed());
+      await _engine.playRange(start, end, speed: speed ?? _playbackSpeed());
     } finally {
       if (generation == _generation) {
         _isPlaying = false;

@@ -6,6 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
 
 class _FakeBackend implements AudioClipPlayerBackend {
+  final rates = <double>[];
+
+  @override
+  Future<void> setRate(double rate) async => rates.add(rate);
+
   bool completeOnOpen = false;
   String? errorOnOpen;
   final completedController = StreamController<void>.broadcast();
@@ -125,6 +130,26 @@ void main() {
     backend.positionController.add(backend.currentPosition);
     expect(await result, AudioPlaybackResult.completed);
     expect(backend.stops, 2);
+    await player.dispose();
+  });
+
+  test('区间速度只作用于本次播放，后续播放恢复原速', () async {
+    final backend = _FakeBackend();
+    final player = LocalAudioClipPlayer(backend: backend);
+    final slow = player.playRangeFile(
+      '/audio/source.m4a',
+      start: Duration.zero,
+      end: const Duration(seconds: 5),
+      speed: 0.6,
+    );
+    await Future<void>.delayed(Duration.zero);
+    final word = player.playFile('/audio/word.opus');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(backend.rates, [0.6, 1.0]);
+    await player.stop();
+    expect(await slow, AudioPlaybackResult.cancelled);
+    expect(await word, AudioPlaybackResult.cancelled);
     await player.dispose();
   });
 
