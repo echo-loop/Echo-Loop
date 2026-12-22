@@ -7,6 +7,7 @@
 #include "generated_plugin_registrant.h"
 
 #include <charset_converter/charset_converter_plugin.h>
+#include <desktop_webview_window/desktop_webview_window_plugin.h>
 #include <ffmpeg_kit_flutter_new_min/f_fmpeg_kit_flutter_plugin.h>
 #include <file_selector_linux/file_selector_plugin.h>
 #include <flutter_onnxruntime/flutter_onnxruntime_plugin.h>
@@ -19,11 +20,15 @@
 #include <screen_retriever_linux/screen_retriever_linux_plugin.h>
 #include <url_launcher_linux/url_launcher_plugin.h>
 #include <window_manager/window_manager_plugin.h>
+#include <window_to_front/window_to_front_plugin.h>
 
 void fl_register_plugins(FlPluginRegistry* registry) {
   g_autoptr(FlPluginRegistrar) charset_converter_registrar =
       fl_plugin_registry_get_registrar_for_plugin(registry, "CharsetConverterPlugin");
   charset_converter_plugin_register_with_registrar(charset_converter_registrar);
+  g_autoptr(FlPluginRegistrar) desktop_webview_window_registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "DesktopWebviewWindowPlugin");
+  desktop_webview_window_plugin_register_with_registrar(desktop_webview_window_registrar);
   g_autoptr(FlPluginRegistrar) ffmpeg_kit_flutter_new_min_registrar =
       fl_plugin_registry_get_registrar_for_plugin(registry, "FFmpegKitFlutterPlugin");
   f_fmpeg_kit_flutter_plugin_register_with_registrar(ffmpeg_kit_flutter_new_min_registrar);
@@ -60,4 +65,7 @@ void fl_register_plugins(FlPluginRegistry* registry) {
   g_autoptr(FlPluginRegistrar) window_manager_registrar =
       fl_plugin_registry_get_registrar_for_plugin(registry, "WindowManagerPlugin");
   window_manager_plugin_register_with_registrar(window_manager_registrar);
+  g_autoptr(FlPluginRegistrar) window_to_front_registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "WindowToFrontPlugin");
+  window_to_front_plugin_register_with_registrar(window_to_front_registrar);
 }

@@ -204,6 +204,7 @@ FLUTTER_BUILD_ARGS=(
   "--build-name=$BUILD_NAME"
   "--export-options-plist=$EXPORT_OPTIONS_PATH"
   "--dart-define-from-file=$ENV_FILE"
+  "--dart-define=DISTRIBUTION_CHANNEL=app_store"
 )
 # 仅当有构建号时才传 --build-number
 if [[ -n "${BUILD_NUMBER:-}" ]]; then

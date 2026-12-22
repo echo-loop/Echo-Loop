@@ -19,7 +19,12 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           expect(call.method, 'isGooglePlayServicesAvailable');
-          return true;
+          return {
+            'available': true,
+            'status': 'SUCCESS',
+            'installedVersion': 254633035,
+            'minVersion': 230815045,
+          };
         });
 
     final isAvailable = await const MethodChannelGoogleServicesAvailability()

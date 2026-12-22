@@ -104,10 +104,12 @@ dependencies:
   timeago: ^3.7.1
   showcaseview: ^5.0.1
   # 认证：复用 fluency-frontend 的 Supabase 项目（auth.users 共享），
-  # mobile 端走 native ID Token 流（Apple/Google）+ 邮箱密码。详见 docs / plan。
+  # 按平台与渠道走 native ID Token 或网页 OAuth（Apple/Google）+ 邮箱。详见 docs / plan。
   supabase_flutter: ^2.18.0
   sign_in_with_apple: ^8.2.0
   google_sign_in: ^7.2.0
+  # 网页 OAuth 登录的系统浏览器会话。6.x 要求 AGP 9，项目升级 AGP 前保持 5.x。
+  flutter_web_auth_2: ^5.1.0
   # 注意：该插件的 ProGuard keep 规则用的是 proguardFiles 而非 consumerProguardFiles，
   # 不会传播到宿主 app。release（R8）构建必须在 android/app/proguard-rules.pro 保留
   # com.antonkarpenko.ffmpegkit.**，否则 R8 会裁掉仅由 JNI_OnLoad 注册的 native 方法

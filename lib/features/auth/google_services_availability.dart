@@ -6,7 +6,7 @@ import '../../services/app_logger.dart';
 /// 检测当前设备是否能提供 Google 登录所需的 Google Play services。
 ///
 /// 只在 Android 上调用原生 `GoogleApiAvailability`；其他平台直接返回 false，
-/// 因为当前产品策略只在 Android 暴露 Google 登录入口。
+/// 因为原生 Google 登录只在 Android 使用。
 abstract class GoogleServicesAvailability {
   Future<bool> isAvailable();
 }
@@ -29,11 +29,16 @@ class MethodChannelGoogleServicesAvailability
 
     try {
       AppLogger.log('AuthGMS', 'checking Google Play services availability');
-      final result = await _channel.invokeMethod<bool>(
+      final result = await _channel.invokeMapMethod<String, Object?>(
         'isGooglePlayServicesAvailable',
       );
-      final isAvailable = result ?? false;
-      AppLogger.log('AuthGMS', 'availability result=$isAvailable');
+      final isAvailable = result?['available'] == true;
+      AppLogger.log(
+        'AuthGMS',
+        'availability result=$isAvailable status=${result?['status']} '
+            'installedVersion=${result?['installedVersion']} '
+            'minVersion=${result?['minVersion']}',
+      );
       return isAvailable;
     } on PlatformException catch (error) {
       AppLogger.log(

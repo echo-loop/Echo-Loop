@@ -26,7 +26,7 @@ class MainActivity : AudioServiceActivity() {
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "isGooglePlayServicesAvailable" -> result.success(isGooglePlayServicesAvailable())
+                    "isGooglePlayServicesAvailable" -> result.success(googlePlayServicesStatus())
                     else -> result.notImplemented()
                 }
             }
@@ -94,11 +94,55 @@ class MainActivity : AudioServiceActivity() {
         speechPracticeHandler?.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
-    private fun isGooglePlayServicesAvailable(): Boolean {
-        val status = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
+    /**
+     * 判断 Play services 是否满足原生 Google 登录的版本要求。
+     *
+     * 原生登录经 Credential Manager 调用 Play services，后者要求 Play services
+     * 不低于 [MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN]；只检测"已安装"会把旧版
+     * 设备（如华为出境易环境）误判为可用，点击登录时才报错。
+     */
+    private fun googlePlayServicesStatus(): Map<String, Any?> {
+        val status = GoogleApiAvailability.getInstance()
+            .isGooglePlayServicesAvailable(this, MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN)
         val available = status == ConnectionResult.SUCCESS
-        Log.i("AuthGMS", "Google Play services status=${statusName(status)}($status) available=$available")
-        return available
+        val installedVersion = installedGooglePlayServicesVersion()
+        Log.i(
+            "AuthGMS",
+            "Google Play services status=${statusName(status)}($status) " +
+                "installedVersion=$installedVersion " +
+                "minVersion=$MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN available=$available",
+        )
+        // 状态与版本回传 Dart 写入应用日志，问题反馈附带的日志即可定位设备情况。
+        return mapOf(
+            "available" to available,
+            "status" to statusName(status),
+            "installedVersion" to installedVersion,
+            "minVersion" to MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN,
+        )
+    }
+
+    /** 已安装的 Play services 版本号，未安装时返回 null。 */
+    private fun installedGooglePlayServicesVersion(): Long? {
+        return try {
+            val info = packageManager.getPackageInfo(GoogleApiAvailability.GOOGLE_PLAY_SERVICES_PACKAGE, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+
+    private companion object {
+        /**
+         * 与 androidx.credentials:credentials-play-services-auth 1.6.0 的
+         * CredentialProviderPlayServicesImpl.MIN_GMS_APK_VERSION 保持一致；
+         * 升级 google_sign_in 时需核对该值。
+         */
+        const val MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN = 230815045
     }
 
     private fun statusName(status: Int): String {

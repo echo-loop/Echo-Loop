@@ -6,6 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   app_links
   charset_converter
   connectivity_plus
+  desktop_webview_window
   ffmpeg_kit_flutter_new_min
   file_selector_windows
   firebase_core
@@ -22,6 +23,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   share_plus
   url_launcher_windows
   window_manager
+  window_to_front
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

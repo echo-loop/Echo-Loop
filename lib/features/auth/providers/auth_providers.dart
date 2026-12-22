@@ -4,18 +4,22 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../analytics/analytics_providers.dart';
+import '../../../config/auth_config.dart' as auth_config;
 import '../../../providers/startup_bootstrap_provider.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/supabase_token_coordinator.dart';
 import '../../../services/user_id_service.dart';
 import '../apple_sign_in_credentials.dart';
 import '../google_sign_in_credentials.dart';
+import '../oauth_browser.dart';
 import '../supabase_startup_gate.dart';
+import '../third_party_sign_in_flow.dart';
 
 /// 认证仓库接口。
 ///
@@ -47,14 +51,19 @@ abstract class AuthRepository {
 class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(
     this._auth, {
-    AppleSignInCredentialsProvider appleCredentialsProvider =
+    required this._signInFlows,
+    this._oauthBrowser = const SystemOAuthBrowser(),
+    this._appleCredentialsProvider =
         const NativeAppleSignInCredentialsProvider(),
     GoogleSignInCredentialsProvider? googleCredentialsProvider,
-  }) : _appleCredentialsProvider = appleCredentialsProvider,
-       _googleCredentialsProvider =
+  }) : _googleCredentialsProvider =
            googleCredentialsProvider ?? NativeGoogleSignInCredentialsProvider();
 
   final GoTrueClient _auth;
+
+  /// 由设备能力检测得出，登录入口展示前已完成，这里通常立即可用。
+  final Future<ThirdPartySignInFlows> _signInFlows;
+  final OAuthBrowser _oauthBrowser;
   final AppleSignInCredentialsProvider _appleCredentialsProvider;
   final GoogleSignInCredentialsProvider _googleCredentialsProvider;
 
@@ -73,19 +82,160 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<AuthResponse> signInWithApple() async {
-    final rawNonce = _generateRawNonce();
-    final credential = await _appleCredentialsProvider.getCredential(
-      nonce: _sha256Hex(rawNonce),
+    return await switch ((await _signInFlows).apple) {
+      ThirdPartySignInFlow.native => _signInWithNativeApple(),
+      ThirdPartySignInFlow.browser => _signInWithAppleBrowser(),
+      ThirdPartySignInFlow.unavailable => _throwUnavailable(
+        OAuthProvider.apple,
+        'Apple sign-in is not available in this build.',
+      ),
+    };
+  }
+
+  @override
+  Future<AuthResponse> signInWithGoogle() async {
+    return await switch ((await _signInFlows).google) {
+      ThirdPartySignInFlow.native => _signInWithNativeGoogle(),
+      ThirdPartySignInFlow.browser => _signInWithGoogleBrowser(),
+      ThirdPartySignInFlow.unavailable => _throwUnavailable(
+        OAuthProvider.google,
+        'Google sign-in is not available in this build.',
+      ),
+    };
+  }
+
+  /// 入口已按授权方式隐藏，走到这里说明入口与规则不一致，需留痕排查。
+  Never _throwUnavailable(OAuthProvider provider, String message) {
+    AppLogger.log(
+      'AuthFlow',
+      'sign-in requested but unavailable provider=${provider.name}',
     );
+    throw AuthException(message);
+  }
+
+  Future<AuthResponse> _signInWithAppleBrowser() {
+    return _signInWithBrowser(OAuthProvider.apple);
+  }
+
+  Future<AuthResponse> _signInWithGoogleBrowser() {
+    return _signInWithBrowser(
+      OAuthProvider.google,
+      // 浏览器会保留 Google 登录态，强制显示账号选择，避免无法换账号。
+      queryParams: const {'prompt': 'select_account'},
+    );
+  }
+
+  /// 在系统浏览器完成网页 OAuth（PKCE），再用回调中的授权码换取会话。
+  Future<AuthResponse> _signInWithBrowser(
+    OAuthProvider provider, {
+    Map<String, String>? queryParams,
+  }) async {
+    final redirectUri = auth_config.oauthRedirectUri;
+    AppLogger.log(
+      'AuthOAuth',
+      'browser sign-in start provider=${provider.name}',
+    );
+    try {
+      final authorization = await _auth.getOAuthSignInUrl(
+        provider: provider,
+        redirectTo: redirectUri.toString(),
+        queryParams: queryParams,
+      );
+      final callback = await _oauthBrowser.authorize(
+        Uri.parse(authorization.url),
+        callbackScheme: redirectUri.scheme,
+      );
+      // 只记录回调形态，不记录授权码。
+      AppLogger.log(
+        'AuthOAuth',
+        'browser callback received provider=${provider.name} '
+            'host=${callback.host} '
+            'hasCode=${callback.queryParameters.containsKey('code')} '
+            'error=${callback.queryParameters['error'] ?? 'none'} '
+            'errorCode=${callback.queryParameters['error_code'] ?? 'none'}',
+      );
+      // 用户在授权页面点「取消」时，浏览器会带着 access_denied 正常回调。
+      if (callback.queryParameters['error'] == 'access_denied') {
+        throw const OAuthCanceledException();
+      }
+      final result = await _auth.getSessionFromUrl(callback);
+      AppLogger.log(
+        'AuthOAuth',
+        'browser sign-in success provider=${provider.name} '
+            'userId=${result.session.user.id}',
+      );
+      return AuthResponse(session: result.session);
+    } on OAuthCanceledException {
+      AppLogger.log(
+        'AuthOAuth',
+        'browser sign-in canceled provider=${provider.name}',
+      );
+      rethrow;
+    } on AuthException catch (error) {
+      AppLogger.log(
+        'AuthOAuth',
+        'browser sign-in failed provider=${provider.name} '
+            'message=${error.message} status=${error.statusCode} '
+            'code=${error.code}',
+      );
+      rethrow;
+    } on PlatformException catch (error) {
+      AppLogger.log(
+        'AuthOAuth',
+        'browser unavailable provider=${provider.name} '
+            'code=${error.code} message=${error.message}',
+      );
+      rethrow;
+    } catch (error) {
+      AppLogger.log(
+        'AuthOAuth',
+        'browser sign-in error provider=${provider.name} '
+            'errorType=${error.runtimeType} error=$error',
+      );
+      rethrow;
+    }
+  }
+
+  Future<AuthResponse> _signInWithNativeApple() async {
+    final rawNonce = _generateRawNonce();
+    AppLogger.log('AuthApple', 'native sign-in start');
+    final AuthorizationCredentialAppleID credential;
+    try {
+      credential = await _appleCredentialsProvider.getCredential(
+        nonce: _sha256Hex(rawNonce),
+      );
+    } on SignInWithAppleException catch (error) {
+      AppLogger.log(
+        'AuthApple',
+        'native credential failed errorType=${error.runtimeType} '
+            'error=$error',
+      );
+      rethrow;
+    }
     final idToken = credential.identityToken;
     if (idToken == null || idToken.isEmpty) {
+      AppLogger.log('AuthApple', 'native credential returned empty idToken');
       throw const AuthException('Apple identity token is missing.');
     }
 
-    final response = await _auth.signInWithIdToken(
-      provider: OAuthProvider.apple,
-      idToken: idToken,
-      nonce: rawNonce,
+    final AuthResponse response;
+    try {
+      response = await _auth.signInWithIdToken(
+        provider: OAuthProvider.apple,
+        idToken: idToken,
+        nonce: rawNonce,
+      );
+    } on AuthException catch (error) {
+      AppLogger.log(
+        'AuthApple',
+        'Supabase signInWithIdToken failed message=${error.message} '
+            'status=${error.statusCode} code=${error.code}',
+      );
+      rethrow;
+    }
+    AppLogger.log(
+      'AuthApple',
+      'native sign-in success userId=${response.user?.id}',
     );
 
     if (response.user?.email == null) {
@@ -111,8 +261,7 @@ class SupabaseAuthRepository implements AuthRepository {
     return response;
   }
 
-  @override
-  Future<AuthResponse> signInWithGoogle() async {
+  Future<AuthResponse> _signInWithNativeGoogle() async {
     final credential = await _googleCredentialsProvider.getCredentials();
     try {
       AppLogger.log('AuthGoogle', 'Supabase signInWithIdToken start');
@@ -212,7 +361,11 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   if (!ref.watch(supabaseSdkReadyProvider)) {
     throw AuthException('Supabase auth is not configured.');
   }
-  return SupabaseAuthRepository(Supabase.instance.client.auth);
+  return SupabaseAuthRepository(
+    Supabase.instance.client.auth,
+    signInFlows: ref.watch(thirdPartySignInFlowsProvider.future),
+    oauthBrowser: ref.watch(oauthBrowserProvider),
+  );
 });
 
 /// 统一认证控制器。

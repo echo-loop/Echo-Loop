@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -19,8 +18,9 @@ import '../../local_account/domain/last_signed_in_account.dart';
 import '../../local_account/providers/local_account_providers.dart';
 import '../auth_display_provider.dart';
 import '../auth_form_utils.dart';
-import '../google_services_availability.dart';
+import '../oauth_browser.dart';
 import '../providers/auth_providers.dart';
+import '../third_party_sign_in_flow.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({
@@ -44,102 +44,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// 连续点击 logo 进入隐藏密码登录入口所需次数（App Store / Google Play 审核用）。
   static const int _passwordEntryTapTarget = 5;
 
-  bool _isBusy = false;
+  /// 正在进行中的登录方式；同一时间只允许一个登录流程，其它入口禁用但不显示加载。
+  AuthDisplayProvider? _activeMethod;
 
   /// 有上次登录账号时默认显示快捷登录；用户改用其它方式后显示全部登录方式。
   bool _showAllMethods = false;
-  bool? _isAppleSignInAvailable;
-  bool? _isGoogleSignInAvailable;
   int _logoTapCount = 0;
 
-  bool get _isApplePlatformSupported {
-    final override = widget.isAppleSignInSupportedOverride;
-    if (override != null) return override;
-    return !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.iOS ||
-            defaultTargetPlatform == TargetPlatform.macOS);
-  }
+  bool get _isBusy => _activeMethod != null;
 
-  bool get _isAppleSignInSupported => _isAppleSignInAvailable ?? false;
+  /// build 中已 watch，这里 read 以便事件回调里也能安全读取。
+  ThirdPartySignInFlows? get _signInFlows =>
+      ref.read(thirdPartySignInFlowsProvider).value;
 
-  bool get _isGoogleSignInSupported {
-    final override = widget.isGoogleSignInSupportedOverride;
-    if (override != null) return override;
-    return _isGoogleSignInAvailable ?? false;
-  }
+  bool get _isAppleSignInSupported =>
+      widget.isAppleSignInSupportedOverride ??
+      _isFlowAvailable(_signInFlows?.apple);
 
-  @override
-  void initState() {
-    super.initState();
-    _resolveAppleSignInAvailability();
-    _resolveGoogleSignInAvailability();
-  }
+  bool get _isGoogleSignInSupported =>
+      widget.isGoogleSignInSupportedOverride ??
+      _isFlowAvailable(_signInFlows?.google);
 
-  @override
-  void didUpdateWidget(LoginScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isAppleSignInSupportedOverride !=
-        widget.isAppleSignInSupportedOverride) {
-      _resolveAppleSignInAvailability();
-    }
-    if (oldWidget.isGoogleSignInSupportedOverride !=
-        widget.isGoogleSignInSupportedOverride) {
-      _resolveGoogleSignInAvailability();
-    }
-  }
-
-  /// 先按平台做快速过滤，再调用插件确认 native Sign in with Apple 实际可用。
-  ///
-  /// 这样不会在缺少系统能力或插件返回不可用时暴露一个只能失败的入口。
-  Future<void> _resolveAppleSignInAvailability() async {
-    final override = widget.isAppleSignInSupportedOverride;
-    if (override != null) {
-      setState(() => _isAppleSignInAvailable = override);
-      return;
-    }
-
-    if (!_isApplePlatformSupported) {
-      setState(() => _isAppleSignInAvailable = false);
-      return;
-    }
-
-    try {
-      final isAvailable = await SignInWithApple.isAvailable();
-      if (!mounted) return;
-      setState(() => _isAppleSignInAvailable = isAvailable);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isAppleSignInAvailable = false);
-    }
-  }
-
-  /// 只有 Android 且 Google Play services 可用时才显示 Google 登录入口。
-  ///
-  /// 中国区 Android / 华为等无 GMS 设备会在这里被过滤，只保留邮箱 OTP
-  /// 兜底，避免用户看到一个必然失败的入口。
-  Future<void> _resolveGoogleSignInAvailability() async {
-    final override = widget.isGoogleSignInSupportedOverride;
-    if (override != null) {
-      AppLogger.log('AuthGMS', 'login override availability=$override');
-      setState(() => _isGoogleSignInAvailable = override);
-      return;
-    }
-
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      AppLogger.log(
-        'AuthGMS',
-        'login availability skipped platform=$defaultTargetPlatform web=$kIsWeb',
-      );
-      setState(() => _isGoogleSignInAvailable = false);
-      return;
-    }
-
-    final isAvailable = await const MethodChannelGoogleServicesAvailability()
-        .isAvailable();
-    if (!mounted) return;
-    AppLogger.log('AuthGMS', 'login showGoogle=$isAvailable');
-    setState(() => _isGoogleSignInAvailable = isAvailable);
-  }
+  /// 设备能力尚在检测时不展示入口，避免先出现再消失。
+  bool _isFlowAvailable(ThirdPartySignInFlow? flow) =>
+      flow != null && flow != ThirdPartySignInFlow.unavailable;
 
   String _authErrorMessage(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context)!;
@@ -157,13 +85,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   bool _isCanceledAppleSignIn(Object error) {
-    return error is SignInWithAppleAuthorizationException &&
-        error.code == AuthorizationErrorCode.canceled;
+    return error is OAuthCanceledException ||
+        (error is SignInWithAppleAuthorizationException &&
+            error.code == AuthorizationErrorCode.canceled);
   }
 
   bool _isCanceledGoogleSignIn(Object error) {
-    return error is GoogleSignInException &&
-        error.code == GoogleSignInExceptionCode.canceled;
+    return error is OAuthCanceledException ||
+        (error is GoogleSignInException &&
+            error.code == GoogleSignInExceptionCode.canceled);
   }
 
   /// 识别 Google Play services 版本过低导致的 native Google 登录失败。
@@ -200,7 +130,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (_isBusy) return;
 
     _trackLoginMethod('apple');
-    setState(() => _isBusy = true);
+    setState(() => _activeMethod = AuthDisplayProvider.apple);
     try {
       final action = widget.onAppleSignIn;
       if (action != null) {
@@ -214,14 +144,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (error) {
       if (!mounted) return;
       if (_isCanceledAppleSignIn(error)) {
+        AppLogger.log('AuthApple', 'login canceled by user');
         _finishAuthAttempt(AuthAttemptResult.canceled);
         return;
       }
+      AppLogger.log('AuthApple', 'login failed error=$error');
       _showAuthError(error);
       _finishAuthAttempt(AuthAttemptResult.failure);
     } finally {
       if (mounted) {
-        setState(() => _isBusy = false);
+        setState(() => _activeMethod = null);
       }
     }
   }
@@ -230,7 +162,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (_isBusy) return;
 
     _trackLoginMethod('google');
-    setState(() => _isBusy = true);
+    setState(() => _activeMethod = AuthDisplayProvider.google);
     try {
       final action = widget.onGoogleSignIn;
       if (action != null) {
@@ -253,7 +185,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _finishAuthAttempt(AuthAttemptResult.failure);
     } finally {
       if (mounted) {
-        setState(() => _isBusy = false);
+        setState(() => _activeMethod = null);
       }
     }
   }
@@ -362,6 +294,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 设备能力检测完成后重建，展示可用的登录入口。
+    ref.watch(thirdPartySignInFlowsProvider);
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final lastAccount = ref.watch(
@@ -399,7 +333,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         children: [
           if (_isAppleSignInSupported) ...[
             _AuthMethodButton(
-              icon: _isBusy
+              icon: _activeMethod == AuthDisplayProvider.apple
                   ? SizedBox(
                       width: 22,
                       height: 22,
@@ -416,7 +350,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ],
           if (_isGoogleSignInSupported) ...[
             _AuthMethodButton(
-              icon: _isBusy
+              icon: _activeMethod == AuthDisplayProvider.google
                   ? SizedBox(
                       width: 22,
                       height: 22,

@@ -18,9 +18,13 @@ const supabasePublishableKey = String.fromEnvironment(
   'SUPABASE_PUBLISHABLE_KEY',
 );
 
-/// Google OAuth Web Client ID，仅 Android 平台用作 `serverClientId`。
-/// iOS / macOS 不接 Google 登录，无需配。
+/// Google OAuth Web Client ID，仅 Android 原生登录用作 `serverClientId`。
+/// iOS / macOS 的 Google 登录走网页 OAuth，客户端无需配。
 const googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+/// 网页 OAuth 完成后跳回 App 的地址，需加入 Supabase 的 Redirect URLs 白名单，
+/// scheme 与 host 需与 AndroidManifest 中的 CallbackActivity 保持一致。
+final oauthRedirectUri = Uri.parse('echo-loop://auth-callback');
 
 /// 按当前启动时的地区快照选择 Supabase 地址。
 ///

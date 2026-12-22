@@ -11,8 +11,10 @@ import 'package:echo_loop/analytics/analytics_providers.dart';
 import 'package:echo_loop/analytics/analytics_service.dart';
 import 'package:echo_loop/features/auth/apple_sign_in_credentials.dart';
 import 'package:echo_loop/features/auth/google_sign_in_credentials.dart';
+import 'package:echo_loop/features/auth/oauth_browser.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/features/auth/supabase_startup_gate.dart';
+import 'package:echo_loop/features/auth/third_party_sign_in_flow.dart';
 import 'package:echo_loop/providers/startup_bootstrap_provider.dart';
 import 'package:echo_loop/services/user_id_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +65,34 @@ class _ThrowingGoogleCredentialsProvider
   }
 }
 
+class _FakeOAuthBrowser implements OAuthBrowser {
+  _FakeOAuthBrowser(this._onAuthorize);
+
+  final Uri Function() _onAuthorize;
+  Uri? openedUri;
+  String? receivedCallbackScheme;
+
+  @override
+  Future<Uri> authorize(
+    Uri authorizationUri, {
+    required String callbackScheme,
+  }) async {
+    openedUri = authorizationUri;
+    receivedCallbackScheme = callbackScheme;
+    return _onAuthorize();
+  }
+}
+
+const _nativeFlows = ThirdPartySignInFlows(
+  apple: ThirdPartySignInFlow.native,
+  google: ThirdPartySignInFlow.native,
+);
+
+const _browserFlows = ThirdPartySignInFlows(
+  apple: ThirdPartySignInFlow.browser,
+  google: ThirdPartySignInFlow.browser,
+);
+
 class _FakeUserAttributes extends Fake implements UserAttributes {}
 
 /// 模拟 gotrue 的 `onAuthStateChange`：每个新订阅都会先回放最近一次认证状态。
@@ -104,6 +134,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(_FakeUserAttributes());
     registerFallbackValue(OAuthProvider.apple);
+    registerFallbackValue(Uri());
   });
 
   group('supabaseSessionProvider（Supabase 未配置 fallback 分支）', () {
@@ -590,6 +621,7 @@ void main() {
     test('用 Google id token 和 access token 交换 Supabase session', () async {
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         googleCredentialsProvider: _FakeGoogleCredentialsProvider(
           const GoogleSignInCredentials(
             idToken: 'google-id-token',
@@ -621,6 +653,7 @@ void main() {
     test('凭证获取失败时不调用 Supabase', () async {
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         googleCredentialsProvider: _ThrowingGoogleCredentialsProvider(),
       );
 
@@ -652,7 +685,7 @@ void main() {
     });
 
     test('透传邮箱密码到 GoTrueClient.signInWithPassword', () async {
-      final repository = SupabaseAuthRepository(auth);
+      final repository = SupabaseAuthRepository(auth, signInFlows: Future.value(_nativeFlows));
 
       when(
         () => auth.signInWithPassword(
@@ -676,7 +709,7 @@ void main() {
     });
 
     test('凭据错误时向上抛出 AuthException', () async {
-      final repository = SupabaseAuthRepository(auth);
+      final repository = SupabaseAuthRepository(auth, signInFlows: Future.value(_nativeFlows));
 
       when(
         () => auth.signInWithPassword(
@@ -732,6 +765,7 @@ void main() {
       final appleProvider = _FakeAppleCredentialsProvider(appleCredential());
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -767,6 +801,7 @@ void main() {
       final appleProvider = _FakeAppleCredentialsProvider(appleCredential());
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -801,6 +836,7 @@ void main() {
       );
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -829,6 +865,7 @@ void main() {
       );
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -852,6 +889,7 @@ void main() {
       );
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -870,6 +908,7 @@ void main() {
       final appleProvider = _FakeAppleCredentialsProvider(appleCredential());
       final repository = SupabaseAuthRepository(
         auth,
+        signInFlows: Future.value(_nativeFlows),
         appleCredentialsProvider: appleProvider,
       );
 
@@ -888,6 +927,104 @@ void main() {
 
       expect(response.user?.id, 'apple-user-1');
       verify(() => auth.updateUser(any())).called(1);
+    });
+  });
+
+  group('SupabaseAuthRepository 浏览器 OAuth 登录', () {
+    late _MockGoTrueClient auth;
+    final callback = Uri.parse('echo-loop://auth-callback?code=auth-code');
+
+    setUp(() {
+      auth = _MockGoTrueClient();
+      when(
+        () => auth.getOAuthSignInUrl(
+          provider: any(named: 'provider'),
+          redirectTo: any(named: 'redirectTo'),
+          queryParams: any(named: 'queryParams'),
+        ),
+      ).thenAnswer(
+        (invocation) async => OAuthResponse(
+          provider: invocation.namedArguments[#provider] as OAuthProvider,
+          url: 'https://auth.example.com/authorize',
+        ),
+      );
+      when(() => auth.getSessionFromUrl(any())).thenAnswer(
+        (_) async => AuthSessionUrlResponse(
+          session: _sessionFor('oauth-user'),
+          redirectType: null,
+        ),
+      );
+    });
+
+    test('Apple 与 Google 都用回调地址换取会话，不调用原生 SDK', () async {
+      final browser = _FakeOAuthBrowser(() => callback);
+      final repository = SupabaseAuthRepository(
+        auth,
+        signInFlows: Future.value(_browserFlows),
+        oauthBrowser: browser,
+        googleCredentialsProvider: _ThrowingGoogleCredentialsProvider(),
+      );
+
+      expect((await repository.signInWithApple()).user?.id, 'oauth-user');
+      expect((await repository.signInWithGoogle()).user?.id, 'oauth-user');
+
+      expect(browser.openedUri, Uri.parse('https://auth.example.com/authorize'));
+      expect(browser.receivedCallbackScheme, 'echo-loop');
+      verify(
+        () => auth.getOAuthSignInUrl(
+          provider: OAuthProvider.apple,
+          redirectTo: 'echo-loop://auth-callback',
+          queryParams: null,
+        ),
+      ).called(1);
+      verify(
+        () => auth.getOAuthSignInUrl(
+          provider: OAuthProvider.google,
+          redirectTo: 'echo-loop://auth-callback',
+          queryParams: {'prompt': 'select_account'},
+        ),
+      ).called(1);
+      verify(() => auth.getSessionFromUrl(callback)).called(2);
+    });
+
+    test('关闭浏览器或授权页点取消都视为取消，不换取会话', () async {
+      for (final onAuthorize in <Uri Function()>[
+        () => throw const OAuthCanceledException(),
+        () => Uri.parse('echo-loop://auth-callback?error=access_denied'),
+      ]) {
+        final repository = SupabaseAuthRepository(
+          auth,
+          signInFlows: Future.value(_browserFlows),
+          oauthBrowser: _FakeOAuthBrowser(onAuthorize),
+        );
+
+        await expectLater(
+          repository.signInWithGoogle(),
+          throwsA(isA<OAuthCanceledException>()),
+        );
+      }
+      verifyNever(() => auth.getSessionFromUrl(any()));
+    });
+
+    test('当前构建不提供的登录方式抛认证异常', () async {
+      final repository = SupabaseAuthRepository(
+        auth,
+        signInFlows: Future.value(
+          const ThirdPartySignInFlows(
+            apple: ThirdPartySignInFlow.unavailable,
+            google: ThirdPartySignInFlow.unavailable,
+          ),
+        ),
+      );
+
+      await expectLater(
+        repository.signInWithApple(),
+        throwsA(isA<AuthException>()),
+      );
+      await expectLater(
+        repository.signInWithGoogle(),
+        throwsA(isA<AuthException>()),
+      );
     });
   });
 

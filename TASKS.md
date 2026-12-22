@@ -4,6 +4,10 @@
 
 ## 已完成
 
+- [x] Apple 与 Google 登录按平台和渠道选择授权方式：macOS 直装包两者均走网页 OAuth，Android 直装包新增 Apple 网页 OAuth，App Store 包新增 Google 网页 OAuth，其余原生登录与邮箱登录不变；本地 Android、iOS 发布脚本补充分发渠道。**完成时间**：2026-12-21 23:33
+  - Android 的 Play services 检测加上原生 Google 登录要求的最低版本，旧版设备（如华为出境易环境）在直装包改走网页登录；登录中仅所点按钮显示加载。
+  - 本地验证：macOS 集成测试 16 项覆盖各安装包、无 Play services、取消与重试；macOS Apple 网页登录真机通过。
+
 - [x] 升级 posthog_flutter 至 6.6.0：iOS 原生初始化改读 `com.posthog.posthog.PROJECT_TOKEN` 并使用 `PostHogConfig(projectToken:)`，Android 移除对 posthog-android 3.x 的强制版本，SPM 解析 posthog-ios 4.6.1；同时移除未启用的友盟 SDK（`umeng_common_sdk`、`UmengChannel`）及其 Podfile.lock 条目。**完成时间**：2026-12-21 20:54
   - 本地验证：`flutter test test/analytics` 通过；`flutter analyze lib/analytics test/analytics` 无新增问题；`flutter build macos|ios|apk --debug --flavor dev` 通过（iOS 首次构建在 Flutter 生成的 SPM 清单仍为 15.0 时报 Target Integrity 错误，重跑一次即可）。
 

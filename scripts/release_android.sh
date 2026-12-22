@@ -123,7 +123,11 @@ if [[ "$SKIP_BUILD" == false ]]; then
 
   log "Building release APK..."
   [[ -f "$ENV_FILE" ]] || fail "$ENV_FILE not found. Copy .dev.env.template to $ENV_FILE and fill in values."
-  DART_DEFINES=("--dart-define-from-file=$ENV_FILE")
+  # 本脚本产出直装 APK，渠道与 CI 的 APK 构建保持一致
+  DART_DEFINES=(
+    "--dart-define-from-file=$ENV_FILE"
+    "--dart-define=DISTRIBUTION_CHANNEL=direct"
+  )
 
   FLUTTER_ARGS=(
     build

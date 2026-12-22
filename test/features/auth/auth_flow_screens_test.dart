@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:echo_loop/analytics/analytics_providers.dart';
@@ -155,6 +156,53 @@ void main() {
         EventParams.method: 'email',
       }),
     ).called(1);
+  });
+
+  testWidgets('登录进行中只有所选按钮显示加载，其它入口暂时禁用', (tester) async {
+    final appleSignIn = Completer<void>();
+    await tester.pumpWidget(
+      _app(
+        _authRouter(
+          isAppleSignInSupported: true,
+          isGoogleSignInSupported: true,
+          onAppleSignIn: () => appleSignIn.future,
+          onGoogleSignIn: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue with Apple'));
+    await tester.pump();
+
+    Finder button(String label) =>
+        find.ancestor(of: find.text(label), matching: find.byType(OutlinedButton));
+    expect(
+      find.descendant(
+        of: button('Continue with Apple'),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: button('Continue with Google'),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<OutlinedButton>(button('Continue with Google')).onPressed,
+      isNull,
+    );
+
+    appleSignIn.completeError(const AuthException('failed'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      tester.widget<OutlinedButton>(button('Continue with Google')).onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('Apple 和 Google 登录入口记录对应方式', (tester) async {
