@@ -53,6 +53,8 @@ ThirdPartySignInFlows thirdPartySignInFlowsFor(
   return switch ((platform, distribution)) {
     (TargetPlatform.macOS, ClientDistribution.direct) =>
       const ThirdPartySignInFlows(apple: browser, google: browser),
+    // Mac App Store 包走原生 Apple 登录，签名须带 Sign in with Apple 权限；
+    // 直装包的 Release.entitlements 不含该权限，上架打包需单独的 entitlements。
     (TargetPlatform.iOS || TargetPlatform.macOS, ClientDistribution.appStore) =>
       ThirdPartySignInFlows(apple: nativeApple, google: browser),
     (TargetPlatform.iOS || TargetPlatform.macOS, _) => ThirdPartySignInFlows(

@@ -308,5 +308,6 @@
 - [ ] 提供更多可自定义的学习流程。
 - [ ] 探索学习内容推荐与分享。
 - [ ] 逐步完善桌面端体验。
+- [ ] 上架 Mac App Store 时：新建带 Sign in with Apple 权限的 `AppStore.entitlements` 专供上架打包（直装包共用的 `Release.entitlements` 不加，Developer ID 签名带此权限有风险），打包注入 `DISTRIBUTION_CHANNEL=app_store`，描述文件开启 Sign in with Apple；该渠道 Apple 登录走原生，漏配权限时按钮仍显示但点击报错 1000，上线前须真机验证。
 
 路线图会随用户反馈和项目资源调整。欢迎通过 GitHub Issues 提交建议。
