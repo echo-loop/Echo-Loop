@@ -34,7 +34,10 @@ const kOtherColor = Color(0xFFD1D5DB);
 /// 2. 本周柱状图：标题行含本周累计，柱体双色堆叠
 /// 3. 词汇量 badge：累计量 + 今日增量，可点击展开
 class StudyStatsHeader extends ConsumerWidget {
-  const StudyStatsHeader({super.key});
+  /// 点击本周学习时长卡片时打开学习日历。
+  final VoidCallback onOpenCalendar;
+
+  const StudyStatsHeader({required this.onOpenCalendar, super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,6 +70,7 @@ class StudyStatsHeader extends ConsumerWidget {
           if (showWeeklyChart && stats.dailySeconds.any((s) => s > 0)) ...[
             const SizedBox(height: AppSpacing.s),
             _WeeklyBarChart(
+              onCardTap: onOpenCalendar,
               onHide: () => ref
                   .read(learningSettingsProvider.notifier)
                   .setShowWeeklyStudyChart(false),
@@ -547,13 +551,16 @@ class _VocabItem extends StatelessWidget {
 ///
 /// 标题行显示"本周"累计时长，柱体底部蓝色 = 输入，顶部绿色 = 输出。
 /// 向前兼容：旧数据无 input/output 时，用 totalSeconds 当输入（蓝色单色）。
-/// 点击有数据的柱子可查看该天各阶段详细时长。
+/// 点击有数据的柱子可查看该天各阶段详细时长，点击卡片其余区域打开学习日历。
 class _WeeklyBarChart extends StatefulWidget {
   final int weekTotalSeconds;
   final List<int> dailyInputSeconds;
   final List<int> dailyOutputSeconds;
   final List<int> dailyTotalSeconds;
   final void Function(DateTime date)? onBarTap;
+
+  /// 点击柱子和关闭按钮以外区域的回调。
+  final VoidCallback onCardTap;
 
   /// 用户确认关闭后的回调，负责持久化「不再显示」设置。
   final Future<void> Function() onHide;
@@ -563,6 +570,7 @@ class _WeeklyBarChart extends StatefulWidget {
     required this.dailyInputSeconds,
     required this.dailyOutputSeconds,
     required this.dailyTotalSeconds,
+    required this.onCardTap,
     required this.onHide,
     this.onBarTap,
   });
@@ -576,9 +584,6 @@ class _WeeklyBarChartState extends State<_WeeklyBarChart> {
   int? _highlightIndex;
 
   void _onBarTapped(int index) {
-    final totalSec = widget.dailyTotalSeconds[index];
-    if (totalSec <= 0 || widget.onBarTap == null) return;
-
     // 计算对应日期
     final now = DateTime.now();
     final date = DateTime(
@@ -593,7 +598,7 @@ class _WeeklyBarChartState extends State<_WeeklyBarChart> {
       if (mounted) setState(() => _highlightIndex = null);
     });
 
-    widget.onBarTap!(date);
+    widget.onBarTap?.call(date);
   }
 
   /// 弹出确认框，确认后隐藏周学习时长图（可在设置 › 显示设置中重新开启）。
@@ -637,29 +642,166 @@ class _WeeklyBarChartState extends State<_WeeklyBarChart> {
     });
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            // 标题行：本周累计
-            Row(
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          // 点击层垫在内容下方：柱子和关闭按钮会挡住它，悬浮或按下时不触发整卡高亮
+          Positioned.fill(child: InkWell(onTap: widget.onCardTap)),
+          Padding(
+            // 标题行内文字上方自带留白，顶部少 3 使上下视觉空白一致
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 12),
+            child: Column(
               children: [
-                Icon(
-                  Icons.date_range_outlined,
-                  size: 15,
-                  color: theme.colorScheme.tertiary,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  '${l10n.weekStudyTimeShort}: ${_formatTime(l10n, widget.weekTotalSeconds)}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
+                // 标题行：本周累计，高 24 使其与右上角关闭按钮垂直居中对齐
+                // 标题不接收指针事件，交给下方的卡片点击层
+                IgnorePointer(
+                  child: SizedBox(
+                    height: 24,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.date_range_outlined,
+                          size: 15,
+                          color: theme.colorScheme.tertiary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '${l10n.weekStudyTimeShort}: ${_formatTime(l10n, widget.weekTotalSeconds)}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const Spacer(),
-                // 固定 24×24 方形约束，保证高亮区域为圆形且不撑高标题行；
-                // 不用 VisualDensity.compact，它会把高亮形状变成圆角矩形
+                const SizedBox(height: 10),
+                // 柱状图
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: List.generate(7, (i) {
+                    final isToday = i == 6;
+                    final totalSec = widget.dailyTotalSeconds[i];
+                    final ratio = maxSeconds > 0 ? totalSec / maxSeconds : 0.0;
+                    final barHeight = (ratio * maxBarHeight).clamp(
+                      3.0,
+                      maxBarHeight,
+                    );
+
+                    // Clamp input/output 防御历史脏数据
+                    final hasBreakdown =
+                        widget.dailyInputSeconds[i] > 0 ||
+                        widget.dailyOutputSeconds[i] > 0;
+                    final rawInput = hasBreakdown
+                        ? widget.dailyInputSeconds[i]
+                        : widget.dailyTotalSeconds[i];
+                    final rawOutput = hasBreakdown
+                        ? widget.dailyOutputSeconds[i]
+                        : 0;
+                    var inputSec = math.min(rawInput, totalSec);
+                    var outputSec = math.min(rawOutput, totalSec);
+                    // input+output 超过 total 时按比例缩放
+                    final ioSum = inputSec + outputSec;
+                    if (ioSum > totalSec && ioSum > 0) {
+                      final scale = totalSec / ioSum;
+                      inputSec = (inputSec * scale).round();
+                      outputSec = (outputSec * scale).round();
+                    }
+                    // 三段比例：听 / 说 / 其它
+                    final otherSec = math.max(
+                      0,
+                      totalSec - inputSec - outputSec,
+                    );
+                    final inputRatio = totalSec > 0 ? inputSec / totalSec : 1.0;
+                    final outputRatio = totalSec > 0
+                        ? outputSec / totalSec
+                        : 0.0;
+                    final otherRatio = totalSec > 0 ? otherSec / totalSec : 0.0;
+
+                    final isBarTappable =
+                        totalSec > 0 && widget.onBarTap != null;
+
+                    // 点击高亮效果
+                    final isHighlighted = _highlightIndex == i;
+                    final highlightAlpha = isHighlighted ? 0.5 : 1.0;
+
+                    return Expanded(
+                      child: IgnorePointer(
+                        // 无数据的柱子不拦截点击，交给卡片打开学习日历
+                        ignoring: !isBarTappable,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _onBarTapped(i),
+                            child: Opacity(
+                              opacity: highlightAlpha,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // 柱顶数值
+                                  if (totalSec > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Text(
+                                        _formatMinutes(totalSec),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontSize: 9,
+                                              fontWeight: isToday
+                                                  ? FontWeight.w600
+                                                  : FontWeight.normal,
+                                              color: isToday
+                                                  ? theme.colorScheme.primary
+                                                  : theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  // 柱体（三色堆叠：蓝=听，绿=说，灰=其它）
+                                  _buildStackedBar(
+                                    barHeight: barHeight,
+                                    inputRatio: inputRatio,
+                                    outputRatio: outputRatio,
+                                    otherRatio: otherRatio,
+                                    isToday: isToday,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  // 星期标签
+                                  Text(
+                                    weekdayLabels[i],
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: isToday
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color: isToday
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            // 与顶部内边距同步上移 3，保持和标题居中对齐
+            top: -3,
+            right: 0,
+            child:
+                // 叠放在角落，避免 48×48 点击区域撑高标题行；高亮仍为 24×24 圆形。
+                // 显式指定密度与点击区域，保证桌面端与移动端位置一致。
                 IconButton(
                   icon: Icon(
                     Icons.close_rounded,
@@ -667,6 +809,10 @@ class _WeeklyBarChartState extends State<_WeeklyBarChart> {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.4,
                     ),
+                  ),
+                  visualDensity: VisualDensity.standard,
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.padded,
                   ),
                   tooltip: l10n.hideWeeklyChartTooltip,
                   padding: const EdgeInsets.all(4),
@@ -676,108 +822,8 @@ class _WeeklyBarChartState extends State<_WeeklyBarChart> {
                   ),
                   onPressed: _confirmHide,
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            // 柱状图
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(7, (i) {
-                final isToday = i == 6;
-                final totalSec = widget.dailyTotalSeconds[i];
-                final ratio = maxSeconds > 0 ? totalSec / maxSeconds : 0.0;
-                final barHeight = (ratio * maxBarHeight).clamp(
-                  3.0,
-                  maxBarHeight,
-                );
-
-                // Clamp input/output 防御历史脏数据
-                final hasBreakdown =
-                    widget.dailyInputSeconds[i] > 0 ||
-                    widget.dailyOutputSeconds[i] > 0;
-                final rawInput = hasBreakdown
-                    ? widget.dailyInputSeconds[i]
-                    : widget.dailyTotalSeconds[i];
-                final rawOutput = hasBreakdown
-                    ? widget.dailyOutputSeconds[i]
-                    : 0;
-                var inputSec = math.min(rawInput, totalSec);
-                var outputSec = math.min(rawOutput, totalSec);
-                // input+output 超过 total 时按比例缩放
-                final ioSum = inputSec + outputSec;
-                if (ioSum > totalSec && ioSum > 0) {
-                  final scale = totalSec / ioSum;
-                  inputSec = (inputSec * scale).round();
-                  outputSec = (outputSec * scale).round();
-                }
-                // 三段比例：听 / 说 / 其它
-                final otherSec = math.max(0, totalSec - inputSec - outputSec);
-                final inputRatio = totalSec > 0 ? inputSec / totalSec : 1.0;
-                final outputRatio = totalSec > 0 ? outputSec / totalSec : 0.0;
-                final otherRatio = totalSec > 0 ? otherSec / totalSec : 0.0;
-
-                // 点击高亮效果
-                final isHighlighted = _highlightIndex == i;
-                final highlightAlpha = isHighlighted ? 0.5 : 1.0;
-
-                return Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _onBarTapped(i),
-                    child: Opacity(
-                      opacity: highlightAlpha,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // 柱顶数值
-                          if (totalSec > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: Text(
-                                _formatMinutes(totalSec),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontSize: 9,
-                                  fontWeight: isToday
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                  color: isToday
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          // 柱体（三色堆叠：蓝=听，绿=说，灰=其它）
-                          _buildStackedBar(
-                            barHeight: barHeight,
-                            inputRatio: inputRatio,
-                            outputRatio: outputRatio,
-                            otherRatio: otherRatio,
-                            isToday: isToday,
-                          ),
-                          const SizedBox(height: 5),
-                          // 星期标签
-                          Text(
-                            weekdayLabels[i],
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10,
-                              fontWeight: isToday
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isToday
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

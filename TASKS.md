@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- [x] 学习页本周学习时长卡片支持点击打开学习日历，与右上角 streak badge 行为一致；有数据的柱子仍打开当日明细；修复关闭按钮点击区域撑高标题行导致的顶部留白过高。**完成时间**：2026-12-22 12:57
+
 - [x] Apple 与 Google 登录按平台和渠道选择授权方式：macOS 直装包两者均走网页 OAuth，Android 直装包新增 Apple 网页 OAuth，App Store 包新增 Google 网页 OAuth，其余原生登录与邮箱登录不变；本地 Android、iOS 发布脚本补充分发渠道。**完成时间**：2026-12-21 23:33
   - Android 的 Play services 检测加上原生 Google 登录要求的最低版本，旧版设备（如华为出境易环境）在直装包改走网页登录；登录中仅所点按钮显示加载。
   - 本地验证：macOS 集成测试 16 项覆盖各安装包、无 Play services、取消与重试；macOS Apple 网页登录真机通过。

@@ -54,10 +54,12 @@ void main() {
     AppDatabase? db,
     LearningSettings learningSettings = const LearningSettings(),
     String? shareUserId,
+    VoidCallback? onOpenCalendar,
   }) {
     final effectiveDb = db ?? testDb;
     return ProviderScope(
       overrides: dedupeOverrides([
+        analyticsOverride(),
         dailyShareUserIdProvider.overrideWithValue(shareUserId),
         appDatabaseProvider.overrideWithValue(effectiveDb),
         sharedPreferencesProvider.overrideWithValue(prefs),
@@ -74,7 +76,9 @@ void main() {
           GlobalCupertinoLocalizations.delegate,
         ],
         theme: AppTheme.light(),
-        home: const Scaffold(body: StudyStatsHeader()),
+        home: Scaffold(
+          body: StudyStatsHeader(onOpenCalendar: onOpenCalendar ?? () {}),
+        ),
       ),
     );
   }
@@ -290,6 +294,106 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('30m'), findsOneWidget);
+    });
+
+    testWidgets('点击卡片标题或无数据的柱子打开学习日历，有数据的柱子与关闭按钮不触发', (tester) async {
+      var openCount = 0;
+      await tester.pumpWidget(
+        createTestWidget(
+          stats: const StudyStats(
+            weekTotalSeconds: 7200,
+            dailySeconds: [0, 0, 0, 0, 0, 0, 600],
+          ),
+          onOpenCalendar: () => openCount++,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 标题与无数据的柱子不接收指针事件，按坐标点击其下方的卡片点击层
+      await tester.tapAt(tester.getCenter(find.text('This Week: 2h 0m')));
+      await tester.pumpAndSettle();
+      expect(openCount, 1);
+
+      const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      await tester.tapAt(
+        tester.getCenter(find.text(weekdays[yesterday.weekday - 1])),
+      );
+      await tester.pumpAndSettle();
+      expect(openCount, 2);
+
+      await tester.tap(find.byTooltip('Hide weekly chart'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(openCount, 2);
+
+      await tester.tap(find.text('10m'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(openCount, 2);
+    });
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+      testWidgets('关闭按钮不撑高标题行且与标题居中对齐（${platform.name}）', (tester) async {
+        await tester.pumpWidget(
+          createTestWidget(
+            stats: const StudyStats(
+              weekTotalSeconds: 7200,
+              dailySeconds: [0, 0, 0, 0, 0, 0, 600],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final title = find.text('This Week: 2h 0m');
+        final cardTop = tester
+            .getTopLeft(
+              find.ancestor(of: title, matching: find.byType(Stack)).first,
+            )
+            .dy;
+        final titleCenter = tester.getCenter(title).dy;
+        expect(titleCenter - cardTop, closeTo(21, 1));
+        expect(
+          tester.getCenter(find.byIcon(Icons.close_rounded)).dy,
+          closeTo(titleCenter, 1),
+        );
+        // 首个柱子的内容区紧随标题行，标题行高度不受点击区域影响
+        expect(
+          tester.getTopLeft(find.text('10m')).dy - cardTop,
+          closeTo(43, 1),
+        );
+      }, variant: TargetPlatformVariant.only(platform));
+    }
+
+    testWidgets('指针位于有数据的柱子或关闭按钮上时不命中卡片点击层，避免整卡高亮', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          stats: const StudyStats(
+            weekTotalSeconds: 7200,
+            dailySeconds: [0, 0, 0, 0, 0, 0, 600],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final title = find.text('This Week: 2h 0m');
+      final cardInk = tester.renderObject(
+        find
+            .descendant(
+              of: find.ancestor(of: title, matching: find.byType(Stack)).first,
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      bool hitsCardInk(Finder finder) => tester
+          .hitTestOnBinding(tester.getCenter(finder))
+          .path
+          .any((entry) => entry.target == cardInk);
+
+      expect(hitsCardInk(title), isTrue);
+      expect(hitsCardInk(find.text('10m')), isFalse);
+      expect(hitsCardInk(find.byIcon(Icons.close_rounded)), isFalse);
     });
 
     testWidgets('取消确认框后保留柱状图且不写入设置', (tester) async {

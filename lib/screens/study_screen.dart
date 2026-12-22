@@ -83,6 +83,15 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     });
   }
 
+  /// 打开学习日历并记录曝光，由 streak badge 与本周学习时长卡片共用。
+  void _openActivityCalendar() {
+    final streak = ref.read(studyStatsProvider).value?.streak ?? 0;
+    ref.read(analyticsServiceProvider).track(Events.activityCalendarViewed, {
+      EventParams.streak: streak,
+    });
+    context.push(AppRoutes.activityCalendar);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -138,16 +147,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     final streak = statsAsync.value?.streak ?? 0;
     final streakChip = Padding(
       padding: const EdgeInsets.only(right: AppSpacing.m),
-      child: StudyStreakBadge(
-        streak: streak,
-        onTap: () {
-          ref.read(analyticsServiceProvider).track(
-            Events.activityCalendarViewed,
-            {EventParams.streak: streak},
-          );
-          context.push(AppRoutes.activityCalendar);
-        },
-      ),
+      child: StudyStreakBadge(streak: streak, onTap: _openActivityCalendar),
     );
 
     // ----- 新手引导 flow 声明 -----
@@ -211,7 +211,9 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
                   // 统计 Chips + 柱状图
                   GuideTarget(
                     step: stepStatsHeader,
-                    child: const StudyStatsHeader(),
+                    child: StudyStatsHeader(
+                      onOpenCalendar: _openActivityCalendar,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.l),
 
@@ -295,7 +297,10 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       ),
       children: [
         const _StudyTabBannerSlot(),
-        GuideTarget(step: stepStatsHeader, child: const StudyStatsHeader()),
+        GuideTarget(
+          step: stepStatsHeader,
+          child: StudyStatsHeader(onOpenCalendar: _openActivityCalendar),
+        ),
         const SizedBox(height: AppSpacing.xl),
         const _EmptyState(type: _EmptyStateType.allDone),
         if (completedAudios.isNotEmpty) ...[
