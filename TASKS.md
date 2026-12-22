@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 安装包文件名标明架构：APK 改为 `Echo-Loop-<版本>-arm64-v8a.apk`，macOS 改为 `Echo-Loop-<版本>-macos-universal.dmg`（同时支持 Apple 芯片与 Intel），`latest` 固定链接不变；macOS 打包前校验产物包含两种架构。**完成时间**：2026-12-22 18:48
+  - 本地验证：现有 1.1.5 DMG 内全部二进制均含 arm64 与 x86_64；架构校验对通用包通过、对仅 arm64 的包拒绝；CI 实际运行待下次发版验证。
+
 - [x] 发布 workflow 的 iOS/Android matrix 拆为独立的 `android`、`ios` job，与 `macos` 并列，`publish` 仍等待三端全部成功；各平台步骤内容不变。**完成时间**：2026-12-22 18:39
   - 本地验证：解析 YAML 对比改动前后，三端与 validate 的步骤内容一致；CI 实际运行待下次发版验证。
 

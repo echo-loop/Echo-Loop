@@ -174,7 +174,7 @@ jobs:
           # 文件名只用 versionName。versionCode 已经隐藏在 APK 元数据里，
           # 对外分发不需要暴露。同 versionName 重发会覆盖。
           cp build/app/outputs/flutter-apk/app-prod-release.apk \
-             "build/release/Echo-Loop-${BUILD_NAME}-arm64.apk"
+             "build/release/Echo-Loop-${BUILD_NAME}-arm64-v8a.apk"
 
       - name: Upload APK to Cloudflare R2
         env:
@@ -185,7 +185,7 @@ jobs:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: |
           : "${R2_BUCKET:=public}"
-          APK="build/release/Echo-Loop-${BUILD_NAME}-arm64.apk"
+          APK="build/release/Echo-Loop-${BUILD_NAME}-arm64-v8a.apk"
           aws s3 cp "$APK" "s3://${R2_BUCKET}/android/$(basename "$APK")" \
             --endpoint-url "$R2_ENDPOINT" --region auto \
             --content-type "application/vnd.android.package-archive"
@@ -197,7 +197,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: build/release/Echo-Loop-*-arm64.apk
+          path: build/release/Echo-Loop-*-arm64-v8a.apk
           retention-days: 30
 
       # Google Play 只接受 AAB 作为上架包（APK 仅用于 R2/GitHub 直装分发）。
@@ -644,7 +644,7 @@ jobs:
           R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: |
           : "${R2_BUCKET:=public}"
-          DMG="build/release/Echo-Loop-${BUILD_NAME}-macos.dmg"
+          DMG="build/release/Echo-Loop-${BUILD_NAME}-macos-universal.dmg"
           aws s3 cp "$DMG" "s3://${R2_BUCKET}/macos/$(basename "$DMG")" \
             --endpoint-url "$R2_ENDPOINT" --region auto \
             --content-type "application/x-apple-diskimage"
@@ -656,7 +656,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
-          path: build/release/Echo-Loop-*-macos.dmg
+          path: build/release/Echo-Loop-*-macos-universal.dmg
           if-no-files-found: error
 
       - name: Remove temporary keychain
@@ -692,8 +692,8 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: |
-            ./artifacts/Echo-Loop-*-arm64.apk
-            ./artifacts/Echo-Loop-*-macos.dmg
+            ./artifacts/Echo-Loop-*-arm64-v8a.apk
+            ./artifacts/Echo-Loop-*-macos-universal.dmg
           generate_release_notes: true
           fail_on_unmatched_files: true
           draft: true

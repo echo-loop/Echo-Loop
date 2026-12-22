@@ -92,7 +92,7 @@ fi
 # 安装包名字只用 versionName。versionCode 已经隐藏在 .app 元数据里，
 # 对外分发不需要暴露。同 versionName 重发会覆盖。
 VERSION="${BUILD_NAME}"
-APP_NAME="Echo-Loop-${VERSION}-macos"
+APP_NAME="Echo-Loop-${VERSION}-macos-universal"
 
 log "Version: $VERSION"
 log "Build number: ${BUILD_NUMBER:-1}"
@@ -146,6 +146,13 @@ flutter "${FLUTTER_ARGS[@]}"
 APP_PATH="build/macos/Build/Products/Release-prod/Echo Loop.app"
 [[ -d "$APP_PATH" ]] || APP_PATH="$(find build/macos -name '*.app' -path '*/Release*/*' | head -1)"
 [[ -d "$APP_PATH" ]] || fail ".app not found in build/macos"
+
+# 安装包名标注 universal，签名前确认主程序与 Dart 代码同时包含两种架构，
+# 避免 Flutter/Xcode 默认改为仅 arm64 后包名与内容不符
+for binary in "$APP_PATH/Contents/MacOS/Echo Loop" "$APP_PATH/Contents/Frameworks/App.framework/App"; do
+  BINARY_ARCHS=" $(lipo -archs "$binary") "
+  [[ "$BINARY_ARCHS" == *" arm64 "* && "$BINARY_ARCHS" == *" x86_64 "* ]] || fail "Not a universal binary (arm64 + x86_64): $binary (archs:$BINARY_ARCHS)"
+done
 
 # 本机构建产物使用开发证书签名（CI 已改为 Developer ID），分发前统一用 Developer ID 重签。
 # 子项先于父级签名（-depth），最后签外层 .app；--options runtime 是公证的要求。
