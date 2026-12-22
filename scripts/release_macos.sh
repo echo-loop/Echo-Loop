@@ -22,7 +22,7 @@ notarize_file() {
   local log_file="$2"
   local exit_code=0
   set +e
-  xcrun notarytool submit "$target" --keychain-profile "$NOTARY_PROFILE" --wait >"$log_file" 2>&1
+  xcrun notarytool submit "$target" "${NOTARY_AUTH[@]}" --wait >"$log_file" 2>&1
   exit_code=$?
   set -e
   cat "$log_file"
@@ -30,7 +30,7 @@ notarize_file() {
   submission_id="$(awk '/^  id: /{print $2; exit}' "$log_file")"
   if [[ $exit_code -ne 0 ]] || ! grep -q 'status: Accepted' "$log_file"; then
     if [[ -n "$submission_id" ]]; then
-      xcrun notarytool log "$submission_id" --keychain-profile "$NOTARY_PROFILE" || true
+      xcrun notarytool log "$submission_id" "${NOTARY_AUTH[@]}" || true
     fi
     fail "Notarization failed for $(basename "$target") (submission: ${submission_id:-unknown})"
   fi
@@ -51,6 +51,7 @@ Required environment variables:
   MACOS_SIGNING_IDENTITY  Developer ID Application identity, e.g. "Developer ID Application: <Name> (<TeamID>)" or its SHA-1
   MACOS_NOTARY_PROFILE    Keychain profile created by "xcrun notarytool store-credentials"
   MACOS_PROVISION_PROFILE Developer ID provisioning profile (.provisionprofile) for top.echo-loop
+  MACOS_NOTARY_API_KEY_PATH  App Store Connect API key (.p8), used instead of MACOS_NOTARY_PROFILE in CI; needs MACOS_NOTARY_KEY_ID and MACOS_NOTARY_ISSUER_ID
 
 Optional environment variables (for CI/release scripts):
   MACOS_BUILD_NAME    Version name override
@@ -102,8 +103,16 @@ SIGNING_IDENTITY="${MACOS_SIGNING_IDENTITY:-}"
 [[ -n "$SIGNING_IDENTITY" ]] || fail "MACOS_SIGNING_IDENTITY is not set (see -h)"
 KEYCHAIN_IDENTITIES="$(security find-identity -v -p codesigning)"
 grep -qF "$SIGNING_IDENTITY" <<<"$KEYCHAIN_IDENTITIES" || fail "Signing identity not found in keychain: $SIGNING_IDENTITY"
-NOTARY_PROFILE="${MACOS_NOTARY_PROFILE:-}"
-[[ -n "$NOTARY_PROFILE" ]] || fail "MACOS_NOTARY_PROFILE is not set (see -h)"
+# 公证认证二选一：本机用钥匙串中的 profile；CI 用 App Store Connect API Key 文件
+if [[ -n "${MACOS_NOTARY_API_KEY_PATH:-}" ]]; then
+  [[ -f "$MACOS_NOTARY_API_KEY_PATH" ]] || fail "MACOS_NOTARY_API_KEY_PATH is not a file: $MACOS_NOTARY_API_KEY_PATH"
+  [[ -n "${MACOS_NOTARY_KEY_ID:-}" && -n "${MACOS_NOTARY_ISSUER_ID:-}" ]] || fail "MACOS_NOTARY_KEY_ID and MACOS_NOTARY_ISSUER_ID are required with MACOS_NOTARY_API_KEY_PATH"
+  NOTARY_AUTH=(--key "$MACOS_NOTARY_API_KEY_PATH" --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER_ID")
+else
+  NOTARY_PROFILE="${MACOS_NOTARY_PROFILE:-}"
+  [[ -n "$NOTARY_PROFILE" ]] || fail "MACOS_NOTARY_PROFILE is not set (see -h)"
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+fi
 PROVISION_PROFILE="${MACOS_PROVISION_PROFILE:-}"
 [[ -n "$PROVISION_PROFILE" ]] || fail "MACOS_PROVISION_PROFILE is not set (see -h)"
 [[ -f "$PROVISION_PROFILE" ]] || fail "MACOS_PROVISION_PROFILE is not a file: $PROVISION_PROFILE"
@@ -138,9 +147,8 @@ APP_PATH="build/macos/Build/Products/Release-prod/Echo Loop.app"
 [[ -d "$APP_PATH" ]] || APP_PATH="$(find build/macos -name '*.app' -path '*/Release*/*' | head -1)"
 [[ -d "$APP_PATH" ]] || fail ".app not found in build/macos"
 
-# Flutter 产物使用开发证书签名，分发前改用 Developer ID 重签。
+# 本机构建产物使用开发证书签名（CI 已改为 Developer ID），分发前统一用 Developer ID 重签。
 # 子项先于父级签名（-depth），最后签外层 .app；--options runtime 是公证的要求。
-# 使用源码中的 Release.entitlements，避免 Xcode 注入的 get-task-allow 导致公证被拒。
 # 描述文件需要包含 keychain-access-groups，否则系统会终止启动；Sign in with Apple 不在 macOS 版中使用
 log "Embedding provisioning profile..."
 cp "$PROVISION_PROFILE" "$APP_PATH/Contents/embedded.provisionprofile"
@@ -148,7 +156,12 @@ log "Re-signing app with Developer ID..."
 while IFS= read -r -d '' nested_code; do
   codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$nested_code"
 done < <(find "$APP_PATH/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xpc' \) -print0)
-codesign --force --options runtime --timestamp --entitlements macos/Runner/Release.entitlements --sign "$SIGNING_IDENTITY" "$APP_PATH"
+# 不能直接用源码里的 Release.entitlements：其中 $(AppIdentifierPrefix) 等变量未展开，签名后 keychain 权限值不匹配描述文件，系统会终止启动。
+# 所以从 Xcode 构建产物提取已展开的权限，并去掉 get-task-allow（公证会拒绝）。
+ENTITLEMENTS_PLIST="build/app-entitlements.plist"
+codesign -d --entitlements :- "$APP_PATH" > "$ENTITLEMENTS_PLIST" 2>/dev/null
+/usr/libexec/PlistBuddy -c "Delete :com.apple.security.get-task-allow" "$ENTITLEMENTS_PLIST" 2>/dev/null || true
+codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS_PLIST" --sign "$SIGNING_IDENTITY" "$APP_PATH"
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
 # 先公证并装订 .app，使 app 被拷出 DMG 后也能通过 Gatekeeper

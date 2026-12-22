@@ -473,8 +473,172 @@ jobs:
             exit 1
           fi
 
+  macos:
+    timeout-minutes: 90
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Select Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Install create-dmg
+        run: brew install create-dmg
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Write .prod.env from repository variables
+        # 这些都是客户端可见的公开配置，与 iOS / Android 构建使用的 vars 相同
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_CHINA_BASE_URL: ${{ vars.API_CHINA_BASE_URL }}
+          POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          CHINA_SUPABASE_URL: ${{ vars.CHINA_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          REVENUECAT_API_KEY_APPLE: ${{ vars.REVENUECAT_API_KEY_APPLE }}
+        run: |
+          : > .prod.env
+          printf 'API_BASE_URL=%s\n' "$API_BASE_URL" >> .prod.env
+          printf 'API_CHINA_BASE_URL=%s\n' "$API_CHINA_BASE_URL" >> .prod.env
+          printf 'POSTHOG_API_KEY=%s\n' "$POSTHOG_API_KEY" >> .prod.env
+          printf 'POSTHOG_HOST=%s\n' "$POSTHOG_HOST" >> .prod.env
+          printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" >> .prod.env
+          printf 'CHINA_SUPABASE_URL=%s\n' "$CHINA_SUPABASE_URL" >> .prod.env
+          printf 'SUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_PUBLISHABLE_KEY" >> .prod.env
+          printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID" >> .prod.env
+          printf 'REVENUECAT_API_KEY_APPLE=%s\n' "$REVENUECAT_API_KEY_APPLE" >> .prod.env
+
+      - name: Import Developer ID certificate and provisioning profile
+        env:
+          P12_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.MACOS_PROVISION_PROFILE_BASE64 }}
+          NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_API_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "$P12_BASE64" | base64 -d > "$RUNNER_TEMP/developer-id.p12"
+          echo "$PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/echo-loop.provisionprofile"
+          echo "$NOTARY_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/AuthKey.p8"
+          # 中间证书：Developer ID 证书链需要它，p12 里不包含
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$KEYCHAIN" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed -e 's/"//g')
+
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ {print $2; exit}')"
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::Developer ID Application identity not found in the imported p12" >&2
+            exit 1
+          fi
+
+          echo "MACOS_KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          echo "MACOS_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "MACOS_PROVISION_PROFILE=$RUNNER_TEMP/echo-loop.provisionprofile" >> "$GITHUB_ENV"
+          echo "MACOS_NOTARY_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Install Developer ID provisioning profile for Xcode
+        # 构建时 Xcode 按名称查找描述文件，需按 UUID 装入 Xcode 的描述文件目录
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          PROFILE_PLIST="$RUNNER_TEMP/echo-loop.provisionprofile.plist"
+          security cms -D -i "$MACOS_PROVISION_PROFILE" > "$PROFILE_PLIST"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_PLIST")"
+          PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_PLIST")"
+          PROFILE_TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$PROFILE_PLIST")"
+          PROFILE_APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$PROFILE_PLIST")"
+          echo "Profile: $PROFILE_NAME ($PROFILE_UUID), app id: $PROFILE_APP_ID, expires: $(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$PROFILE_PLIST")"
+          if [[ "$PROFILE_TEAM" != "$IOS_TEAM_ID" || "$PROFILE_APP_ID" != "$IOS_TEAM_ID.top.echo-loop" ]]; then
+            echo "::error::Provisioning profile does not match team $IOS_TEAM_ID / top.echo-loop" >&2
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements:keychain-access-groups' "$PROFILE_PLIST" >/dev/null \
+            || { echo "::error::Provisioning profile lacks keychain-access-groups" >&2; exit 1; }
+
+          PROFILES_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILES_DIR"
+          cp "$MACOS_PROVISION_PROFILE" "$PROFILES_DIR/$PROFILE_UUID.provisionprofile"
+          echo "MACOS_PROVISION_PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Patch macOS Runner pbxproj for Developer ID signing
+        # 工程默认自动签名（Apple Development），CI 没有开发证书和 Xcode 账号会构建失败；
+        # 只改 Runner/Release-prod 为手动 Developer ID 签名，Xcode 会据描述文件展开 entitlements 中的变量。
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+        run: |
+          gem list xcodeproj | grep -q xcodeproj || sudo gem install xcodeproj
+          ruby <<'RBEOF'
+          require 'xcodeproj'
+          project = Xcodeproj::Project.open('macos/Runner.xcodeproj')
+          profile = ENV.fetch('MACOS_PROVISION_PROFILE_NAME')
+          team = ENV.fetch('IOS_TEAM_ID')
+          patched = 0
+          project.targets.each do |target|
+            next unless target.name == 'Runner'
+            target.build_configurations.each do |config|
+              next unless config.name == 'Release-prod'
+              config.build_settings['CODE_SIGN_STYLE'] = 'Manual'
+              config.build_settings['DEVELOPMENT_TEAM'] = team
+              config.build_settings['CODE_SIGN_IDENTITY'] = 'Developer ID Application'
+              config.build_settings['CODE_SIGN_IDENTITY[sdk=macosx*]'] = 'Developer ID Application'
+              config.build_settings['PROVISIONING_PROFILE_SPECIFIER'] = profile
+              puts "Patched #{target.name}/#{config.name}"
+              patched += 1
+            end
+          end
+          project.save
+          raise "Did not find Runner/Release-prod" if patched == 0
+          RBEOF
+
+      - name: Build, sign, notarize and package DMG
+        env:
+          MACOS_NOTARY_KEY_ID: ${{ vars.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ vars.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          # 避免 Homebrew rsync 抢占（Apple toolchain 需要系统 rsync）
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+          scripts/release_macos.sh
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: build/release/Echo-Loop-*-macos.dmg
+          if-no-files-found: error
+
+      - name: Remove temporary keychain
+        if: always()
+        run: |
+          if [ -n "$MACOS_KEYCHAIN_PATH" ]; then security delete-keychain "$MACOS_KEYCHAIN_PATH" || true; fi
+
   publish:
-    needs: release
+    needs: [release, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -487,6 +651,12 @@ jobs:
           name: android-apk
           path: ./artifacts
 
+      - name: Download DMG artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-dmg
+          path: ./artifacts
+
       - name: Create GitHub Draft Release
         # 先发草稿，避免 iOS 还在 App Store 审核时 Android 这边就显示成"已正式发布"。
         # 等 App Store 审核通过并上线后，手动到 GitHub Releases 页面点 Publish；
@@ -494,7 +664,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: ./artifacts/Echo-Loop-*-arm64.apk
+          files: |
+            ./artifacts/Echo-Loop-*-arm64.apk
+            ./artifacts/Echo-Loop-*-macos.dmg
           generate_release_notes: true
           fail_on_unmatched_files: true
           draft: true
