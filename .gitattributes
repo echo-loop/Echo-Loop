@@ -1,0 +1,2 @@
+# Windows 检出时默认转为 CRLF，会导致 Git Bash 无法执行脚本
+*.sh text eol=lf

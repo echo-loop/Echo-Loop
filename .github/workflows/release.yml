@@ -1,8 +1,9 @@
 name: Release
 
-# Tag 触发自动发布：先统一校验 tag，再并行构建三端。
-# iOS 上传 App Store Connect，Android 上传 Google Play 与 Cloudflare R2，macOS 上传 Cloudflare R2，
-# 同时把 APK 与 DMG 作为 GitHub Release 附件挂出（IPA 不公开）。
+# Tag 触发自动发布：先统一校验 tag，再并行构建四端。
+# iOS 上传 App Store Connect，Android 上传 Google Play 与 Cloudflare R2，macOS 与 Windows 上传 Cloudflare R2，
+# 同时把 APK、DMG 与 Windows 安装包作为 GitHub Release 附件挂出（IPA 不公开）。
+# Windows 版仍在适配，构建失败不影响其他平台发布。
 #
 # 触发：
 #   - push tag 形如 v1.0.11（推荐，新格式）或 v1.0.8+1（兼容旧格式）
@@ -25,7 +26,7 @@ env:
   FLUTTER_VERSION: '3.47.9'
 
 jobs:
-  # 三端共用的 tag 校验：不通过时所有平台都不启动，避免只有部分平台发布。
+  # 各平台共用的 tag 校验：不通过时所有平台都不启动，避免只有部分平台发布。
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -664,8 +665,92 @@ jobs:
         run: |
           if [ -n "$MACOS_KEYCHAIN_PATH" ]; then security delete-keychain "$MACOS_KEYCHAIN_PATH" || true; fi
 
+  windows:
+    needs: validate
+    timeout-minutes: 60
+    runs-on: windows-2025
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Write .prod.env from repository variables
+        # 这些都是客户端可见的公开配置，与其他平台构建使用的 vars 相同
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_CHINA_BASE_URL: ${{ vars.API_CHINA_BASE_URL }}
+          POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          CHINA_SUPABASE_URL: ${{ vars.CHINA_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+        shell: bash
+        run: |
+          : > .prod.env
+          printf 'API_BASE_URL=%s\n' "$API_BASE_URL" >> .prod.env
+          printf 'API_CHINA_BASE_URL=%s\n' "$API_CHINA_BASE_URL" >> .prod.env
+          printf 'POSTHOG_API_KEY=%s\n' "$POSTHOG_API_KEY" >> .prod.env
+          printf 'POSTHOG_HOST=%s\n' "$POSTHOG_HOST" >> .prod.env
+          printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL" >> .prod.env
+          printf 'CHINA_SUPABASE_URL=%s\n' "$CHINA_SUPABASE_URL" >> .prod.env
+          printf 'SUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_PUBLISHABLE_KEY" >> .prod.env
+          printf 'GOOGLE_WEB_CLIENT_ID=%s\n' "$GOOGLE_WEB_CLIENT_ID" >> .prod.env
+
+      - name: Build and package installer
+        # 安装包暂未签名，首次运行会出现 SmartScreen 提示
+        shell: bash
+        env:
+          WINDOWS_BUILD_NAME: ${{ needs.validate.outputs.name }}
+          WINDOWS_BUILD_NUMBER: ${{ needs.validate.outputs.number }}
+        run: scripts/release_windows.sh
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: build/release/Echo-Loop-*-windows-x64-setup.exe
+          if-no-files-found: error
+
+      - name: Upload installer to Cloudflare R2
+        shell: bash
+        env:
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          : "${R2_BUCKET:=public}"
+          INSTALLER="build/release/Echo-Loop-${BUILD_NAME}-windows-x64-setup.exe"
+          aws s3 cp "$INSTALLER" "s3://${R2_BUCKET}/windows/$(basename "$INSTALLER")" \
+            --endpoint-url "$R2_ENDPOINT" --region auto \
+            --content-type "application/vnd.microsoft.portable-executable"
+          aws s3 cp "$INSTALLER" "s3://${R2_BUCKET}/windows/Echo-Loop-latest.exe" \
+            --endpoint-url "$R2_ENDPOINT" --region auto \
+            --content-type "application/vnd.microsoft.portable-executable"
+
   publish:
-    needs: [android, ios, macos]
+    needs: [android, ios, macos, windows]
+    # Windows 失败时仍创建 Release，只是不附 Windows 安装包；其余三端必须全部成功
+    if: >-
+      ${{ !cancelled()
+      && needs.android.result == 'success'
+      && needs.ios.result == 'success'
+      && needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -684,6 +769,13 @@ jobs:
           name: macos-dmg
           path: ./artifacts
 
+      - name: Download Windows installer artifact
+        if: needs.windows.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: ./artifacts
+
       - name: Create GitHub Draft Release
         # 先发草稿，避免 iOS 还在 App Store 审核时 Android 这边就显示成"已正式发布"。
         # 等 App Store 审核通过并上线后，手动到 GitHub Releases 页面点 Publish；
@@ -694,6 +786,7 @@ jobs:
           files: |
             ./artifacts/Echo-Loop-*-arm64-v8a.apk
             ./artifacts/Echo-Loop-*-macos-universal.dmg
+            ${{ needs.windows.result == 'success' && './artifacts/Echo-Loop-*-windows-x64-setup.exe' || '' }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           draft: true

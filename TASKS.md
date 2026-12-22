@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 发布流程新增 Windows：`release.yml` 增加与其他平台并行的 `windows` job，经 `scripts/release_windows.sh` 与 Inno Setup 生成未签名的 `Echo-Loop-<版本>-windows-x64-setup.exe`，上传 R2（含 latest）并附到 GitHub Release；Windows 失败时不影响其他平台创建 Release。应用本身的 Windows 适配尚未进行。**完成时间**：2026-12-22 19:48
+  - 本地验证：workflow YAML 解析与脚本语法检查通过，validate 与原有三端 job 内容未变；Windows 编译、安装包生成与上传未运行，待下次发版验证。
+
 - [x] 安装包文件名标明架构：APK 改为 `Echo-Loop-<版本>-arm64-v8a.apk`，macOS 改为 `Echo-Loop-<版本>-macos-universal.dmg`（同时支持 Apple 芯片与 Intel），`latest` 固定链接不变；macOS 打包前校验产物包含两种架构。**完成时间**：2026-12-22 18:48
   - 本地验证：现有 1.1.5 DMG 内全部二进制均含 arm64 与 x86_64；架构校验对通用包通过、对仅 arm64 的包拒绝；CI 实际运行待下次发版验证。
 
