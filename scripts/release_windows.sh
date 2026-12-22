@@ -28,7 +28,7 @@ Options:
   --build-number    Override build number (default: commit count).
   -h, --help        Show this help.
 
-Requirements: Flutter, Visual Studio 2022 with the C++ desktop workload, Inno Setup 6, .prod.env
+Requirements: Flutter, Visual Studio 2022 or later with the C++ desktop workload, Inno Setup 6, .prod.env
 
 Optional environment variables (for CI/release scripts):
   WINDOWS_BUILD_NAME    Version name override

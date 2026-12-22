@@ -8,6 +8,7 @@ name: Release
 # 触发：
 #   - push tag 形如 v1.0.11（推荐，新格式）或 v1.0.8+1（兼容旧格式）
 #   - 或在 Actions 页面手动 dispatch 选 tag
+#   - 手动 dispatch 勾选 windows_only：只构建 Windows 安装包供下载测试，不发布任何平台
 #
 # 版本号约定：
 #   - tag 用纯 SemVer（v1.0.11），不带 +N
@@ -20,7 +21,11 @@ on:
     inputs:
       tag:
         description: 'Tag to release (e.g. v1.0.11)'
-        required: true
+        required: false
+      windows_only:
+        description: '只构建 Windows 安装包用于测试，不上传 R2、不创建 Release（tag 可留空）'
+        type: boolean
+        default: false
 
 env:
   FLUTTER_VERSION: '3.47.9'
@@ -28,6 +33,7 @@ env:
 jobs:
   # 各平台共用的 tag 校验：不通过时所有平台都不启动，避免只有部分平台发布。
   validate:
+    if: ${{ !inputs.windows_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -667,6 +673,8 @@ jobs:
 
   windows:
     needs: validate
+    # windows_only 时 validate 被跳过，版本号由脚本从 pubspec.yaml 与 commit 数得出
+    if: ${{ !cancelled() && (inputs.windows_only || needs.validate.result == 'success') }}
     timeout-minutes: 60
     runs-on: windows-2025
 
@@ -726,6 +734,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload installer to Cloudflare R2
+        if: ${{ !inputs.windows_only }}
         shell: bash
         env:
           BUILD_NAME: ${{ needs.validate.outputs.name }}
