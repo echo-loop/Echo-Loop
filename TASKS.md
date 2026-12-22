@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 统一三端发布流程：tag 格式、版本号与 build 号校验抽为独立的 `validate` job，iOS、Android、macOS 都依赖它并使用同一版本号，校验不通过时全部不启动；macOS DMG 与 APK 一样上传 R2（含 latest）。**完成时间**：2026-12-22 17:55
+  - 验证：workflow YAML 与各步骤脚本语法检查通过；本地副本中正确 tag 通过，格式错误、版本不一致、build 号倒退均被拒绝。macOS 构建、签名、公证已在 GitHub Actions 实跑通过（改动前的流程）；新流程、R2 上传与 Release 附加待下次发版验证。
+
 - [x] 复习提醒文案统一为「收藏复习 / 音视频复习」两组结构：标题说明复习对象，开关说明提醒方式（收藏为「每日提醒」，音视频为「到期提醒」），说明写清触发条件；中英文同步。Android 音视频复习通知渠道名改为 Audio & Video Review。**完成时间**：2026-12-22 17:48
   - 本地验证：`flutter gen-l10n` 仅 6 个文案键变化；`test/services/review_reminder_service_test.dart` 27 项通过；改动的 Dart 文件 `dart format` 无变化；`flutter analyze` 报 4 条 `prefer_initializing_formals` 提示，位于未改动的构造函数参数处，非本次引入。未做真机通知与设置页视觉验收。
 

@@ -1,7 +1,8 @@
 name: Release
 
-# Tag 触发自动发布：iOS 上传 App Store Connect、Android 上传 Cloudflare R2，
-# 同时把 APK 作为 GitHub Release 附件挂出（IPA 不公开）。
+# Tag 触发自动发布：先统一校验 tag，再并行构建三端。
+# iOS 上传 App Store Connect，Android 上传 Google Play 与 Cloudflare R2，macOS 上传 Cloudflare R2，
+# 同时把 APK 与 DMG 作为 GitHub Release 附件挂出（IPA 不公开）。
 #
 # 触发：
 #   - push tag 形如 v1.0.11（推荐，新格式）或 v1.0.8+1（兼容旧格式）
@@ -24,19 +25,13 @@ env:
   FLUTTER_VERSION: '3.47.9'
 
 jobs:
-  release:
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ios, android]
-        include:
-          - platform: ios
-            runner: xcode-27
-          - platform: android
-            runner: ubuntu-latest
-
-    runs-on: ${{ matrix.runner }}
+  # 三端共用的 tag 校验：不通过时所有平台都不启动，避免只有部分平台发布。
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.ver.outputs.name }}
+      number: ${{ steps.ver.outputs.number }}
 
     steps:
       - name: Checkout
@@ -44,22 +39,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.inputs.tag || github.ref }}
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
-
-      - name: Select Xcode 27.2 (iOS only)
-        if: matrix.platform == 'ios'
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '27.2'
-
-      - name: Get dependencies
-        run: flutter pub get
 
       - name: Parse version from tag
         id: ver
@@ -117,6 +96,44 @@ jobs:
           echo "version=${NAME}+${NUMBER}" >> "$GITHUB_OUTPUT"
           echo "Parsed: name=$NAME number=$NUMBER (pubspec OK, max existing code=$MAX_CODE)"
 
+  release:
+    needs: validate
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
+        include:
+          - platform: ios
+            runner: xcode-27
+          - platform: android
+            runner: ubuntu-latest
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Select Xcode 27.2 (iOS only)
+        if: matrix.platform == 'ios'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Get dependencies
+        run: flutter pub get
+
       # ---------- Android ----------
 
       - name: Setup Java
@@ -145,8 +162,8 @@ jobs:
       - name: Build Android APK
         if: matrix.platform == 'android'
         env:
-          BUILD_NAME: ${{ steps.ver.outputs.name }}
-          BUILD_NUMBER: ${{ steps.ver.outputs.number }}
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
+          BUILD_NUMBER: ${{ needs.validate.outputs.number }}
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -183,7 +200,7 @@ jobs:
       - name: Upload APK to Cloudflare R2
         if: matrix.platform == 'android'
         env:
-          BUILD_NAME: ${{ steps.ver.outputs.name }}
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
@@ -211,8 +228,8 @@ jobs:
       - name: Build Android App Bundle (AAB)
         if: matrix.platform == 'android'
         env:
-          BUILD_NAME: ${{ steps.ver.outputs.name }}
-          BUILD_NUMBER: ${{ steps.ver.outputs.number }}
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
+          BUILD_NUMBER: ${{ needs.validate.outputs.number }}
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -346,8 +363,8 @@ jobs:
       - name: Build iOS app (no codesign)
         if: matrix.platform == 'ios'
         env:
-          BUILD_NAME: ${{ steps.ver.outputs.name }}
-          BUILD_NUMBER: ${{ steps.ver.outputs.number }}
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
+          BUILD_NUMBER: ${{ needs.validate.outputs.number }}
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -474,6 +491,7 @@ jobs:
           fi
 
   macos:
+    needs: validate
     timeout-minutes: 90
     runs-on: xcode-27
 
@@ -620,10 +638,29 @@ jobs:
         env:
           MACOS_NOTARY_KEY_ID: ${{ vars.MACOS_NOTARY_KEY_ID }}
           MACOS_NOTARY_ISSUER_ID: ${{ vars.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_BUILD_NAME: ${{ needs.validate.outputs.name }}
+          MACOS_BUILD_NUMBER: ${{ needs.validate.outputs.number }}
         run: |
           # 避免 Homebrew rsync 抢占（Apple toolchain 需要系统 rsync）
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           scripts/release_macos.sh
+
+      - name: Upload DMG to Cloudflare R2
+        env:
+          BUILD_NAME: ${{ needs.validate.outputs.name }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          : "${R2_BUCKET:=public}"
+          DMG="build/release/Echo-Loop-${BUILD_NAME}-macos.dmg"
+          aws s3 cp "$DMG" "s3://${R2_BUCKET}/macos/$(basename "$DMG")" \
+            --endpoint-url "$R2_ENDPOINT" --region auto \
+            --content-type "application/x-apple-diskimage"
+          aws s3 cp "$DMG" "s3://${R2_BUCKET}/macos/Echo-Loop-latest.dmg" \
+            --endpoint-url "$R2_ENDPOINT" --region auto \
+            --content-type "application/x-apple-diskimage"
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
