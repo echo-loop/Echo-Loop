@@ -2150,6 +2150,18 @@ class $CollectionsTable extends Collections
         ),
         defaultValue: const Constant(false),
       );
+  static const VerificationMeta _itemOrderModeMeta = const VerificationMeta(
+    'itemOrderMode',
+  );
+  @override
+  late final GeneratedColumn<String> itemOrderMode = GeneratedColumn<String>(
+    'item_order_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('automatic'),
+  );
   static const VerificationMeta _coverUrlMeta = const VerificationMeta(
     'coverUrl',
   );
@@ -2328,6 +2340,7 @@ class $CollectionsTable extends Collections
     remoteId,
     syncOwnerUserId,
     communityContentPending,
+    itemOrderMode,
     coverUrl,
     coverUrlChina,
     localCoverPath,
@@ -2433,6 +2446,15 @@ class $CollectionsTable extends Collections
         communityContentPending.isAcceptableOrUnknown(
           data['community_content_pending']!,
           _communityContentPendingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('item_order_mode')) {
+      context.handle(
+        _itemOrderModeMeta,
+        itemOrderMode.isAcceptableOrUnknown(
+          data['item_order_mode']!,
+          _itemOrderModeMeta,
         ),
       );
     }
@@ -2621,6 +2643,10 @@ class $CollectionsTable extends Collections
         DriftSqlType.bool,
         data['${effectivePrefix}community_content_pending'],
       )!,
+      itemOrderMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_order_mode'],
+      )!,
       coverUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
@@ -2728,6 +2754,11 @@ class Collection extends DataClass implements Insertable<Collection> {
   /// 新订阅尚未取得完整资料，重启后仍需补全，不受常规刷新节流限制。
   final bool communityContentPending;
 
+  /// 合集内文件的排序来源，取值见 `CollectionItemOrderMode`。
+  ///
+  /// 手动顺序本身保存在 `collection_audio_items.sort_order`。
+  final String itemOrderMode;
+
   /// 社区合集封面图 URL；用户自建合集目前为 null。
   final String? coverUrl;
 
@@ -2784,6 +2815,7 @@ class Collection extends DataClass implements Insertable<Collection> {
     this.remoteId,
     this.syncOwnerUserId,
     required this.communityContentPending,
+    required this.itemOrderMode,
     this.coverUrl,
     this.coverUrlChina,
     this.localCoverPath,
@@ -2820,6 +2852,7 @@ class Collection extends DataClass implements Insertable<Collection> {
       map['sync_owner_user_id'] = Variable<String>(syncOwnerUserId);
     }
     map['community_content_pending'] = Variable<bool>(communityContentPending);
+    map['item_order_mode'] = Variable<String>(itemOrderMode);
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
     }
@@ -2891,6 +2924,7 @@ class Collection extends DataClass implements Insertable<Collection> {
           ? const Value.absent()
           : Value(syncOwnerUserId),
       communityContentPending: Value(communityContentPending),
+      itemOrderMode: Value(itemOrderMode),
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
@@ -2958,6 +2992,7 @@ class Collection extends DataClass implements Insertable<Collection> {
       communityContentPending: serializer.fromJson<bool>(
         json['communityContentPending'],
       ),
+      itemOrderMode: serializer.fromJson<String>(json['itemOrderMode']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       coverUrlChina: serializer.fromJson<String?>(json['coverUrlChina']),
       localCoverPath: serializer.fromJson<String?>(json['localCoverPath']),
@@ -2996,6 +3031,7 @@ class Collection extends DataClass implements Insertable<Collection> {
       'communityContentPending': serializer.toJson<bool>(
         communityContentPending,
       ),
+      'itemOrderMode': serializer.toJson<String>(itemOrderMode),
       'coverUrl': serializer.toJson<String?>(coverUrl),
       'coverUrlChina': serializer.toJson<String?>(coverUrlChina),
       'localCoverPath': serializer.toJson<String?>(localCoverPath),
@@ -3030,6 +3066,7 @@ class Collection extends DataClass implements Insertable<Collection> {
     Value<String?> remoteId = const Value.absent(),
     Value<String?> syncOwnerUserId = const Value.absent(),
     bool? communityContentPending,
+    String? itemOrderMode,
     Value<String?> coverUrl = const Value.absent(),
     Value<String?> coverUrlChina = const Value.absent(),
     Value<String?> localCoverPath = const Value.absent(),
@@ -3060,6 +3097,7 @@ class Collection extends DataClass implements Insertable<Collection> {
         : this.syncOwnerUserId,
     communityContentPending:
         communityContentPending ?? this.communityContentPending,
+    itemOrderMode: itemOrderMode ?? this.itemOrderMode,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     coverUrlChina: coverUrlChina.present
         ? coverUrlChina.value
@@ -3119,6 +3157,9 @@ class Collection extends DataClass implements Insertable<Collection> {
       communityContentPending: data.communityContentPending.present
           ? data.communityContentPending.value
           : this.communityContentPending,
+      itemOrderMode: data.itemOrderMode.present
+          ? data.itemOrderMode.value
+          : this.itemOrderMode,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       coverUrlChina: data.coverUrlChina.present
           ? data.coverUrlChina.value
@@ -3179,6 +3220,7 @@ class Collection extends DataClass implements Insertable<Collection> {
           ..write('remoteId: $remoteId, ')
           ..write('syncOwnerUserId: $syncOwnerUserId, ')
           ..write('communityContentPending: $communityContentPending, ')
+          ..write('itemOrderMode: $itemOrderMode, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('coverUrlChina: $coverUrlChina, ')
           ..write('localCoverPath: $localCoverPath, ')
@@ -3211,6 +3253,7 @@ class Collection extends DataClass implements Insertable<Collection> {
     remoteId,
     syncOwnerUserId,
     communityContentPending,
+    itemOrderMode,
     coverUrl,
     coverUrlChina,
     localCoverPath,
@@ -3242,6 +3285,7 @@ class Collection extends DataClass implements Insertable<Collection> {
           other.remoteId == this.remoteId &&
           other.syncOwnerUserId == this.syncOwnerUserId &&
           other.communityContentPending == this.communityContentPending &&
+          other.itemOrderMode == this.itemOrderMode &&
           other.coverUrl == this.coverUrl &&
           other.coverUrlChina == this.coverUrlChina &&
           other.localCoverPath == this.localCoverPath &&
@@ -3271,6 +3315,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
   final Value<String?> remoteId;
   final Value<String?> syncOwnerUserId;
   final Value<bool> communityContentPending;
+  final Value<String> itemOrderMode;
   final Value<String?> coverUrl;
   final Value<String?> coverUrlChina;
   final Value<String?> localCoverPath;
@@ -3299,6 +3344,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.remoteId = const Value.absent(),
     this.syncOwnerUserId = const Value.absent(),
     this.communityContentPending = const Value.absent(),
+    this.itemOrderMode = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.coverUrlChina = const Value.absent(),
     this.localCoverPath = const Value.absent(),
@@ -3328,6 +3374,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     this.remoteId = const Value.absent(),
     this.syncOwnerUserId = const Value.absent(),
     this.communityContentPending = const Value.absent(),
+    this.itemOrderMode = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.coverUrlChina = const Value.absent(),
     this.localCoverPath = const Value.absent(),
@@ -3360,6 +3407,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Expression<String>? remoteId,
     Expression<String>? syncOwnerUserId,
     Expression<bool>? communityContentPending,
+    Expression<String>? itemOrderMode,
     Expression<String>? coverUrl,
     Expression<String>? coverUrlChina,
     Expression<String>? localCoverPath,
@@ -3390,6 +3438,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       if (syncOwnerUserId != null) 'sync_owner_user_id': syncOwnerUserId,
       if (communityContentPending != null)
         'community_content_pending': communityContentPending,
+      if (itemOrderMode != null) 'item_order_mode': itemOrderMode,
       if (coverUrl != null) 'cover_url': coverUrl,
       if (coverUrlChina != null) 'cover_url_china': coverUrlChina,
       if (localCoverPath != null) 'local_cover_path': localCoverPath,
@@ -3423,6 +3472,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
     Value<String?>? remoteId,
     Value<String?>? syncOwnerUserId,
     Value<bool>? communityContentPending,
+    Value<String>? itemOrderMode,
     Value<String?>? coverUrl,
     Value<String?>? coverUrlChina,
     Value<String?>? localCoverPath,
@@ -3453,6 +3503,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       syncOwnerUserId: syncOwnerUserId ?? this.syncOwnerUserId,
       communityContentPending:
           communityContentPending ?? this.communityContentPending,
+      itemOrderMode: itemOrderMode ?? this.itemOrderMode,
       coverUrl: coverUrl ?? this.coverUrl,
       coverUrlChina: coverUrlChina ?? this.coverUrlChina,
       localCoverPath: localCoverPath ?? this.localCoverPath,
@@ -3511,6 +3562,9 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
       map['community_content_pending'] = Variable<bool>(
         communityContentPending.value,
       );
+    }
+    if (itemOrderMode.present) {
+      map['item_order_mode'] = Variable<String>(itemOrderMode.value);
     }
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
@@ -3581,6 +3635,7 @@ class CollectionsCompanion extends UpdateCompanion<Collection> {
           ..write('remoteId: $remoteId, ')
           ..write('syncOwnerUserId: $syncOwnerUserId, ')
           ..write('communityContentPending: $communityContentPending, ')
+          ..write('itemOrderMode: $itemOrderMode, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('coverUrlChina: $coverUrlChina, ')
           ..write('localCoverPath: $localCoverPath, ')
@@ -20223,6 +20278,7 @@ typedef $$CollectionsTableCreateCompanionBuilder =
       Value<String?> remoteId,
       Value<String?> syncOwnerUserId,
       Value<bool> communityContentPending,
+      Value<String> itemOrderMode,
       Value<String?> coverUrl,
       Value<String?> coverUrlChina,
       Value<String?> localCoverPath,
@@ -20253,6 +20309,7 @@ typedef $$CollectionsTableUpdateCompanionBuilder =
       Value<String?> remoteId,
       Value<String?> syncOwnerUserId,
       Value<bool> communityContentPending,
+      Value<String> itemOrderMode,
       Value<String?> coverUrl,
       Value<String?> coverUrlChina,
       Value<String?> localCoverPath,
@@ -20362,6 +20419,11 @@ class $$CollectionsTableFilterComposer
 
   ColumnFilters<bool> get communityContentPending => $composableBuilder(
     column: $table.communityContentPending,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemOrderMode => $composableBuilder(
+    column: $table.itemOrderMode,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20530,6 +20592,11 @@ class $$CollectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get itemOrderMode => $composableBuilder(
+    column: $table.itemOrderMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get coverUrl => $composableBuilder(
     column: $table.coverUrl,
     builder: (column) => ColumnOrderings(column),
@@ -20653,6 +20720,11 @@ class $$CollectionsTableAnnotationComposer
 
   GeneratedColumn<bool> get communityContentPending => $composableBuilder(
     column: $table.communityContentPending,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get itemOrderMode => $composableBuilder(
+    column: $table.itemOrderMode,
     builder: (column) => column,
   );
 
@@ -20795,6 +20867,7 @@ class $$CollectionsTableTableManager
                 Value<String?> remoteId = const Value.absent(),
                 Value<String?> syncOwnerUserId = const Value.absent(),
                 Value<bool> communityContentPending = const Value.absent(),
+                Value<String> itemOrderMode = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
                 Value<String?> coverUrlChina = const Value.absent(),
                 Value<String?> localCoverPath = const Value.absent(),
@@ -20823,6 +20896,7 @@ class $$CollectionsTableTableManager
                 remoteId: remoteId,
                 syncOwnerUserId: syncOwnerUserId,
                 communityContentPending: communityContentPending,
+                itemOrderMode: itemOrderMode,
                 coverUrl: coverUrl,
                 coverUrlChina: coverUrlChina,
                 localCoverPath: localCoverPath,
@@ -20853,6 +20927,7 @@ class $$CollectionsTableTableManager
                 Value<String?> remoteId = const Value.absent(),
                 Value<String?> syncOwnerUserId = const Value.absent(),
                 Value<bool> communityContentPending = const Value.absent(),
+                Value<String> itemOrderMode = const Value.absent(),
                 Value<String?> coverUrl = const Value.absent(),
                 Value<String?> coverUrlChina = const Value.absent(),
                 Value<String?> localCoverPath = const Value.absent(),
@@ -20881,6 +20956,7 @@ class $$CollectionsTableTableManager
                 remoteId: remoteId,
                 syncOwnerUserId: syncOwnerUserId,
                 communityContentPending: communityContentPending,
+                itemOrderMode: itemOrderMode,
                 coverUrl: coverUrl,
                 coverUrlChina: coverUrlChina,
                 localCoverPath: localCoverPath,

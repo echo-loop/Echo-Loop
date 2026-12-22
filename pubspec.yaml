@@ -216,6 +216,7 @@ flutter:
     - assets/icon/eye.svg
     - assets/icon/feedback.svg
     - assets/icon/help.svg
+    - assets/icon/grip-vertical.svg
     - assets/icon/group.svg
     - assets/icon/locale-1.svg
     - assets/icon/locale.svg

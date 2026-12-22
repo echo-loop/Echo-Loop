@@ -943,6 +943,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortByOriginalDateDesc => 'Latest Released';
 
   @override
+  String get sortManual => 'Manual Order';
+
+  @override
+  String get dragToReorder => 'Drag to reorder';
+
+  @override
+  String get manualOrderSaveFailed =>
+      'Couldn\'t save the new order. Please try again.';
+
+  @override
   String publishedOn(String date) {
     return 'Released $date';
   }

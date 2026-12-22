@@ -91,6 +91,9 @@ class AudioListTile extends ConsumerWidget {
   /// 多选模式下点击本项切换选中态（由外层注入）。
   final VoidCallback? onSelectToggle;
 
+  /// 手动排序模式下的拖动手柄，替代右侧菜单；非 null 时点击与长按操作停用。
+  final Widget? dragHandle;
+
   /// 合集内搜索的原始输入。非空时高亮标题，并展示描述片段（命中部分高亮）；
   /// 为空时与普通列表完全一致。
   final String searchQuery;
@@ -121,6 +124,7 @@ class AudioListTile extends ConsumerWidget {
     this.selected = false,
     this.onLongPress,
     this.onSelectToggle,
+    this.dragHandle,
     this.searchQuery = '',
     this.showMenu = true,
     this.showTranscriptBadge = true,
@@ -183,11 +187,17 @@ class AudioListTile extends ConsumerWidget {
         final Color? cardColor = selectionMode && selected
             ? selectionHighlightColor
             : (audioItem.isPinned ? pinnedHighlightColor : null);
-        final bool hasMenu = !selectionMode && showMenu;
+        final dragHandle = this.dragHandle;
+        final bool hasMenu = dragHandle == null && !selectionMode && showMenu;
+        final bool hasTrailing = hasMenu || dragHandle != null;
         final tapArea = InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: selectionMode ? onSelectToggle : () => _pushPlan(context),
-          onLongPress: onLongPress,
+          onTap: dragHandle != null
+              ? null
+              : selectionMode
+              ? onSelectToggle
+              : () => _pushPlan(context),
+          onLongPress: dragHandle != null ? null : onLongPress,
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -199,7 +209,7 @@ class AudioListTile extends ConsumerWidget {
                     padding: EdgeInsets.fromLTRB(
                       sideInset,
                       8,
-                      hasMenu ? 0 : sideInset,
+                      hasTrailing ? 0 : sideInset,
                       8,
                     ),
                     child: Row(
@@ -263,8 +273,8 @@ class AudioListTile extends ConsumerWidget {
                       ),
                     ),
                   )
-                // 菜单按钮占位：真实按钮叠放在 InkWell 之外（见下方 card）。
-                else if (hasMenu)
+                // 菜单按钮或拖动手柄占位：真实控件叠放在 InkWell 之外（见下方 card）。
+                else if (hasTrailing)
                   const SizedBox(width: _kTrailingButtonSize),
               ],
             ),
@@ -277,7 +287,7 @@ class AudioListTile extends ConsumerWidget {
         final card = Card(
           margin: EdgeInsets.zero,
           color: cardColor,
-          child: hasMenu
+          child: hasTrailing
               ? Stack(
                   children: [
                     tapArea,
@@ -285,13 +295,18 @@ class AudioListTile extends ConsumerWidget {
                       top: 0,
                       right: 0,
                       bottom: 0,
-                      child: _buildTrailing(
-                        context,
-                        ref,
-                        l10n,
-                        theme,
-                        isDownloading: downloadProgress != null,
-                      ),
+                      child: dragHandle != null
+                          ? SizedBox(
+                              width: _kTrailingButtonSize,
+                              child: dragHandle,
+                            )
+                          : _buildTrailing(
+                              context,
+                              ref,
+                              l10n,
+                              theme,
+                              isDownloading: downloadProgress != null,
+                            ),
                     ),
                   ],
                 )

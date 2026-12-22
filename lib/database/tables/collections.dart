@@ -40,6 +40,12 @@ class Collections extends Table {
   BoolColumn get communityContentPending =>
       boolean().withDefault(const Constant(false))();
 
+  /// 合集内文件的排序来源，取值见 `CollectionItemOrderMode`。
+  ///
+  /// 手动顺序本身保存在 `collection_audio_items.sort_order`。
+  TextColumn get itemOrderMode =>
+      text().withDefault(const Constant('automatic'))();
+
   /// 社区合集封面图 URL；用户自建合集目前为 null。
   TextColumn get coverUrl => text().nullable()();
 

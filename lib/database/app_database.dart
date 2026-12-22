@@ -119,7 +119,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 78;
+  static const currentSchemaVersion = 79;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1046,6 +1046,14 @@ class AppDatabase extends _$AppDatabase {
         // 正式版 v72 未建同步表，升级到 v77 也会跳过上面的 v72 迁移。
         if (from < 78) {
           await _ensureSyncTables(m);
+        }
+        // v78→v79：合集内文件支持手动排序。
+        if (from < 79) {
+          await _addColumnIfNotExists(
+            'collections',
+            'item_order_mode',
+            "TEXT NOT NULL DEFAULT 'automatic'",
+          );
         }
       },
     );

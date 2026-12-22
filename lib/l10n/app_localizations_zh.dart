@@ -905,6 +905,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortByOriginalDateDesc => '最新发布';
 
   @override
+  String get sortManual => '手动排序';
+
+  @override
+  String get dragToReorder => '拖动排序';
+
+  @override
+  String get manualOrderSaveFailed => '排序保存失败，请重试';
+
+  @override
   String publishedOn(String date) {
     return '发布于 $date';
   }

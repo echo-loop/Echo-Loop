@@ -13,6 +13,7 @@ import '../../../providers/sense_group_playback_speed_provider.dart'
 import '../../../providers/subtitle_text_prefs_provider.dart'
     show subtitleFontSizePercentKey, subtitleFontWeightPercentKey;
 import '../../../utils/playback_speed.dart';
+import '../../manual_order/collection_list_preferences.dart';
 import '../domain/user_preferences_document.dart';
 
 /// 将当前仍使用的用户偏好映射到同步文档；设备/开发状态不在此白名单中。
@@ -154,6 +155,7 @@ class LocalUserPreferencesStore {
     final lists = <String, Object?>{
       'audioSortType':
           _preferences.getString('audio_list_sort_type') ?? 'dateDesc',
+      ...CollectionListPreferences(_preferences).captureForSync(),
     };
 
     return UserPreferencesDocument({
@@ -285,11 +287,13 @@ class LocalUserPreferencesStore {
       groups['reminders'],
       fallback: const ReminderSettings().toJson(),
     );
+    final lists = _group(groups, 'lists');
     await _writeString(
       'audio_list_sort_type',
-      _group(groups, 'lists')['audioSortType'],
+      lists['audioSortType'],
       'dateDesc',
     );
+    await CollectionListPreferences(_preferences).applyFromSync(lists);
   }
 
   static const _learningFieldNames = <String, String>{

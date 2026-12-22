@@ -378,6 +378,9 @@
   "sortDefault": "默认",
   "sortByOriginalDateAsc": "最早发布",
   "sortByOriginalDateDesc": "最新发布",
+  "sortManual": "手动排序",
+  "dragToReorder": "拖动排序",
+  "manualOrderSaveFailed": "排序保存失败，请重试",
   "publishedOn": "发布于 {date}",
   "@publishedOn": {
     "placeholders": {

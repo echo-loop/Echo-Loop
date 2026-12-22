@@ -1,14 +1,16 @@
 // 资源库页面
 //
-// 展示合集列表；有搜索关键词时，IndexedStack 切换到全局搜索结果。
+// 展示合集列表，支持手动排序；有搜索关键词时，IndexedStack 切换到全局搜索结果。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/community_collections/widgets/discover_entry_banner.dart';
 import '../features/user_sync/widgets/user_sync_entry.dart';
+import '../models/collection.dart';
 import '../providers/new_user_guide_provider.dart';
 import '../providers/collection_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/common/reorder_app_bar.dart';
 import '../widgets/common/search_app_bar.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../widgets/guide_flow.dart';
@@ -31,6 +33,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   /// 搜索输入的原始内容；过滤时再去除首尾空格。
   String _searchQuery = '';
+
+  /// 手动排序模式开关：列表项右侧变为拖动手柄，AppBar 只保留「完成」。
+  bool _isReordering = false;
 
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
@@ -59,19 +64,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       flows: [
         GuideFlow(
           flowId: GuideFlowIds.libraryCreateCollection,
-          // 搜索态下创建按钮不在 AppBar 上，引导目标不可见，不启动。
-          shouldRun: !collectionState.isLoadingWithoutContent && !_isSearching,
+          // 搜索态与排序态下创建按钮不在 AppBar 上，引导目标不可见，不启动。
+          shouldRun:
+              !collectionState.isLoadingWithoutContent &&
+              !_isSearching &&
+              !_isReordering,
           steps: [stepCreateCollection],
         ),
       ],
       child: PopScope(
-        // 搜索态下系统返回先退出搜索，而非离开资源库。
-        canPop: !_isSearching,
+        // 搜索态、排序态下系统返回先退出当前模式，而非离开资源库。
+        canPop: !_isSearching && !_isReordering,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && _isSearching) _exitSearch();
+          if (didPop) return;
+          if (_isReordering) {
+            _exitReorder();
+          } else if (_isSearching) {
+            _exitSearch();
+          }
         },
         child: Scaffold(
-          appBar: _isSearching
+          appBar: _isReordering
+              ? ReorderAppBar(onDone: _exitReorder)
+              : _isSearching
               ? SearchAppBar(
                   controller: _searchController,
                   focusNode: _searchFocusNode,
@@ -90,7 +105,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           body: IndexedStack(
             index: _showsSearchResults ? 1 : 0,
             children: [
-              const _CollectionListBody(),
+              _CollectionListBody(isReordering: _isReordering),
               if (_showsSearchResults)
                 LibrarySearchResults(query: _searchQuery),
             ],
@@ -98,6 +113,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
     );
+  }
+
+  /// 进入手动排序；不足两个合集时没有可调整的顺序，只切换排序方式。
+  void _enterReorder() {
+    if (ref.read(collectionListProvider).libraryCollections.length < 2) return;
+    setState(() => _isReordering = true);
+  }
+
+  void _exitReorder() {
+    setState(() => _isReordering = false);
   }
 
   /// 进入搜索模式。
@@ -132,7 +157,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         onPressed: _enterSearch,
       ),
       // 合集排序
-      const CollectionSortButton(),
+      CollectionSortButton(onManualSortSelected: _enterReorder),
       // 「发现社区合集」入口已改为列表顶部的 DiscoverEntryBanner，更醒目；
       // AppBar 这里不再放 compass icon，避免重复。
       // 创建合集
@@ -150,7 +175,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
 /// 合集列表视图体（不含 Scaffold/AppBar）
 class _CollectionListBody extends ConsumerWidget {
-  const _CollectionListBody();
+  const _CollectionListBody({required this.isReordering});
+
+  static const _scrollStorageKey = PageStorageKey<String>(
+    'library_collection_list',
+  );
+
+  final bool isReordering;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -159,17 +190,31 @@ class _CollectionListBody extends ConsumerWidget {
     return Column(
       children: [
         const DiscoverEntryBanner(),
-        Expanded(child: _buildInner(collectionState)),
+        Expanded(
+          child: _buildInner(
+            collectionState,
+            onReordered: isReordering
+                ? ref.read(collectionListProvider.notifier).reorderCollections
+                : null,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildInner(CollectionState state) {
+  Widget _buildInner(
+    CollectionState state, {
+    required ValueChanged<List<Collection>>? onReordered,
+  }) {
     if (state.isLoadingWithoutContent) {
       return const Center(child: CircularProgressIndicator());
     }
     final collections = state.libraryCollections;
     if (collections.isEmpty) return const CollectionEmptyState();
-    return CollectionListView(collections: collections);
+    return CollectionListView(
+      collections: collections,
+      scrollStorageKey: _scrollStorageKey,
+      onReordered: onReordered,
+    );
   }
 }

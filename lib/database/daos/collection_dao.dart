@@ -156,7 +156,7 @@ class CollectionDao extends DatabaseAccessor<AppDatabase>
   /// 批量添加音频到合集。
   ///
   /// 只读取一次当前最大排序序号，再按传入顺序追加，避免大批量 Podcast episode
-  /// 导入时逐条查询和逐条通知数据库。
+  /// 导入时逐条查询和逐条通知数据库。已在合集中的素材保持原位置。
   Future<void> addAudios(String collectionId, List<String> audioItemIds) async {
     if (audioItemIds.isEmpty) return;
 
@@ -178,8 +178,31 @@ class CollectionDao extends DatabaseAccessor<AppDatabase>
       b.insertAll(
         collectionAudioItems,
         entries,
-        mode: InsertMode.insertOrReplace,
+        mode: InsertMode.insertOrIgnore,
       );
+    });
+  }
+
+  /// 在同一事务中保存合集内文件的完整顺序与排序来源。
+  Future<void> saveItemOrder(
+    String collectionId, {
+    required String itemOrderMode,
+    required List<String> orderedItemIds,
+  }) {
+    return transaction(() async {
+      await (update(collections)..where((t) => t.id.equals(collectionId)))
+          .write(CollectionsCompanion(itemOrderMode: Value(itemOrderMode)));
+      await batch((b) {
+        for (final (index, itemId) in orderedItemIds.indexed) {
+          b.update(
+            collectionAudioItems,
+            CollectionAudioItemsCompanion(sortOrder: Value(index)),
+            where: (t) =>
+                t.collectionId.equals(collectionId) &
+                t.audioItemId.equals(itemId),
+          );
+        }
+      });
     });
   }
 

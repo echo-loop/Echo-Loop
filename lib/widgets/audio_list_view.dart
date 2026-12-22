@@ -14,6 +14,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'audio_list_tile.dart';
 import 'common/app_popup_menu.dart';
+import 'common/reorderable_group_list.dart';
 import 'common/svg_action_icon.dart';
 import 'dialogs/confirm_dialog.dart';
 import 'edit_collection_membership_sheet.dart';
@@ -128,6 +129,9 @@ class AudioListView extends ConsumerStatefulWidget {
   /// 外部持有的滚动控制器。合集详情页用它在进入/退出搜索时保存并恢复滚动位置。
   final ScrollController? scrollController;
 
+  /// 手动排序回调，参数为完整的新顺序；非 null 时进入拖拽排序模式。
+  final ValueChanged<List<AudioItem>>? onReordered;
+
   const AudioListView({
     super.key,
     required this.items,
@@ -145,6 +149,7 @@ class AudioListView extends ConsumerStatefulWidget {
     this.onToggleSelection,
     this.searchQuery = '',
     this.scrollController,
+    this.onReordered,
   });
 
   @override
@@ -152,6 +157,14 @@ class AudioListView extends ConsumerStatefulWidget {
 }
 
 class _AudioListViewState extends ConsumerState<AudioListView> {
+  static const _listPadding = EdgeInsets.all(8);
+
+  /// 与 [AudioListTile] 默认外边距一致，进入排序模式时条目不跳动。
+  static const _reorderItemMargin = EdgeInsets.symmetric(
+    vertical: 4,
+    horizontal: 8,
+  );
+
   // Guide step keys 在 state 层持有，避免 rebuild 时重建导致 showcaseview
   // 拿到过期的 key。
   final _keyAudioMenu = GlobalKey();
@@ -185,6 +198,26 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
       );
     }
 
+    if (widget.onReordered case final onReordered?) {
+      return ReorderableGroupList<AudioItem>(
+        controller: widget.scrollController,
+        padding: _listPadding,
+        itemMargin: _reorderItemMargin,
+        groups: [
+          sortedItems.where((item) => item.isPinned).toList(),
+          sortedItems.where((item) => !item.isPinned).toList(),
+        ],
+        idOf: (item) => item.id,
+        itemBuilder: (context, item, dragHandle) => AudioListTile(
+          audioItem: item,
+          collectionId: widget.collectionId,
+          outerPadding: _reorderItemMargin,
+          dragHandle: dragHandle,
+        ),
+        onReordered: onReordered,
+      );
+    }
+
     final showMenuGuide = widget.guideEnabled && widget.guideFirstAudioMenu;
 
     final stepAudioMenu =
@@ -198,7 +231,7 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
     final headerCount = header == null ? 0 : 1;
     final listView = ListView.builder(
       controller: widget.scrollController,
-      padding: header == null ? const EdgeInsets.all(8) : EdgeInsets.zero,
+      padding: header == null ? _listPadding : EdgeInsets.zero,
       physics: widget.scrollPhysics,
       itemCount: sortedItems.length + headerCount,
       itemBuilder: (context, index) {
@@ -426,11 +459,15 @@ class AudioSortButton extends ConsumerWidget {
   /// 受控模式的选中回调。
   final ValueChanged<AudioSortType>? onChanged;
 
+  /// [AudioSortType.custom] 的菜单文案；默认显示「默认」（社区编排顺序）。
+  final String? customLabel;
+
   const AudioSortButton({
     super.key,
     this.allowedTypes,
     this.current,
     this.onChanged,
+    this.customLabel,
   });
 
   bool get _isControlled =>
@@ -442,7 +479,7 @@ class AudioSortButton extends ConsumerWidget {
   String _labelFor(AudioSortType t, AppLocalizations l10n) {
     switch (t) {
       case AudioSortType.custom:
-        return l10n.sortDefault;
+        return customLabel ?? l10n.sortDefault;
       case AudioSortType.nameAsc:
         return l10n.sortByNameAsc;
       case AudioSortType.nameDesc:

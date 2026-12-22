@@ -427,6 +427,9 @@
   "sortDefault": "Default",
   "sortByOriginalDateAsc": "Oldest Released",
   "sortByOriginalDateDesc": "Latest Released",
+  "sortManual": "Manual Order",
+  "dragToReorder": "Drag to reorder",
+  "manualOrderSaveFailed": "Couldn't save the new order. Please try again.",
   "publishedOn": "Released {date}",
   "@publishedOn": {
     "placeholders": {

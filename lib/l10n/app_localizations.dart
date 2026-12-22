@@ -1772,6 +1772,24 @@ abstract class AppLocalizations {
   /// **'Latest Released'**
   String get sortByOriginalDateDesc;
 
+  /// No description provided for @sortManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual Order'**
+  String get sortManual;
+
+  /// No description provided for @dragToReorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder'**
+  String get dragToReorder;
+
+  /// No description provided for @manualOrderSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the new order. Please try again.'**
+  String get manualOrderSaveFailed;
+
   /// No description provided for @publishedOn.
   ///
   /// In en, this message translates to:

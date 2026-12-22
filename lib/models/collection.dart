@@ -32,6 +32,22 @@ enum CollectionSource {
   };
 }
 
+/// 合集内文件的排序来源。只有自建合集支持手动排序，其它来源恒为 [automatic]。
+enum CollectionItemOrderMode {
+  /// 使用全局排序方式，从未手动排过序
+  automatic,
+
+  /// 正在使用手动顺序
+  manual,
+
+  /// 有手动顺序，但当前改用全局排序方式；再次选择手动排序时恢复
+  manualInactive;
+
+  /// 未知值回退到 [automatic]，此时仍可正常展示列表。
+  static CollectionItemOrderMode fromString(String raw) =>
+      values.asNameMap()[raw] ?? automatic;
+}
+
 /// 用完整的目录身份区分不同服务商或账号下的同名目录。
 typedef CloudFolder = ({String provider, String accountId, String path});
 
@@ -91,6 +107,10 @@ class Collection {
   /// 只读映射：由同步层写入数据库，本模型的 `copyWith` 或 `_upsertCollection` 不回写该字段。
   final bool communityContentPending;
 
+  /// 合集内文件的排序来源。
+  /// 只读映射：由 `CollectionDao.saveItemOrder` 写入，`_upsertCollection` 不回写该字段。
+  final CollectionItemOrderMode itemOrderMode;
+
   /// 本地合集自定义封面（相对应用数据目录）；未设置时为 null，显示首字母占位。
   final String? localCoverPath;
 
@@ -128,6 +148,7 @@ class Collection {
     this.publishedAt,
     this.deprecatedAt,
     this.communityContentPending = false,
+    this.itemOrderMode = CollectionItemOrderMode.automatic,
     this.localCoverPath,
     this.podcastInputUrl,
     this.cloudFolder,
@@ -232,6 +253,7 @@ class Collection {
     DateTime? publishedAt,
     DateTime? deprecatedAt,
     bool? communityContentPending,
+    CollectionItemOrderMode? itemOrderMode,
     String? localCoverPath,
     bool clearLocalCoverPath = false,
     String? podcastInputUrl,
@@ -258,6 +280,7 @@ class Collection {
       deprecatedAt: deprecatedAt ?? this.deprecatedAt,
       communityContentPending:
           communityContentPending ?? this.communityContentPending,
+      itemOrderMode: itemOrderMode ?? this.itemOrderMode,
       localCoverPath: clearLocalCoverPath
           ? null
           : localCoverPath ?? this.localCoverPath,

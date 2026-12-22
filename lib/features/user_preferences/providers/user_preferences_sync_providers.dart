@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/auth/providers/auth_providers.dart';
 import '../../../providers/audio_list_settings_provider.dart';
 import '../../../providers/bookmark_review_settings_provider.dart';
+import '../../../providers/collection_provider.dart';
 import '../../../providers/blind_listen_prefs_provider.dart';
 import '../../../providers/difficult_practice_prefs_provider.dart';
 import '../../../providers/dictionary/dictionary_settings_provider.dart';
@@ -80,6 +81,7 @@ final userPreferencesSyncServiceProvider = Provider<UserPreferencesSyncService>(
             () =>
                 ref.read(audioListSettingsProvider.notifier).reloadFromPrefs(),
           ),
+          ref.read(collectionListProvider.notifier).reloadListPreferences(),
           // 字号与粗细的 Provider 从 SharedPreferences 重建，失效即可读到云端回写的值。
           Future<void>.sync(() => ref.invalidate(subtitleTextPrefsProvider)),
           Future<void>.sync(

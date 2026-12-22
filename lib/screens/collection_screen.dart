@@ -35,6 +35,7 @@ import '../theme/list_item_text_styles.dart';
 import '../utils/time_format.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/common/app_popup_menu.dart';
+import '../widgets/common/reorderable_group_list.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../widgets/dialogs/confirm_dialog.dart';
 import '../widgets/dialogs/text_input_dialog.dart';
@@ -43,7 +44,10 @@ import '../widgets/search_highlight_text.dart';
 
 /// 合集排序按钮（公开供 LibraryScreen 使用）
 class CollectionSortButton extends ConsumerWidget {
-  const CollectionSortButton({super.key});
+  const CollectionSortButton({super.key, this.onManualSortSelected});
+
+  /// 选择「手动排序」后回调，由页面进入拖拽模式。已是手动排序时再次选择同样触发。
+  final VoidCallback? onManualSortSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,6 +56,7 @@ class CollectionSortButton extends ConsumerWidget {
       icon: const SvgActionIcon(assetName: 'assets/icon/sort.svg'),
       onSelected: (type) {
         ref.read(collectionListProvider.notifier).setSortType(type);
+        if (type == CollectionSortType.manual) onManualSortSelected?.call();
       },
       itemBuilder: (context) {
         final current = ref.read(collectionListProvider).sortType;
@@ -78,6 +83,12 @@ class CollectionSortButton extends ConsumerWidget {
             context,
             l10n.sortByDateDesc,
             CollectionSortType.dateDesc,
+            current,
+          ),
+          _sortMenuItem(
+            context,
+            l10n.sortManual,
+            CollectionSortType.manual,
             current,
           ),
         ];
@@ -155,6 +166,12 @@ class CollectionListView extends ConsumerStatefulWidget {
   /// 与 [shrinkWrap] 配合使用，嵌入时传入 [NeverScrollableScrollPhysics] 交由外层滚动。
   final ScrollPhysics? physics;
 
+  /// 普通列表与排序列表共用的滚动位置存储键，切换模式时保持位置。
+  final PageStorageKey<String>? scrollStorageKey;
+
+  /// 手动排序回调，参数为完整的新顺序；非 null 时进入拖拽排序模式。
+  final ValueChanged<List<Collection>>? onReordered;
+
   const CollectionListView({
     super.key,
     required this.collections,
@@ -163,6 +180,8 @@ class CollectionListView extends ConsumerStatefulWidget {
     this.searchQuery = '',
     this.shrinkWrap = false,
     this.physics,
+    this.scrollStorageKey,
+    this.onReordered,
   });
 
   @override
@@ -171,6 +190,7 @@ class CollectionListView extends ConsumerStatefulWidget {
 
 class _CollectionListViewState extends ConsumerState<CollectionListView> {
   static const _resourceTimeLogTag = '合集资源时间';
+  static const _listPadding = EdgeInsets.symmetric(vertical: 8);
 
   final Map<String, String> _lastLoggedDiagnostics = {};
   late final ProviderSubscription<CollectionState> _collectionSubscription;
@@ -266,27 +286,57 @@ class _CollectionListViewState extends ConsumerState<CollectionListView> {
       for (final item in ref.watch(audioLibraryProvider).audioItems)
         item.id: item,
     };
+    Widget buildTile(
+      Collection collection, {
+      GuideStep? itemStep,
+      GuideStep? menuStep,
+      Widget? dragHandle,
+    }) {
+      return _CollectionListTile(
+        key: ValueKey(collection.id),
+        collection: collection,
+        audioCount: collectionState.getAudioCount(collection.id),
+        resourceTime: latestCollectionResourceTime(
+          resourceIds: collectionState.getAudioIds(collection.id),
+          audioItemsById: audioItemsById,
+        ),
+        itemStep: itemStep,
+        menuStep: menuStep,
+        searchQuery: widget.searchQuery,
+        dragHandle: dragHandle,
+      );
+    }
+
+    if (widget.onReordered case final onReordered?) {
+      return ReorderableGroupList<Collection>(
+        key: widget.scrollStorageKey,
+        padding: _listPadding,
+        itemMargin: _CollectionListTile.cardMargin,
+        groups: [
+          widget.collections.where((c) => c.isPinned).toList(),
+          widget.collections.where((c) => !c.isPinned).toList(),
+        ],
+        idOf: (collection) => collection.id,
+        itemBuilder: (context, collection, dragHandle) =>
+            buildTile(collection, dragHandle: dragHandle),
+        onReordered: onReordered,
+      );
+    }
     return ListView.builder(
+      key: widget.scrollStorageKey,
       // 横向 padding 为 0：卡片自己有 horizontal 12 的 margin，避免 8+12=20
       // 的双重内缩导致和顶部 DiscoverEntryBanner（horizontal 12）错位
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: _listPadding,
       shrinkWrap: widget.shrinkWrap,
       physics: widget.physics,
       itemCount: widget.collections.length,
       itemBuilder: (context, index) {
         final isFirst = index == 0;
         final collection = widget.collections[index];
-        return _CollectionListTile(
-          key: ValueKey(collection.id),
-          collection: collection,
-          audioCount: collectionState.getAudioCount(collection.id),
-          resourceTime: latestCollectionResourceTime(
-            resourceIds: collectionState.getAudioIds(collection.id),
-            audioItemsById: audioItemsById,
-          ),
+        return buildTile(
+          collection,
           itemStep: isFirst ? widget.firstItemStep : null,
           menuStep: isFirst ? widget.firstMenuStep : null,
-          searchQuery: widget.searchQuery,
         );
       },
     );
@@ -563,6 +613,9 @@ class _CollectionListTile extends ConsumerWidget {
   final GuideStep? menuStep;
   final String searchQuery;
 
+  /// 手动排序模式下的拖动手柄，替代右侧菜单；非 null 时点击不打开合集。
+  final Widget? dragHandle;
+
   const _CollectionListTile({
     super.key,
     required this.collection,
@@ -571,10 +624,12 @@ class _CollectionListTile extends ConsumerWidget {
     this.itemStep,
     this.menuStep,
     this.searchQuery = '',
+    this.dragHandle,
   });
 
   static const Key _kListMenuHitAreaKey = Key('collection_list_menu_hit_area');
   static const double _kTrailingMenuWidth = 60;
+  static const cardMargin = EdgeInsets.symmetric(horizontal: 12, vertical: 3);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -599,11 +654,11 @@ class _CollectionListTile extends ConsumerWidget {
         : '${l10n.audioCount(audioCount)} · ${l10n.updatedOn(formatTimeAgo(context, resourceDate))}';
     final card = Card(
       // margin 与 Discover 卡片保持一致
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      margin: cardMargin,
       color: collection.isPinned ? pinnedHighlightColor : null,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => _openCollection(context),
+        onTap: dragHandle == null ? () => _openCollection(context) : null,
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -673,78 +728,85 @@ class _CollectionListTile extends ConsumerWidget {
                   ),
                 ),
               ),
-              _wrapWithGuideTarget(
-                menuStep,
-                SizedBox(
-                  width: _kTrailingMenuWidth,
-                  child: PopupMenuButton<String>(
-                    key: _kListMenuHitAreaKey,
-                    padding: EdgeInsets.zero,
-                    child: Center(
-                      child: Icon(
-                        Icons.more_horiz,
-                        size: 18,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.5,
+              if (dragHandle != null)
+                SizedBox(width: _kTrailingMenuWidth, child: dragHandle)
+              else
+                _wrapWithGuideTarget(
+                  menuStep,
+                  SizedBox(
+                    width: _kTrailingMenuWidth,
+                    child: PopupMenuButton<String>(
+                      key: _kListMenuHitAreaKey,
+                      padding: EdgeInsets.zero,
+                      child: Center(
+                        child: Icon(
+                          Icons.more_horiz,
+                          size: 18,
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.5,
+                          ),
                         ),
                       ),
+                      itemBuilder: (context) => collection.isSubscription
+                          ? _buildPodcastMenuItems(
+                              context,
+                              collection,
+                              l10n,
+                              theme,
+                            )
+                          : collection.isCommunity
+                          ? _buildCommunityMenuItems(
+                              context,
+                              collection,
+                              l10n,
+                              theme,
+                            )
+                          : _buildLocalMenuItems(
+                              context,
+                              collection,
+                              l10n,
+                              theme,
+                            ),
+                      onSelected: (value) {
+                        if (value == 'togglePin') {
+                          ref
+                              .read(collectionListProvider.notifier)
+                              .togglePin(collection.id);
+                        } else if (value == 'rename') {
+                          _showRenameCollectionDialog(context, ref, collection);
+                        } else if (value == 'edit') {
+                          showLocalCollectionDialog(
+                            context,
+                            collection: collection,
+                          );
+                        } else if (value == 'delete') {
+                          _showDeleteConfirmDialog(context, ref, collection);
+                        } else if (value == 'removeCommunity') {
+                          _showRemoveCommunityConfirmDialog(
+                            context,
+                            ref,
+                            collection,
+                          );
+                        } else if (value == 'podcastDetails') {
+                          showPodcastFeedInfoSheet(
+                            context,
+                            collection,
+                            refreshStatusText: podcastRefreshStatusText(
+                              l10n,
+                              collection,
+                            ),
+                          );
+                        } else if (value == 'podcastUnsubscribe') {
+                          _showPodcastUnsubscribeDialog(
+                            context,
+                            ref,
+                            collection,
+                          );
+                        }
+                      },
                     ),
-                    itemBuilder: (context) => collection.isSubscription
-                        ? _buildPodcastMenuItems(
-                            context,
-                            collection,
-                            l10n,
-                            theme,
-                          )
-                        : collection.isCommunity
-                        ? _buildCommunityMenuItems(
-                            context,
-                            collection,
-                            l10n,
-                            theme,
-                          )
-                        : _buildLocalMenuItems(
-                            context,
-                            collection,
-                            l10n,
-                            theme,
-                          ),
-                    onSelected: (value) {
-                      if (value == 'togglePin') {
-                        ref
-                            .read(collectionListProvider.notifier)
-                            .togglePin(collection.id);
-                      } else if (value == 'rename') {
-                        _showRenameCollectionDialog(context, ref, collection);
-                      } else if (value == 'edit') {
-                        showLocalCollectionDialog(
-                          context,
-                          collection: collection,
-                        );
-                      } else if (value == 'delete') {
-                        _showDeleteConfirmDialog(context, ref, collection);
-                      } else if (value == 'removeCommunity') {
-                        _showRemoveCommunityConfirmDialog(
-                          context,
-                          ref,
-                          collection,
-                        );
-                      } else if (value == 'podcastDetails') {
-                        showPodcastFeedInfoSheet(
-                          context,
-                          collection,
-                          refreshStatusText: podcastRefreshStatusText(
-                            l10n,
-                            collection,
-                          ),
-                        );
-                      } else if (value == 'podcastUnsubscribe') {
-                        _showPodcastUnsubscribeDialog(context, ref, collection);
-                      }
-                    },
                   ),
                 ),
-              ),
             ],
           ),
         ),

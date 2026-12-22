@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../widgets/common/collection_content_empty_state.dart';
+import '../widgets/common/reorder_app_bar.dart';
 import '../widgets/common/search_app_bar.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../models/audio_item.dart';
@@ -21,6 +22,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../theme/list_item_text_styles.dart';
 import '../providers/audio_list_settings_provider.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/audio_list_view.dart';
 import '../widgets/guide_flow.dart';
 import '../widgets/import_audio_sheet.dart';
@@ -66,6 +68,9 @@ class _CollectionDetailScreenState
   /// 多选模式下已选中的音频 id 集合。
   final Set<String> _selectedIds = {};
 
+  /// 手动排序模式开关（仅用户自建合集启用）。
+  bool _isReordering = false;
+
   /// 社区合集的排序状态，页面内独立持有（不走全局 audioListSettingsProvider，
   /// 避免污染资源库 / 用户自建合集的排序偏好）。首次打开默认「社区编排顺序」。
   AudioSortType _communitySort = AudioSortType.custom;
@@ -77,6 +82,16 @@ class _CollectionDetailScreenState
     AudioSortType.nameDesc,
     AudioSortType.originalDateAsc,
     AudioSortType.originalDateDesc,
+  ];
+
+  /// 自建合集排序菜单的可选项；社区合集保留发布者编排，播客与网盘随来源更新，
+  /// 都不开放手动排序。
+  static const _localAllowedSorts = [
+    AudioSortType.nameAsc,
+    AudioSortType.nameDesc,
+    AudioSortType.dateAsc,
+    AudioSortType.dateDesc,
+    AudioSortType.custom,
   ];
 
   /// 搜索入口按钮的 Key，供测试定位（图标为 SVG，不能用 byIcon 查找）。
@@ -92,7 +107,7 @@ class _CollectionDetailScreenState
   final _searchFocusNode = FocusNode();
 
   /// 列表滚动控制器。隐藏合集介绍会改变列表高度，退出搜索时需要据此恢复位置。
-  final _listScrollController = ScrollController();
+  ScrollController _listScrollController = ScrollController();
 
   /// 进入搜索前的滚动偏移，退出搜索时恢复；未进入过搜索时为 null。
   double? _scrollOffsetBeforeSearch;
@@ -162,22 +177,27 @@ class _CollectionDetailScreenState
       flows: [
         GuideFlow(
           flowId: GuideFlowIds.collectionDetailUpload,
-          shouldRun: !collection.isCommunity && !collection.isSubscription,
+          shouldRun:
+              !collection.isCommunity &&
+              !collection.isSubscription &&
+              !_isReordering,
           steps: [stepUpload],
         ),
         GuideFlow(
           flowId: GuideFlowIds.collectionDetailAudioList,
-          shouldRun: hasAudioItems,
+          shouldRun: hasAudioItems && !_isReordering,
           steps: [stepAudioMenu],
         ),
       ],
       child: PopScope(
-        // 多选态、搜索态下系统返回优先退出当前模式，而非退出页面。
-        canPop: !_selectionMode && !_isSearching,
+        // 多选态、排序态、搜索态下系统返回优先退出当前模式，而非退出页面。
+        canPop: !_selectionMode && !_isSearching && !_isReordering,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           if (_selectionMode) {
             _exitSelection();
+          } else if (_isReordering) {
+            _exitReorder();
           } else if (_isSearching) {
             _exitSearch();
           }
@@ -185,6 +205,8 @@ class _CollectionDetailScreenState
         child: Scaffold(
           appBar: _selectionMode
               ? _buildSelectionAppBar(context, l10n, currentIds)
+              : _isReordering
+              ? ReorderAppBar(onDone: _exitReorder)
               : _isSearching
               ? SearchAppBar(
                   controller: _searchController,
@@ -205,12 +227,23 @@ class _CollectionDetailScreenState
                       onPressed: _enterSearch,
                     ),
                     // 社区合集：独立 sort state + 5 项菜单（默认 / 名称×2 / 原始发布×2）
-                    // 用户合集：保持现状 —— 4 项默认菜单 + 全局 provider
+                    // 用户合集：4 项全局排序 + 仅对本合集生效的手动排序
+                    // 播客 / 网盘合集：4 项默认菜单 + 全局 provider
                     if (collection.isCommunity)
                       AudioSortButton(
                         allowedTypes: _communityAllowedSorts,
                         current: _communitySort,
                         onChanged: (t) => setState(() => _communitySort = t),
+                      )
+                    else if (collection.isLocal)
+                      AudioSortButton(
+                        allowedTypes: _localAllowedSorts,
+                        current: _localSortType(
+                          collection,
+                          ref.watch(audioListSettingsProvider).sortType,
+                        ),
+                        customLabel: l10n.sortManual,
+                        onChanged: (type) => _changeLocalSort(type, audioItems),
                       )
                     else
                       const AudioSortButton(),
@@ -331,7 +364,12 @@ class _CollectionDetailScreenState
       guideFirstAudioMenu: hasAudioItems,
       menuGuideStep: menuGuideStep,
       header: header,
-      overrideSortType: collection.isCommunity ? _communitySort : null,
+      overrideSortType: collection.isCommunity
+          ? _communitySort
+          : collection.itemOrderMode == CollectionItemOrderMode.manual
+          ? AudioSortType.custom
+          : null,
+      onReordered: _isReordering ? _saveManualOrder : null,
       scrollPhysics: scrollPhysics,
       scrollController: _listScrollController,
       searchQuery: _searchQuery,
@@ -377,6 +415,79 @@ class _CollectionDetailScreenState
     return Center(
       child: Text(l10n.collectionSearchEmpty, textAlign: TextAlign.center),
     );
+  }
+
+  /// 自建合集当前生效的排序方式：手动排序只属于本合集，其余跟随全局设置。
+  AudioSortType _localSortType(Collection collection, AudioSortType global) =>
+      collection.itemOrderMode == CollectionItemOrderMode.manual
+      ? AudioSortType.custom
+      : global;
+
+  /// 切换自建合集的排序方式。选择手动排序时进入拖拽模式，已是手动排序时可再次进入。
+  Future<void> _changeLocalSort(
+    AudioSortType type,
+    List<AudioItem> audioItems,
+  ) async {
+    final collections = ref.read(collectionListProvider.notifier);
+    if (type != AudioSortType.custom) {
+      unawaited(ref.read(audioListSettingsProvider.notifier).setSortType(type));
+      await _runOrderChange(
+        () => collections.deactivateManualItemOrder(widget.collectionId),
+      );
+      return;
+    }
+    final displayed = sortAudioItems(
+      audioItems,
+      ref.read(audioListSettingsProvider).sortType,
+    );
+    // 不足两个文件时没有可调整的顺序，只切换排序方式。
+    if (displayed.length > 1) {
+      _replaceListScrollController();
+      setState(() => _isReordering = true);
+    }
+    await _runOrderChange(
+      () => collections.activateManualItemOrder(
+        widget.collectionId,
+        displayed.map((item) => item.id).toList(),
+      ),
+    );
+  }
+
+  void _exitReorder() {
+    _replaceListScrollController();
+    setState(() => _isReordering = false);
+  }
+
+  Future<void> _saveManualOrder(List<AudioItem> reordered) => _runOrderChange(
+    () => ref
+        .read(collectionListProvider.notifier)
+        .reorderItems(
+          widget.collectionId,
+          reordered.map((item) => item.id).toList(),
+        ),
+  );
+
+  /// 执行顺序写入；失败时列表已恢复为数据库中的顺序，这里只提示用户。
+  Future<void> _runOrderChange(Future<void> Function() change) async {
+    try {
+      await change();
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: AppLocalizations.of(context)!.manualOrderSaveFailed,
+      );
+    }
+  }
+
+  /// 普通列表与排序列表是两个滚动视图；换用以当前偏移为起点的控制器，切换时画面不跳动。
+  void _replaceListScrollController() {
+    final previous = _listScrollController;
+    _listScrollController = ScrollController(
+      initialScrollOffset: previous.hasClients ? previous.offset : 0,
+    );
+    // 旧列表要到本帧结束才卸载，之后再释放控制器。
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
   }
 
   /// 进入搜索模式。搜索前先记录滚动位置，并回到列表顶部。
