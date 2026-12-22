@@ -92,9 +92,9 @@ dependencies:
   permission_handler: ^12.0.1
   uuid: ^4.5.3
   flutter_secure_storage: ^10.0.0
-  firebase_messaging: ^15.2.10
-  firebase_core: ^3.9.0
-  firebase_analytics: ^11.6.0
+  firebase_messaging: ^16.7.1
+  firebase_core: ^4.15.1
+  firebase_analytics: ^12.6.1
   posthog_flutter: ^6.6.0
   archive: ^4.0.4
   share_plus: ^10.1.4
@@ -137,6 +137,7 @@ dependencies:
   toastification: ^3.2.2
   unorm_dart: ^0.3.3
   flutter_onnxruntime: ^1.10.0
+  google_api_availability: ^5.2.0
 
 dev_dependencies:
   flutter_test:

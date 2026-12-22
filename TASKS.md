@@ -27,6 +27,10 @@
 - [x] 升级 posthog_flutter 至 6.6.0：iOS 原生初始化改读 `com.posthog.posthog.PROJECT_TOKEN` 并使用 `PostHogConfig(projectToken:)`，Android 移除对 posthog-android 3.x 的强制版本，SPM 解析 posthog-ios 4.6.1；同时移除未启用的友盟 SDK（`umeng_common_sdk`、`UmengChannel`）及其 Podfile.lock 条目。**完成时间**：2026-12-21 20:54
   - 本地验证：`flutter test test/analytics` 通过；`flutter analyze lib/analytics test/analytics` 无新增问题；`flutter build macos|ios|apk --debug --flavor dev` 通过（iOS 首次构建在 Flutter 生成的 SPM 清单仍为 15.0 时报 Target Integrity 错误，重跑一次即可）。
 
+- [ ] 推送待真机验收：iPhone 与 Android 收到真实通知并可点击跳转；无 GMS 真机的提醒设置不展示推送开关。
+
+- [x] 推送实现检查与修复：Firebase 升级至 messaging 16.7，修复 iOS 使用 UIScene 时未注册 APNs、开启推送必然失败的问题；取令牌和订阅前等待 APNs 令牌到达，超时记为失败并可重试；GMS 不可用时保留待退订记录，不再误当作同步成功；前台推送提示改用 toast；补充分组同步成功日志。iOS、Android、macOS 开发版构建通过，相关测试 1453 项通过（另 4 项跳过），iPhone 真机验证首次开启与再次启动时的分组订阅和退订，三星真机验证分组订阅及冷启动、后台点击跳转，OPPO 无 GMS 真机确认不注册 FCM。**完成时间**：2026-12-22 15:07
+
 - [x] 同步身份异常改为暂停并保留本机数据，不再自动重置；手动重置前提示将丢弃的待上传修改数量，同步状态文案改为「同步已暂停」，契约与实施计划同步更新。**完成时间**：2026-12-21 20:53
 
 - [x] 首次同步选择仅由登录、主动开启和手动操作触发，避免离开设置页后补弹，补充弹窗来源日志与回归测试。**完成时间**：2026-12-21 13:04
@@ -34,6 +38,8 @@
 - [x] 移除网络变化触发的用户同步，保留失败重试与前台轮询。**完成时间**：2026-12-21 12:28
 
 - [x] 同一会话内同步状态无变化时跳过重复投影，保留首次同步和异常恢复，新增回归测试与诊断日志。**完成时间**：2026-12-21 12:19
+
+- [x] Android 注册 FCM 前用 google_api_availability 检查 Google Play 服务：仅 success 时挂接推送监听并允许订阅分组，缺失、被禁用或需更新时不注册 FCM，提醒设置中也不展示推送开关。推送日志记录 GMS 状态、跳过原因与 Firebase 错误码。新增 GMS 不可用时不等待第三方初始化的回归测试，推送相关 9 项、启动与 providers 目录 1215 项通过（另 4 项跳过），改动文件静态分析无问题，Android 开发版构建通过。无 GMS 真机待验收。**完成时间**：2026-12-21 10:51
 
 - [x] 首次同步与补录优先上传收藏，首次确认后立即对账，补充推送耗时与待传数量日志。**完成时间**：2026-12-21 10:17
 

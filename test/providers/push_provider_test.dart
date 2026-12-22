@@ -20,11 +20,13 @@ void main() {
 
   ProviderContainer start({
     EntitlementStatus initial = EntitlementStatus.free,
+    bool isFcmAvailable = true,
   }) {
     final app = ProviderContainer.test(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         pushMembershipProvider.overrideWith((ref) => ref.watch(membership)),
+        fcmAvailableProvider.overrideWith((ref) async => isFcmAvailable),
         syncTopicProvider.overrideWithValue((topic, enabled) async {
           calls.add((topic, enabled));
           if (offline) throw TimeoutException('离线');
@@ -116,6 +118,41 @@ void main() {
     offline = false;
     await restarted.read(pushProvider.notifier).restore();
     expect(subscribed, {PushTopic.paid});
+  });
+
+  test('GMS 不可用时不同步且保留待退订记录，恢复后完成退订', () async {
+    await prefs.setBool('push.enabled', false);
+    await prefs.setBool('push.study', true);
+    subscribed.addAll([PushTopic.free, PushTopic.study]);
+
+    await start(isFcmAvailable: false).read(pushProvider.notifier).restore();
+    expect(calls, isEmpty);
+    expect(prefs.getBool('push.enabled'), isFalse);
+    expect(prefs.containsKey('push.study'), isTrue);
+
+    await start().read(pushProvider.notifier).restore();
+    expect(subscribed, isEmpty);
+    expect(prefs.containsKey('push.enabled'), isFalse);
+    expect(prefs.containsKey('push.study'), isFalse);
+  });
+
+  test('APNs 令牌稍后到达时等待，始终未到达则超时失败', () async {
+    var reads = 0;
+    await waitForApnsToken(
+      () async => ++reads < 3 ? null : 'token',
+      timeout: const Duration(seconds: 1),
+      interval: Duration.zero,
+    );
+    expect(reads, 3);
+
+    await expectLater(
+      waitForApnsToken(
+        () async => null,
+        timeout: Duration.zero,
+        interval: Duration.zero,
+      ),
+      throwsA(isA<TimeoutException>()),
+    );
   });
 
   test('旧版单类授权不扩大为统一授权', () async {

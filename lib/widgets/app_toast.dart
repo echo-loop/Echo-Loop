@@ -36,6 +36,7 @@ const _screenHorizontalMargin = 24.0;
 /// - [background] / [foreground]：胶囊底色与文字、图标颜色，缺省时取当前主题的
 ///   `inverseSurface` / `onInverseSurface`，亮暗主题下都能保证对比度。
 /// - [dismissOnTap]：点击是否立即关闭。
+/// - [onTap]：可选点击动作；与 [dismissOnTap] 独立，两者都有时先关闭再执行。
 void showAppToast({
   required OverlayState overlayState,
   required String message,
@@ -45,6 +46,7 @@ void showAppToast({
   Color? background,
   Color? foreground,
   bool dismissOnTap = true,
+  VoidCallback? onTap,
 }) {
   final scheme = Theme.of(overlayState.context).colorScheme;
   final backgroundColor = background ?? scheme.inverseSurface;
@@ -61,8 +63,11 @@ void showAppToast({
       // 因此这里显式居中；点击区域只覆盖胶囊本身。
       return Center(
         child: GestureDetector(
-          onTap: dismissOnTap
-              ? () => toastification.dismissById(holder.id)
+          onTap: dismissOnTap || onTap != null
+              ? () {
+                  if (dismissOnTap) toastification.dismissById(holder.id);
+                  onTap?.call();
+                }
               : null,
           child: ConstrainedBox(
             constraints: BoxConstraints(

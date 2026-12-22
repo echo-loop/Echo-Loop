@@ -132,6 +132,9 @@ class _ReminderSettingsScreenState extends ConsumerState<ReminderSettingsScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final settings = ref.watch(reminderSettingsProvider);
+    // 检查完成前或 GMS 不可用时不展示推送开关，避免开关无法生效。
+    final isPushAvailable =
+        supportsPush && (ref.watch(fcmAvailableProvider).value ?? false);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -210,7 +213,7 @@ class _ReminderSettingsScreenState extends ConsumerState<ReminderSettingsScreen>
             ),
           ),
           _DescriptionText(text: l10n.audioReviewReminderDescription),
-          if (supportsPush) ...[
+          if (isPushAvailable) ...[
             const SizedBox(height: AppSpacing.l),
             _SectionHeader(title: l10n.pushSection),
             Card(child: _pushRow(l10n)),

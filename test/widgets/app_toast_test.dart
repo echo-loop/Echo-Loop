@@ -16,6 +16,7 @@ void main() {
     required AppToastPosition position,
     Duration duration = const Duration(seconds: 3),
     bool dismissOnTap = true,
+    VoidCallback? onTap,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -28,6 +29,7 @@ void main() {
                 position: position,
                 duration: duration,
                 dismissOnTap: dismissOnTap,
+                onTap: onTap,
               ),
               child: const Text('trigger'),
             ),
@@ -47,6 +49,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('点击 toast 执行一次 onTap 并关闭', (tester) async {
+    var tapCount = 0;
+    await showToast(
+      tester,
+      position: AppToastPosition.top,
+      onTap: () => tapCount++,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_message));
+    await tester.pumpAndSettle();
+
+    expect(tapCount, 1);
+    expect(find.text(_message), findsNothing);
+    await drainTimers(tester);
+  });
 
   testWidgets('底部位置的 toast 出现在屏幕下半部分，并按自定义时长消失', (tester) async {
     await showToast(

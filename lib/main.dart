@@ -54,6 +54,7 @@ import 'services/user_id_service.dart';
 import 'widgets/app_notice_presenter.dart';
 import 'widgets/daily_goal_check_in_presenter.dart';
 import 'widgets/app_startup_gate.dart';
+import 'widgets/app_toast.dart';
 import 'features/community_collections/data/trigger_community_sync.dart';
 import 'features/community_collections/download/community_download_notifier.dart';
 import 'features/onboarding_survey/data/onboarding_survey_storage.dart';
@@ -297,8 +298,12 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _startPush() {
+  Future<void> _startPush() async {
     if (!supportsPush || _pushMessages != null) return;
+    // GMS 不可用时不挂接 FirebaseMessaging 监听，与分组同步保持同一判断。
+    final isFcmAvailable = await ref.read(fcmAvailableProvider.future);
+    // await 期间可能已卸载或被并发启动，二次检查避免重复监听。
+    if (!isFcmAvailable || !mounted || _pushMessages != null) return;
     _pushTaps = FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
     unawaited(_readInitialPush());
     _pushMessages = FirebaseMessaging.onMessage.listen((message) {
@@ -308,18 +313,12 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
         notification?.title,
         notification?.body,
       ].whereType<String>().join('\n');
-      if (text.isEmpty) return;
-      final messenger = communityDownloadScaffoldMessengerKey.currentState;
-      messenger?.showSnackBar(
-        SnackBar(
-          content: InkWell(
-            onTap: () {
-              messenger.hideCurrentSnackBar();
-              _openPush(message);
-            },
-            child: Text(text),
-          ),
-        ),
+      final overlayState = rootNavigatorKey.currentState?.overlay;
+      if (text.isEmpty || overlayState == null) return;
+      showAppToast(
+        overlayState: overlayState,
+        message: text,
+        onTap: () => _openPush(message),
       );
     });
   }
@@ -353,7 +352,7 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           thirdPartyStartupProvider,
           (_, next) {
             if (next.hasValue) {
-              _startPush();
+              unawaited(_startPush());
               unawaited(_ensureThirdPartyDependentTasks());
             }
           },
