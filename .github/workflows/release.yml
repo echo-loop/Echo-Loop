@@ -96,20 +96,10 @@ jobs:
           echo "version=${NAME}+${NUMBER}" >> "$GITHUB_OUTPUT"
           echo "Parsed: name=$NAME number=$NUMBER (pubspec OK, max existing code=$MAX_CODE)"
 
-  release:
+  android:
     needs: validate
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ios, android]
-        include:
-          - platform: ios
-            runner: xcode-27
-          - platform: android
-            runner: ubuntu-latest
-
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -125,26 +115,16 @@ jobs:
           cache: true
           cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
 
-      - name: Select Xcode 27.2 (iOS only)
-        if: matrix.platform == 'ios'
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '27.2'
-
       - name: Get dependencies
         run: flutter pub get
 
-      # ---------- Android ----------
-
       - name: Setup Java
-        if: matrix.platform == 'android'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Restore Android signing config
-        if: matrix.platform == 'android'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -160,7 +140,6 @@ jobs:
           EOF
 
       - name: Build Android APK
-        if: matrix.platform == 'android'
         env:
           BUILD_NAME: ${{ needs.validate.outputs.name }}
           BUILD_NUMBER: ${{ needs.validate.outputs.number }}
@@ -198,7 +177,6 @@ jobs:
              "build/release/Echo-Loop-${BUILD_NAME}-arm64.apk"
 
       - name: Upload APK to Cloudflare R2
-        if: matrix.platform == 'android'
         env:
           BUILD_NAME: ${{ needs.validate.outputs.name }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -216,7 +194,6 @@ jobs:
             --content-type "application/vnd.android.package-archive"
 
       - name: Upload APK artifact
-        if: matrix.platform == 'android'
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -226,7 +203,6 @@ jobs:
       # Google Play 只接受 AAB 作为上架包（APK 仅用于 R2/GitHub 直装分发）。
       # 单独构建一份 prod release AAB，签名沿用 gradle 中 prod 的 release 配置。
       - name: Build Android App Bundle (AAB)
-        if: matrix.platform == 'android'
         env:
           BUILD_NAME: ${{ needs.validate.outputs.name }}
           BUILD_NUMBER: ${{ needs.validate.outputs.number }}
@@ -264,7 +240,6 @@ jobs:
             "${DART_DEFINES[@]}"
 
       - name: Upload AAB to Google Play (internal track)
-        if: matrix.platform == 'android'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -273,10 +248,34 @@ jobs:
           track: internal
           status: completed
 
-      # ---------- iOS ----------
+  ios:
+    needs: validate
+    timeout-minutes: 60
+    runs-on: xcode-27
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+          cache-key: flutter-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: Select Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+
+      - name: Get dependencies
+        run: flutter pub get
 
       - name: Import distribution certificate to keychain
-        if: matrix.platform == 'ios'
         env:
           IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
@@ -300,7 +299,6 @@ jobs:
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
 
       - name: Install provisioning profile
-        if: matrix.platform == 'ios'
         env:
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
         run: |
@@ -311,7 +309,6 @@ jobs:
           ls -la "$PROFILES_DIR"
 
       - name: Install App Store Connect API Key
-        if: matrix.platform == 'ios'
         env:
           APP_STORE_API_KEY_BASE64: ${{ secrets.APP_STORE_API_KEY_BASE64 }}
           APP_STORE_API_KEY_ID: ${{ vars.APP_STORE_API_KEY_ID }}
@@ -322,11 +319,9 @@ jobs:
             > "$KEYS_DIR/AuthKey_${APP_STORE_API_KEY_ID}.p8"
 
       - name: CocoaPods install
-        if: matrix.platform == 'ios'
         run: cd ios && pod install
 
       - name: Generate ExportOptions.plist
-        if: matrix.platform == 'ios'
         env:
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
           IOS_PROVISIONING_PROFILE_NAME: ${{ vars.IOS_PROVISIONING_PROFILE_NAME }}
@@ -361,7 +356,6 @@ jobs:
           plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
 
       - name: Build iOS app (no codesign)
-        if: matrix.platform == 'ios'
         env:
           BUILD_NAME: ${{ needs.validate.outputs.name }}
           BUILD_NUMBER: ${{ needs.validate.outputs.number }}
@@ -400,7 +394,6 @@ jobs:
             "${DART_DEFINES[@]}"
 
       - name: Patch Runner pbxproj for manual signing
-        if: matrix.platform == 'ios'
         env:
           IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
           IOS_PROVISIONING_PROFILE_NAME: ${{ vars.IOS_PROVISIONING_PROFILE_NAME }}
@@ -433,7 +426,6 @@ jobs:
           RBEOF
 
       - name: Archive iOS app
-        if: matrix.platform == 'ios'
         run: |
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           # 签名配置已写进 Runner pbxproj，命令行不传签名 args 避免污染 Pods
@@ -446,7 +438,6 @@ jobs:
             archive
 
       - name: Export IPA from archive
-        if: matrix.platform == 'ios'
         run: |
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           mkdir -p build/ios/ipa
@@ -456,7 +447,6 @@ jobs:
             -exportPath "$(pwd)/build/ios/ipa"
 
       - name: Upload IPA to App Store Connect
-        if: matrix.platform == 'ios'
         env:
           APP_STORE_API_KEY_ID: ${{ vars.APP_STORE_API_KEY_ID }}
           APP_STORE_API_ISSUER_ID: ${{ vars.APP_STORE_API_ISSUER_ID }}
@@ -675,7 +665,7 @@ jobs:
           if [ -n "$MACOS_KEYCHAIN_PATH" ]; then security delete-keychain "$MACOS_KEYCHAIN_PATH" || true; fi
 
   publish:
-    needs: [release, macos]
+    needs: [android, ios, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

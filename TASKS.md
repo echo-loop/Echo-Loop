@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 发布 workflow 的 iOS/Android matrix 拆为独立的 `android`、`ios` job，与 `macos` 并列，`publish` 仍等待三端全部成功；各平台步骤内容不变。**完成时间**：2026-12-22 18:39
+  - 本地验证：解析 YAML 对比改动前后，三端与 validate 的步骤内容一致；CI 实际运行待下次发版验证。
+
 - [x] 统一三端发布流程：tag 格式、版本号与 build 号校验抽为独立的 `validate` job，iOS、Android、macOS 都依赖它并使用同一版本号，校验不通过时全部不启动；macOS DMG 与 APK 一样上传 R2（含 latest）。**完成时间**：2026-12-22 17:55
   - 验证：workflow YAML 与各步骤脚本语法检查通过；本地副本中正确 tag 通过，格式错误、版本不一致、build 号倒退均被拒绝。macOS 构建、签名、公证已在 GitHub Actions 实跑通过（改动前的流程）；新流程、R2 上传与 Release 附加待下次发版验证。
 
