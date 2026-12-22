@@ -8,7 +8,16 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../config/client_distribution.dart';
 import '../../services/app_logger.dart';
-import 'google_services_availability.dart';
+import '../../services/google_play_services_availability.dart';
+
+/// 原生 Google 登录要求的 Play services 最低版本。
+///
+/// 原生登录经 Credential Manager 调用 Play services，只检测“已安装”会把旧版设备
+/// （如华为出境易环境）误判为可用，点击登录时才报错。
+/// 与 androidx.credentials:credentials-play-services-auth 1.6.0 的
+/// CredentialProviderPlayServicesImpl.MIN_GMS_APK_VERSION 保持一致；
+/// 升级 google_sign_in 时需核对该值。
+const _minPlayServicesVersionForNativeSignIn = 230815045;
 
 /// 第三方登录的授权方式。
 enum ThirdPartySignInFlow {
@@ -96,7 +105,9 @@ final thirdPartySignInFlowsProvider = FutureProvider<ThirdPartySignInFlows>((
         isApplePlatform && await _isNativeAppleSignInAvailable(),
     isGooglePlayServicesAvailable:
         platform == TargetPlatform.android &&
-        await const MethodChannelGoogleServicesAvailability().isAvailable(),
+        await isGooglePlayServicesAvailable(
+          minVersion: _minPlayServicesVersionForNativeSignIn,
+        ),
   );
   AppLogger.log(
     'AuthFlow',

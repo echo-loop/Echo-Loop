@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 统一 Google Play 服务检测：移除 google_api_availability，推送与 Google 登录共用自有检测通道，版本要求由调用方决定（登录要求 230815045，推送用 SDK 默认值），两者判断标准不变。**完成时间**：2026-12-22 17:00
+  - 本地验证：改动文件静态分析无问题，新增版本要求、检测异常与 iOS 不受影响的测试，Android 开发版构建通过；真机待验收。
+
 - [x] 修复 macOS 发布 CI 签名：CI 构建前把 Runner 的 Release-prod 改为手动 Developer ID 签名并安装、校验描述文件（团队、Bundle ID、keychain-access-groups），避免无开发证书时自动签名失败；macOS 构建补充系统 rsync 优先。**完成时间**：2026-12-22 16:25
   - 本地验证：workflow YAML 解析通过，脚本 `bash -n` 通过，pbxproj 补丁在工程副本上只改动 Runner/Release-prod，描述文件校验命令用本机描述文件验证通过；CI 实际运行待下次发版 tag 验证。
 

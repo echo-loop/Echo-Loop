@@ -4,15 +4,14 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_api_availability/google_api_availability.dart';
 
 import '../features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
 import '../features/subscription/providers/subscription_controller.dart';
 import '../features/subscription/state/entitlement_state.dart';
 import '../services/app_logger.dart';
+import '../services/google_play_services_availability.dart';
 import 'startup_bootstrap_provider.dart';
 
 bool get supportsPush => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -31,25 +30,12 @@ final pushMembershipProvider = Provider<EntitlementStatus>((ref) {
 /// 本进程内只检查一次。Android 依赖 Google Play 服务，缺失时不注册 FCM。
 final fcmAvailableProvider = FutureProvider<bool>((ref) => checkFcmAvailable());
 
-/// 检查 Google Play 服务。只有 success 才视为可用；需更新、被禁用或检查失败都按不可用处理。
+/// Android 须有可用的 Google Play 服务，版本按 SDK 默认要求判断；其他平台不依赖它。
 Future<bool> checkFcmAvailable() async {
-  if (kIsWeb || !Platform.isAndroid) return true;
-  try {
-    final availability = await GoogleApiAvailability.instance
-        .checkGooglePlayServicesAvailability();
-    final isAvailable = availability == GooglePlayServicesAvailability.success;
-    AppLogger.log(
-      'Push',
-      isAvailable ? 'GMS 可用，允许注册 FCM' : 'GMS 不可用 status=$availability，不注册 FCM',
-    );
-    return isAvailable;
-  } on PlatformException catch (error) {
-    AppLogger.log('Push', 'GMS 检查失败 code=${error.code}，不注册 FCM');
-    return false;
-  } on MissingPluginException {
-    AppLogger.log('Push', 'GMS 检查插件未注册，不注册 FCM');
-    return false;
-  }
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+  final isAvailable = await isGooglePlayServicesAvailable();
+  AppLogger.log('Push', isAvailable ? 'GMS 可用，允许注册 FCM' : 'GMS 不可用，不注册 FCM');
+  return isAvailable;
 }
 
 /// 等待系统异步返回 APNs 令牌；令牌未到时 FCM 的取令牌和订阅调用会直接报错。

@@ -19,14 +19,19 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        Log.i("AuthGMS", "register google services availability channel")
+        Log.i("GMS", "register google services availability channel")
         googleServicesChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "top.echo-loop/google_services",
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "isGooglePlayServicesAvailable" -> result.success(googlePlayServicesStatus())
+                    "isGooglePlayServicesAvailable" -> result.success(
+                        googlePlayServicesStatus(
+                            call.argument<Int>("minVersion")
+                                ?: GoogleApiAvailability.GOOGLE_PLAY_SERVICES_VERSION_CODE,
+                        ),
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -95,29 +100,27 @@ class MainActivity : AudioServiceActivity() {
     }
 
     /**
-     * 判断 Play services 是否满足原生 Google 登录的版本要求。
+     * 判断 Play services 是否可用且不低于 [minVersion]。
      *
-     * 原生登录经 Credential Manager 调用 Play services，后者要求 Play services
-     * 不低于 [MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN]；只检测"已安装"会把旧版
-     * 设备（如华为出境易环境）误判为可用，点击登录时才报错。
+     * 版本要求由 Dart 调用方按功能决定，此处不内置任何功能的门槛。
      */
-    private fun googlePlayServicesStatus(): Map<String, Any?> {
+    private fun googlePlayServicesStatus(minVersion: Int): Map<String, Any?> {
         val status = GoogleApiAvailability.getInstance()
-            .isGooglePlayServicesAvailable(this, MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN)
+            .isGooglePlayServicesAvailable(this, minVersion)
         val available = status == ConnectionResult.SUCCESS
         val installedVersion = installedGooglePlayServicesVersion()
         Log.i(
-            "AuthGMS",
+            "GMS",
             "Google Play services status=${statusName(status)}($status) " +
                 "installedVersion=$installedVersion " +
-                "minVersion=$MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN available=$available",
+                "minVersion=$minVersion available=$available",
         )
         // 状态与版本回传 Dart 写入应用日志，问题反馈附带的日志即可定位设备情况。
         return mapOf(
             "available" to available,
             "status" to statusName(status),
             "installedVersion" to installedVersion,
-            "minVersion" to MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN,
+            "minVersion" to minVersion,
         )
     }
 
@@ -134,15 +137,6 @@ class MainActivity : AudioServiceActivity() {
         } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
             null
         }
-    }
-
-    private companion object {
-        /**
-         * 与 androidx.credentials:credentials-play-services-auth 1.6.0 的
-         * CredentialProviderPlayServicesImpl.MIN_GMS_APK_VERSION 保持一致；
-         * 升级 google_sign_in 时需核对该值。
-         */
-        const val MIN_GMS_VERSION_FOR_NATIVE_SIGN_IN = 230815045
     }
 
     private fun statusName(status: Int): String {

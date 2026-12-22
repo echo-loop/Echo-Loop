@@ -137,7 +137,6 @@ dependencies:
   toastification: ^3.2.2
   unorm_dart: ^0.3.3
   flutter_onnxruntime: ^1.10.0
-  google_api_availability: ^5.2.0
 
 dev_dependencies:
   flutter_test:
