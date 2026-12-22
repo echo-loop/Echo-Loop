@@ -1032,6 +1032,77 @@ void main() {
     );
   });
 
+  testWidgets('点击意群时操作栏不闪烁，播完后高亮保持到操作栏关闭', (tester) async {
+    final cacheDao = _MockCacheDao();
+    final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
+    when(savedSenseGroupDao.watchSavedPhraseTexts)
+        .thenAnswer((_) => Stream<Set<String>>.value(const {}));
+
+    await pumpAuthTestApp(
+      tester,
+      cacheDao: cacheDao,
+      savedSenseGroupDao: savedSenseGroupDao,
+      signedIn: true,
+      autoShowAiExplanation: false,
+      aiNotifier: _TwoGroupSentenceAiNotifier(
+        cacheDao: cacheDao,
+        apiClient: _NoopSentenceAiApiClient(),
+      ),
+      senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
+      extraOverrides: [
+        remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
+            .overrideWithValue(false),
+      ],
+    );
+
+    final surface = find.byKey(const ValueKey('selection_toolbar_surface'));
+    final primary = Theme.of(
+      tester.element(find.byType(SentenceExplanationView)),
+    ).colorScheme.primary;
+    Color borderColorOf(String text) {
+      final badge = tester.widget<Container>(
+        find.ancestor(of: find.text(text), matching: find.byType(Container))
+            .first,
+      );
+      final border = (badge.decoration! as BoxDecoration).border! as Border;
+      return border.top.color;
+    }
+
+    await tester.tap(find.byKey(const ValueKey('senseGroup')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hello'));
+    await tester.pumpAndSettle();
+    expect(surface, findsOneWidget);
+    expect(borderColorOf('Hello'), primary);
+
+    // 按住期间操作栏仍在，松手后的首帧直接指向新意群。
+    for (final text in ['Hello', 'world']) {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text(text)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(surface, findsOneWidget);
+      await gesture.up();
+      await tester.pump();
+      expect(surface, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(borderColorOf(text), primary);
+    }
+    expect(borderColorOf('Hello'), isNot(primary));
+
+    // 拖动关闭操作栏，选中高亮同时取消。
+    final drag = await tester.startGesture(
+      tester.getCenter(find.text('world')),
+    );
+    await drag.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(surface, findsNothing);
+    expect(borderColorOf('world'), isNot(primary));
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('自动加载翻译和解析同时超额时只展示一个弹窗', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();

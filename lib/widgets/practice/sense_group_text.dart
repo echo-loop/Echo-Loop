@@ -3,7 +3,7 @@
 /// 将句子按意群渲染为内联 badge 样式，保持自然文本排版。
 /// 未收藏意群使用透明背景，以边框区分播放状态；已收藏意群保留橙色背景。
 /// 所有意群均可点击播放对应音频片段。
-/// 支持四种视觉状态：空闲 / 播放中 / 已播放 / 已收藏。
+/// 支持五种视觉状态：空闲 / 播放中 / 选中（快捷菜单打开） / 已播放 / 已收藏。
 ///
 /// 已收藏的单词/词组在 badge 内文本上渲染橙色点状下划线（与
 /// [SelectableSentenceText] 同一套匹配逻辑与视觉语言），纯视觉、
@@ -60,6 +60,9 @@ class SenseGroupText extends ConsumerStatefulWidget {
   /// 正在播放的意群索引（null 表示无播放）
   final int? playingGroupIndex;
 
+  /// 快捷菜单当前指向的意群索引（null 表示菜单未打开）
+  final int? selectedGroupIndex;
+
   /// 已播放过的意群索引集合
   final Set<int> playedGroupIndices;
 
@@ -85,6 +88,7 @@ class SenseGroupText extends ConsumerStatefulWidget {
     required this.chunks,
     required this.timings,
     this.playingGroupIndex,
+    this.selectedGroupIndex,
     this.playedGroupIndices = const {},
     required this.onTapGroup,
     this.onTapGroupWithRect,
@@ -357,6 +361,7 @@ class _SenseGroupTextState extends ConsumerState<SenseGroupText> {
   ) {
     final chunk = widget.chunks[index];
     final isPlaying = widget.playingGroupIndex == index;
+    final isSelected = widget.selectedGroupIndex == index;
     final isPlayed = widget.playedGroupIndices.contains(index);
     final isSaved = widget.savedGroupTexts.contains(
       normalizeSenseGroupPhrase(chunk),
@@ -371,9 +376,9 @@ class _SenseGroupTextState extends ConsumerState<SenseGroupText> {
               : _savedColorLight
         : null;
 
-    // 边框优先级：播放中 > 已收藏 > 已播放 > 默认
+    // 边框优先级：播放中 / 选中 > 已收藏 > 已播放 > 默认
     final Color borderColor;
-    if (isPlaying) {
+    if (isPlaying || isSelected) {
       borderColor = colorScheme.primary;
     } else if (isSaved) {
       borderColor = _savedBorderColor;

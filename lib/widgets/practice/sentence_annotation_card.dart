@@ -134,6 +134,9 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
   /// 正在播放的意群索引
   final int? playingSenseGroupIndex;
 
+  /// 快捷菜单当前指向的意群索引
+  final int? selectedSenseGroupIndex;
+
   /// 已播放过的意群索引集合
   final Set<int> playedSenseGroupIndices;
 
@@ -215,6 +218,7 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
     this.senseGroupTimings,
     this.onSenseGroupModeChanged,
     this.playingSenseGroupIndex,
+    this.selectedSenseGroupIndex,
     this.playedSenseGroupIndices = const {},
     this.onTapSenseGroup,
     this.onRequestSenseGroups,
@@ -997,6 +1001,7 @@ class SentenceAnnotationCardState
               chunks: _activeSenseGroups!,
               timings: widget.senseGroupTimings ?? const [],
               playingGroupIndex: widget.playingSenseGroupIndex,
+              selectedGroupIndex: widget.selectedSenseGroupIndex,
               playedGroupIndices: widget.playedSenseGroupIndices,
               onTapGroup: widget.onTapSenseGroup ?? (_) {},
               savedGroupTexts: widget.savedGroupTexts,

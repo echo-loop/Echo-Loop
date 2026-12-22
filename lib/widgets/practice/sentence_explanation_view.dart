@@ -11,6 +11,7 @@ import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,6 +292,12 @@ class _SentenceExplanationViewState
   // --- 意群快捷菜单 Overlay ---
   OverlayEntry? _actionBarOverlay;
 
+  /// 快捷菜单当前指向的意群；菜单打开期间对应 badge 保持高亮。
+  int? _selectedSenseGroupIndex;
+
+  /// 本次按下的位置，用于识别拖动并关闭快捷菜单。
+  Offset? _pointerDownPosition;
+
   /// 缓存预加载 generation counter（防竞态）
   int _preloadGeneration = 0;
 
@@ -330,7 +337,7 @@ class _SentenceExplanationViewState
     _sgSub?.cancel();
     _sgCancel?.cancel();
     _detachSenseGroupLookupLock(unlock: false);
-    _dismissActionBar();
+    _removeActionBarOverlay();
     _toolbarNotifier.dispose();
     super.dispose();
   }
@@ -749,6 +756,8 @@ class _SentenceExplanationViewState
 
   /// 意群粒度切换回调
   void _handleModeChanged(List<String> chunks) {
+    // 粒度变化后旧索引与菜单锚点均失效。
+    _dismissActionBar();
     // 仅在确有意群试听时停止它。整句与意群共用同一区间播放对象，无条件 cancel
     // 会把正在播放的整句也停掉；意群生成/切换粒度不应打断句子自然播完。
     if (_playingSenseGroupIndex != null) {
@@ -984,12 +993,30 @@ class _SentenceExplanationViewState
     );
 
     Overlay.of(context).insert(_actionBarOverlay!);
+    setState(() => _selectedSenseGroupIndex = index);
   }
 
-  /// 关闭意群快捷菜单
+  /// 关闭意群快捷菜单并取消对应 badge 的选中高亮
   void _dismissActionBar() {
+    _removeActionBarOverlay();
+    if (_selectedSenseGroupIndex != null) {
+      setState(() => _selectedSenseGroupIndex = null);
+    }
+  }
+
+  /// 仅移除菜单浮层，供 dispose 使用（此时不能 setState）。
+  void _removeActionBarOverlay() {
     _actionBarOverlay?.remove();
     _actionBarOverlay = null;
+  }
+
+  /// 拖动超过点击容差时关闭快捷菜单，避免翻页过程中菜单悬停在原位。
+  void _dismissActionBarOnDrag(PointerMoveEvent event) {
+    final downPosition = _pointerDownPosition;
+    if (downPosition == null || _actionBarOverlay == null) return;
+    if ((event.position - downPosition).distance > kTouchSlop) {
+      _dismissActionBar();
+    }
   }
 
   void _setSenseGroupLookupLocked(bool locked) {
@@ -1249,7 +1276,11 @@ class _SentenceExplanationViewState
         },
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => _dismissActionBar(),
+          onPointerDown: (event) => _pointerDownPosition = event.position,
+          onPointerMove: _dismissActionBarOnDrag,
+          // 松手时才关闭：点击意群的 onTap 在同一次事件分发中随后触发并显示新菜单，
+          // 中间不会出帧；若在按下时关闭，按住期间菜单消失会造成闪烁。
+          onPointerUp: (_) => _dismissActionBar(),
           child: _TranscriptVisibilityMask(
             showTranscript: widget.showTranscript,
             child: _AnnotationContentLayout(
@@ -1393,6 +1424,7 @@ class _SentenceExplanationViewState
                 senseGroupTimings: _senseGroupTimings,
                 onSenseGroupModeChanged: _handleModeChanged,
                 playingSenseGroupIndex: _playingSenseGroupIndex,
+                selectedSenseGroupIndex: _selectedSenseGroupIndex,
                 playedSenseGroupIndices: _playedSenseGroupIndices,
                 onTapSenseGroup: _handleTapSenseGroup,
                 onRequestSenseGroups: _requestSenseGroups,
