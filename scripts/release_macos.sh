@@ -16,6 +16,26 @@ fail() {
   exit 1
 }
 
+# 提交公证并等待结果；失败时打印 Apple 的详细日志，便于定位被拒原因
+notarize_file() {
+  local target="$1"
+  local log_file="$2"
+  local exit_code=0
+  set +e
+  xcrun notarytool submit "$target" --keychain-profile "$NOTARY_PROFILE" --wait >"$log_file" 2>&1
+  exit_code=$?
+  set -e
+  cat "$log_file"
+  local submission_id
+  submission_id="$(awk '/^  id: /{print $2; exit}' "$log_file")"
+  if [[ $exit_code -ne 0 ]] || ! grep -q 'status: Accepted' "$log_file"; then
+    if [[ -n "$submission_id" ]]; then
+      xcrun notarytool log "$submission_id" --keychain-profile "$NOTARY_PROFILE" || true
+    fi
+    fail "Notarization failed for $(basename "$target") (submission: ${submission_id:-unknown})"
+  fi
+}
+
 usage() {
   cat <<'EOF'
 Usage: scripts/release_macos.sh [--build-name NAME] [--build-number NUMBER] [-h|--help]
@@ -27,7 +47,12 @@ Options:
   --build-number    Override build number (default: from git tag or 0).
   -h, --help        Show this help.
 
-Environment variables (for CI/release scripts):
+Required environment variables:
+  MACOS_SIGNING_IDENTITY  Developer ID Application identity, e.g. "Developer ID Application: <Name> (<TeamID>)" or its SHA-1
+  MACOS_NOTARY_PROFILE    Keychain profile created by "xcrun notarytool store-credentials"
+  MACOS_PROVISION_PROFILE Developer ID provisioning profile (.provisionprofile) for top.echo-loop
+
+Optional environment variables (for CI/release scripts):
   MACOS_BUILD_NAME    Version name override
   MACOS_BUILD_NUMBER  Build number override
 EOF
@@ -72,6 +97,17 @@ log "Version: $VERSION"
 log "Build number: ${BUILD_NUMBER:-1}"
 log "Output: build/release/$APP_NAME.dmg"
 
+# 分发版必须用 Developer ID 签名并公证，缺少配置时在构建前失败
+SIGNING_IDENTITY="${MACOS_SIGNING_IDENTITY:-}"
+[[ -n "$SIGNING_IDENTITY" ]] || fail "MACOS_SIGNING_IDENTITY is not set (see -h)"
+KEYCHAIN_IDENTITIES="$(security find-identity -v -p codesigning)"
+grep -qF "$SIGNING_IDENTITY" <<<"$KEYCHAIN_IDENTITIES" || fail "Signing identity not found in keychain: $SIGNING_IDENTITY"
+NOTARY_PROFILE="${MACOS_NOTARY_PROFILE:-}"
+[[ -n "$NOTARY_PROFILE" ]] || fail "MACOS_NOTARY_PROFILE is not set (see -h)"
+PROVISION_PROFILE="${MACOS_PROVISION_PROFILE:-}"
+[[ -n "$PROVISION_PROFILE" ]] || fail "MACOS_PROVISION_PROFILE is not set (see -h)"
+[[ -f "$PROVISION_PROFILE" ]] || fail "MACOS_PROVISION_PROFILE is not a file: $PROVISION_PROFILE"
+
 # 清理并构建
 log "Cleaning..."
 flutter clean
@@ -102,6 +138,30 @@ APP_PATH="build/macos/Build/Products/Release-prod/Echo Loop.app"
 [[ -d "$APP_PATH" ]] || APP_PATH="$(find build/macos -name '*.app' -path '*/Release*/*' | head -1)"
 [[ -d "$APP_PATH" ]] || fail ".app not found in build/macos"
 
+# Flutter 产物使用开发证书签名，分发前改用 Developer ID 重签。
+# 子项先于父级签名（-depth），最后签外层 .app；--options runtime 是公证的要求。
+# 使用源码中的 Release.entitlements，避免 Xcode 注入的 get-task-allow 导致公证被拒。
+# 描述文件需要包含 keychain-access-groups，否则系统会终止启动；Sign in with Apple 不在 macOS 版中使用
+log "Embedding provisioning profile..."
+cp "$PROVISION_PROFILE" "$APP_PATH/Contents/embedded.provisionprofile"
+log "Re-signing app with Developer ID..."
+while IFS= read -r -d '' nested_code; do
+  codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$nested_code"
+done < <(find "$APP_PATH/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xpc' \) -print0)
+codesign --force --options runtime --timestamp --entitlements macos/Runner/Release.entitlements --sign "$SIGNING_IDENTITY" "$APP_PATH"
+codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+# 先公证并装订 .app，使 app 被拷出 DMG 后也能通过 Gatekeeper
+log "Notarizing app..."
+mkdir -p build/release
+APP_ZIP="build/release/$APP_NAME-notarize.zip"
+rm -f "$APP_ZIP"
+ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
+notarize_file "$APP_ZIP" "build/release/notary-app-$APP_NAME.log"
+rm -f "$APP_ZIP"
+xcrun stapler staple "$APP_PATH"
+xcrun stapler validate "$APP_PATH"
+
 # 打包为 DMG（经典拖拽安装界面）
 command -v create-dmg >/dev/null 2>&1 || fail "Missing create-dmg. Install with: brew install create-dmg"
 
@@ -122,6 +182,13 @@ create-dmg \
   --app-drop-link 390 140 \
   "$DMG_PATH" \
   "$APP_PATH"
+
+log "Signing and notarizing DMG..."
+codesign --force --timestamp --sign "$SIGNING_IDENTITY" "$DMG_PATH"
+notarize_file "$DMG_PATH" "build/release/notary-dmg-$APP_NAME.log"
+xcrun stapler staple "$DMG_PATH"
+xcrun stapler validate "$DMG_PATH"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG_PATH"
 
 SIZE="$(du -h "$DMG_PATH" | cut -f1 | xargs)"
 log "Done: $DMG_PATH ($SIZE)"
