@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 复习提醒文案统一为「收藏复习 / 音视频复习」两组结构：标题说明复习对象，开关说明提醒方式（收藏为「每日提醒」，音视频为「到期提醒」），说明写清触发条件；中英文同步。Android 音视频复习通知渠道名改为 Audio & Video Review。**完成时间**：2026-12-22 17:48
+  - 本地验证：`flutter gen-l10n` 仅 6 个文案键变化；`test/services/review_reminder_service_test.dart` 27 项通过；改动的 Dart 文件 `dart format` 无变化；`flutter analyze` 报 4 条 `prefer_initializing_formals` 提示，位于未改动的构造函数参数处，非本次引入。未做真机通知与设置页视觉验收。
+
 - [x] 统一 Google Play 服务检测：移除 google_api_availability，推送与 Google 登录共用自有检测通道，版本要求由调用方决定（登录要求 230815045，推送用 SDK 默认值），两者判断标准不变。**完成时间**：2026-12-22 17:00
   - 本地验证：改动文件静态分析无问题，新增版本要求、检测异常与 iOS 不受影响的测试，Android 开发版构建通过；真机待验收。
 

@@ -167,7 +167,7 @@ class _ReminderSettingsScreenState extends ConsumerState<ReminderSettingsScreen>
             const SizedBox(height: AppSpacing.m),
           ],
 
-          // ── 收藏复习提醒 ──
+          // ── 收藏复习 ──
           _SectionHeader(title: l10n.savedReviewReminderSection),
           Card(
             child: Column(
@@ -200,7 +200,7 @@ class _ReminderSettingsScreenState extends ConsumerState<ReminderSettingsScreen>
 
           const SizedBox(height: AppSpacing.l),
 
-          // ── 复习到期提醒 ──
+          // ── 音视频复习 ──
           _SectionHeader(title: l10n.audioReviewReminderSection),
           Card(
             child: _SwitchRow(

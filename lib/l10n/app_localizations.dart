@@ -5099,13 +5099,13 @@ abstract class AppLocalizations {
   /// No description provided for @savedReviewReminderSection.
   ///
   /// In en, this message translates to:
-  /// **'‘Saved’ Review Reminder'**
+  /// **'Favorites Review'**
   String get savedReviewReminderSection;
 
   /// No description provided for @savedReviewReminderToggle.
   ///
   /// In en, this message translates to:
-  /// **'Saved Content Reminder'**
+  /// **'Daily Reminder'**
   String get savedReviewReminderToggle;
 
   /// No description provided for @savedReviewReminderTime.
@@ -5117,25 +5117,25 @@ abstract class AppLocalizations {
   /// No description provided for @savedReviewReminderDescription.
   ///
   /// In en, this message translates to:
-  /// **'Review saved content during commute or before bed for best results'**
+  /// **'Get a daily reminder to review your saved sentences and words.'**
   String get savedReviewReminderDescription;
 
   /// No description provided for @audioReviewReminderSection.
   ///
   /// In en, this message translates to:
-  /// **'Audio Review Reminder'**
+  /// **'Audio & Video Review'**
   String get audioReviewReminderSection;
 
   /// No description provided for @audioReviewReminderToggle.
   ///
   /// In en, this message translates to:
-  /// **'Audio Due Reminder'**
+  /// **'Due Reminder'**
   String get audioReviewReminderToggle;
 
   /// No description provided for @audioReviewReminderDescription.
   ///
   /// In en, this message translates to:
-  /// **'Get notified when it\'s time to review, helping you stay on track'**
+  /// **'Get notified when an audio or video is due for review.'**
   String get audioReviewReminderDescription;
 
   /// No description provided for @notificationPromptTitle.

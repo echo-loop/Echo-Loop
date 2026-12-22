@@ -2851,27 +2851,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderSettings => 'Review Reminder';
 
   @override
-  String get savedReviewReminderSection => '‘Saved’ Review Reminder';
+  String get savedReviewReminderSection => 'Favorites Review';
 
   @override
-  String get savedReviewReminderToggle => 'Saved Content Reminder';
+  String get savedReviewReminderToggle => 'Daily Reminder';
 
   @override
   String get savedReviewReminderTime => 'Daily Reminder Time';
 
   @override
   String get savedReviewReminderDescription =>
-      'Review saved content during commute or before bed for best results';
+      'Get a daily reminder to review your saved sentences and words.';
 
   @override
-  String get audioReviewReminderSection => 'Audio Review Reminder';
+  String get audioReviewReminderSection => 'Audio & Video Review';
 
   @override
-  String get audioReviewReminderToggle => 'Audio Due Reminder';
+  String get audioReviewReminderToggle => 'Due Reminder';
 
   @override
   String get audioReviewReminderDescription =>
-      'Get notified when it\'s time to review, helping you stay on track';
+      'Get notified when an audio or video is due for review.';
 
   @override
   String get notificationPromptTitle => 'Lock in what you\'ve learned';

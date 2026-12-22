@@ -2710,25 +2710,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reminderSettings => '复习提醒';
 
   @override
-  String get savedReviewReminderSection => '收藏复习提醒';
+  String get savedReviewReminderSection => '收藏复习';
 
   @override
-  String get savedReviewReminderToggle => '收藏内容提醒';
+  String get savedReviewReminderToggle => '每日提醒';
 
   @override
   String get savedReviewReminderTime => '每日提醒时间';
 
   @override
-  String get savedReviewReminderDescription => '通勤或睡前复习收藏内容，效果更好';
+  String get savedReviewReminderDescription => '每天定时提醒你复习收藏的句子和单词。';
 
   @override
-  String get audioReviewReminderSection => '音频复习提醒';
+  String get audioReviewReminderSection => '音视频复习';
 
   @override
-  String get audioReviewReminderToggle => '音频到期提醒';
+  String get audioReviewReminderToggle => '到期提醒';
 
   @override
-  String get audioReviewReminderDescription => '到复习时间时通知你，帮你保持复习节奏';
+  String get audioReviewReminderDescription => '音频或视频到达复习时间时提醒你。';
 
   @override
   String get notificationPromptTitle => '开启提醒，让记忆更牢';
