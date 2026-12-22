@@ -122,6 +122,7 @@ class MediaKitPlayerBackend implements MediaPlayerBackend {
     _openPosition = initialPosition;
     // mpv 的 end 是全局选项，会延续到下一个文件，换媒体前必须撤销。
     await setPlaybackEnd(null);
+    await _enableAudioDrainAtEnd();
     await _player.open(
       Media(
         filePath,
@@ -288,6 +289,17 @@ class MediaKitPlayerBackend implements MediaPlayerBackend {
 
   @override
   Future<void> setRate(double rate) => _player.setRate(rate);
+
+  /// 关闭 mpv 无缝衔接，让播放器在报告播完前先放完输出缓冲。
+  ///
+  /// 默认的无缝模式一解码到终点就报播完并暂停，缓冲里约 0.2 秒的声音被丢弃，
+  /// 区间句尾因此缺失；倍速越高，缺失的内容越多。本应用每次只打开一个文件，
+  /// 不需要文件间的无缝衔接。
+  Future<void> _enableAudioDrainAtEnd() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    await platform.setProperty('gapless-audio', 'no');
+  }
 
   /// 对应 mpv `audio-buffer` 选项（默认 0.2 秒），在音频输出重新初始化（打开
   /// 媒体）时生效。
