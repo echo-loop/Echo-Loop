@@ -20,6 +20,7 @@ import '../features/remote_config/remote_config_providers.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import 'add_audio_dialog.dart';
+import 'common/download_progress_ring.dart';
 
 /// 显示统一的音频导入流程。
 Future<void> showImportAudioSheet(
@@ -1261,11 +1262,7 @@ class _BaiduFileTile extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(value: progress, strokeWidth: 2.5),
-        ),
+        DownloadProgressRing(progress: progress, size: 20, strokeWidth: 2.5),
         if (progress != null) ...[
           const SizedBox(width: 6),
           Text(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/file_size.dart';
+import '../../../widgets/common/download_progress_ring.dart';
 import '../media_failure_message.dart';
 import '../../cloud_drive/cloud_failure.dart';
 import '../media_provisioner.dart';
@@ -95,7 +96,7 @@ class MediaPreparingView extends ConsumerWidget {
         ? ''
         : ' · ${formatBytes(speedBytesPerSecond.round())}/s';
     return _statusColumn(
-      CircularProgressIndicator(value: progress),
+      DownloadProgressRing(progress: progress, size: 36, strokeWidth: 4),
       Text(
         '${l10n.audioDownloadInProgress}$percent$speed',
         key: const Key('media_preparing_progress_text'),

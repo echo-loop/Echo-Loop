@@ -2619,7 +2619,8 @@ void main() {
           ],
         ),
       );
-      await tester.pumpAndSettle();
+      // 下载进度环持续旋转，不能等待动画结束。
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.textContaining('50%'), findsOneWidget);
       expect(listening.loadAudioCalls, isEmpty);
