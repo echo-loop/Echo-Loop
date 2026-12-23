@@ -131,6 +131,9 @@ class FavoriteVocabularyReviewState {
 
 @Riverpod(keepAlive: true)
 class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
+  /// 来源句播放标识；同时用于区分本页播放与卡面上的例句朗读。
+  static const _sourcePlaybackKey = 'favorite-vocabulary-review-source';
+
   int _generation = 0;
   bool _hasSourcePlayback = false;
   late final AppLifecycleListener _lifecycleListener;
@@ -168,6 +171,17 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
       if (previous != null && previous.isAutoAdvance && !next.isAutoAdvance) {
         _autoAdvance.reset();
       }
+    });
+    // 用户朗读 AI 查词例句等非本页发起的内容时，当前卡面交给用户，避免自动评分打断朗读。
+    ref.listen(textPlaybackProvider, (previous, next) {
+      final playingKey = next.playingKey;
+      if (!_hasSession ||
+          playingKey == null ||
+          playingKey == _sourcePlaybackKey ||
+          playingKey == state.currentCard?.dbKey) {
+        return;
+      }
+      takeOverAutoAdvance('example-speech');
     });
     final playback = ref.read(textPlaybackProvider.notifier);
     _lifecycleListener = AppLifecycleListener(
@@ -313,7 +327,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
 
   /// 立即废弃旧播放，重新朗读当前词汇（CDN 单词音频优先，回退 TTS）。
   ///
-  /// 自动模式下重播会先停止倒计时，播放结束（含用户停止）后重新计时；播放失败不计时。
+  /// 自动模式下重播会先停止倒计时，播放结束（含用户停止）后重新计时；
+  /// 播放失败或被其它播放抢占时不计时。
   Future<void> replayCurrent() async {
     final card = state.currentCard;
     if (card == null) return;
@@ -352,10 +367,11 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
             );
             _maybeStartAutoAdvance();
           case AudioPlaybackResult.cancelled:
+            // 用户停止会先使 generation 失效；走到这里是被其它播放抢占，不能自动推进。
+            _logPlaybackPreempted('word', card);
             state = state.copyWith(
               wordPlaybackState: FavoriteVocabularyReviewPlaybackState.idle,
             );
-            _maybeStartAutoAdvance();
           case AudioPlaybackResult.failed:
             state = state.copyWith(
               wordPlaybackState: FavoriteVocabularyReviewPlaybackState.failed,
@@ -433,14 +449,14 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
 
   /// 按收藏词汇列表同一契约播放来源句：原音区间优先，失败才回退 TTS。
   ///
-  /// 自动模式下播放结束（含用户停止）后开始「听懂了」倒计时；播放失败不计时。
+  /// 自动模式下播放结束（含用户停止）后开始「听懂了」倒计时；
+  /// 播放失败或被其它播放抢占时不计时。
   Future<void> playSourceSentence() async {
     if (!_canPlaySourceSentence()) return;
     final card = state.currentCard!;
     final sentenceText = card.sentenceText!;
     _autoAdvance.cancel('replay-source');
     final generation = ++_generation;
-    const playbackKey = 'favorite-vocabulary-review-source';
     await interruptPlayback();
     if (!_isCurrent(generation + 1, card)) return;
     final player = SourceSentencePlayer(
@@ -466,7 +482,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
           sentenceText: sentenceText,
           sentenceStartMs: card.sentenceStartMs,
           sentenceEndMs: card.sentenceEndMs,
-          playbackKey: playbackKey,
+          playbackKey: _sourcePlaybackKey,
         );
         if (_isCurrent(generation + 1, card)) {
           switch (result) {
@@ -477,7 +493,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
               );
               hasPlaybackEnded = true;
             case AudioPlaybackResult.cancelled:
-              hasPlaybackEnded = true;
+              // 与单词播放一致：被其它播放抢占不算播完，不开始倒计时。
+              _logPlaybackPreempted('source', card);
             case AudioPlaybackResult.failed:
               state = state.copyWith(mediaError: 'audio_unavailable');
           }
@@ -500,6 +517,12 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
       }
     }
   }
+
+  void _logPlaybackPreempted(String target, FlashcardItem card) =>
+      AppLogger.log(
+        'FavoriteVocabularyReview',
+        'play preempted target=$target card=${card.memorySubjectId}',
+      );
 
   /// 切换当前来源句播放；播放中再次点击会停止，空闲时从头播放。
   Future<void> toggleSourcePlayback() async {

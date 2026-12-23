@@ -854,6 +854,45 @@ void main() {
     expect(rangePlayback.cancelCount, 1);
   });
 
+  testWidgets('意群试听中销毁讲解视图会停止意群试听', (tester) async {
+    final cacheDao = _MockCacheDao();
+    final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    final audioItemDao = _MockAudioItemDao();
+    final rangePlayback = _RecordingSenseGroupRangePlayback();
+    when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
+    when(() => audioItemDao.getById('audio-1')).thenAnswer((_) async => null);
+    when(() => audioItemDao.getTranscriptSrt('audio-1'))
+        .thenAnswer((_) async => null);
+    when(savedSenseGroupDao.watchSavedPhraseTexts)
+        .thenAnswer((_) => Stream<Set<String>>.value(const {}));
+
+    await pumpAuthTestApp(
+      tester,
+      cacheDao: cacheDao,
+      savedSenseGroupDao: savedSenseGroupDao,
+      signedIn: true,
+      autoShowAiExplanation: false,
+      aiNotifier: _RecordingSentenceAiNotifier(
+        cacheDao: cacheDao,
+        apiClient: _NoopSentenceAiApiClient(),
+      ),
+      senseGroupRangePlayback: rangePlayback,
+      audioItemId: 'audio-1',
+      extraOverrides: [audioItemDaoProvider.overrideWithValue(audioItemDao)],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('senseGroup')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hello world'));
+    await tester.pumpAndSettle();
+    expect(rangePlayback.playCount, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(rangePlayback.cancelCount, 1);
+  });
+
   testWidgets('收藏意群后操作栏保持显示并随收藏真值切换为取消收藏', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();

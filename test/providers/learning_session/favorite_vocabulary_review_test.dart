@@ -45,12 +45,28 @@ class _FakeTextPlaybackController extends TextPlaybackController {
     bool promptIfModelMissing = true,
   }) async {
     spoken.add(text);
+    state = TextPlaybackState(playingKey: key ?? text);
     if (!speakStarted.isCompleted) speakStarted.complete();
     if (holdSpeak) {
       final pending = pendingSpeak ??= Completer<void>();
       await pending.future;
     }
     return result;
+  }
+
+  /// 模拟卡面上的例句朗读抢占当前播放。
+  void preemptWithExample(String sentence) {
+    result = AudioPlaybackResult.cancelled;
+    state = TextPlaybackState(playingKey: sentence);
+    pendingSpeak?.complete();
+    pendingSpeak = null;
+  }
+
+  /// 模拟当前播放被停止，但没有新的朗读开始。
+  void cancelPending() {
+    result = AudioPlaybackResult.cancelled;
+    pendingSpeak?.complete();
+    pendingSpeak = null;
   }
 
   @override
@@ -62,13 +78,19 @@ class _FakeTextPlaybackController extends TextPlaybackController {
 }
 
 class _TestFavoriteReviewSettings extends FavoriteReviewSettingsNotifier {
-  _TestFavoriteReviewSettings(this.autoPlayFront);
+  _TestFavoriteReviewSettings(
+    this.autoPlayFront, {
+    this.advanceMode = FavoriteReviewAdvanceMode.manual,
+  });
 
   final bool autoPlayFront;
+  final FavoriteReviewAdvanceMode advanceMode;
 
   @override
-  FavoriteReviewSettings build() =>
-      FavoriteReviewSettings(autoPlayFront: autoPlayFront);
+  FavoriteReviewSettings build() => FavoriteReviewSettings(
+    autoPlayFront: autoPlayFront,
+    advanceMode: advanceMode,
+  );
 }
 
 class _FailingSavedWordDao extends SavedWordDao {
@@ -609,6 +631,96 @@ void main() {
           ),
         );
     expect(schedule?.status, MemoryScheduleStatus.archived);
+  });
+
+  group('自动模式', () {
+    late ProviderContainer autoContainer;
+    late FavoriteVocabularyReview notifier;
+
+    FavoriteVocabularyReviewState review() =>
+        autoContainer.read(favoriteVocabularyReviewProvider);
+
+    setUp(() async {
+      autoContainer = ProviderContainer(
+        overrides: dedupeOverrides([
+          appDatabaseProvider.overrideWithValue(database),
+          isAuthenticatedProvider.overrideWithValue(true),
+          favoriteReviewSettingsProvider.overrideWith(
+            () => _TestFavoriteReviewSettings(
+              false,
+              advanceMode: FavoriteReviewAdvanceMode.auto,
+            ),
+          ),
+          textPlaybackProvider.overrideWith(() => fakePlayback),
+        ]),
+      );
+      notifier = autoContainer.read(favoriteVocabularyReviewProvider.notifier);
+      await _initializeFavoriteVocabularyReview(autoContainer, [
+        _word('w1', 'apple', sentenceText: 'I ate an apple.'),
+      ], []);
+      await notifier.revealBack();
+      // 等背面自动播放（若开启）结束，再由各用例控制播放。
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+
+    tearDown(() async {
+      await notifier.disposeSession();
+      autoContainer.dispose();
+    });
+
+    test('单词和来源句播完后都正常倒计时，不会被当成用户接管', () async {
+      await notifier.replayCurrent();
+      expect(review().autoAdvance.countdown, isNotNull);
+
+      await notifier.playSourceSentence();
+      expect(review().autoAdvance.countdown, isNotNull);
+      expect(review().autoAdvance.isUserTakeover, isFalse);
+    });
+
+    test('来源句播放中朗读例句：不倒计时，当前卡面交给用户', () async {
+      fakePlayback.holdSpeak = true;
+      final playback = notifier.playSourceSentence();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        review().sourcePlaybackState,
+        FavoriteVocabularyReviewPlaybackState.playing,
+      );
+
+      fakePlayback.preemptWithExample('An apple a day.');
+      await playback;
+
+      expect(
+        review().sourcePlaybackState,
+        FavoriteVocabularyReviewPlaybackState.idle,
+      );
+      expect(review().autoAdvance.countdown, isNull);
+      expect(review().autoAdvance.isUserTakeover, isTrue);
+    });
+
+    test('倒计时中朗读例句：停止倒计时', () async {
+      await notifier.playSourceSentence();
+      expect(review().autoAdvance.countdown, isNotNull);
+
+      fakePlayback.preemptWithExample('An apple a day.');
+
+      expect(review().autoAdvance.countdown, isNull);
+      expect(review().autoAdvance.isUserTakeover, isTrue);
+    });
+
+    test('单词或来源句被外部停止时回到空闲但不倒计时', () async {
+      fakePlayback.holdSpeak = true;
+      for (final play in [
+        notifier.replayCurrent,
+        notifier.playSourceSentence,
+      ]) {
+        final playback = play();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        fakePlayback.cancelPending();
+        await playback;
+        expect(review().autoAdvance.countdown, isNull);
+        expect(review().autoAdvance.isUserTakeover, isFalse);
+      }
+    });
   });
 
   test('empty deck creates a zero-stat completion summary', () async {

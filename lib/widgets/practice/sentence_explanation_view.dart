@@ -911,8 +911,12 @@ class _SentenceExplanationViewState
   ///
   /// 媒体实现取消时会暂停 [MediaEngine] 并更新其 Riverpod 状态；在
   /// `dispose` / `didUpdateWidget` 同步调用会违反构建期状态变更约束。
-  /// generation 已先失效，因此延后一轮事件循环不会让旧意群重新生效。
+  /// 旧 generation 会同步失效，因此延后一轮事件循环不会让旧意群重新生效。
+  ///
+  /// 整句与意群共用同一播放对象，仅在确有意群试听时取消；否则收藏复习切卡时，
+  /// 旧背面销毁会停掉下一张卡刚开始播放的整句。
   void _deferSenseGroupPlaybackCancellation() {
+    if (_playingSenseGroupIndex == null) return;
     final rangePlayback = widget.senseGroupRangePlayback;
     if (rangePlayback == null) return;
     scheduleMicrotask(() {
@@ -1194,10 +1198,10 @@ class _SentenceExplanationViewState
     _senseGroupResult = null;
     _senseGroupTimings = null;
     _activeChunks = null;
+    _deferSenseGroupPlaybackCancellation();
     _playingSenseGroupIndex = null;
     _playedSenseGroupIndices.clear();
     _sgPlaybackGeneration++;
-    _deferSenseGroupPlaybackCancellation();
     widget.onTimingsChanged?.call(null);
   }
 

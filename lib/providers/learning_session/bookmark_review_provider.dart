@@ -399,7 +399,8 @@ class BookmarkReview extends _$BookmarkReview {
 
   /// 立即废弃旧播放，再从当前句起点播放。
   ///
-  /// 自动模式下重播会先停止倒计时，播放结束（含用户停止）后重新计时；播放失败不计时。
+  /// 自动模式下重播会先停止倒计时，播放结束（含用户停止）后重新计时；
+  /// 播放失败或被其它播放抢占时不计时。
   Future<void> replayCurrent() async {
     final card = state.currentCard;
     if (card == null) return;
@@ -429,10 +430,15 @@ class BookmarkReview extends _$BookmarkReview {
           );
           _maybeStartAutoAdvance();
         case AudioPlaybackResult.cancelled:
+          // 用户停止会先使 generation 失效，由 toggleCurrentPlayback 开始倒计时；
+          // 走到这里说明被其它播放抢占，句子没有播完，不能自动推进。
+          AppLogger.log(
+            'FavoriteSentenceReview',
+            'play preempted card=${card.memorySubjectId}',
+          );
           state = state.copyWith(
             playbackState: BookmarkReviewPlaybackState.idle,
           );
-          _maybeStartAutoAdvance();
         case AudioPlaybackResult.failed:
           state = state.copyWith(
             playbackState: BookmarkReviewPlaybackState.failed,

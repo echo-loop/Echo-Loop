@@ -103,6 +103,19 @@ class _EchoDictionarySource implements DictionarySource {
   );
 }
 
+/// 记录停止次数，用于断言切卡不会停掉共享播放器。
+class _StopCountingAudioPlayer extends LocalAudioClipPlayer {
+  _StopCountingAudioPlayer() : super(backend: _NoopShortAudioBackend());
+
+  int stops = 0;
+
+  @override
+  Future<void> stop() {
+    stops++;
+    return super.stop();
+  }
+}
+
 class _TestBookmarkReview extends BookmarkReview {
   _TestBookmarkReview({this.disposeSessionWaiter});
 
@@ -194,6 +207,11 @@ class _TestBookmarkReview extends BookmarkReview {
     state = state.copyWith(face: BookmarkReviewFace.back);
   }
 
+  /// 模拟评分后切到下一张卡的正面。
+  void showNextCardFront(BookmarkSentence card) {
+    state = state.copyWith(currentCard: card, face: BookmarkReviewFace.front);
+  }
+
   @override
   Future<void> removeCurrentBookmark() async {
     state = state.copyWith(
@@ -234,6 +252,7 @@ Widget _app({
   GoRouter? router,
   Future<void> Function()? disposeSessionWaiter,
   String? transcriptSrt,
+  LocalAudioClipPlayer? shortAudioPlayer,
 }) {
   final child = router == null
       ? MaterialApp(
@@ -295,7 +314,8 @@ Widget _app({
       }),
       resolvedDefaultSourceIdProvider.overrideWithValue(_dictionarySource.id),
       shortAudioPlayerProvider.overrideWithValue(
-        LocalAudioClipPlayer(backend: _NoopShortAudioBackend()),
+        shortAudioPlayer ??
+            LocalAudioClipPlayer(backend: _NoopShortAudioBackend()),
       ),
       dictionaryLookupContextProvider.overrideWithValue(
         const DictionaryLookupContext(targetLanguage: 'zh-CN'),
@@ -400,6 +420,42 @@ void main() {
     expect(chat.target.sentenceIndex, isNull);
     expect(chat.target.sentenceStartMs, 1000);
     expect(chat.target.sentenceEndMs, 3500);
+  });
+
+  testWidgets('背面切到下一张卡时，旧讲解视图销毁不会停掉共享播放器', (tester) async {
+    final player = _StopCountingAudioPlayer();
+    await tester.pumpWidget(_app(shortAudioPlayer: player));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('bookmark-review-reveal-zone')));
+    await tester.pump();
+    expect(find.byType(SentenceExplanationView), findsOneWidget);
+    final notifier =
+        ProviderScope.containerOf(
+              tester.element(find.byType(BookmarkReviewScreen)),
+            ).read(bookmarkReviewProvider.notifier)
+            as _TestBookmarkReview;
+    player.stops = 0;
+
+    // 新卡在切卡的同一轮就开始播放，旧背面到下一帧才销毁。
+    notifier.showNextCardFront(
+      BookmarkSentence(
+        sentence: Sentence(
+          index: 3,
+          text: 'Next sentence',
+          startTime: const Duration(seconds: 4),
+          endTime: const Duration(seconds: 6),
+          isBookmarked: true,
+        ),
+        audioItemId: 'audio-1',
+        memorySubjectId: 'test-subject-3',
+        audioName: 'Daily Listening',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(find.byType(SentenceExplanationView), findsNothing);
+    expect(player.stops, 0);
   });
 
   testWidgets('unsaving the final sentence shows the completion summary', (

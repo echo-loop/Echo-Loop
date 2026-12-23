@@ -1328,6 +1328,29 @@ void main() {
       expect(state.autoAdvance.countdown, isNull);
     });
 
+    test('播放被外部抢占时回到空闲但不倒计时', () async {
+      final scope = _testScope(
+        _TestBookmarkDao(),
+        autoPlayFront: true,
+        advanceMode: FavoriteReviewAdvanceMode.auto,
+      );
+      addTearDown(() async {
+        await _disposeBookmarkContainer(scope.container);
+        await scope.database.close();
+      });
+      final notifier = scope.container.read(bookmarkReviewProvider.notifier);
+      await _initializeBookmarkReview(scope.container, [_bookmark(1)]);
+      final playback = notifier.startCurrentCard();
+      await scope.player.waitForRangePlaybackStart();
+      // 不经过 notifier，直接停止共享播放器，模拟其它调用方抢占。
+      await scope.player.stop();
+      await playback;
+
+      final state = scope.container.read(bookmarkReviewProvider);
+      expect(state.playbackState, BookmarkReviewPlaybackState.idle);
+      expect(state.autoAdvance.countdown, isNull);
+    });
+
     test('背面停止播放也开始倒计时；切回手动模式立即清除倒计时', () async {
       final scope = _testScope(
         _TestBookmarkDao(),
