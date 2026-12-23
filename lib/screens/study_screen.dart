@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -190,13 +191,16 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     final upcomingReviews = tasks
         .where((t) => t.type == StudyTaskType.reviewUpcoming)
         .toList();
+    final brightness = Theme.of(context).brightness;
     final readyCards = <Widget>[
       if (sentenceDueCount >= minDueCount)
         FavoriteReviewTaskCard(
           key: const ValueKey('study-favorite-sentence-review'),
-          icon: Icons.subject,
-          title: l10n.favoriteReviewSentenceSettings,
-          subtitle: l10n.bookmarkReviewDueCount(sentenceDueCount),
+          icon: CupertinoIcons.text_bubble_fill,
+          accentColor: AppTheme.savedTextMarkColor(brightness),
+          title: l10n.studyFavoriteSentences,
+          dueCount: sentenceDueCount,
+          dueCountSemanticsLabel: l10n.bookmarkReviewDueCount(sentenceDueCount),
           onOpen: () => _openFavoriteReview(
             taskType: 'favorite_sentence_review',
             initialize: ref.read(bookmarkReviewProvider.notifier).initialize,
@@ -206,9 +210,13 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
       if (vocabularyDueCount >= minDueCount)
         FavoriteReviewTaskCard(
           key: const ValueKey('study-favorite-vocabulary-review'),
-          icon: Icons.menu_book_outlined,
-          title: l10n.favoriteReviewVocabularySettings,
-          subtitle: l10n.favoriteVocabularyReviewDueCount(vocabularyDueCount),
+          icon: CupertinoIcons.book_fill,
+          accentColor: AppTheme.savedVocabularyColor(brightness),
+          title: l10n.studyFavoriteVocabulary,
+          dueCount: vocabularyDueCount,
+          dueCountSemanticsLabel: l10n.favoriteVocabularyReviewDueCount(
+            vocabularyDueCount,
+          ),
           onOpen: () => _openFavoriteReview(
             taskType: 'favorite_vocabulary_review',
             initialize: ref

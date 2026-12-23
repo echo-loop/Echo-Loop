@@ -3,22 +3,27 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
 import '../../theme/list_item_text_styles.dart';
 
-/// 收藏句子或收藏词汇的复习入口，尺寸与同组的音视频任务卡一致。
+/// 收藏句子或收藏词汇的复习入口，单行显示图标、名称与到期数量。
 class FavoriteReviewTaskCard extends StatefulWidget {
   const FavoriteReviewTaskCard({
     super.key,
     required this.icon,
+    required this.accentColor,
     required this.title,
-    required this.subtitle,
+    required this.dueCount,
+    required this.dueCountSemanticsLabel,
     required this.onOpen,
   });
 
   final IconData icon;
+  final Color accentColor;
   final String title;
-  final String subtitle;
+  final int dueCount;
+
+  /// 画面只显示数字，读屏时用完整文案说明数字含义。
+  final String dueCountSemanticsLabel;
 
   /// 打开复习页，返回的 Future 在离开复习页后完成。
   final Future<void> Function() onOpen;
@@ -28,7 +33,7 @@ class FavoriteReviewTaskCard extends StatefulWidget {
 }
 
 class _FavoriteReviewTaskCardState extends State<FavoriteReviewTaskCard> {
-  static const double _iconBoxSize = 56;
+  static const double _iconBoxSize = 36;
 
   bool _isOpening = false;
 
@@ -46,7 +51,6 @@ class _FavoriteReviewTaskCardState extends State<FavoriteReviewTaskCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accentColor = AppTheme.savedTextMarkColor(theme.brightness);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -60,30 +64,26 @@ class _FavoriteReviewTaskCardState extends State<FavoriteReviewTaskCard> {
                 width: _iconBoxSize,
                 height: _iconBoxSize,
                 decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.18),
+                  color: widget.accentColor.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(widget.icon, size: 30, color: accentColor),
+                child: Icon(widget.icon, size: 20, color: widget.accentColor),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: audioTitleStyle(theme),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  widget.title,
+                  style: audioTitleStyle(theme),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '${widget.dueCount}',
+                semanticsLabel: widget.dueCountSemanticsLabel,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

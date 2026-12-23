@@ -2419,6 +2419,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get studyFavoriteSentences => 'Saved Sentences';
+
+  @override
+  String get studyFavoriteVocabulary => 'Saved Words';
+
+  @override
   String get favoriteReviewStudyPageMinDueCount => 'Show on Study page';
 
   @override

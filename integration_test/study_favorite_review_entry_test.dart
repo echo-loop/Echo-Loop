@@ -23,7 +23,6 @@ import 'package:echo_loop/features/memory_scheduler/domain/memory_namespaces.dar
 import 'package:echo_loop/features/memory_scheduler/domain/memory_scheduler_commands.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_subject_ref.dart';
 import 'package:echo_loop/features/memory_scheduler/providers/memory_scheduler_providers.dart';
-import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/media_playback_state.dart';
 import 'package:echo_loop/providers/bookmark_review_settings_provider.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -301,11 +300,10 @@ void main() {
       lessThan(tester.getTopLeft(find.byKey(_vocabularyCard)).dy),
     );
     // 一个单词加一个意群合并为 2。
-    final l10n = AppLocalizations.of(tester.element(find.byType(StudyScreen)))!;
     expect(
       find.descendant(
         of: find.byKey(_vocabularyCard),
-        matching: find.text(l10n.favoriteVocabularyReviewDueCount(2)),
+        matching: find.text('2'),
       ),
       findsOneWidget,
     );

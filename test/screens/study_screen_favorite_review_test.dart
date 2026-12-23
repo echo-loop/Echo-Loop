@@ -93,8 +93,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ready to Review (3)'), findsOneWidget);
-    expect(find.text('5 due for review'), findsOneWidget);
-    expect(find.text('3 due for review'), findsOneWidget);
+    // 只显示数量，不带单位；读屏仍能读到完整含义。
+    for (final (card, title, count) in [
+      (_sentenceCard, 'Saved Sentences', '5'),
+      (_vocabularyCard, 'Saved Words', '3'),
+    ]) {
+      Finder inCard(Finder matching) =>
+          find.descendant(of: find.byKey(card), matching: matching);
+      expect(inCard(find.text(title)), findsOneWidget);
+      expect(
+        tester.widget<Text>(inCard(find.text(count))).semanticsLabel,
+        '$count due for review',
+      );
+    }
     final sentenceY = tester.getTopLeft(find.byKey(_sentenceCard)).dy;
     final vocabularyY = tester.getTopLeft(find.byKey(_vocabularyCard)).dy;
     final audioY = tester.getTopLeft(find.text('Review Audio')).dy;

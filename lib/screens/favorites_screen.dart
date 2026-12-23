@@ -1,11 +1,12 @@
 /// 收藏页面
 ///
 /// 聚合两类核心资产：收藏句子（按音频分组）和收藏单词（按时间倒序）。
-/// 通过 SegmentedButton 在句子/单词视图间切换。
+/// 通过顶部分段控件在句子/单词视图间切换。
 library;
 
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,64 +87,83 @@ String _favoritePrewarmCacheKey(String text) {
 /// 收藏页面视图模式
 enum _FavoritesView { sentences, words }
 
-/// 收藏页分段控件中的标题与数量 badge。
-class _FavoritesSegmentLabel extends StatelessWidget {
-  final String title;
-  final int? count;
-  final Key badgeKey;
+/// 收藏页「句子 / 词汇」切换：浅灰轨道上用白色浮起块标出选中项。
+///
+/// 外观与通用的 `AppSlidingSegmentedControl` 一致；这里两段等宽，并支持数量与新手引导。
+class _FavoritesSegmentedControl extends StatelessWidget {
+  static const double _height = 44;
+  static const double _trackPadding = 4;
+  static const Duration _switchDuration = Duration(milliseconds: 200);
 
-  const _FavoritesSegmentLabel({
-    required this.title,
-    required this.count,
-    required this.badgeKey,
+  final _FavoritesView selected;
+  final Widget sentences;
+  final Widget words;
+
+  const _FavoritesSegmentedControl({
+    super.key,
+    required this.selected,
+    required this.sentences,
+    required this.words,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    final countValue = count;
-    final showCount = countValue != null && countValue > 0;
-    if (!showCount) return Text(title, style: textStyle);
+    final trackColor = AppTheme.settingsExpandedBackground(theme.brightness);
+    // 深色下纯白太刺眼，选中块在轨道色上提亮一级即可。
+    final thumbColor = theme.brightness == Brightness.light
+        ? theme.colorScheme.surface
+        : Color.alphaBlend(Colors.white.withValues(alpha: 0.12), trackColor);
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(title, style: textStyle),
-        const SizedBox(width: 6),
-        Container(
-          key: badgeKey,
-          constraints: const BoxConstraints(
-            minWidth: 20,
-            minHeight: 20,
-            maxHeight: 20,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(
-            child: Text(
-              '$countValue',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurfaceVariant,
+    return Container(
+      height: _height,
+      padding: const EdgeInsets.all(_trackPadding),
+      decoration: BoxDecoration(
+        color: trackColor,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedAlign(
+            duration: _switchDuration,
+            curve: Curves.easeOutCubic,
+            alignment: selected == _FavoritesView.sentences
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1,
+              child: DecoratedBox(
+                key: const Key('favorites-segment-thumb'),
+                decoration: BoxDecoration(
+                  color: thumbColor,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: sentences),
+              Expanded(child: words),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// 收藏页单个分段；使用固定等宽布局，避免标题和 badge 触发 intrinsic 错位。
+/// 收藏页单个分段；选中项使用主题色，与底部复习按钮呼应，未选中时整段弱化。
 class _FavoritesSegment extends StatelessWidget {
   final Key segmentKey;
   final GuideStep? guideStep;
@@ -151,7 +171,7 @@ class _FavoritesSegment extends StatelessWidget {
   final IconData icon;
   final String title;
   final int? count;
-  final Key badgeKey;
+  final Key countKey;
   final VoidCallback onTap;
 
   const _FavoritesSegment({
@@ -161,7 +181,7 @@ class _FavoritesSegment extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.count,
-    required this.badgeKey,
+    required this.countKey,
     required this.onTap,
   });
 
@@ -169,43 +189,56 @@ class _FavoritesSegment extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    // 图标作为辅助信息使用次要色，避免与标题争夺视觉焦点。
-    final foregroundColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.6);
+    final foregroundColor = selected
+        ? colorScheme.primary
+        : colorScheme.onSurfaceVariant;
+    final countValue = count;
 
-    final segment = Material(
+    final segment = InkWell(
       key: segmentKey,
-      color: selected ? colorScheme.secondaryContainer : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 42,
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: foregroundColor),
-                const SizedBox(width: 8),
-                _FavoritesSegmentLabel(
-                  title: title,
-                  count: count,
-                  badgeKey: badgeKey,
-                ),
-              ],
+      onTap: onTap,
+      // 选中态由滑动浮起块表达，不再叠加水波纹和按压高亮。
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 18, color: foregroundColor),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: foregroundColor,
+              ),
             ),
           ),
-        ),
+          if (countValue != null && countValue > 0) ...[
+            const SizedBox(width: 6),
+            Text(
+              '$countValue',
+              key: countKey,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 13,
+                color: foregroundColor,
+              ),
+            ),
+          ],
+        ],
       ),
     );
 
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        child: guideStep == null
-            ? segment
-            : GuideTarget(step: guideStep!, child: segment),
-      ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: guideStep == null
+          ? segment
+          : GuideTarget(step: guideStep!, child: segment),
     );
   }
 }
@@ -361,7 +394,6 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     final isMainTabActive = MainTabVisibilityScope.isVisible(context, 2);
 
     // 获取收藏数量
@@ -469,56 +501,35 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
         ),
         body: Column(
           children: [
-            // SegmentedButton 切换
+            // 句子 / 词汇切换
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.m,
                 vertical: AppSpacing.s,
               ),
-              child: DecoratedBox(
+              child: _FavoritesSegmentedControl(
                 key: const Key('favorites-segmented-control-shell'),
-                decoration: ShapeDecoration(
-                  color: theme.colorScheme.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(21),
-                    side: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.8,
-                      ),
-                    ),
-                  ),
+                selected: _currentView,
+                sentences: _FavoritesSegment(
+                  guideStep: stepSentencesList,
+                  segmentKey: const Key('favorites-sentences-segment'),
+                  selected: _currentView == _FavoritesView.sentences,
+                  // 图标与学习页的收藏复习入口一致。
+                  icon: CupertinoIcons.text_bubble_fill,
+                  title: l10n.favoritesSentences,
+                  count: sentenceCount,
+                  countKey: const Key('favorites-sentences-count'),
+                  onTap: () => _selectFavoritesView(_FavoritesView.sentences),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(21),
-                  child: SizedBox(
-                    height: 42,
-                    child: Row(
-                      children: [
-                        _FavoritesSegment(
-                          guideStep: stepSentencesList,
-                          segmentKey: const Key('favorites-sentences-segment'),
-                          selected: _currentView == _FavoritesView.sentences,
-                          icon: Icons.subject,
-                          title: l10n.favoritesSentences,
-                          count: sentenceCount,
-                          badgeKey: const Key('favorites-sentences-count'),
-                          onTap: () =>
-                              _selectFavoritesView(_FavoritesView.sentences),
-                        ),
-                        _FavoritesSegment(
-                          guideStep: stepWordsList,
-                          segmentKey: const Key('favorites-vocabulary-segment'),
-                          selected: _currentView == _FavoritesView.words,
-                          icon: Icons.menu_book_outlined,
-                          title: l10n.favoritesVocabulary,
-                          count: vocabCount,
-                          badgeKey: const Key('favorites-vocabulary-count'),
-                          onTap: () =>
-                              _selectFavoritesView(_FavoritesView.words),
-                        ),
-                      ],
-                    ),
-                  ),
+                words: _FavoritesSegment(
+                  guideStep: stepWordsList,
+                  segmentKey: const Key('favorites-vocabulary-segment'),
+                  selected: _currentView == _FavoritesView.words,
+                  icon: CupertinoIcons.book_fill,
+                  title: l10n.favoritesVocabulary,
+                  count: vocabCount,
+                  countKey: const Key('favorites-vocabulary-count'),
+                  onTap: () => _selectFavoritesView(_FavoritesView.words),
                 ),
               ),
             ),
@@ -2216,7 +2227,9 @@ Widget _buildEmptyState(BuildContext context, {required bool isSentences}) {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            isSentences ? Icons.subject : Icons.menu_book_outlined,
+            isSentences
+                ? CupertinoIcons.text_bubble_fill
+                : CupertinoIcons.book_fill,
             size: 56,
             color: theme.colorScheme.outline.withValues(alpha: 0.5),
           ),

@@ -2297,6 +2297,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get studyFavoriteSentences => '收藏句子';
+
+  @override
+  String get studyFavoriteVocabulary => '收藏词汇';
+
+  @override
   String get favoriteReviewStudyPageMinDueCount => '学习页显示条件';
 
   @override

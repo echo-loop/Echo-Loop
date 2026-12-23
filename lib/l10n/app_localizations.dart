@@ -4298,6 +4298,18 @@ abstract class AppLocalizations {
   /// **'{minutes} min'**
   String favoriteReviewLearnAheadMinutes(int minutes);
 
+  /// No description provided for @studyFavoriteSentences.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Sentences'**
+  String get studyFavoriteSentences;
+
+  /// No description provided for @studyFavoriteVocabulary.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Words'**
+  String get studyFavoriteVocabulary;
+
   /// No description provided for @favoriteReviewStudyPageMinDueCount.
   ///
   /// In en, this message translates to:

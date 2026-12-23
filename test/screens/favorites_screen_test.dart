@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -550,7 +551,7 @@ void main() {
       expect(find.text('Vocabulary'), findsOneWidget);
     });
 
-    testWidgets('收藏数量以轻量 badge 显示且分段控件保持紧凑', (tester) async {
+    testWidgets('分段控件显示收藏数量，浮起块与主题色跟随选中项', (tester) async {
       await tester.pumpWidget(createTestWidget());
       bookmarkController.add([
         BookmarkWithAudio(
@@ -579,60 +580,43 @@ void main() {
       );
       expect(find.text('2'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
-      expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.book_fill), findsOneWidget);
       expect(
-        tester.widget<Icon>(find.byIcon(Icons.menu_book_outlined)).size,
+        tester.widget<Icon>(find.byIcon(CupertinoIcons.book_fill)).size,
         18,
       );
       expect(find.text('Sentences (2)'), findsNothing);
       expect(find.text('Vocabulary (3)'), findsNothing);
-      expect(
-        tester
-            .getSize(find.byKey(const Key('favorites-sentences-count')))
-            .height,
-        20,
-      );
-      final badgeText = tester.widget<Text>(
-        find.descendant(
-          of: find.byKey(const Key('favorites-sentences-count')),
-          matching: find.byType(Text),
-        ),
-      );
-      expect(badgeText.textAlign, TextAlign.center);
-      expect(
-        tester
-            .getSize(find.byKey(const Key('favorites-sentences-segment')))
-            .height,
-        closeTo(42, 0.01),
-      );
 
-      final shellWidth = tester
-          .getSize(find.byKey(const Key('favorites-segmented-control-shell')))
-          .width;
-      expect(
-        tester
-            .getSize(find.byKey(const Key('favorites-sentences-segment')))
-            .width,
-        closeTo(shellWidth / 2, 0.01),
+      final shell = tester.getRect(
+        find.byKey(const Key('favorites-segmented-control-shell')),
       );
-      expect(
-        tester
-            .widget<Material>(
-              find.byKey(const Key('favorites-sentences-segment')),
-            )
-            .color,
-        Theme.of(
-          tester.element(find.byKey(const Key('favorites-sentences-segment'))),
-        ).colorScheme.secondaryContainer,
+      final sentences = tester.getRect(
+        find.byKey(const Key('favorites-sentences-segment')),
       );
-      expect(
-        tester
-            .widget<Material>(
-              find.byKey(const Key('favorites-vocabulary-segment')),
-            )
-            .color,
-        Colors.transparent,
+      final words = tester.getRect(
+        find.byKey(const Key('favorites-vocabulary-segment')),
       );
+      expect(shell.height, 44);
+      expect(sentences.width, closeTo(words.width, 0.01));
+
+      // 浮起块跟随选中项，只有选中项使用主题色。
+      final thumb = find.byKey(const Key('favorites-segment-thumb'));
+      Color? iconColor(IconData icon) =>
+          tester.widget<Icon>(find.byIcon(icon)).color;
+      final selectedColor = AppTheme.light().colorScheme.primary;
+      expect(tester.getRect(thumb), sentences);
+      expect(iconColor(CupertinoIcons.text_bubble_fill), selectedColor);
+      expect(iconColor(CupertinoIcons.book_fill), isNot(selectedColor));
+
+      await tester.tap(find.text('Vocabulary'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(thumb), words);
+      expect(
+        iconColor(CupertinoIcons.text_bubble_fill),
+        isNot(selectedColor),
+      );
+      expect(iconColor(CupertinoIcons.book_fill), selectedColor);
     });
 
     testWidgets('点击 Vocabulary 切换到单词视图', (tester) async {
@@ -1622,12 +1606,12 @@ void main() {
       expect(find.text('收藏'), findsOneWidget);
       expect(find.text('句子'), findsOneWidget);
       expect(find.text('词汇'), findsOneWidget);
-      expect(find.byIcon(Icons.subject), findsOneWidget);
-      expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.text_bubble_fill), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.book_fill), findsOneWidget);
 
       await tester.tap(find.text('词汇'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.book_fill), findsOneWidget);
     });
 
     testWidgets('中文句子空状态', (tester) async {

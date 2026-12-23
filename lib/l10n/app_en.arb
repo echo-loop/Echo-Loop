@@ -1170,6 +1170,8 @@
   "@favoriteReviewLearnAheadMinutes": {
     "placeholders": { "minutes": { "type": "int" } }
   },
+  "studyFavoriteSentences": "Saved Sentences",
+  "studyFavoriteVocabulary": "Saved Words",
   "favoriteReviewStudyPageMinDueCount": "Show on Study page",
   "favoriteReviewStudyPageMinDueCountHint": "Saved sentences and vocabulary each appear once this many are due",
   "favoriteReviewStudyPageMinDueCountValue": "{count} due",

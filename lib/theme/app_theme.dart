@@ -63,6 +63,12 @@ class AppTheme {
       ? Colors.orange.shade300
       : Colors.orange.shade400;
 
+  /// 语义色：学习页收藏词汇入口（青绿），与收藏句子的橙色区分；深色主题提亮。
+  static Color savedVocabularyColor(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFF34D399)
+      : const Color(0xFF10A981);
+
   /// 当前播放词的底色：用明显的绿色区分当前播放位置，同时保持文字易读。
   static Color wordHighlightBackgroundColor(ColorScheme colorScheme) =>
       colorScheme.brightness == Brightness.dark

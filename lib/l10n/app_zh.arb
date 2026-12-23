@@ -952,6 +952,8 @@
   "@favoriteReviewLearnAheadMinutes": {
     "placeholders": { "minutes": { "type": "int" } }
   },
+  "studyFavoriteSentences": "收藏句子",
+  "studyFavoriteVocabulary": "收藏词汇",
   "favoriteReviewStudyPageMinDueCount": "学习页显示条件",
   "favoriteReviewStudyPageMinDueCountHint": "收藏句子或收藏词汇到期达到此数量时，在学习页显示对应的复习入口",
   "favoriteReviewStudyPageMinDueCountValue": "{count} 个",
