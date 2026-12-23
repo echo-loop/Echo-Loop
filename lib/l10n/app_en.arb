@@ -2059,7 +2059,6 @@
   "audioDownloadInProgress": "Downloading",
   "audioQueued": "Queued",
   "audioNotDownloaded": "Not downloaded",
-  "audioDownloaded": "Downloaded",
   "audioDownloading": "Downloading",
   "baiduImportedToLibrary": "Imported to library",
   "baiduImportedToCollections": "Imported to: {names}",

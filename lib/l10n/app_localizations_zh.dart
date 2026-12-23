@@ -4230,9 +4230,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioNotDownloaded => '未下载';
 
   @override
-  String get audioDownloaded => '已下载';
-
-  @override
   String get audioDownloading => '下载中';
 
   @override

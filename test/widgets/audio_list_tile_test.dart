@@ -123,6 +123,11 @@ Session _signedInSession() {
   );
 }
 
+/// 按无障碍文案查找只显示图标的下载状态。
+Finder _findSemantics(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label,
+);
+
 void main() {
   group('AudioListTile 字幕标签', () {
     Widget buildTile(
@@ -396,7 +401,7 @@ void main() {
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Not downloaded')),
+        find.descendant(of: status, matching: _findSemantics('Not downloaded')),
         findsOneWidget,
       );
       expect(
@@ -405,7 +410,7 @@ void main() {
       );
     });
 
-    testWidgets('已订阅素材已下载时元信息行显示已下载状态', (tester) async {
+    testWidgets('已订阅素材已下载时不显示下载状态', (tester) async {
       final item = createTestAudioItem(name: 'Downloaded audio')
           .copyWith(remoteAudioId: 'remote-1');
 
@@ -417,11 +422,40 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Downloaded')),
-        findsOneWidget,
+        find.byKey(const Key('audio_list_tile_download_status')),
+        findsNothing,
       );
+    });
+
+    testWidgets('有字幕和难度徽章且宽度不足时，下载状态仍在同一行完整显示', (tester) async {
+      final item = createTestAudioItem(name: 'Remote audio').copyWith(
+        audioPath: null,
+        remoteAudioId: 'remote-1',
+        difficulty: 'B1',
+        originalDate: DateTime(2026, 12, 16),
+      );
+
+      await tester.pumpWidget(
+        buildTileInCollection(
+          item,
+          subscribedCollection(CollectionSource.community),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final metadata = find.byKey(const Key('audio_list_tile_metadata_row'));
+      final status = find.byKey(const Key('audio_list_tile_download_status'));
+      final metadataRect = tester.getRect(metadata);
+      final statusRect = tester.getRect(status);
+      final progressRect = tester.getRect(find.byType(LearningProgressBar));
+      expect(
+        (statusRect.center.dy - metadataRect.center.dy).abs(),
+        lessThan(2),
+      );
+      expect(statusRect.left, greaterThanOrEqualTo(metadataRect.right));
+      expect(statusRect.right, lessThanOrEqualTo(progressRect.right));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('已订阅素材下载中显示进度环和下载中状态', (tester) async {
@@ -460,7 +494,7 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
@@ -688,9 +722,9 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('Cancel Download'), findsOneWidget);
       await tester.tap(find.text('Cancel Download'));
@@ -720,9 +754,9 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const Key('audio_list_tile_menu_hit_area')));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('Cancel Download'), findsOneWidget);
       await tester.tap(find.text('Cancel Download'));
@@ -1021,7 +1055,7 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
@@ -1103,7 +1137,7 @@ void main() {
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Not downloaded')),
+        find.descendant(of: status, matching: _findSemantics('Not downloaded')),
         findsOneWidget,
       );
     });
@@ -1136,7 +1170,7 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
@@ -1152,7 +1186,7 @@ void main() {
       );
     });
 
-    testWidgets('已下载单集元信息行显示已下载状态', (tester) async {
+    testWidgets('已下载单集不显示下载状态', (tester) async {
       final item =
           createTestAudioItem(
             name: 'Podcast Episode',
@@ -1179,10 +1213,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Downloaded')),
-        findsOneWidget,
+        find.byKey(const Key('audio_list_tile_download_status')),
+        findsNothing,
       );
     });
 
@@ -1209,7 +1242,7 @@ void main() {
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Not downloaded')),
+        find.descendant(of: status, matching: _findSemantics('Not downloaded')),
         findsOneWidget,
       );
     });
@@ -1236,7 +1269,7 @@ void main() {
           ]),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
 
       final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
@@ -1252,7 +1285,7 @@ void main() {
       );
     });
 
-    testWidgets('已下载社区音频元信息行显示已下载状态', (tester) async {
+    testWidgets('已下载社区音频不显示下载状态', (tester) async {
       final item =
           createTestAudioItem(
             name: 'Official Audio',
@@ -1277,10 +1310,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final status = find.byKey(const Key('audio_list_tile_download_status'));
       expect(
-        find.descendant(of: status, matching: find.text('Downloaded')),
-        findsOneWidget,
+        find.byKey(const Key('audio_list_tile_download_status')),
+        findsNothing,
       );
     });
 

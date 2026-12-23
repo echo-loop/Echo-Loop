@@ -10,6 +10,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:go_router/go_router.dart';
 
+import 'common/download_progress_ring.dart';
 import 'common/svg_action_icon.dart';
 import '../models/audio_item.dart';
 import '../models/collection.dart';
@@ -414,41 +415,17 @@ class AudioListTile extends ConsumerWidget {
         transcriptionTask is TranscriptionProcessing;
 
     final meta = buildAudioMetaParts(context, audioItem);
-    final metaParts = <InlineSpan>[...meta.spans];
-    final accessibleMetaParts = <String>[...meta.accessibleLabels];
-    void addMetaSeparator() {
-      if (metaParts.isNotEmpty) {
-        metaParts.add(const TextSpan(text: ' · '));
-      }
-    }
-
-    // 已订阅合集素材的下载状态：图标 + 文案追加在元信息行末尾。
+    // 已订阅合集素材的下载状态，排在元信息之后。
     final downloadStatus = _resolveDownloadStatus(
       downloadProgress,
       downloadQueued,
     );
-    if (downloadStatus != null) {
-      final statusLabel = _downloadStatusLabel(l10n, downloadStatus);
-      addMetaSeparator();
-      metaParts.add(
-        WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: _buildDownloadStatusLabel(
-            theme,
-            downloadStatus,
-            statusLabel,
-            downloadProgress,
-          ),
-        ),
-      );
-      accessibleMetaParts.add(statusLabel);
-    }
 
     final metaStyle = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     final metadataText = Text.rich(
-      TextSpan(children: metaParts),
+      TextSpan(children: meta.spans),
       key: const Key('audio_list_tile_metadata_row'),
       style: metaStyle,
       overflow: TextOverflow.ellipsis,
@@ -473,15 +450,16 @@ class AudioListTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 始终单行：下载状态固定完整显示，宽度不足时只省略时长与日期。
         Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (hasCc) ...[
               TranscriptCcBadge(
                 containerKey: const Key('audio_list_tile_transcript_badge'),
                 label: l10n.transcript,
               ),
-              const SizedBox(width: 8),
+              // 图标自带约 3 的内边距，间距取 4 即与其他徽章视觉一致。
+              const SizedBox(width: 4),
             ],
             if (difficulty != null) ...[
               CommunityDifficultyBadge(difficulty: difficulty),
@@ -489,14 +467,23 @@ class AudioListTile extends ConsumerWidget {
             ],
             Flexible(
               // 图标精简视觉文案；屏幕阅读器仍会读出原有完整元信息。
-              child: accessibleMetaParts.isEmpty
+              child: meta.accessibleLabels.isEmpty
                   ? metadataText
                   : Semantics(
-                      label: accessibleMetaParts.join(' · '),
+                      label: meta.accessibleLabels.join(' · '),
                       excludeSemantics: true,
                       child: metadataText,
                     ),
             ),
+            if (downloadStatus != null) ...[
+              if (meta.spans.isNotEmpty) const SizedBox(width: 8),
+              _buildDownloadStatusLabel(
+                theme,
+                downloadStatus,
+                _downloadStatusLabel(l10n, downloadStatus),
+                downloadProgress,
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 6),
@@ -589,7 +576,7 @@ class AudioListTile extends ConsumerWidget {
     );
   }
 
-  /// 已订阅素材的下载状态。正在下载（含排队）优先；没有任何下载来源的素材返回 null，不展示状态。
+  /// 已订阅素材的下载状态。正在下载（含排队）优先；已下载或没有下载来源的素材返回 null，不展示状态。
   _AudioDownloadStatus? _resolveDownloadStatus(
     double? downloadProgress,
     bool downloadQueued,
@@ -601,9 +588,7 @@ class AudioListTile extends ConsumerWidget {
     if (downloadProgress != null || downloadQueued) {
       return _AudioDownloadStatus.downloading;
     }
-    return audioItem.isAudioReady
-        ? _AudioDownloadStatus.downloaded
-        : _AudioDownloadStatus.notDownloaded;
+    return audioItem.isAudioReady ? null : _AudioDownloadStatus.notDownloaded;
   }
 
   String _downloadStatusLabel(
@@ -613,11 +598,11 @@ class AudioListTile extends ConsumerWidget {
     return switch (status) {
       _AudioDownloadStatus.notDownloaded => l10n.audioNotDownloaded,
       _AudioDownloadStatus.downloading => l10n.audioDownloading,
-      _AudioDownloadStatus.downloaded => l10n.audioDownloaded,
     };
   }
 
-  /// 元信息行中的下载状态：下载中显示进度环（无进度时为旋转动画），其余显示下载图标。
+  /// 元信息行中的下载状态：下载中显示持续旋转的进度环与文案；
+  /// 未下载为节省宽度只显示图标，文案仅供屏幕阅读器读出。
   Widget _buildDownloadStatusLabel(
     ThemeData theme,
     _AudioDownloadStatus status,
@@ -629,30 +614,24 @@ class AudioListTile extends ConsumerWidget {
       _AudioDownloadStatus.downloading => AppTheme.downloadingColor(
         theme.brightness,
       ),
-      _AudioDownloadStatus.downloaded => AppTheme.successColor,
     };
     final Widget indicator = switch (status) {
-      _AudioDownloadStatus.downloading => SizedBox(
-        width: 14,
-        height: 14,
-        child: CircularProgressIndicator(
-          value: (downloadProgress == null || downloadProgress < 0)
-              ? null
-              : downloadProgress.clamp(0.0, 1.0),
-          strokeWidth: 2,
-          color: color,
-        ),
+      _AudioDownloadStatus.downloading => DownloadProgressRing(
+        progress: downloadProgress,
+        color: color,
       ),
       _AudioDownloadStatus.notDownloaded => _downloadIcon(14, color),
-      _AudioDownloadStatus.downloaded => _downloadIcon(14, color),
     };
     return Row(
       key: const Key('audio_list_tile_download_status'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        indicator,
-        const SizedBox(width: 4),
-        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+        if (status == _AudioDownloadStatus.downloading) ...[
+          indicator,
+          const SizedBox(width: 4),
+          Text(label, style: theme.textTheme.bodySmall?.copyWith(color: color)),
+        ] else
+          Semantics(label: label, child: indicator),
       ],
     );
   }
@@ -1224,7 +1203,7 @@ Widget _downloadIcon(double size, Color color) {
 }
 
 /// 已订阅素材在元信息行展示的下载状态。
-enum _AudioDownloadStatus { notDownloaded, downloading, downloaded }
+enum _AudioDownloadStatus { notDownloaded, downloading }
 
 /// 合集详情页列表项左侧图标的尺寸：已订阅封面与本地素材的默认图标共用，保证外形一致。
 /// 与合集页封面保持同一尺寸（56），避免素材图标比合集封面还大、打乱层级。

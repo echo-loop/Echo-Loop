@@ -4476,9 +4476,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioNotDownloaded => 'Not downloaded';
 
   @override
-  String get audioDownloaded => 'Downloaded';
-
-  @override
   String get audioDownloading => 'Downloading';
 
   @override

@@ -7910,12 +7910,6 @@ abstract class AppLocalizations {
   /// **'Not downloaded'**
   String get audioNotDownloaded;
 
-  /// No description provided for @audioDownloaded.
-  ///
-  /// In en, this message translates to:
-  /// **'Downloaded'**
-  String get audioDownloaded;
-
   /// No description provided for @audioDownloading.
   ///
   /// In en, this message translates to:
