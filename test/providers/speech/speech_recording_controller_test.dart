@@ -195,7 +195,7 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           analyticsOverride(),
-          ...learningSettingsOverrides(listenAndRepeatRatingEnabled: false),
+          ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWith(
             (ref) => ref.watch(selectedBackendProvider),
           ),
@@ -238,7 +238,7 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           analyticsOverride(),
-          ...learningSettingsOverrides(listenAndRepeatRatingEnabled: false),
+          ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
         ]),
       );
@@ -380,52 +380,6 @@ void main() {
   });
 
   group('SpeechRecordingController', () {
-    testWidgets('关闭评级时不启动本地语音识别', (tester) async {
-      ProviderContainer? container;
-      _FakeSpeechPracticeBackend? backend;
-      SpeechRecordingController? controller;
-
-      await tester.runAsync(() async {
-        backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
-        container = ProviderContainer(
-          overrides: dedupeOverrides([
-            analyticsOverride(),
-            ...learningSettingsOverrides(listenAndRepeatRatingEnabled: false),
-            speechPracticeBackendProvider.overrideWithValue(backend!),
-          ]),
-        );
-        controller = container!.read(
-          speechRecordingControllerProvider.notifier,
-        );
-
-        await controller!.startRecording(
-          promptId: 'shadowing:a1:0',
-          referenceText: 'Anyhow I noticed your name on the door',
-        );
-        expect(backend!.startSessionCalls, 1);
-
-        backend!.emitSpeechStarted();
-        backend!.emitPartial('I noticed your name on the door');
-        await Future<void>.delayed(
-          const Duration(seconds: 1, milliseconds: 50),
-        );
-
-        final state = container!.read(speechRecordingControllerProvider);
-        expect(state.phase, SpeechRecordingPhase.idle);
-        expect(state.currentAttempt?.hasRecording, isTrue);
-        expect(
-          state.currentAttempt?.status,
-          SpeechPracticeAttemptStatus.unavailable,
-        );
-      });
-
-      addTearDown(() async {
-        if (controller != null) await controller!.fullReset();
-        if (backend != null) await backend!.dispose();
-        if (container != null) container!.dispose();
-      });
-    });
-
     testWidgets('完全匹配时 1s 静音即停止', (tester) async {
       ProviderContainer? container;
       _FakeSpeechPracticeBackend? backend;
@@ -912,7 +866,7 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           analyticsOverride(),
-          ...learningSettingsOverrides(listenAndRepeatRatingEnabled: true),
+          ...learningSettingsOverrides(),
           speechPracticeBackendProvider.overrideWithValue(backend),
           listenRepeatTranscriptionClientProvider.overrideWithValue(client),
           if (realtimeAsrRepository != null)

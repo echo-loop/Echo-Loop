@@ -35,7 +35,6 @@ import '../../services/recording_service.dart';
 import '../../services/speech_completion_detector.dart';
 import '../../services/speech_practice_matcher.dart';
 import '../../services/speech_practice_platform.dart';
-import '../learning_settings_provider.dart';
 import '../../services/listen_repeat_rating_transcriber.dart';
 import '../../services/listen_repeat_transcription_client.dart';
 import '../../services/realtime_asr_client.dart';
@@ -379,9 +378,7 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
     await cleanup;
     if (generation != _roundGeneration) return;
 
-    if (ref.read(learningSettingsProvider).listenAndRepeatRatingEnabled) {
-      await _openRealtimeAsrIfEntitled(generation, promptId);
-    }
+    await _openRealtimeAsrIfEntitled(generation, promptId);
     if (generation != _roundGeneration) {
       await _closeRealtimeAsr();
       return;
@@ -588,9 +585,6 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
     }
     if (!_isCurrentRound(generation, promptId)) return;
     final backend = ref.read(speechPracticeBackendProvider);
-    final ratingEnabled = ref
-        .read(learningSettingsProvider)
-        .listenAndRepeatRatingEnabled;
     _cancelAllTimers();
     await _eventSub?.cancel();
     _eventSub = null;
@@ -635,25 +629,6 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
       return;
     }
     _recordCompletionDuration(stopResult.recordedDuration);
-
-    // ── 跟读评级关闭：直接存录音，不等转录 ──
-    if (!ratingEnabled) {
-      AppLogger.log('SpeechRec', '● 跟读评级关闭，保留录音，跳过转录与评分');
-      await service.shutdown();
-      await _closeRealtimeAsr();
-      if (!_isCurrentRound(generation, promptId)) return;
-      state = state.copyWith(
-        phase: SpeechRecordingPhase.idle,
-        currentAttempt: SpeechPracticeAttempt(promptId: promptId).copyWith(
-          filePath: filePath,
-          status: SpeechPracticeAttemptStatus.unavailable,
-        ),
-        clearLiveTranscript: true,
-        hasDetectedSpeech: false,
-        silenceDuration: Duration.zero,
-      );
-      return;
-    }
 
     // ── 阶段 2：进入 processing（显示"分析中..."）──
     _enterProcessing(promptId);

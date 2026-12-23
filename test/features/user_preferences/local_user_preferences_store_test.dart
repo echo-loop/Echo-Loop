@@ -39,11 +39,7 @@ void main() {
         isTrue,
       );
       expect(
-        (document.preferences['learning'] as Map)['autoShowAiAnalysis'],
-        isFalse,
-      );
-      expect(
-        (document.preferences['learning'] as Map)['autoShowAiTranslation'],
+        (document.preferences['learning'] as Map)['autoExpandCachedAnnotation'],
         isTrue,
       );
       expect(
@@ -454,6 +450,93 @@ void main() {
       }),
     );
     expect(prefsB.containsKey('sense_group_playback_speed'), isFalse);
+  });
+
+  group('默认值可远程调整的设置同步', () {
+    const fields = {
+      'learning_auto_show_ai_explanation': 'autoShowAiExplanation',
+      'learning_auto_show_ai_analysis': 'autoShowAiAnalysis',
+      'learning_auto_show_ai_translation': 'autoShowAiTranslation',
+      'learning_auto_show_ai_sense_groups': 'autoShowAiSenseGroups',
+      'learning_auto_favorite_on_cant_understand':
+          'autoFavoriteOnCantUnderstand',
+      'learning_show_study_recommendation': 'showStudyRecommendation',
+      'learning_auto_show_daily_share': 'autoShowDailyShare',
+    };
+
+    test('没有设置过时不写入快照，避免把默认值当成用户的选择', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final groups = LocalUserPreferencesStore(prefs).capture().preferences;
+
+      final learning = groups['learning'] as Map;
+      for (final field in fields.values) {
+        expect(learning.containsKey(field), isFalse, reason: field);
+      }
+      expect((groups['review'] as Map).containsKey('bookmark'), isFalse);
+    });
+
+    test('设置过的值双向同步，与默认值相同也保留', () async {
+      for (final value in [true, false]) {
+        SharedPreferences.setMockInitialValues({
+          for (final key in fields.keys) key: value,
+        });
+        final source = LocalUserPreferencesStore(
+          await SharedPreferences.getInstance(),
+        ).capture();
+
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        await LocalUserPreferencesStore(prefs).apply(source);
+
+        for (final key in fields.keys) {
+          expect(prefs.getBool(key), value, reason: key);
+        }
+      }
+    });
+
+    test('云端缺失时清除本机值，回到默认值', () async {
+      SharedPreferences.setMockInitialValues({
+        for (final key in fields.keys) key: false,
+        'bookmark_review_settings_v1': jsonEncode({'autoShowAiAnalysis': true}),
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      await LocalUserPreferencesStore(prefs)
+          .apply(UserPreferencesDocument.empty);
+
+      for (final key in fields.keys) {
+        expect(prefs.containsKey(key), isFalse, reason: key);
+      }
+      expect(prefs.containsKey('bookmark_review_settings_v1'), isFalse);
+    });
+
+    test('未设置过的设备不会用默认值覆盖另一台设备的选择', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = LocalUserPreferencesStore(prefs);
+      final cloud = UserPreferencesDocument({
+        'learning': {'autoShowAiTranslation': false},
+        'review': {
+          'bookmark': {'autoShowAiAnalysis': true},
+        },
+      });
+
+      final merged = UserPreferencesDocument.mergeLocalChanges(
+        base: UserPreferencesDocument.empty,
+        local: store.capture(),
+        remote: cloud,
+      );
+
+      expect(
+        (merged.preferences['learning'] as Map)['autoShowAiTranslation'],
+        isFalse,
+      );
+      expect((merged.preferences['review'] as Map)['bookmark'], {
+        'autoShowAiAnalysis': true,
+      });
+    });
   });
 
   group('播放间隔设置同步', () {

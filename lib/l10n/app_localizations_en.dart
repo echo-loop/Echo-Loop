@@ -3923,20 +3923,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'After each retelling, automatically play your recording for pronunciation review';
 
   @override
-  String get listenAndRepeatRatingToggle => 'Show rating after each repeat';
-
-  @override
-  String get listenAndRepeatRatingSubtitle =>
-      'When off, recordings are kept but recognition and scoring are skipped';
-
-  @override
-  String get retellRatingToggle => 'Show rating after each retelling';
-
-  @override
-  String get retellRatingSubtitle =>
-      'When off, your recording can still be played back, but scores aren\'t shown';
-
-  @override
   String get autoSaveOnUnclearToggle => 'Auto-save when marked Unclear';
 
   @override

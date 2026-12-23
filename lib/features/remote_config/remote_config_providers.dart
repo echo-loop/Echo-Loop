@@ -16,6 +16,7 @@ import '../../services/refresh_coordinator.dart';
 import 'remote_config.dart';
 import 'remote_config_dependencies.dart';
 import 'remote_config_service.dart';
+import 'remote_default_settings.dart';
 
 export 'remote_config_dependencies.dart'
     show initialRemoteConfigProvider, remoteConfigServiceProvider;
@@ -42,6 +43,17 @@ final remoteTranscriptionLimitsProvider = Provider<RemoteTranscriptionLimits>((
 ) {
   return ref.watch(remoteConfigProvider).transcriptionLimits;
 });
+
+/// 学习设置的远程默认值；值不变时配置刷新不会触发依赖方重建。
+final remoteLearningDefaultsProvider = Provider<RemoteLearningDefaults>((ref) {
+  return ref.watch(remoteConfigProvider).defaultSettings.learning;
+});
+
+/// 收藏句子复习 AI 展示的远程默认值。
+final remoteSentenceReviewDefaultsProvider =
+    Provider<RemoteSentenceReviewDefaults>((ref) {
+      return ref.watch(remoteConfigProvider).defaultSettings.sentenceReview;
+    });
 
 /// 远程配置运行期刷新控制器。
 class RemoteConfigController extends StateNotifier<RemoteConfig> {

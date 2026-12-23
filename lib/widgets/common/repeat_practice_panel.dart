@@ -97,9 +97,6 @@ class RepeatPracticePanel extends StatelessWidget {
   /// 评分阈值
   final RatingThresholds thresholds;
 
-  /// 是否显示评级/录音胶囊。
-  final bool showRatingBadge;
-
   /// 是否为当前录音 badge 提供 AI 复述评估入口。
   ///
   /// 默认关闭，跟读等其他复用页面不会显示该入口。
@@ -126,7 +123,6 @@ class RepeatPracticePanel extends StatelessWidget {
     this.ratingBadgeController,
     this.ratingPreviewControllerFactory,
     this.thresholds = RatingThresholds.listenAndRepeat,
-    this.showRatingBadge = true,
     this.showAiReviewButton = false,
     this.isAiReviewLoading = false,
     this.onAiReviewTap,
@@ -362,15 +358,15 @@ class RepeatPracticePanel extends StatelessWidget {
   ///
   /// 只要有有效录音文件，就必须保留回放 badge。
   ///
-  /// 评分开启且 ASR 成功时显示评分；关闭评分或 ASR 失败时统一降级为
+  /// 识别成功时显示评分；识别失败时统一降级为
   /// `unavailable + filePath`，让 [SpeechRatingBadge] 显示「录音」胶囊。
   SpeechPracticeAttempt? get _badgeAttempt {
     final attempt = currentAttempt;
     if (attempt == null) return null;
     if (!attempt.hasRecording) {
-      return showRatingBadge && attempt.hasFinalFeedback ? attempt : null;
+      return attempt.hasFinalFeedback ? attempt : null;
     }
-    if (showRatingBadge && !attempt.isRecognitionFailure) {
+    if (!attempt.isRecognitionFailure) {
       return attempt.hasFinalFeedback ? attempt : null;
     }
     return attempt.copyWith(

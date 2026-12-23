@@ -530,49 +530,6 @@ void main() {
     );
   });
 
-  test('RetellRecordingController 关闭复述评级时只保留录音并跳过转录评分', () async {
-    final backend = _FakeSpeechPracticeBackend();
-    final container = ProviderContainer(
-      overrides: dedupeOverrides([
-        analyticsOverride(),
-        initialLearningSettingsProvider.overrideWithValue(
-          const LearningSettings(retellRatingEnabled: false),
-        ),
-        speechPracticeBackendProvider.overrideWithValue(backend),
-      ]),
-    );
-    final controller = container.read(
-      retellRecordingControllerProvider.notifier,
-    );
-    addTearDown(
-      () => disposeTestResources(
-        controller: controller,
-        container: container,
-        backend: backend,
-      ),
-    );
-
-    await controller.startRecording(
-      promptId: 'retell:a1:0',
-      referenceText: 'ask your professor today for authorization again',
-    );
-
-    await controller.stopAndEvaluate(
-      referenceText: 'ask your professor today for authorization again',
-    );
-
-    final attempt = container
-        .read(retellRecordingControllerProvider)
-        .currentAttempt;
-    expect(attempt, isNotNull);
-    expect(attempt!.filePath, isNotEmpty);
-    expect(attempt.status, SpeechPracticeAttemptStatus.unavailable);
-    expect(attempt.score, isNull);
-    expect(attempt.finalTranscript, isNull);
-    expect(attempt.transcriptSegments, isEmpty);
-    expect(attempt.referenceSegments, isEmpty);
-  });
-
   test('RetellRecordingController 取消录音不触发统计回调', () async {
     final backend = _FakeSpeechPracticeBackend();
     final container = ProviderContainer(

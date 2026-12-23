@@ -19,6 +19,9 @@ import '../features/onboarding_survey/data/onboarding_survey_storage.dart'
     show OnboardingSurveyKeys;
 import '../features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
+import '../features/remote_config/remote_config_providers.dart'
+    show remoteLearningDefaultsProvider;
+import '../features/remote_config/remote_default_settings.dart';
 import '../services/app_logger.dart';
 import '../features/user_preferences/domain/user_preferences_sync_events.dart';
 
@@ -45,9 +48,6 @@ abstract final class LearningSettingsKeys {
   static const autoShowAiSenseGroups = 'learning_auto_show_ai_sense_groups';
   static const autoPlayRetellRecordingAfterCompletion =
       'learning_auto_play_retell_recording_after_completion';
-  static const listenAndRepeatRatingEnabled =
-      'learning_listen_and_repeat_rating_enabled';
-  static const retellRatingEnabled = 'learning_retell_rating_enabled';
   static const retellAutoPlaybackPromptShown =
       'learning_retell_auto_playback_prompt_shown';
   static const pdfExportReminderShown = 'learning_pdf_export_reminder_shown';
@@ -109,12 +109,6 @@ class LearningSettings {
   /// 复述完成后是否自动播放用户录音（默认 false）。
   final bool autoPlayRetellRecordingAfterCompletion;
 
-  /// 是否计算并显示跟读评级（默认 true）。
-  final bool listenAndRepeatRatingEnabled;
-
-  /// 是否计算并显示复述评级（默认 true）。
-  final bool retellRatingEnabled;
-
   /// 是否已经展示过复述录音自动回放的首次提示（默认 false）。
   final bool retellAutoPlaybackPromptShown;
 
@@ -149,8 +143,6 @@ class LearningSettings {
     this.autoShowAiTranslation = true,
     this.autoShowAiSenseGroups = false,
     this.autoPlayRetellRecordingAfterCompletion = false,
-    this.listenAndRepeatRatingEnabled = true,
-    this.retellRatingEnabled = true,
     this.retellAutoPlaybackPromptShown = false,
     this.pdfExportReminderShown = false,
     this.showStudyRecommendation = true,
@@ -162,47 +154,54 @@ class LearningSettings {
   });
 
   /// 同步从 [SharedPreferences] 派生当前状态，用于启动期 override 注入。
-  factory LearningSettings.fromPrefsSync(SharedPreferences prefs) {
+  ///
+  /// 用户没有主动设置过的选项使用 [defaults]（远程配置下发的默认值）。
+  factory LearningSettings.fromPrefsSync(
+    SharedPreferences prefs, {
+    RemoteLearningDefaults defaults = RemoteLearningDefaults.builtIn,
+  }) {
     return LearningSettings(
       dailyGoalMinutes: resolveDailyGoalMinutes(prefs),
       autoShowDailyShare:
-          prefs.getBool(LearningSettingsKeys.autoShowDailyShare) ?? true,
+          prefs.getBool(LearningSettingsKeys.autoShowDailyShare) ??
+          defaults.autoShowDailyShare,
       autoSkipRetell:
           prefs.getBool(LearningSettingsKeys.autoSkipRetell) ?? false,
       autoExpandCachedAnnotation:
           prefs.getBool(LearningSettingsKeys.autoExpandCachedAnnotation) ??
           true,
       autoShowAiExplanation:
-          prefs.getBool(LearningSettingsKeys.autoShowAiExplanation) ?? true,
+          prefs.getBool(LearningSettingsKeys.autoShowAiExplanation) ??
+          defaults.autoShowAiExplanation,
       autoShowAiAnalysis:
-          prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis) ?? false,
+          prefs.getBool(LearningSettingsKeys.autoShowAiAnalysis) ??
+          defaults.autoShowAiAnalysis,
       autoShowAiTranslation:
-          prefs.getBool(LearningSettingsKeys.autoShowAiTranslation) ?? true,
+          prefs.getBool(LearningSettingsKeys.autoShowAiTranslation) ??
+          defaults.autoShowAiTranslation,
       autoShowAiSenseGroups:
-          prefs.getBool(LearningSettingsKeys.autoShowAiSenseGroups) ?? false,
+          prefs.getBool(LearningSettingsKeys.autoShowAiSenseGroups) ??
+          defaults.autoShowAiSenseGroups,
       autoPlayRetellRecordingAfterCompletion:
           prefs.getBool(
             LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion,
           ) ??
           false,
-      listenAndRepeatRatingEnabled:
-          prefs.getBool(LearningSettingsKeys.listenAndRepeatRatingEnabled) ??
-          true,
-      retellRatingEnabled:
-          prefs.getBool(LearningSettingsKeys.retellRatingEnabled) ?? true,
       retellAutoPlaybackPromptShown:
           prefs.getBool(LearningSettingsKeys.retellAutoPlaybackPromptShown) ??
           false,
       pdfExportReminderShown:
           prefs.getBool(LearningSettingsKeys.pdfExportReminderShown) ?? false,
       showStudyRecommendation:
-          prefs.getBool(LearningSettingsKeys.showStudyRecommendation) ?? true,
+          prefs.getBool(LearningSettingsKeys.showStudyRecommendation) ??
+          defaults.showStudyRecommendation,
       showWeeklyStudyChart:
           prefs.getBool(LearningSettingsKeys.showWeeklyStudyChart) ?? true,
       showPlaybackSpeedButton:
           prefs.getBool(LearningSettingsKeys.showPlaybackSpeedButton) ?? true,
       autoSaveOnUnclear:
-          prefs.getBool(LearningSettingsKeys.autoSaveOnUnclear) ?? true,
+          prefs.getBool(LearningSettingsKeys.autoSaveOnUnclear) ??
+          defaults.autoSaveOnUnclear,
       unclearAutoSaveReminderShown:
           prefs.getBool(LearningSettingsKeys.unclearAutoSaveReminderShown) ??
           false,
@@ -245,8 +244,6 @@ class LearningSettings {
     bool? autoShowAiTranslation,
     bool? autoShowAiSenseGroups,
     bool? autoPlayRetellRecordingAfterCompletion,
-    bool? listenAndRepeatRatingEnabled,
-    bool? retellRatingEnabled,
     bool? retellAutoPlaybackPromptShown,
     bool? pdfExportReminderShown,
     bool? showStudyRecommendation,
@@ -272,9 +269,6 @@ class LearningSettings {
       autoPlayRetellRecordingAfterCompletion:
           autoPlayRetellRecordingAfterCompletion ??
           this.autoPlayRetellRecordingAfterCompletion,
-      listenAndRepeatRatingEnabled:
-          listenAndRepeatRatingEnabled ?? this.listenAndRepeatRatingEnabled,
-      retellRatingEnabled: retellRatingEnabled ?? this.retellRatingEnabled,
       retellAutoPlaybackPromptShown:
           retellAutoPlaybackPromptShown ?? this.retellAutoPlaybackPromptShown,
       pdfExportReminderShown:
@@ -307,8 +301,6 @@ class LearningSettings {
           autoShowAiSenseGroups == other.autoShowAiSenseGroups &&
           autoPlayRetellRecordingAfterCompletion ==
               other.autoPlayRetellRecordingAfterCompletion &&
-          listenAndRepeatRatingEnabled == other.listenAndRepeatRatingEnabled &&
-          retellRatingEnabled == other.retellRatingEnabled &&
           retellAutoPlaybackPromptShown ==
               other.retellAutoPlaybackPromptShown &&
           pdfExportReminderShown == other.pdfExportReminderShown &&
@@ -331,8 +323,6 @@ class LearningSettings {
     autoShowAiTranslation,
     autoShowAiSenseGroups,
     autoPlayRetellRecordingAfterCompletion,
-    listenAndRepeatRatingEnabled,
-    retellRatingEnabled,
     retellAutoPlaybackPromptShown,
     pdfExportReminderShown,
     showStudyRecommendation,
@@ -353,9 +343,12 @@ class LearningSettings {
 class LearningSettingsNotifier extends Notifier<LearningSettings> {
   @override
   LearningSettings build() {
+    // 远程默认值变化时从偏好重建：用户设置过的选项不变，其余采用新默认值。
+    final defaults = ref.watch(remoteLearningDefaultsProvider);
     try {
       return LearningSettings.fromPrefsSync(
         ref.read(sharedPreferencesProvider),
+        defaults: defaults,
       );
     } catch (error) {
       if (!isProviderNotOverriddenError(error)) rethrow;
@@ -371,7 +364,10 @@ class LearningSettingsNotifier extends Notifier<LearningSettings> {
   /// 不一致。SP 为全局单例，外部改动已即时生效，这里直接重读即可。
   void reloadFromPrefs() {
     final prefs = ref.read(sharedPreferencesProvider);
-    state = LearningSettings.fromPrefsSync(prefs);
+    state = LearningSettings.fromPrefsSync(
+      prefs,
+      defaults: ref.read(remoteLearningDefaultsProvider),
+    );
   }
 
   /// 切换 autoExpandCachedAnnotation，写 SP + 更新 state。
@@ -461,38 +457,6 @@ class LearningSettingsNotifier extends Notifier<LearningSettings> {
         'LearningSettings',
         'setAutoPlayRetellRecordingAfterCompletion 写 SP 失败: $e',
       );
-    }
-  }
-
-  /// 切换跟读评级计算与显示，写 SP + 更新 state。
-  Future<void> setListenAndRepeatRatingEnabled(bool enabled) async {
-    if (state.listenAndRepeatRatingEnabled == enabled) return;
-    state = state.copyWith(listenAndRepeatRatingEnabled: enabled);
-    try {
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setBool(
-        LearningSettingsKeys.listenAndRepeatRatingEnabled,
-        enabled,
-      );
-      userPreferencesSyncEvents.notifyLocalChange();
-    } catch (e) {
-      AppLogger.log(
-        'LearningSettings',
-        'setListenAndRepeatRatingEnabled 写 SP 失败: $e',
-      );
-    }
-  }
-
-  /// 切换复述评级计算与显示，写 SP + 更新 state。
-  Future<void> setRetellRatingEnabled(bool enabled) async {
-    if (state.retellRatingEnabled == enabled) return;
-    state = state.copyWith(retellRatingEnabled: enabled);
-    try {
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setBool(LearningSettingsKeys.retellRatingEnabled, enabled);
-      userPreferencesSyncEvents.notifyLocalChange();
-    } catch (e) {
-      AppLogger.log('LearningSettings', 'setRetellRatingEnabled 写 SP 失败: $e');
     }
   }
 
@@ -693,38 +657,14 @@ final learningSettingsProvider =
       LearningSettingsNotifier.new,
     );
 
-/// 一次性迁移旧“语音识别总开关”到两个练习评分开关。
-///
-/// 旧开关只有 false 表示用户不想使用语音练习评分；true 或缺失时，新评分开关
-/// 保持默认 true。已存在的新 key 代表用户已有明确选择，不覆盖。
-Future<void> migrateLegacyOfflineAsrEnabledToRatingSettings(
-  SharedPreferences prefs,
-) async {
-  final legacyEnabled = prefs.getBool(
-    LearningSettingsKeys.legacyOfflineAsrEnabled,
-  );
-  if (legacyEnabled == false) {
-    if (!prefs.containsKey(LearningSettingsKeys.listenAndRepeatRatingEnabled)) {
-      await prefs.setBool(
-        LearningSettingsKeys.listenAndRepeatRatingEnabled,
-        false,
-      );
-    }
-    if (!prefs.containsKey(LearningSettingsKeys.retellRatingEnabled)) {
-      await prefs.setBool(LearningSettingsKeys.retellRatingEnabled, false);
-    }
-  }
-  if (prefs.containsKey(LearningSettingsKeys.legacyOfflineAsrEnabled)) {
-    await prefs.remove(LearningSettingsKeys.legacyOfflineAsrEnabled);
-  }
-}
-
 /// 启动期 best-effort 清理历史 SP key（开发期数据卫生）。
 ///
-/// 老 key `learning_retell_enabled` / `retell_setup_choice_at_ms` 已不再读，
+/// 老 key `offline_asr_enabled` / `learning_retell_enabled` /
+/// `retell_setup_choice_at_ms` 已不再读，
 /// 但仍可能残留在用户手机上。这里幂等地移除以避免长期垃圾。
 Future<void> cleanupLegacyLearningSettingsKeys(SharedPreferences prefs) async {
   for (final key in [
+    LearningSettingsKeys.legacyOfflineAsrEnabled,
     LearningSettingsKeys.legacyRetellEnabled,
     LearningSettingsKeys.legacySetupChoiceMadeAtMs,
   ]) {

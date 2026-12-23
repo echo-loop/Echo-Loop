@@ -283,7 +283,6 @@ void main() {
     SpeechPracticeAttempt? currentAttempt,
     List<Override> extraOverrides = const [],
     bool startAtHome = false,
-    bool listenAndRepeatRatingEnabled = true,
     MediaLearningStartup? mediaStartup,
     TestReviewDifficultPractice Function(
       ReviewDifficultPracticeState initialState,
@@ -338,9 +337,7 @@ void main() {
       overrides: dedupeOverrides([
         analyticsOverride(),
         ...studyTimeOverrides(),
-        ...learningSettingsOverrides(
-          listenAndRepeatRatingEnabled: listenAndRepeatRatingEnabled,
-        ),
+        ...learningSettingsOverrides(),
         guideEnabledProvider.overrideWith(_DisabledGuideEnabledNotifier.new),
         listeningPracticeProvider.overrideWith(
           () => TestListeningPractice(
@@ -1005,27 +1002,6 @@ void main() {
       expect(find.text("Unclear"), findsNothing);
     });
 
-    testWidgets('关闭评级后仍显示录音回放 badge', (tester) async {
-      await tester.pumpWidget(
-        createTestWidget(
-          listenAndRepeatRatingEnabled: false,
-          currentAttempt: const SpeechPracticeAttempt(
-            promptId: 'review:a1:0',
-            filePath: '/tmp/review.m4a',
-            status: SpeechPracticeAttemptStatus.passed,
-            score: 0.8,
-          ),
-          playerState: createPlayerState(
-            isAnnotationMode: true,
-            isPlaying: false,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Recording'), findsOneWidget);
-    });
-
     testWidgets('跟读留白期显示录音面板', skip: true, (tester) async {
       await tester.pumpWidget(
         createTestWidget(
@@ -1409,7 +1385,6 @@ void main() {
       await tester.pumpWidget(
         createTestWidget(
           startAtHome: true,
-          listenAndRepeatRatingEnabled: false,
           sessionState: const LearningSessionState(isFreePlay: false),
           playerState: createPlayerState(
             currentSentenceIndex: 4,

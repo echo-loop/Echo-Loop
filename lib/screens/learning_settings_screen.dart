@@ -191,37 +191,6 @@ class LearningSettingsScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  Icons.record_voice_over_outlined,
-                  size: 20,
-                  color: colorScheme.primary,
-                ),
-              ),
-              title: Text(l10n.listenAndRepeatRatingToggle),
-              subtitle: Text(
-                l10n.listenAndRepeatRatingSubtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-              ),
-              value: settings.listenAndRepeatRatingEnabled,
-              onChanged: (value) async {
-                await ref
-                    .read(learningSettingsProvider.notifier)
-                    .setListenAndRepeatRatingEnabled(value);
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          Card(
-            child: SwitchListTile(
-              secondary: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
                   Icons.record_voice_over,
                   size: 20,
                   color: colorScheme.primary,
@@ -241,37 +210,6 @@ class LearningSettingsScreen extends ConsumerWidget {
                 // 在设置页显式配置过（开或关）即视为已知晓该功能，
                 // 不再弹复述完成后的首次提示。
                 await notifier.markRetellAutoPlaybackPromptShown();
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          Card(
-            child: SwitchListTile(
-              secondary: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.speed_rounded,
-                  size: 20,
-                  color: colorScheme.primary,
-                ),
-              ),
-              title: Text(l10n.retellRatingToggle),
-              subtitle: Text(
-                l10n.retellRatingSubtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-              ),
-              value: settings.retellRatingEnabled,
-              onChanged: (value) async {
-                await ref
-                    .read(learningSettingsProvider.notifier)
-                    .setRetellRatingEnabled(value);
               },
             ),
           ),

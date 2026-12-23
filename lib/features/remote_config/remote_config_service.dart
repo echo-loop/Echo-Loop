@@ -163,7 +163,8 @@ class RemoteConfigService {
       _logTag,
       'fetch ok country=${config.context.countryCode} '
       'cloudDriveImport=${config.features.cloudDriveImport.enabled} '
-      'aiChatAssistant=${config.features.aiChatAssistant.enabled}',
+      'aiChatAssistant=${config.features.aiChatAssistant.enabled} '
+      'defaultSettings=${config.defaultSettings.toJson()}',
     );
     return config;
   }

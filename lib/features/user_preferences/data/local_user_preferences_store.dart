@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../models/bookmark_review_settings.dart';
 import '../../../models/dictionary/dictionary_settings.dart';
 import '../../../models/favorite_review_settings.dart';
 import '../../../models/subtitle_text_prefs.dart';
@@ -67,19 +66,26 @@ class LocalUserPreferencesStore {
   static const _learningDefaults = <String, bool>{
     LearningSettingsKeys.autoSkipRetell: false,
     LearningSettingsKeys.autoExpandCachedAnnotation: true,
-    LearningSettingsKeys.autoShowAiExplanation: true,
-    LearningSettingsKeys.autoShowAiAnalysis: false,
-    LearningSettingsKeys.autoShowAiTranslation: true,
-    LearningSettingsKeys.autoShowAiSenseGroups: false,
     LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion: false,
-    LearningSettingsKeys.listenAndRepeatRatingEnabled: true,
-    LearningSettingsKeys.retellRatingEnabled: true,
-    LearningSettingsKeys.showStudyRecommendation: true,
     LearningSettingsKeys.showWeeklyStudyChart: true,
     LearningSettingsKeys.showPlaybackSpeedButton: true,
-    LearningSettingsKeys.autoSaveOnUnclear: true,
-    LearningSettingsKeys.autoShowDailyShare: true,
   };
+
+  /// 默认值可由远程配置调整的学习设置，缺失语义与播放间隔一致。
+  ///
+  /// 默认值一旦写入快照就会被当成用户的选择，之后远程调整对该账号不再生效，
+  /// 还会覆盖其他设备上的选择。
+  static const _remoteDefaultLearningKeys = <String>[
+    LearningSettingsKeys.autoShowAiExplanation,
+    LearningSettingsKeys.autoShowAiAnalysis,
+    LearningSettingsKeys.autoShowAiTranslation,
+    LearningSettingsKeys.autoShowAiSenseGroups,
+    LearningSettingsKeys.autoSaveOnUnclear,
+    LearningSettingsKeys.showStudyRecommendation,
+    LearningSettingsKeys.autoShowDailyShare,
+  ];
+
+  static const _bookmarkReviewKey = 'bookmark_review_settings_v1';
 
   UserPreferencesDocument capture() {
     final shareDate = _preferences.getString(dailyShareDateKey);
@@ -105,6 +111,10 @@ class LocalUserPreferencesStore {
       for (final entry in _promptMarkerFieldNames.entries)
         entry.value: _preferences.getBool(entry.key) ?? false,
     };
+    for (final key in _remoteDefaultLearningKeys) {
+      final stored = _preferences.getBool(key);
+      if (stored != null) learning[_learningFieldName(key)] = stored;
+    }
     final storedThreshold = _preferences.getInt('silence_threshold_seconds');
     final playback = <String, Object?>{
       'skipSilenceEnabled':
@@ -132,14 +142,13 @@ class LocalUserPreferencesStore {
       for (final entry in _practiceKeys.entries)
         entry.key: _readJsonObject(_preferences.getString(entry.value)),
     };
+    final bookmarkReview = _preferences.getString(_bookmarkReviewKey);
     final review = <String, Object?>{
-      'bookmark': _readJsonObject(
-        _preferences.getString('bookmark_review_settings_v1'),
-        fallback: const BookmarkReviewSettings().toJson(),
-      ),
+      // 其中的 AI 展示选项默认值可远程调整，没有设置过时不写出。
+      if (bookmarkReview != null) 'bookmark': _readJsonObject(bookmarkReview),
       'favorites': _readJsonObject(
         _preferences.getString('favorite_review_settings_v1') ??
-            _preferences.getString('bookmark_review_settings_v1') ??
+            bookmarkReview ??
             _preferences.getString('favorite_vocabulary_review_settings_v1'),
         fallback: const FavoriteReviewSettings().toJson(),
       ),
@@ -210,6 +219,14 @@ class LocalUserPreferencesStore {
         entry.value,
       );
     }
+    for (final key in _remoteDefaultLearningKeys) {
+      final value = learning[_learningFieldName(key)];
+      if (value is bool) {
+        await _preferences.setBool(key, value);
+      } else {
+        await _preferences.remove(key);
+      }
+    }
     for (final entry in _promptMarkerFieldNames.entries) {
       await _markShownIfTrue(entry.key, learning[entry.value]);
     }
@@ -267,11 +284,12 @@ class LocalUserPreferencesStore {
     }
 
     final review = _group(groups, 'review');
-    await _writeJsonObject(
-      'bookmark_review_settings_v1',
-      review['bookmark'],
-      fallback: const BookmarkReviewSettings().toJson(),
-    );
+    final bookmarkReview = review['bookmark'];
+    if (bookmarkReview is Map) {
+      await _writeJsonObject(_bookmarkReviewKey, bookmarkReview);
+    } else {
+      await _preferences.remove(_bookmarkReviewKey);
+    }
     await _writeJsonObject(
       'favorite_review_settings_v1',
       review['favorites'],
@@ -306,9 +324,6 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.autoShowAiSenseGroups: 'autoShowAiSenseGroups',
     LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion:
         'autoPlayRetellRecordingAfterCompletion',
-    LearningSettingsKeys.listenAndRepeatRatingEnabled:
-        'listenAndRepeatRatingEnabled',
-    LearningSettingsKeys.retellRatingEnabled: 'retellRatingEnabled',
     LearningSettingsKeys.showStudyRecommendation: 'showStudyRecommendation',
     LearningSettingsKeys.showWeeklyStudyChart: 'showWeeklyStudyChart',
     LearningSettingsKeys.showPlaybackSpeedButton: 'showPlaybackSpeedButton',

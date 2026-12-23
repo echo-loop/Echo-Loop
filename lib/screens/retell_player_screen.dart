@@ -454,10 +454,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
   /// 将 AI 评估缓存精确绑定到 panel 中可见的录音 badge。
   void _syncReviewAttempt(RetellRecordingState recordingState) {
     final attempt = recordingState.currentAttempt;
-    final showRating = ref.read(learningSettingsProvider).retellRatingEnabled;
-    final isBadgeVisible =
-        attempt != null &&
-        (showRating ? attempt.hasFinalFeedback : attempt.hasRecording);
+    final isBadgeVisible = attempt != null && attempt.hasFinalFeedback;
     final path = attempt?.filePath;
     final attemptKey = isBadgeVisible && path != null && path.isNotEmpty
         ? '${attempt.promptId}:$path'
@@ -932,10 +929,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
         return;
       }
 
-      final retellRatingEnabled = ref
-          .read(learningSettingsProvider)
-          .retellRatingEnabled;
-      final pauseScore = retellRatingEnabled ? attempt?.score : null;
+      final pauseScore = attempt?.score;
       AppLogger.log('RetellScreen', '评估完成处理结束: 启动段间停顿 score=$pauseScore');
       player.startPostEvaluationPause(score: pauseScore);
     } finally {
@@ -1709,9 +1703,6 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
       ),
     );
     final retellRecState = ref.read(retellRecordingControllerProvider);
-    final retellRatingEnabled = ref.watch(
-      learningSettingsProvider.select((s) => s.retellRatingEnabled),
-    );
     final showPlaybackSpeedButton = ref.watch(
       learningSettingsProvider.select((s) => s.showPlaybackSpeedButton),
     );
@@ -1922,7 +1913,6 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                     isInPause: state.phase == RetellPhase.retelling,
                     onRecordTap: _handleRecordTap,
                     onBeforePlayback: _prepareAttemptPlayback,
-                    showRatingBadge: retellRatingEnabled,
                     ratingBadgeController: _ratingBadgeController,
                     ratingPreviewControllerFactory: () =>
                         ref.read(retellRecordingPreviewProvider),

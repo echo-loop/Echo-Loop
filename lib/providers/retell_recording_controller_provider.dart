@@ -41,7 +41,6 @@ import '../services/sentence_ai_api_client.dart';
 import '../services/speech_completion_detector.dart';
 import '../services/speech_practice_matcher.dart';
 import '../services/speech_practice_platform.dart';
-import 'learning_settings_provider.dart';
 import 'retell_review_evaluation_provider.dart'
     show RetellReviewAudioTooLargeException, retellReviewAudioPreparerProvider;
 import '../widgets/common/speech_rating_badge.dart';
@@ -299,9 +298,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     _voicedDuration = Duration.zero;
     _lastVoicedTimestamp = null;
     _lastLoggedFallbackSeconds = null;
-    final retellRatingEnabled = ref
-        .read(learningSettingsProvider)
-        .retellRatingEnabled;
 
     AppLogger.log('RetellRec', '┌ startRecording (manual=$_isManualMode)');
     AppLogger.log('RetellRec', '│ promptId=$promptId');
@@ -320,7 +316,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
 
     await _openRealtimeAsrIfEntitled(
       feature: RealtimeAsrFeature.retellReview,
-      shouldTranscribe: retellRatingEnabled,
       generation: generation,
     );
     if (generation != _roundGeneration) {
@@ -493,9 +488,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     final generation = _roundGeneration;
     final recordingCompletionHandler = _recordingCompletionHandler;
     final backend = ref.read(speechPracticeBackendProvider);
-    final retellRatingEnabled = ref
-        .read(learningSettingsProvider)
-        .retellRatingEnabled;
     _cancelAllTimers();
     final eventSub = _eventSub;
     _eventSub = null;
@@ -540,25 +532,6 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     }
     if (stopResult.recordedDuration > Duration.zero) {
       recordingCompletionHandler?.call(stopResult.recordedDuration);
-    }
-
-    // ── 不需要评级时：直接存录音，不进入转录/匹配/评分链路 ──
-    if (!retellRatingEnabled) {
-      AppLogger.log('RetellRec', '● 复述评级关闭，保留录音，跳过转录与评分');
-      await _recordingService.shutdown();
-      await _closeRealtimeAsr();
-      if (generation != _roundGeneration) return;
-      state = state.copyWith(
-        phase: RetellRecordingPhase.idle,
-        currentAttempt: SpeechPracticeAttempt(promptId: promptId).copyWith(
-          filePath: filePath,
-          status: SpeechPracticeAttemptStatus.unavailable,
-        ),
-        clearLiveTranscript: true,
-        hasDetectedSpeech: false,
-        silenceDuration: Duration.zero,
-      );
-      return;
     }
 
     // ── 阶段 2：进入 processing ──
@@ -948,16 +921,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
 
   Future<void> _openRealtimeAsrIfEntitled({
     required RealtimeAsrFeature feature,
-    required bool shouldTranscribe,
     required int generation,
   }) async {
-    if (!shouldTranscribe) {
-      AppLogger.log(
-        'RetellRec',
-        'ASR 路径=synchronous entitlement=free_or_unknown',
-      );
-      return;
-    }
     final accessToken = ref.read(supabaseSessionProvider).value?.accessToken;
     if (accessToken == null || accessToken.isEmpty) return;
     try {

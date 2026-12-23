@@ -6920,30 +6920,6 @@ abstract class AppLocalizations {
   /// **'After each retelling, automatically play your recording for pronunciation review'**
   String get autoPlayRetellRecordingSubtitle;
 
-  /// No description provided for @listenAndRepeatRatingToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show rating after each repeat'**
-  String get listenAndRepeatRatingToggle;
-
-  /// No description provided for @listenAndRepeatRatingSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'When off, recordings are kept but recognition and scoring are skipped'**
-  String get listenAndRepeatRatingSubtitle;
-
-  /// No description provided for @retellRatingToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Show rating after each retelling'**
-  String get retellRatingToggle;
-
-  /// No description provided for @retellRatingSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'When off, your recording can still be played back, but scores aren\'t shown'**
-  String get retellRatingSubtitle;
-
   /// No description provided for @autoSaveOnUnclearToggle.
   ///
   /// In en, this message translates to:

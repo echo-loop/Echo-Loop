@@ -248,7 +248,6 @@ void main() {
     LearningProgressState? progressState,
     AudioItem? audioItem,
     bool autoStart = false,
-    bool retellRatingEnabled = true,
     DateTime? fixedNow,
     ListeningPracticeState? lpState,
     TestListeningPractice Function()? listeningPracticeOverride,
@@ -356,7 +355,7 @@ void main() {
         ...studyTimeOverrides(),
         sharedPreferencesProvider.overrideWithValue(prefs),
         // plan 静态全量；默认 autoSkipRetell=false（手动跳过路径）
-        ...learningSettingsOverrides(retellRatingEnabled: retellRatingEnabled),
+        ...learningSettingsOverrides(),
         audioLibraryProvider.overrideWith(
           () => TestAudioLibrary(AudioLibraryState(audioItems: [item])),
         ),
@@ -1822,7 +1821,6 @@ void main() {
           createTestWidget(
             audioItem: item,
             progressState: progressState,
-            retellRatingEnabled: false,
             videoSentences: isVideo ? createTestSentences() : null,
             extraOverrides: [
               speechPermissionServiceProvider.overrideWithValue(

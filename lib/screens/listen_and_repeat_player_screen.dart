@@ -795,12 +795,6 @@ class _ListenAndRepeatPlayerScreenState
                                     : null,
                                 isInPause: isInPause,
                                 onRecordTap: () => ctrl.onRecordButtonTapped(),
-                                // 关闭评级时由面板降级为录音回放 badge。
-                                showRatingBadge: ref.watch(
-                                  learningSettingsProvider.select(
-                                    (s) => s.listenAndRepeatRatingEnabled,
-                                  ),
-                                ),
                                 onBeforePlayback: () => ref
                                     .read(
                                       listenAndRepeatControllerProvider

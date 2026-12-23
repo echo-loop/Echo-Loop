@@ -279,8 +279,6 @@ List<Override> learningSettingsOverrides({
   bool autoShowAiTranslation = true,
   bool autoShowAiSenseGroups = false,
   bool autoPlayRetellRecordingAfterCompletion = false,
-  bool listenAndRepeatRatingEnabled = true,
-  bool retellRatingEnabled = true,
   bool retellAutoPlaybackPromptShown = false,
   bool pdfExportReminderShown = false,
   bool unclearAutoSaveReminderShown = false,
@@ -298,8 +296,6 @@ List<Override> learningSettingsOverrides({
         autoShowAiSenseGroups: autoShowAiSenseGroups,
         autoPlayRetellRecordingAfterCompletion:
             autoPlayRetellRecordingAfterCompletion,
-        listenAndRepeatRatingEnabled: listenAndRepeatRatingEnabled,
-        retellRatingEnabled: retellRatingEnabled,
         retellAutoPlaybackPromptShown: retellAutoPlaybackPromptShown,
         pdfExportReminderShown: pdfExportReminderShown,
         unclearAutoSaveReminderShown: unclearAutoSaveReminderShown,

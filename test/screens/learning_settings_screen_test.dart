@@ -36,8 +36,6 @@ void main() {
     bool autoShowAiTranslation = true,
     bool autoShowAiSenseGroups = false,
     bool autoPlayRetellRecording = false,
-    bool listenAndRepeatRatingEnabled = true,
-    bool retellRatingEnabled = true,
     bool? guideEnabled,
     bool seedGuideSeen = false,
     int? dailyGoalMinutes,
@@ -55,9 +53,6 @@ void main() {
         LearningSettingsKeys.autoShowAiSenseGroups: true,
       if (autoPlayRetellRecording)
         LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion: true,
-      if (!listenAndRepeatRatingEnabled)
-        LearningSettingsKeys.listenAndRepeatRatingEnabled: false,
-      if (!retellRatingEnabled) LearningSettingsKeys.retellRatingEnabled: false,
       if (guideEnabled != null) GuideRegistry.enabledKey: guideEnabled,
       if (seedGuideSeen) 'guide_v1_${GuideFlowIds.active.first}_seen': true,
     });
@@ -145,22 +140,6 @@ void main() {
     );
     final autoPlayTile = tester.widget<SwitchListTile>(autoPlayFinder);
     expect(autoPlayTile.value, isFalse);
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each repeat',
-    );
-    final listenRatingTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(listenRatingTile.value, isTrue);
-    final retellRatingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each retelling',
-    );
-    final ratingTile = tester.widget<SwitchListTile>(retellRatingFinder);
-    expect(ratingTile.value, isTrue);
   });
 
   testWidgets('关闭 AI 讲解总开关后隐藏三个子开关', (tester) async {
@@ -249,53 +228,6 @@ void main() {
     );
   });
 
-  testWidgets('点击复述评级开关 → 翻转 state + 写 SP', (tester) async {
-    await tester.pumpWidget(await buildApp());
-    await tester.pumpAndSettle();
-
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each retelling',
-    );
-    await tester.ensureVisible(ratingFinder);
-    await tester.pumpAndSettle();
-    await tester.tap(ratingFinder);
-    await tester.pumpAndSettle();
-
-    final switchTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(switchTile.value, isFalse);
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool(LearningSettingsKeys.retellRatingEnabled), isFalse);
-  });
-
-  testWidgets('点击跟读评级开关 → 翻转 state + 写 SP', (tester) async {
-    await tester.pumpWidget(await buildApp());
-    await tester.pumpAndSettle();
-
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each repeat',
-    );
-    await tester.ensureVisible(ratingFinder);
-    await tester.pumpAndSettle();
-    await tester.tap(ratingFinder);
-    await tester.pumpAndSettle();
-
-    final switchTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(switchTile.value, isFalse);
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getBool(LearningSettingsKeys.listenAndRepeatRatingEnabled),
-      isFalse,
-    );
-  });
-
   testWidgets('初始 ON 时开关显示 ON', (tester) async {
     await tester.pumpWidget(
       await buildApp(autoSkipRetell: true, autoPlayRetellRecording: true),
@@ -320,54 +252,6 @@ void main() {
     );
     final autoPlayTile = tester.widget<SwitchListTile>(autoPlayFinder);
     expect(autoPlayTile.value, isTrue);
-
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each repeat',
-    );
-    final listenRatingTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(listenRatingTile.value, isTrue);
-
-    final retellRatingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each retelling',
-    );
-    final ratingTile = tester.widget<SwitchListTile>(retellRatingFinder);
-    expect(ratingTile.value, isTrue);
-  });
-
-  testWidgets('复述评级初始 OFF 时开关显示 OFF', (tester) async {
-    await tester.pumpWidget(await buildApp(retellRatingEnabled: false));
-    await tester.pumpAndSettle();
-
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each retelling',
-    );
-    final ratingTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(ratingTile.value, isFalse);
-  });
-
-  testWidgets('跟读评级初始 OFF 时开关显示 OFF', (tester) async {
-    await tester.pumpWidget(
-      await buildApp(listenAndRepeatRatingEnabled: false),
-    );
-    await tester.pumpAndSettle();
-
-    final ratingFinder = find.byWidgetPredicate(
-      (w) =>
-          w is SwitchListTile &&
-          w.title is Text &&
-          (w.title as Text).data == 'Show rating after each repeat',
-    );
-    final ratingTile = tester.widget<SwitchListTile>(ratingFinder);
-    expect(ratingTile.value, isFalse);
   });
 
   testWidgets('新手引导没有开关，整行是「重置」入口且无描述', (tester) async {

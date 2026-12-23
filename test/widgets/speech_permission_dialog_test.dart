@@ -57,14 +57,12 @@ const _notDetermined = SpeechPracticePermissionStatus.notDetermined;
 const _restricted = SpeechPracticePermissionStatus.restricted;
 
 /// 包一层 MaterialApp + ProviderScope，把 fake settings + service 注入。
-Widget _wrap({
-  required _FakeService service,
-  LearningSettings learning = const LearningSettings(),
-  required Widget child,
-}) {
+Widget _wrap({required _FakeService service, required Widget child}) {
   return ProviderScope(
     overrides: dedupeOverrides([
-      initialLearningSettingsProvider.overrideWithValue(learning),
+      initialLearningSettingsProvider.overrideWithValue(
+        const LearningSettings(),
+      ),
       speechPermissionServiceProvider.overrideWith((ref) => service),
     ]),
     child: MaterialApp(
@@ -131,89 +129,32 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
-    testWidgets('评分全部关闭时仅检查 mic — speech 缺失也放行', (tester) async {
-      final fake = _FakeService(
-        current: const SpeechPracticePermissionState(
-          microphone: _granted,
-          speech: _denied,
-        ),
-      );
-
-      bool? result;
-      await tester.pumpWidget(
-        _wrap(
-          service: fake,
-          learning: const LearningSettings(
-            listenAndRepeatRatingEnabled: false,
-            retellRatingEnabled: false,
+    for (final subStage in [
+      SubStageType.listenAndRepeat,
+      SubStageType.retell,
+    ]) {
+      testWidgets('进入 ${subStage.name} 时仅检查 mic', (tester) async {
+        final fake = _FakeService(
+          current: const SpeechPracticePermissionState(
+            microphone: _granted,
+            speech: _denied,
           ),
-          child: _Probe(onResult: (r) => result = r),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump();
+        );
 
-      expect(result, isTrue);
-      expect(find.byType(AlertDialog), findsNothing);
-    });
-
-    testWidgets('关闭跟读评分时进入跟读只检查麦克风权限', (tester) async {
-      final fake = _FakeService(
-        current: const SpeechPracticePermissionState(
-          microphone: _granted,
-          speech: _denied,
-        ),
-      );
-
-      bool? result;
-      await tester.pumpWidget(
-        _wrap(
-          service: fake,
-          learning: const LearningSettings(
-            listenAndRepeatRatingEnabled: false,
-            retellRatingEnabled: true,
+        bool? result;
+        await tester.pumpWidget(
+          _wrap(
+            service: fake,
+            child: _Probe(subStage: subStage, onResult: (r) => result = r),
           ),
-          child: _Probe(
-            subStage: SubStageType.listenAndRepeat,
-            onResult: (r) => result = r,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump();
+        );
+        await tester.pumpAndSettle();
+        await tester.pump();
 
-      expect(result, isTrue);
-      expect(find.byType(AlertDialog), findsNothing);
-    });
-
-    testWidgets('关闭复述评分时进入复述只检查麦克风权限', (tester) async {
-      final fake = _FakeService(
-        current: const SpeechPracticePermissionState(
-          microphone: _granted,
-          speech: _denied,
-        ),
-      );
-
-      bool? result;
-      await tester.pumpWidget(
-        _wrap(
-          service: fake,
-          learning: const LearningSettings(
-            listenAndRepeatRatingEnabled: true,
-            retellRatingEnabled: false,
-          ),
-          child: _Probe(
-            subStage: SubStageType.retell,
-            onResult: (r) => result = r,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump();
-
-      expect(result, isTrue);
-      expect(find.byType(AlertDialog), findsNothing);
-    });
+        expect(result, isTrue);
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+    }
 
     testWidgets('云端识别时仅检查 mic', (tester) async {
       final fake = _FakeService(

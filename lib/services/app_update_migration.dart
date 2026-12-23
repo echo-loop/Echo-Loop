@@ -221,10 +221,11 @@ List<AppUpdateMigration> buildAppUpdateMigrations(
       name: 'data_directory_migration',
       action: migrateToAppSupportDirectory,
     ),
+    // 评分开关已移除，旧语音识别开关由 v3 直接清理；保留版本位以维持迁移链连续。
     AppUpdateMigration(
       version: 2,
       name: 'legacy_offline_asr_settings_migration',
-      action: () => migrateLegacyOfflineAsrEnabledToRatingSettings(prefs),
+      action: () async {},
     ),
     AppUpdateMigration(
       version: 3,

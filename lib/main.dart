@@ -144,7 +144,10 @@ void main() async {
   );
 
   // 学习设置（自动跳过复述）同步预读：plan / progress 启动期就需要拿到值。
-  final initialLearningSettings = LearningSettings.fromPrefsSync(prefs);
+  final initialLearningSettings = LearningSettings.fromPrefsSync(
+    prefs,
+    defaults: initialRemoteConfig.defaultSettings.learning,
+  );
 
   // 各学习子阶段用户偏好(按槽位)同步预读:入口弹窗 / 播放器进入时需立即拿到记忆值。
   final initialIntensiveListenPrefs = intensiveListenPrefsFromPrefsSync(prefs);

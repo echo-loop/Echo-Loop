@@ -67,6 +67,14 @@ class BookmarkReviewSettings {
     showVideo: showVideo ?? this.showVideo,
   );
 
+  /// AI 展示选项的存储字段；默认值可由远程配置调整，用户改过才写入存储。
+  static const aiDisplayFields = <String>{
+    'autoShowAiExplanation',
+    'autoShowAiAnalysis',
+    'autoShowAiTranslation',
+    'autoShowAiSenseGroups',
+  };
+
   Map<String, dynamic> toJson() => {
     'showNextReviewTime': showNextReviewTime,
     'dailyReviewGoal': dailyReviewGoal,
@@ -78,7 +86,11 @@ class BookmarkReviewSettings {
     'showVideo': showVideo,
   };
 
-  factory BookmarkReviewSettings.fromJson(Map<String, dynamic> json) {
+  /// 存储中没有的 AI 展示选项使用 [defaults] 中的值。
+  factory BookmarkReviewSettings.fromJson(
+    Map<String, dynamic> json, {
+    BookmarkReviewSettings defaults = const BookmarkReviewSettings(),
+  }) {
     final rawGoal = json['dailyReviewGoal'];
     final goal = rawGoal == null || rawGoal is! int
         ? null
@@ -100,16 +112,16 @@ class BookmarkReviewSettings {
       order: order,
       autoShowAiExplanation: json['autoShowAiExplanation'] is bool
           ? json['autoShowAiExplanation'] == true
-          : true,
+          : defaults.autoShowAiExplanation,
       autoShowAiAnalysis: json['autoShowAiAnalysis'] is bool
           ? json['autoShowAiAnalysis'] == true
-          : false,
+          : defaults.autoShowAiAnalysis,
       autoShowAiTranslation: json['autoShowAiTranslation'] is bool
           ? json['autoShowAiTranslation'] == true
-          : true,
+          : defaults.autoShowAiTranslation,
       autoShowAiSenseGroups: json['autoShowAiSenseGroups'] is bool
           ? json['autoShowAiSenseGroups'] == true
-          : false,
+          : defaults.autoShowAiSenseGroups,
       // 旧版本数据没有该字段，按默认开启处理。
       showVideo: json['showVideo'] is bool ? json['showVideo'] == true : true,
     );

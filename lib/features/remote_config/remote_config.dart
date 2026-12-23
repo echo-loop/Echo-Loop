@@ -4,6 +4,7 @@
 /// 国家启停规则留在后端 registry 中维护，避免客户端 payload 膨胀。
 library;
 
+import 'remote_default_settings.dart';
 import 'study_tab_banner.dart';
 
 enum RemoteFeature {
@@ -179,6 +180,7 @@ class RemoteConfig {
     required this.features,
     this.studyTabBanners = const [],
     this.transcriptionLimits = RemoteTranscriptionLimits.defaults,
+    this.defaultSettings = RemoteDefaultSettings.builtIn,
   });
 
   static const currentVersion = 1;
@@ -198,6 +200,9 @@ class RemoteConfig {
   final RemoteConfigFeatures features;
   final RemoteTranscriptionLimits transcriptionLimits;
   final List<StudyTabBanner> studyTabBanners;
+
+  /// 用户没有主动设置过时使用的设置默认值。
+  final RemoteDefaultSettings defaultSettings;
 
   /// 解析后端 `/api/v1/client/config` 的完整响应。
   ///
@@ -231,6 +236,7 @@ class RemoteConfig {
       transcriptionLimits: RemoteTranscriptionLimits.fromJson(
         _readMap(json, 'limits')?['transcription'],
       ),
+      defaultSettings: RemoteDefaultSettings.fromJson(json['defaultSettings']),
     );
   }
 
@@ -245,6 +251,7 @@ class RemoteConfig {
     'context': context.toJson(),
     'features': features.toJson(),
     'limits': {'transcription': transcriptionLimits.toJson()},
+    'defaultSettings': defaultSettings.toJson(),
   };
 }
 
