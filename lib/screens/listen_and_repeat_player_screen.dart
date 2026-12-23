@@ -60,6 +60,7 @@ import '../widgets/common/playback_controls.dart';
 import '../widgets/common/practice_playback_footer.dart';
 import '../widgets/common/recording_button.dart' show RecordingButtonMode;
 import '../widgets/common/repeat_practice_panel.dart';
+import '../widgets/common/repeat_recording_review_mixin.dart';
 import '../widgets/practice/practice_progress_section.dart';
 import '../widgets/practice/practice_play_count_label.dart';
 import '../widgets/common/practice_media_split_layout.dart';
@@ -93,7 +94,16 @@ class ListenAndRepeatPlayerScreen extends ConsumerStatefulWidget {
 
 class _ListenAndRepeatPlayerScreenState
     extends ConsumerState<ListenAndRepeatPlayerScreen>
-    with WakelockMixin {
+    with WakelockMixin, RepeatRecordingReviewMixin {
+  @override
+  RepeatFlowPhase? get repeatFlowPhase =>
+      ref.read(listenAndRepeatControllerProvider).phase;
+
+  @override
+  void completeRecordingReview(int reviewId) => ref
+      .read(listenAndRepeatControllerProvider.notifier)
+      .completeRecordingReview(reviewId);
+
   WordHighlightSource _wordHighlightSource() {
     final engine = ref.read(mediaEngineProvider.notifier);
     return WordHighlightSource(
@@ -210,6 +220,7 @@ class _ListenAndRepeatPlayerScreenState
     ListenAndRepeatSessionState? prev,
     ListenAndRepeatSessionState next,
   ) {
+    handleRepeatFlowPhaseChanged(prev?.phase, next.phase);
     if (prev != null && !_isExiting) {
       if (next.phase is SessionCompleted && prev.phase is! SessionCompleted) {
         shortenIdleTimeout(5);
@@ -801,6 +812,8 @@ class _ListenAndRepeatPlayerScreenState
                                           .notifier,
                                     )
                                     .prepareForPlayback(),
+                                ratingPreviewControllerFactory: () =>
+                                    ref.read(repeatRecordingPreviewProvider),
                               ),
                               PracticePlaybackFooter(
                                 canGoPrev: !ctrlState.isFirstSentence,

@@ -167,6 +167,33 @@ void main() {
     },
   );
 
+  test('跟读自动回听未设置过时不写入快照，设置后双向同步', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = LocalUserPreferencesStore(prefs);
+    Map<String, Object?> capturedLearning() =>
+        store.capture().preferences['learning'] as Map<String, Object?>;
+
+    expect(
+      capturedLearning().containsKey('autoPlayListenAndRepeatRecording'),
+      isFalse,
+    );
+
+    await store.apply(
+      UserPreferencesDocument({
+        'learning': {
+          'autoPlayListenAndRepeatRecording': true,
+          'listenAndRepeatAutoPlaybackPromptShown': true,
+        },
+      }),
+    );
+    expect(capturedLearning()['autoPlayListenAndRepeatRecording'], isTrue);
+    expect(
+      capturedLearning()['listenAndRepeatAutoPlaybackPromptShown'],
+      isTrue,
+    );
+  });
+
   test('syncs the study recommendation visibility preference', () async {
     SharedPreferences.setMockInitialValues({
       'learning_show_study_recommendation': false,

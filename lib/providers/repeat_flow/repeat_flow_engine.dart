@@ -69,6 +69,11 @@ class RepeatFlowConfig {
   /// 「实际听到的时长」= 原句时长 ÷ 倍速 计算，避免慢速播放时提前截断录音。
   final double Function()? playbackSpeed;
 
+  /// 录音完成后是否先进入 [ReviewingRecording]（自动回听或首次询问）。
+  ///
+  /// 返回 true 时，页面必须在回听结束后调用 [RepeatFlowEngine.completeRecordingReview]。
+  final bool Function()? shouldReviewRecording;
+
   const RepeatFlowConfig({
     required this.audioItemId,
     required this.getRepeatCount,
@@ -78,6 +83,7 @@ class RepeatFlowConfig {
     this.onSentencePlayed,
     this.promptIdPrefix = 'lar',
     this.playbackSpeed,
+    this.shouldReviewRecording,
   });
 }
 
@@ -157,6 +163,9 @@ class RepeatFlowEngine {
 
   /// 当前遍间倒计时的代号，每次启动新间隙递增。
   int _intervalGeneration = 0;
+
+  /// 已发起的自动回听次数，用于生成 [ReviewingRecording.reviewId]。
+  int _reviewSequence = 0;
 
   /// 录音回放服务
   final AudioPlaybackService _playbackService = AudioPlaybackService();
@@ -281,7 +290,7 @@ class RepeatFlowEngine {
       return;
     }
 
-    if (phase is WaitingInterval) {
+    if (phase is WaitingInterval || phase is ReviewingRecording) {
       _updateState(
         _state.copyWith(
           flowToken: _state.flowToken + 1,
@@ -385,7 +394,9 @@ class RepeatFlowEngine {
   /// 手动开始录音
   void startManualRecording() {
     final phase = _state.phase;
-    if (phase is! WaitingInterval && phase is! WaitingForUser) {
+    if (phase is! WaitingInterval &&
+        phase is! WaitingForUser &&
+        phase is! ReviewingRecording) {
       AppLogger.log(
         logTag,
         'startManualRecording 跳过: phase=${phase.runtimeType}',
@@ -655,6 +666,36 @@ class RepeatFlowEngine {
       return true;
     }
 
+    if (_config.shouldReviewRecording?.call() ?? false) {
+      final reviewId = ++_reviewSequence;
+      AppLogger.log(logTag, '→ 自动回听录音: reviewId=$reviewId');
+      _updateState(
+        _state.copyWith(phase: ReviewingRecording(reviewId: reviewId)),
+      );
+      return true;
+    }
+
+    _proceedAfterRecording();
+    return true;
+  }
+
+  /// 自动回听结束（播完、停止或用户选择不开启），继续录音后的流程。
+  ///
+  /// 回听期间用户切句、重播或重新录音后，[reviewId] 已过期，直接忽略。
+  void completeRecordingReview(int reviewId) {
+    final phase = _state.phase;
+    if (_disposed ||
+        phase is! ReviewingRecording ||
+        phase.reviewId != reviewId) {
+      AppLogger.log(logTag, '忽略过期的回听完成通知: reviewId=$reviewId');
+      return;
+    }
+    AppLogger.log(logTag, '自动回听结束: reviewId=$reviewId');
+    _proceedAfterRecording();
+  }
+
+  /// 按控制模式与当前句策略，决定录音后等待用户还是启动遍间倒计时。
+  void _proceedAfterRecording() {
     if (_config.isManualMode()) {
       AppLogger.log(logTag, '→ 手动模式，等待用户操作');
       _updateState(
@@ -662,7 +703,7 @@ class RepeatFlowEngine {
           phase: const WaitingForUser(WaitingReason.userInteraction),
         ),
       );
-      return true;
+      return;
     }
 
     if (_state.postRecordingAction == RepeatPostRecordingAction.waitForUser) {
@@ -678,11 +719,10 @@ class RepeatFlowEngine {
             'flowToken=${_state.flowToken} sentenceIndex=${_state.sentenceIndex} '
             'postRecordingAction=waitForUser',
       );
-      return true;
+      return;
     }
 
     _startInterval(resetFull: true);
-    return true;
   }
 
   /// 录音取消/超时回调（由外部 Provider 的 ref.listen 桥接调用）。
@@ -1080,6 +1120,8 @@ class RepeatFlowEngine {
     _stopActiveResources();
     _waitAfterCurrentPrompt = false;
     _state = _state.copyWith(
+      // 重置后要等待录音清理，期间不能让在途回听的完成通知推进流程。
+      phase: _state.phase is ReviewingRecording ? const Idle() : null,
       flowToken: _state.flowToken + 1,
       isReviewPlaybackActive: false,
     );

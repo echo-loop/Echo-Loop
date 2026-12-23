@@ -30,6 +30,7 @@ import '../blind_flow/blind_practice_flow_engine.dart';
 import '../blind_flow/blind_practice_flow_phase.dart';
 import '../blind_flow/blind_practice_flow_state.dart';
 import '../learning_progress_provider.dart';
+import '../learning_settings_provider.dart';
 import '../difficult_practice_prefs_provider.dart';
 import '../favorite_sentence_lifecycle_provider.dart';
 import '../media_engine/media_engine_provider.dart';
@@ -1003,6 +1004,9 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
         getRepeatCount: (_) => state.targetRepeatCount,
         getIntervalDuration: (s) => listenAndRepeatPauseCalculator(s.duration),
         isManualMode: () => state.isManualMode,
+        shouldReviewRecording: () => ref
+            .read(learningSettingsProvider)
+            .shouldReviewListenAndRepeatRecording,
       ),
     );
 

@@ -1305,6 +1305,7 @@ void main() {
           ),
           analyticsOverride(),
           ...studyTimeOverrides(),
+          ...learningSettingsOverrides(),
         ]),
       );
       addTearDown(container.dispose);

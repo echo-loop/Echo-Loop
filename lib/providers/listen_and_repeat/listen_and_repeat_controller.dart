@@ -37,6 +37,7 @@ import '../study_duration_provider.dart';
 import '../study_stats_provider.dart';
 import '../listening_practice/listening_practice_provider.dart';
 import '../learning_progress_provider.dart';
+import '../learning_settings_provider.dart';
 import '../learning_session/sentence_playback_engine.dart';
 import '../learning_session/intensive_listen_playback_driver.dart';
 import '../media_engine/media_engine_provider.dart';
@@ -378,6 +379,9 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       },
       isManualMode: () =>
           ref.read(listenAndRepeatSettingsProvider).isManualMode,
+      shouldReviewRecording: () => ref
+          .read(learningSettingsProvider)
+          .shouldReviewListenAndRepeatRecording,
     );
 
     await prepareSession(
@@ -576,6 +580,10 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     _pausedPromptPosition = null;
     _engine.prepareForPlayback();
   }
+
+  /// 自动回听结束，继续录音后的流程。
+  void completeRecordingReview(int reviewId) =>
+      _engine.completeRecordingReview(reviewId);
 
   /// 手动开始录音
   void startManualRecording() => _engine.startManualRecording();

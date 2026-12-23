@@ -50,6 +50,10 @@ abstract final class LearningSettingsKeys {
       'learning_auto_play_retell_recording_after_completion';
   static const retellAutoPlaybackPromptShown =
       'learning_retell_auto_playback_prompt_shown';
+  static const autoPlayListenAndRepeatRecording =
+      'learning_auto_play_listen_and_repeat_recording';
+  static const listenAndRepeatAutoPlaybackPromptShown =
+      'learning_listen_and_repeat_auto_playback_prompt_shown';
   static const pdfExportReminderShown = 'learning_pdf_export_reminder_shown';
   static const showStudyRecommendation = 'learning_show_study_recommendation';
   static const showWeeklyStudyChart = 'learning_show_weekly_study_chart';
@@ -112,6 +116,12 @@ class LearningSettings {
   /// 是否已经展示过复述录音自动回放的首次提示（默认 false）。
   final bool retellAutoPlaybackPromptShown;
 
+  /// 跟读完成后是否自动播放用户录音（默认 false）。
+  final bool autoPlayListenAndRepeatRecording;
+
+  /// 是否已经展示过跟读录音自动回放的首次提示（默认 false）。
+  final bool listenAndRepeatAutoPlaybackPromptShown;
+
   /// 是否已经展示过首次导出 PDF 的补充复习材料提醒（默认 false）。
   final bool pdfExportReminderShown;
 
@@ -144,6 +154,8 @@ class LearningSettings {
     this.autoShowAiSenseGroups = false,
     this.autoPlayRetellRecordingAfterCompletion = false,
     this.retellAutoPlaybackPromptShown = false,
+    this.autoPlayListenAndRepeatRecording = false,
+    this.listenAndRepeatAutoPlaybackPromptShown = false,
     this.pdfExportReminderShown = false,
     this.showStudyRecommendation = true,
     this.showWeeklyStudyChart = true,
@@ -190,6 +202,16 @@ class LearningSettings {
       retellAutoPlaybackPromptShown:
           prefs.getBool(LearningSettingsKeys.retellAutoPlaybackPromptShown) ??
           false,
+      autoPlayListenAndRepeatRecording:
+          prefs.getBool(
+            LearningSettingsKeys.autoPlayListenAndRepeatRecording,
+          ) ??
+          false,
+      listenAndRepeatAutoPlaybackPromptShown:
+          prefs.getBool(
+            LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown,
+          ) ??
+          false,
       pdfExportReminderShown:
           prefs.getBool(LearningSettingsKeys.pdfExportReminderShown) ?? false,
       showStudyRecommendation:
@@ -229,6 +251,10 @@ class LearningSettings {
     return defaultDailyGoalMinutes;
   }
 
+  /// 跟读录音完成后是否需要先回听：已开启自动回放，或尚未询问过用户。
+  bool get shouldReviewListenAndRepeatRecording =>
+      autoPlayListenAndRepeatRecording || !listenAndRepeatAutoPlaybackPromptShown;
+
   static bool _isValidDailyGoalMinutes(int? minutes) =>
       minutes != null &&
       minutes >= dailyGoalMinutesMin &&
@@ -245,6 +271,8 @@ class LearningSettings {
     bool? autoShowAiSenseGroups,
     bool? autoPlayRetellRecordingAfterCompletion,
     bool? retellAutoPlaybackPromptShown,
+    bool? autoPlayListenAndRepeatRecording,
+    bool? listenAndRepeatAutoPlaybackPromptShown,
     bool? pdfExportReminderShown,
     bool? showStudyRecommendation,
     bool? showWeeklyStudyChart,
@@ -271,6 +299,12 @@ class LearningSettings {
           this.autoPlayRetellRecordingAfterCompletion,
       retellAutoPlaybackPromptShown:
           retellAutoPlaybackPromptShown ?? this.retellAutoPlaybackPromptShown,
+      autoPlayListenAndRepeatRecording:
+          autoPlayListenAndRepeatRecording ??
+          this.autoPlayListenAndRepeatRecording,
+      listenAndRepeatAutoPlaybackPromptShown:
+          listenAndRepeatAutoPlaybackPromptShown ??
+          this.listenAndRepeatAutoPlaybackPromptShown,
       pdfExportReminderShown:
           pdfExportReminderShown ?? this.pdfExportReminderShown,
       showStudyRecommendation:
@@ -303,6 +337,10 @@ class LearningSettings {
               other.autoPlayRetellRecordingAfterCompletion &&
           retellAutoPlaybackPromptShown ==
               other.retellAutoPlaybackPromptShown &&
+          autoPlayListenAndRepeatRecording ==
+              other.autoPlayListenAndRepeatRecording &&
+          listenAndRepeatAutoPlaybackPromptShown ==
+              other.listenAndRepeatAutoPlaybackPromptShown &&
           pdfExportReminderShown == other.pdfExportReminderShown &&
           showStudyRecommendation == other.showStudyRecommendation &&
           showWeeklyStudyChart == other.showWeeklyStudyChart &&
@@ -324,6 +362,8 @@ class LearningSettings {
     autoShowAiSenseGroups,
     autoPlayRetellRecordingAfterCompletion,
     retellAutoPlaybackPromptShown,
+    autoPlayListenAndRepeatRecording,
+    listenAndRepeatAutoPlaybackPromptShown,
     pdfExportReminderShown,
     showStudyRecommendation,
     showWeeklyStudyChart,
@@ -475,6 +515,44 @@ class LearningSettingsNotifier extends Notifier<LearningSettings> {
       AppLogger.log(
         'LearningSettings',
         'markRetellAutoPlaybackPromptShown 写 SP 失败: $e',
+      );
+    }
+  }
+
+  /// 切换跟读完成后自动播放录音，写 SP + 更新 state。
+  Future<void> setAutoPlayListenAndRepeatRecording(bool enabled) async {
+    if (state.autoPlayListenAndRepeatRecording == enabled) return;
+    state = state.copyWith(autoPlayListenAndRepeatRecording: enabled);
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setBool(
+        LearningSettingsKeys.autoPlayListenAndRepeatRecording,
+        enabled,
+      );
+      userPreferencesSyncEvents.notifyLocalChange();
+    } catch (e) {
+      AppLogger.log(
+        'LearningSettings',
+        'setAutoPlayListenAndRepeatRecording 写 SP 失败: $e',
+      );
+    }
+  }
+
+  /// 标记跟读自动回放首次提示已展示。
+  Future<void> markListenAndRepeatAutoPlaybackPromptShown() async {
+    if (state.listenAndRepeatAutoPlaybackPromptShown) return;
+    state = state.copyWith(listenAndRepeatAutoPlaybackPromptShown: true);
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setBool(
+        LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown,
+        true,
+      );
+      userPreferencesSyncEvents.notifyLocalChange();
+    } catch (e) {
+      AppLogger.log(
+        'LearningSettings',
+        'markListenAndRepeatAutoPlaybackPromptShown 写 SP 失败: $e',
       );
     }
   }

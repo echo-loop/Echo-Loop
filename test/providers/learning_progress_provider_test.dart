@@ -140,6 +140,18 @@ class _TestLearningSettingsNotifier extends Notifier<LearningSettings>
   }
 
   @override
+  Future<void> setAutoPlayListenAndRepeatRecording(bool enabled) async {
+    if (state.autoPlayListenAndRepeatRecording == enabled) return;
+    state = state.copyWith(autoPlayListenAndRepeatRecording: enabled);
+  }
+
+  @override
+  Future<void> markListenAndRepeatAutoPlaybackPromptShown() async {
+    if (state.listenAndRepeatAutoPlaybackPromptShown) return;
+    state = state.copyWith(listenAndRepeatAutoPlaybackPromptShown: true);
+  }
+
+  @override
   Future<void> markPdfExportReminderShown() async {
     if (state.pdfExportReminderShown) return;
     state = state.copyWith(pdfExportReminderShown: true);

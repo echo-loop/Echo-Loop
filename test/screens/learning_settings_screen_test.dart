@@ -228,6 +228,33 @@ void main() {
     );
   });
 
+  testWidgets('点击跟读自动回听开关 → 写 SP 并标记首次提示已展示', (tester) async {
+    await tester.pumpWidget(await buildApp());
+    await tester.pumpAndSettle();
+
+    final tile = find.widgetWithText(
+      SwitchListTile,
+      'Auto-play shadowing recording',
+    );
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getBool(LearningSettingsKeys.autoPlayListenAndRepeatRecording),
+      isTrue,
+    );
+    expect(
+      prefs.getBool(
+        LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown,
+      ),
+      isTrue,
+    );
+  });
+
   testWidgets('初始 ON 时开关显示 ON', (tester) async {
     await tester.pumpWidget(
       await buildApp(autoSkipRetell: true, autoPlayRetellRecording: true),

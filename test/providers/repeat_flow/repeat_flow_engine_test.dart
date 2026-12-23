@@ -718,4 +718,110 @@ void main() {
     expect(recordings.single.max, const Duration(milliseconds: 17500));
     engine.dispose();
   });
+
+  group('自动回听', () {
+    late bool shouldReview;
+    late bool isManual;
+    late RepeatFlowEngine engine;
+
+    setUp(() async {
+      shouldReview = true;
+      isManual = false;
+      engine = RepeatFlowEngine(
+        onStateChanged: (_) {},
+        callbacks: RepeatFlowCallbacks(
+          pauseAudio: () {},
+          playSentence: (_, _) async => SentencePlaybackResult.completed,
+          startRecording:
+              ({
+                required promptId,
+                required referenceText,
+                required maxDuration,
+                referenceDuration,
+              }) {},
+          cancelRecording: () async {},
+          stopAndEvaluate: ({required referenceText}) async {},
+          clearRecording: () {},
+          setMaxRecordingDuration: (_) {},
+          hasDetectedSpeech: () => true,
+        ),
+      );
+      engine.prepare(
+        sentences: [
+          for (var i = 0; i < 2; i++)
+            Sentence(
+              index: i,
+              text: 'Sentence $i.',
+              startTime: Duration(seconds: i),
+              endTime: Duration(seconds: i + 1),
+            ),
+        ],
+        config: RepeatFlowConfig(
+          audioItemId: 'audio-review',
+          getRepeatCount: (_) => 3,
+          getIntervalDuration: (_) => const Duration(seconds: 30),
+          isManualMode: () => isManual,
+          shouldReviewRecording: () => shouldReview,
+        ),
+      );
+      await engine.startPlaying();
+    });
+
+    tearDown(() => engine.dispose());
+
+    int finishRecording() {
+      engine.onRecordingFinished('/tmp/a.m4a', 0.8);
+      return (engine.state.phase as ReviewingRecording).reviewId;
+    }
+
+    test('回听结束后才启动遍间倒计时', () {
+      final reviewId = finishRecording();
+      expect(engine.state.isInPause, isTrue);
+
+      engine.completeRecordingReview(reviewId);
+      expect(engine.state.phase, isA<WaitingInterval>());
+    });
+
+    test('不需要回听时直接启动遍间倒计时', () {
+      shouldReview = false;
+      engine.onRecordingFinished('/tmp/a.m4a', 0.8);
+      expect(engine.state.phase, isA<WaitingInterval>());
+    });
+
+    test('手动模式也会回听，结束后等待用户', () {
+      isManual = true;
+      engine.completeRecordingReview(finishRecording());
+      expect(engine.state.phase, isA<WaitingForUser>());
+    });
+
+    test('回听中重新录音后，旧回听的完成通知不影响新回听', () {
+      final oldReviewId = finishRecording();
+      engine.startManualRecording();
+      expect(engine.state.phase, isA<Recording>());
+
+      final newReviewId = finishRecording();
+      engine.completeRecordingReview(oldReviewId);
+      expect(engine.state.phase, isA<ReviewingRecording>());
+
+      engine.completeRecordingReview(newReviewId);
+      expect(engine.state.phase, isA<WaitingInterval>());
+    });
+
+    test('回听中切句时，在途回听的完成通知不会启动倒计时', () async {
+      final reviewId = finishRecording();
+      final navigation = engine.nextSentence();
+      engine.completeRecordingReview(reviewId);
+      expect(engine.state.phase, isNot(isA<WaitingInterval>()));
+
+      await navigation;
+      expect(engine.state.sentenceIndex, 1);
+    });
+
+    test('回听中用户接管后停在等待态', () {
+      final reviewId = finishRecording();
+      engine.enterWaitingForUser();
+      engine.completeRecordingReview(reviewId);
+      expect(engine.state.phase, isA<WaitingForUser>());
+    });
+  });
 }

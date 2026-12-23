@@ -1699,6 +1699,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retellAutoPlaybackEnable => '开启';
 
   @override
+  String get listenAndRepeatAutoPlaybackPromptTitle => '跟读后自动回听？';
+
+  @override
+  String get listenAndRepeatAutoPlaybackPromptMessage =>
+      '开启后，跟读后会自动播放录音，方便你及时纠正发音。你也可以随时在设置中修改。';
+
+  @override
   String get retellRepeatCount => '每段重复次数';
 
   @override
@@ -3717,6 +3724,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autoPlayRetellRecordingSubtitle => '复述结束后自动回听自己的录音，用于对照和纠音';
+
+  @override
+  String get autoPlayListenAndRepeatRecordingToggle => '自动播放跟读录音';
+
+  @override
+  String get autoPlayListenAndRepeatRecordingSubtitle =>
+      '跟读结束后自动回听自己的录音，用于对照和纠音';
 
   @override
   String get autoSaveOnUnclearToggle => '听不懂时自动收藏';

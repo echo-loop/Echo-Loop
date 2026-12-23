@@ -1781,6 +1781,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retellAutoPlaybackEnable => 'Enable';
 
   @override
+  String get listenAndRepeatAutoPlaybackPromptTitle =>
+      'Auto-play your recording after shadowing?';
+
+  @override
+  String get listenAndRepeatAutoPlaybackPromptMessage =>
+      'When enabled, your recording plays automatically after you repeat each sentence so you can review your pronunciation right away. You can change this anytime in Settings.';
+
+  @override
   String get retellRepeatCount => 'Repeat per segment';
 
   @override
@@ -3929,6 +3937,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get autoPlayRetellRecordingSubtitle =>
       'After each retelling, automatically play your recording for pronunciation review';
+
+  @override
+  String get autoPlayListenAndRepeatRecordingToggle =>
+      'Auto-play shadowing recording';
+
+  @override
+  String get autoPlayListenAndRepeatRecordingSubtitle =>
+      'After you repeat a sentence, automatically play your recording for pronunciation review';
 
   @override
   String get autoSaveOnUnclearToggle => 'Auto-save when marked Unclear';

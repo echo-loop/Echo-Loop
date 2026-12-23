@@ -55,6 +55,7 @@ import '../providers/repeat_flow/repeat_flow_state.dart';
 import '../widgets/common/countdown_ring.dart';
 import '../widgets/common/recording_button.dart' show RecordingButtonMode;
 import '../widgets/common/repeat_practice_panel.dart';
+import '../widgets/common/repeat_recording_review_mixin.dart';
 import '../widgets/practice/practice_normal_mode_view.dart';
 import '../widgets/dictionary/dictionary_panel_host.dart';
 import '../widgets/practice/sentence_explanation_view.dart';
@@ -94,7 +95,17 @@ class ReviewDifficultPracticeScreen extends ConsumerStatefulWidget {
 
 class _ReviewDifficultPracticeScreenState
     extends ConsumerState<ReviewDifficultPracticeScreen>
-    with WakelockMixin {
+    with WakelockMixin, RepeatRecordingReviewMixin {
+  @override
+  RepeatFlowPhase? get repeatFlowPhase =>
+      ref.read(reviewDifficultPracticeProvider).repeatFlowState?.phase;
+
+  @override
+  void completeRecordingReview(int reviewId) => ref
+      .read(reviewDifficultPracticeProvider.notifier)
+      .repeatEngine
+      ?.completeRecordingReview(reviewId);
+
   WordHighlightSource _wordHighlightSource() {
     final engine = ref.read(mediaEngineProvider.notifier);
     return WordHighlightSource(
@@ -269,6 +280,10 @@ class _ReviewDifficultPracticeScreenState
     ReviewDifficultPracticeState? prev,
     ReviewDifficultPracticeState next,
   ) {
+    handleRepeatFlowPhaseChanged(
+      prev?.repeatFlowState?.phase,
+      next.repeatFlowState?.phase,
+    );
     if (prev != null &&
         prev.currentSentenceIndex != next.currentSentenceIndex) {
       ref.read(speechRecordingControllerProvider.notifier).clearRecording();
@@ -878,6 +893,8 @@ class _ReviewDifficultPracticeScreenState
       onBeforePlayback: engine != null
           ? () => engine.prepareForPlayback()
           : null,
+      ratingPreviewControllerFactory: () =>
+          ref.read(repeatRecordingPreviewProvider),
     );
   }
 

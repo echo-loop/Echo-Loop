@@ -35,6 +35,8 @@ class LocalUserPreferencesStore {
   static const _promptMarkerFieldNames = <String, String>{
     LearningSettingsKeys.retellAutoPlaybackPromptShown:
         'retellAutoPlaybackPromptShown',
+    LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown:
+        'listenAndRepeatAutoPlaybackPromptShown',
     LearningSettingsKeys.pdfExportReminderShown: 'pdfExportReminderShown',
     LearningSettingsKeys.unclearAutoSaveReminderShown:
         'unclearAutoSaveReminderShown',
@@ -71,11 +73,11 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.showPlaybackSpeedButton: true,
   };
 
-  /// 默认值可由远程配置调整的学习设置，缺失语义与播放间隔一致。
+  /// 只在用户显式设置过时才写出的学习设置，缺失语义与播放间隔一致。
   ///
-  /// 默认值一旦写入快照就会被当成用户的选择，之后远程调整对该账号不再生效，
-  /// 还会覆盖其他设备上的选择。
-  static const _remoteDefaultLearningKeys = <String>[
+  /// 默认值一旦写入快照就会被当成用户的选择，会覆盖其他设备上的选择；对默认值可由
+  /// 远程配置调整的选项，之后的远程调整也不再对该账号生效。
+  static const _explicitOnlyLearningKeys = <String>[
     LearningSettingsKeys.autoShowAiExplanation,
     LearningSettingsKeys.autoShowAiAnalysis,
     LearningSettingsKeys.autoShowAiTranslation,
@@ -83,6 +85,7 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.autoSaveOnUnclear,
     LearningSettingsKeys.showStudyRecommendation,
     LearningSettingsKeys.autoShowDailyShare,
+    LearningSettingsKeys.autoPlayListenAndRepeatRecording,
   ];
 
   static const _bookmarkReviewKey = 'bookmark_review_settings_v1';
@@ -111,7 +114,7 @@ class LocalUserPreferencesStore {
       for (final entry in _promptMarkerFieldNames.entries)
         entry.value: _preferences.getBool(entry.key) ?? false,
     };
-    for (final key in _remoteDefaultLearningKeys) {
+    for (final key in _explicitOnlyLearningKeys) {
       final stored = _preferences.getBool(key);
       if (stored != null) learning[_learningFieldName(key)] = stored;
     }
@@ -219,7 +222,7 @@ class LocalUserPreferencesStore {
         entry.value,
       );
     }
-    for (final key in _remoteDefaultLearningKeys) {
+    for (final key in _explicitOnlyLearningKeys) {
       final value = learning[_learningFieldName(key)];
       if (value is bool) {
         await _preferences.setBool(key, value);
@@ -324,6 +327,8 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.autoShowAiSenseGroups: 'autoShowAiSenseGroups',
     LearningSettingsKeys.autoPlayRetellRecordingAfterCompletion:
         'autoPlayRetellRecordingAfterCompletion',
+    LearningSettingsKeys.autoPlayListenAndRepeatRecording:
+        'autoPlayListenAndRepeatRecording',
     LearningSettingsKeys.showStudyRecommendation: 'showStudyRecommendation',
     LearningSettingsKeys.showWeeklyStudyChart: 'showWeeklyStudyChart',
     LearningSettingsKeys.showPlaybackSpeedButton: 'showPlaybackSpeedButton',

@@ -280,6 +280,9 @@ List<Override> learningSettingsOverrides({
   bool autoShowAiSenseGroups = false,
   bool autoPlayRetellRecordingAfterCompletion = false,
   bool retellAutoPlaybackPromptShown = false,
+  bool autoPlayListenAndRepeatRecording = false,
+  // 默认视为已询问过，避免无关用例在录音完成后停在首次询问弹窗。
+  bool listenAndRepeatAutoPlaybackPromptShown = true,
   bool pdfExportReminderShown = false,
   bool unclearAutoSaveReminderShown = false,
   bool podcastTranscriptReminderShown = false,
@@ -297,6 +300,9 @@ List<Override> learningSettingsOverrides({
         autoPlayRetellRecordingAfterCompletion:
             autoPlayRetellRecordingAfterCompletion,
         retellAutoPlaybackPromptShown: retellAutoPlaybackPromptShown,
+        autoPlayListenAndRepeatRecording: autoPlayListenAndRepeatRecording,
+        listenAndRepeatAutoPlaybackPromptShown:
+            listenAndRepeatAutoPlaybackPromptShown,
         pdfExportReminderShown: pdfExportReminderShown,
         unclearAutoSaveReminderShown: unclearAutoSaveReminderShown,
         podcastTranscriptReminderShown: podcastTranscriptReminderShown,

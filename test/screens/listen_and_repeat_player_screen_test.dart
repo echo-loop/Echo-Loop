@@ -44,6 +44,10 @@ import 'package:echo_loop/widgets/common/countdown_ring.dart';
 import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:echo_loop/widgets/common/recording_button.dart';
 import 'package:echo_loop/widgets/common/bookmark_toggle_row.dart';
+import 'package:echo_loop/widgets/common/repeat_recording_review_mixin.dart';
+import 'package:echo_loop/providers/learning_settings_provider.dart';
+import 'package:echo_loop/services/audio_playback_service.dart';
+import 'package:echo_loop/services/audio_preview_controller.dart';
 import 'package:echo_loop/widgets/practice/sentence_explanation_view.dart';
 import 'package:flutter_riverpod/misc.dart';
 
@@ -231,6 +235,37 @@ class _TestListenAndRepeatController extends ListenAndRepeatController {
   void completeSession() {
     state = state.copyWith(phase: const SessionCompleted());
   }
+
+  final List<int> completedReviewIds = [];
+
+  void setPhase(RepeatFlowPhase phase) => state = state.copyWith(phase: phase);
+
+  @override
+  void completeRecordingReview(int reviewId) {
+    completedReviewIds.add(reviewId);
+    setPhase(const WaitingForUser(WaitingReason.userInteraction));
+  }
+}
+
+/// 播放挂起直到测试放行或停止，用于观察回听进行中的状态。
+class _BlockingAudioPlaybackService extends AudioPlaybackService {
+  final List<String> playedFiles = [];
+  Completer<void> playback = Completer<void>();
+
+  @override
+  Future<void> play(String filePath) {
+    playedFiles.add(filePath);
+    playback = Completer<void>();
+    return playback.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    if (!playback.isCompleted) playback.complete();
+  }
+
+  @override
+  Future<void> dispose() async {}
 }
 
 Widget _createTestWidget({
@@ -1087,6 +1122,122 @@ void main() {
 
       expect(find.textContaining('Manual'), findsOneWidget);
       expect(find.text('Round 1/3'), findsNothing);
+    });
+  });
+
+  group('自动回听', () {
+    const promptTitle = 'Auto-play your recording after shadowing?';
+    const recordingState = SpeechRecordingState(
+      currentAttempt: SpeechPracticeAttempt(
+        promptId: 'lar:test-audio:0',
+        filePath: '/tmp/repeat.m4a',
+        status: SpeechPracticeAttemptStatus.passed,
+        score: 0.8,
+      ),
+    );
+    late _BlockingAudioPlaybackService service;
+    late _TestListenAndRepeatController controller;
+    late SharedPreferences prefs;
+
+    Future<void> pumpScreen(
+      WidgetTester tester, {
+      bool autoPlay = false,
+      bool promptShown = false,
+      SpeechRecordingState recording = recordingState,
+    }) async {
+      SharedPreferences.setMockInitialValues({
+        LearningSettingsKeys.autoPlayListenAndRepeatRecording: autoPlay,
+        LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown:
+            promptShown,
+      });
+      prefs = await SharedPreferences.getInstance();
+      service = _BlockingAudioPlaybackService();
+      final preview = AudioPreviewController(service: service);
+      controller = _TestListenAndRepeatController(
+        createState(),
+        createTestSentences(count: 3),
+        startPlayingNoop: true,
+      );
+      await tester.pumpWidget(
+        _createTestWidget(
+          controller: controller,
+          recordingState: recording,
+          extraOverrides: [
+            ...learningSettingsOverrides(prefs: prefs),
+            repeatRecordingPreviewProvider.overrideWithValue(preview),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('首次完成跟读时询问，选择开启后立即回听并在播完后继续', (tester) async {
+      await pumpScreen(tester);
+      controller.setPhase(const ReviewingRecording(reviewId: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(promptTitle), findsOneWidget);
+      expect(service.playedFiles, isEmpty);
+
+      await tester.tap(find.text('Enable'));
+      await tester.pumpAndSettle();
+      expect(service.playedFiles, ['/tmp/repeat.m4a']);
+      expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+      expect(controller.completedReviewIds, isEmpty);
+      expect(
+        prefs.getBool(LearningSettingsKeys.autoPlayListenAndRepeatRecording),
+        isTrue,
+      );
+
+      service.playback.complete();
+      await tester.pumpAndSettle();
+      expect(controller.completedReviewIds, [1]);
+    });
+
+    testWidgets('选择暂不开启后不回听，且记住已询问', (tester) async {
+      await pumpScreen(tester);
+      controller.setPhase(const ReviewingRecording(reviewId: 1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not Now'));
+      await tester.pumpAndSettle();
+
+      expect(service.playedFiles, isEmpty);
+      expect(controller.completedReviewIds, [1]);
+      expect(
+        prefs.getBool(
+          LearningSettingsKeys.listenAndRepeatAutoPlaybackPromptShown,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('回听被打断时停止播放，且不再通知继续', (tester) async {
+      await pumpScreen(tester, autoPlay: true, promptShown: true);
+      controller.setPhase(const ReviewingRecording(reviewId: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(promptTitle), findsNothing);
+      expect(service.playedFiles, hasLength(1));
+
+      controller.setPhase(const PlayingPrompt());
+      await tester.pumpAndSettle();
+      expect(service.playback.isCompleted, isTrue);
+      expect(controller.completedReviewIds, isEmpty);
+    });
+
+    testWidgets('识别失败时不弹首次询问，直接继续', (tester) async {
+      await pumpScreen(
+        tester,
+        recording: const SpeechRecordingState(
+          currentAttempt: SpeechPracticeAttempt(
+            promptId: 'lar:test-audio:0',
+            filePath: '/tmp/repeat.m4a',
+            status: SpeechPracticeAttemptStatus.error,
+          ),
+        ),
+      );
+      controller.setPhase(const ReviewingRecording(reviewId: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(promptTitle), findsNothing);
+      expect(controller.completedReviewIds, [1]);
     });
   });
 }

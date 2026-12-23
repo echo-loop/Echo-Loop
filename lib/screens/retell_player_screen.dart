@@ -50,6 +50,7 @@ import '../services/app_logger.dart';
 import '../utils/wakelock_mixin.dart';
 import '../router/app_router.dart';
 import 'sentence_detail_screen.dart';
+import '../widgets/dialogs/auto_playback_prompt_dialog.dart';
 import '../widgets/dialogs/free_play_complete_dialog.dart';
 import '../widgets/dialogs/step_complete_dialog.dart';
 import '../widgets/review/review_briefing_sheet.dart';
@@ -954,46 +955,16 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final colorScheme = Theme.of(context).colorScheme;
-    final enabled = await showDialog<bool>(
+    final enabled = await showAutoPlaybackPromptDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.retellAutoPlaybackPromptTitle),
-        content: Text(l10n.retellAutoPlaybackPromptMessage),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.errorContainer,
-                    foregroundColor: colorScheme.onErrorContainer,
-                    side: BorderSide(
-                      color: colorScheme.error.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(l10n.retellAutoPlaybackKeepOff),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(l10n.retellAutoPlaybackEnable),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: l10n.retellAutoPlaybackPromptTitle,
+      message: l10n.retellAutoPlaybackPromptMessage,
     );
     if (!mounted) return;
 
     final learningSettings = ref.read(learningSettingsProvider.notifier);
     await learningSettings.markRetellAutoPlaybackPromptShown();
-    if (enabled == true) {
+    if (enabled) {
       await learningSettings.setAutoPlayRetellRecordingAfterCompletion(true);
       final retellState = ref.read(retellPlayerProvider);
       ref

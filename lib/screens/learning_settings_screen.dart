@@ -223,6 +223,34 @@ class LearningSettingsScreen extends ConsumerWidget {
                   color: colorScheme.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
+                child: Icon(Icons.mic, size: 20, color: colorScheme.primary),
+              ),
+              title: Text(l10n.autoPlayListenAndRepeatRecordingToggle),
+              subtitle: Text(
+                l10n.autoPlayListenAndRepeatRecordingSubtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              value: settings.autoPlayListenAndRepeatRecording,
+              onChanged: (value) async {
+                final notifier = ref.read(learningSettingsProvider.notifier);
+                await notifier.setAutoPlayListenAndRepeatRecording(value);
+                // 在设置页显式配置过即视为已知晓该功能，不再弹首次提示。
+                await notifier.markListenAndRepeatAutoPlaybackPromptShown();
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.m),
+          Card(
+            child: SwitchListTile(
+              secondary: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: Icon(
                   Icons.bookmark_added_rounded,
                   size: 20,

@@ -3212,6 +3212,18 @@ abstract class AppLocalizations {
   /// **'Enable'**
   String get retellAutoPlaybackEnable;
 
+  /// No description provided for @listenAndRepeatAutoPlaybackPromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play your recording after shadowing?'**
+  String get listenAndRepeatAutoPlaybackPromptTitle;
+
+  /// No description provided for @listenAndRepeatAutoPlaybackPromptMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'When enabled, your recording plays automatically after you repeat each sentence so you can review your pronunciation right away. You can change this anytime in Settings.'**
+  String get listenAndRepeatAutoPlaybackPromptMessage;
+
   /// No description provided for @retellRepeatCount.
   ///
   /// In en, this message translates to:
@@ -6931,6 +6943,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'After each retelling, automatically play your recording for pronunciation review'**
   String get autoPlayRetellRecordingSubtitle;
+
+  /// No description provided for @autoPlayListenAndRepeatRecordingToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play shadowing recording'**
+  String get autoPlayListenAndRepeatRecordingToggle;
+
+  /// No description provided for @autoPlayListenAndRepeatRecordingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'After you repeat a sentence, automatically play your recording for pronunciation review'**
+  String get autoPlayListenAndRepeatRecordingSubtitle;
 
   /// No description provided for @autoSaveOnUnclearToggle.
   ///
