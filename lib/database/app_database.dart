@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'enums.dart' show LearningStage;
+import 'slow_query_interceptor.dart';
 import '../services/app_logger.dart';
 import '../features/memory_scheduler/adapters/fsrs/fsrs_memory_model_adapter.dart';
 import '../features/memory_scheduler/config/memory_profiles.dart';
@@ -1806,6 +1807,6 @@ LazyDatabase openConnectionWithName(String fileName) {
     return NativeDatabase.createInBackground(
       file,
       setup: configureAppDatabaseConnection,
-    );
+    ).interceptWith(SlowQueryInterceptor());
   });
 }
