@@ -24,6 +24,7 @@ import '../l10n/app_localizations.dart';
 import '../models/dict_entry.dart';
 import '../providers/short_audio_player_provider.dart';
 import '../providers/pronunciation/pronunciation_providers.dart';
+import '../widgets/review/favorite_auto_advance_prompt.dart';
 import '../widgets/tts/speak_button.dart';
 import '../providers/learning_session/bookmark_review_provider.dart';
 import '../providers/learning_session/favorite_vocabulary_review_provider.dart';
@@ -667,6 +668,8 @@ class _FloatingSentenceReviewButton extends ConsumerWidget {
                 EventParams.totalSentencesCount: validBookmarks.length,
               },
             );
+        await maybePromptFavoriteAutoAdvance(context: context, ref: ref);
+        if (!context.mounted) return;
         final sw = Stopwatch()..start();
         final provider = ref.read(bookmarkReviewProvider.notifier);
         debugPrint(
@@ -726,6 +729,8 @@ class _FloatingFlashcardButton extends ConsumerWidget {
               UsageEvent.flashcardButtonTapped,
               analyticsParams: {EventParams.totalCards: totalCount},
             );
+        await maybePromptFavoriteAutoAdvance(context: context, ref: ref);
+        if (!context.mounted) return;
         await ref.read(favoriteVocabularyReviewProvider.notifier).initialize();
         if (!context.mounted) return;
         await context.push<void>(AppRoutes.favoriteVocabularyReview);

@@ -24,6 +24,7 @@ class FavoriteReviewSettings {
     this.advanceMode = FavoriteReviewAdvanceMode.manual,
     this.autoAdvanceDelaySeconds = defaultAutoAdvanceDelaySeconds,
     this.studyPageMinDueCount = defaultStudyPageMinDueCount,
+    this.hasShownAutoAdvancePrompt = false,
   });
 
   /// 与 Anki「提前学习上限」默认值一致。
@@ -85,7 +86,13 @@ class FavoriteReviewSettings {
   /// 词汇数量包含单词、词组和意群。
   final int studyPageMinDueCount;
 
+  /// 是否已弹出过自动推进询问；无论用户如何回答，只询问一次。
+  final bool hasShownAutoAdvancePrompt;
+
   bool get isAutoAdvance => advanceMode == FavoriteReviewAdvanceMode.auto;
+
+  /// 进入收藏复习时是否询问开启自动推进：仅手动模式且从未弹出过询问时询问。
+  bool get shouldPromptAutoAdvance => !isAutoAdvance && !hasShownAutoAdvancePrompt;
 
   Duration get autoAdvanceDelay => Duration(seconds: autoAdvanceDelaySeconds);
 
@@ -102,6 +109,7 @@ class FavoriteReviewSettings {
     FavoriteReviewAdvanceMode? advanceMode,
     int? autoAdvanceDelaySeconds,
     int? studyPageMinDueCount,
+    bool? hasShownAutoAdvancePrompt,
   }) => FavoriteReviewSettings(
     showNextReviewTime: showNextReviewTime ?? this.showNextReviewTime,
     autoPlayFront: autoPlayFront ?? this.autoPlayFront,
@@ -118,6 +126,7 @@ class FavoriteReviewSettings {
     autoAdvanceDelaySeconds:
         autoAdvanceDelaySeconds ?? this.autoAdvanceDelaySeconds,
     studyPageMinDueCount: studyPageMinDueCount ?? this.studyPageMinDueCount,
+    hasShownAutoAdvancePrompt: hasShownAutoAdvancePrompt ?? this.hasShownAutoAdvancePrompt,
   );
 
   Map<String, dynamic> toJson() => {
@@ -133,6 +142,7 @@ class FavoriteReviewSettings {
     'advanceMode': advanceMode.name,
     'autoAdvanceDelaySeconds': autoAdvanceDelaySeconds,
     'studyPageMinDueCount': studyPageMinDueCount,
+    'hasShownAutoAdvancePrompt': hasShownAutoAdvancePrompt,
   };
 
   factory FavoriteReviewSettings.fromJson(Map<String, dynamic> json) {
@@ -198,6 +208,9 @@ class FavoriteReviewSettings {
               rawStudyPageMinDueCount <= maxStudyPageMinDueCount
           ? rawStudyPageMinDueCount
           : defaultStudyPageMinDueCount,
+      hasShownAutoAdvancePrompt: json['hasShownAutoAdvancePrompt'] is bool
+          ? json['hasShownAutoAdvancePrompt'] == true
+          : false,
     );
   }
 }

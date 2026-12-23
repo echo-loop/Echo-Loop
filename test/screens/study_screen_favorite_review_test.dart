@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/models/audio_item.dart';
@@ -51,7 +52,10 @@ void main() {
   const emptyProgress = LearningProgressState(isLoading: false);
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    // 默认视为已弹出过自动推进询问，避免询问挡住入口导航；询问本身单独验证。
+    SharedPreferences.setMockInitialValues({
+      'favorite_review_settings_v1': jsonEncode({'hasShownAutoAdvancePrompt': true}),
+    });
     prefs = await SharedPreferences.getInstance();
   });
 
@@ -117,6 +121,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(review.initializeCalls, 1);
     expect(find.text('Vocabulary Review Page'), findsOneWidget);
+  });
+
+  testWidgets('首次点击收藏句子复习先询问自动推进，选择后再进入复习', (tester) async {
+    await prefs.remove('favorite_review_settings_v1');
+    final review = _FakeBookmarkReview(Future<void>.value());
+    await tester.pumpWidget(
+      createStudyScreenTestWidget(
+        prefs: prefs,
+        progressState: emptyProgress,
+        recentCompletions: const [],
+        sentenceDueLoader: () async => 1,
+        bookmarkReview: review,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(_sentenceCard));
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-advance favorite reviews?'), findsOneWidget);
+    expect(review.initializeCalls, 0);
+
+    await tester.tap(find.text('Not Now'));
+    await tester.pumpAndSettle();
+    expect(review.initializeCalls, 1);
+    expect(find.text('Sentence Review Page'), findsOneWidget);
   });
 
   testWidgets('重复点击只打开一次句子复习', (tester) async {

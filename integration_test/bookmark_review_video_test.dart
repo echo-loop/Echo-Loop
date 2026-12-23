@@ -247,6 +247,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       // 按到期时间排序：视频第 1 句、视频第 2 句、音频句；不自动播放，由用例触发。
       'favorite_review_settings_v1': jsonEncode({
+        'hasShownAutoAdvancePrompt': true,
         'order': 'dueAt',
         'autoPlayFront': false,
         'autoPlayBack': false,

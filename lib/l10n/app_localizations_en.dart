@@ -2372,6 +2372,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get favoriteReviewAdvanceModeAuto => 'Auto';
 
   @override
+  String get favoriteReviewAutoAdvancePromptTitle =>
+      'Auto-advance favorite reviews?';
+
+  @override
+  String get favoriteReviewAutoAdvancePromptMessage =>
+      'When enabled, cards automatically flip and advance. You can adjust this anytime in Review Settings.';
+
+  @override
   String get favoriteReviewAutoAdvanceDelay => 'Wait Time';
 
   @override

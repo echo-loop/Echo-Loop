@@ -2255,6 +2255,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favoriteReviewAdvanceModeAuto => '自动';
 
   @override
+  String get favoriteReviewAutoAdvancePromptTitle => '收藏复习自动推进？';
+
+  @override
+  String get favoriteReviewAutoAdvancePromptMessage =>
+      '开启后，卡片将自动翻面并进入下一张。可随时在复习设置中调整。';
+
+  @override
   String get favoriteReviewAutoAdvanceDelay => '等待时长';
 
   @override

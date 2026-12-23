@@ -14,6 +14,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/models/favorite_review_settings.dart';
+import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
 import 'package:echo_loop/screens/favorites_screen.dart';
 import 'package:echo_loop/screens/sentence_detail_screen.dart';
 import 'package:echo_loop/database/daos/audio_item_dao.dart';
@@ -229,6 +231,14 @@ class _LoadRecordingMediaEngine extends MediaEngine {
   Future<void> setSubtitleTrackData(String? srt) async {}
 }
 
+/// 测试默认视为已弹出过自动推进询问，避免询问挡住复习入口的导航。
+class _PromptShownFavoriteReviewSettings
+    extends FavoriteReviewSettingsNotifier {
+  @override
+  FavoriteReviewSettings build() =>
+      const FavoriteReviewSettings(hasShownAutoAdvancePrompt: true);
+}
+
 void main() {
   late StreamController<List<BookmarkWithAudio>> bookmarkController;
   late StreamController<List<SavedWord>> wordController;
@@ -345,6 +355,9 @@ void main() {
             GuideRegistry(prefs: guidePrefs),
           ),
         ],
+        favoriteReviewSettingsProvider.overrideWith(
+          _PromptShownFavoriteReviewSettings.new,
+        ),
         sentenceAiNotifierProvider.overrideWithValue(
           SentenceAiNotifier(
             cacheDao: _MockCacheDao(),

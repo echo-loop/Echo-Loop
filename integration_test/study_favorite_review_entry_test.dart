@@ -11,6 +11,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -39,6 +40,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../test/helpers/mock_providers.dart';
@@ -93,6 +95,10 @@ void main() {
   });
 
   setUp(() async {
+    // 默认视为已弹出过自动推进询问，避免询问挡住入口导航。
+    SharedPreferences.setMockInitialValues({
+      'favorite_review_settings_v1': jsonEncode({'hasShownAutoAdvancePrompt': true}),
+    });
     appDir = await Directory.systemTemp.createTemp('study-favorite-review-');
     appDataDirectoryOverride = appDir;
     database = db.AppDatabase(

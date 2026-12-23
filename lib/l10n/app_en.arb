@@ -1152,6 +1152,8 @@
   "favoriteReviewAdvanceMode": "Review mode",
   "favoriteReviewAdvanceModeManual": "Manual",
   "favoriteReviewAdvanceModeAuto": "Auto",
+  "favoriteReviewAutoAdvancePromptTitle": "Auto-advance favorite reviews?",
+  "favoriteReviewAutoAdvancePromptMessage": "When enabled, cards automatically flip and advance. You can adjust this anytime in Review Settings.",
   "favoriteReviewAutoAdvanceDelay": "Wait Time",
   "favoriteReviewAutoAdvanceDelayHint": "Delay before the next automatic action",
   "favoriteReviewAutoAdvanceDelaySeconds": "{seconds}s",

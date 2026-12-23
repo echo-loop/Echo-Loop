@@ -4226,6 +4226,18 @@ abstract class AppLocalizations {
   /// **'Auto'**
   String get favoriteReviewAdvanceModeAuto;
 
+  /// No description provided for @favoriteReviewAutoAdvancePromptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-advance favorite reviews?'**
+  String get favoriteReviewAutoAdvancePromptTitle;
+
+  /// No description provided for @favoriteReviewAutoAdvancePromptMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'When enabled, cards automatically flip and advance. You can adjust this anytime in Review Settings.'**
+  String get favoriteReviewAutoAdvancePromptMessage;
+
   /// No description provided for @favoriteReviewAutoAdvanceDelay.
   ///
   /// In en, this message translates to:

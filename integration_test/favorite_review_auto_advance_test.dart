@@ -245,6 +245,7 @@ void main() {
   Future<SharedPreferences> preparePrefs(Map<String, Object?> favorites) async {
     SharedPreferences.setMockInitialValues({
       'favorite_review_settings_v1': jsonEncode({
+        'hasShownAutoAdvancePrompt': true,
         'order': 'dueAt',
         'autoPlayFront': false,
         'autoPlayBack': false,

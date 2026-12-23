@@ -42,6 +42,7 @@ import '../widgets/learning_progress_bar.dart';
 import '../widgets/audio_artwork.dart';
 import '../widgets/audio_meta_line.dart';
 import '../widgets/audio_list_tile.dart';
+import '../widgets/review/favorite_auto_advance_prompt.dart';
 import '../widgets/study/favorite_review_task_card.dart';
 import '../widgets/study/study_lookup_button.dart';
 import '../widgets/study/study_streak_badge.dart';
@@ -111,6 +112,8 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
           UsageEvent.studyTaskTapped,
           analyticsParams: {EventParams.taskType: taskType},
         );
+    await maybePromptFavoriteAutoAdvance(context: context, ref: ref);
+    if (!mounted) return;
     await initialize();
     if (!mounted) return;
     await context.push<void>(route);

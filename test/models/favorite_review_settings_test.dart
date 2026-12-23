@@ -139,6 +139,27 @@ void main() {
     expect(restored.autoAdvanceDelay, const Duration(seconds: 5));
   });
 
+  test('首次询问仅在手动且未弹出过时触发，状态可序列化', () {
+    expect(const FavoriteReviewSettings().shouldPromptAutoAdvance, isTrue);
+    expect(
+      const FavoriteReviewSettings(
+        advanceMode: FavoriteReviewAdvanceMode.auto,
+      ).shouldPromptAutoAdvance,
+      isFalse,
+    );
+    const chosen = FavoriteReviewSettings(hasShownAutoAdvancePrompt: true);
+    expect(chosen.shouldPromptAutoAdvance, isFalse);
+    expect(
+      FavoriteReviewSettings.fromJson(chosen.toJson()).hasShownAutoAdvancePrompt,
+      isTrue,
+    );
+    expect(
+      FavoriteReviewSettings.fromJson(const {'hasShownAutoAdvancePrompt': 'yes'})
+          .hasShownAutoAdvancePrompt,
+      isFalse,
+    );
+  });
+
   test('非法复习模式和等待时长回退默认值', () {
     final settings = FavoriteReviewSettings.fromJson(const {
       'advanceMode': 'turbo',
