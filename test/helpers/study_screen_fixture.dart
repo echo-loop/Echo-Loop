@@ -1,5 +1,6 @@
 import 'package:echo_loop/features/remote_config/study_tab_banner.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
+import 'package:echo_loop/features/subscription/providers/subscription_availability.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
 import 'package:echo_loop/features/daily_goal_check_in/providers/daily_check_in_share_provider.dart';
@@ -40,6 +41,7 @@ Widget createStudyScreenTestWidget({
   Future<int> Function()? vocabularyDueLoader,
   BookmarkReview? bookmarkReview,
   FavoriteVocabularyReview? vocabularyReview,
+  bool canSubscribe = true,
 }) {
   final router = GoRouter(
     initialLocation: '/study',
@@ -100,6 +102,10 @@ Widget createStudyScreenTestWidget({
         builder: (context, state) =>
             const Scaffold(body: Text('Vocabulary Review Page')),
       ),
+      GoRoute(
+        path: AppRoutes.paywall,
+        builder: (context, state) => const Scaffold(body: Text('Paywall Page')),
+      ),
     ],
   );
 
@@ -107,6 +113,7 @@ Widget createStudyScreenTestWidget({
     overrides: dedupeOverrides([
       dailyShareUserIdProvider.overrideWithValue(null),
       initialRemoteConfigProvider.overrideWithValue(remoteConfig),
+      subscriptionAvailabilityProvider.overrideWithValue(canSubscribe),
       usageOverride(),
       analyticsOverride(),
       isChinaUserProvider.overrideWithValue(false),

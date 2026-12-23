@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/config/regional_service_endpoints.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
+import 'package:echo_loop/features/remote_config/study_tab_banner.dart';
 import 'package:echo_loop/features/remote_config/remote_config_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config_service.dart';
 import 'package:echo_loop/features/remote_config/remote_config_store.dart';
@@ -151,6 +152,28 @@ void main() {
     }
   });
 
+  test('动作横幅无需路径且可从缓存恢复，未知动作和无路径横幅被忽略', () {
+    RemoteConfig parse(String? action) => RemoteConfig.fromJson({
+      'studyTabBanners': [
+        {
+          'id': 'offer',
+          'action': ?action,
+          'translations': {
+            for (final locale in ['zh-CN', 'zh-TW', 'en'])
+              locale: {'title': 'Offer'},
+          },
+        },
+      ],
+    });
+    final restored = RemoteConfig.fromJson(parse('open_paywall').toJson());
+    expect(
+      restored.studyTabBanners.single.action,
+      StudyTabBannerAction.openPaywall,
+    );
+    expect(parse('unknown').studyTabBanners, isEmpty);
+    expect(parse(null).studyTabBanners, isEmpty);
+  });
+
   Response<Object?> response(Object? data) => Response<Object?>(
     requestOptions: RequestOptions(path: '/api/v1/client/config'),
     statusCode: 200,
@@ -201,10 +224,8 @@ void main() {
       );
       // 后端未声明同步开关（尚未部署同步接口）时保持关闭。
       expect(
-        RemoteConfig.fromJson({
-          'version': 1,
-          'features': <String, Object?>{},
-        }).isEnabled(RemoteFeature.userSync),
+        RemoteConfig.fromJson({'version': 1, 'features': <String, Object?>{}})
+            .isEnabled(RemoteFeature.userSync),
         isFalse,
       );
       expect(

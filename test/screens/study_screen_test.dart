@@ -830,6 +830,44 @@ void main() {
       expect(close, findsNothing);
     });
 
+    for (final canSubscribe in [true, false]) {
+      testWidgets(canSubscribe ? '点击订阅横幅打开 App 内订阅页' : '不支持订阅的平台跳过订阅横幅', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          createStudyScreenTestWidget(
+            prefs: prefs,
+            progressState: const LearningProgressState(isLoading: false),
+            recommendedMaterial: recommended,
+            canSubscribe: canSubscribe,
+            remoteConfig: RemoteConfig.fromJson({
+              'studyTabBanners': [
+                {
+                  'id': 'offer',
+                  'action': 'open_paywall',
+                  'translations': {
+                    'zh-CN': {'title': '优惠'},
+                    'zh-TW': {'title': '優惠'},
+                    'en': {'title': 'Offer'},
+                  },
+                },
+                testStudyTabBanner.toJson(),
+              ],
+            }),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (!canSubscribe) {
+          expect(find.text('Offer'), findsNothing);
+          expect(find.text('Join Community'), findsOneWidget);
+          return;
+        }
+        await tester.tap(find.text('Offer'));
+        await tester.pumpAndSettle();
+        expect(find.text('Paywall Page'), findsOneWidget);
+      });
+    }
+
     testWidgets('强制横幅覆盖关闭记录且不可关闭', (tester) async {
       await pumpWithRecommendation(tester);
       final close = find.byKey(const ValueKey('closeStudyTabBanner'));
