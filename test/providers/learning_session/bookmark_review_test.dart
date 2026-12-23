@@ -33,6 +33,7 @@ import 'package:drift/native.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 
 import '../../helpers/mock_providers.dart';
+import '../../helpers/gated_flush_study_time_service.dart';
 
 import 'package:echo_loop/database/app_database.dart'
     show configureAppDatabaseConnection;
@@ -450,6 +451,40 @@ void main() {
     if (_testAppDataDirectory.existsSync()) {
       await _testAppDataDirectory.delete(recursive: true);
     }
+  });
+
+  test('上次会话收尾未完成时重新打开，新会话不会被旧收尾清空', () async {
+    final database = db.AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    final studyTime = GatedFlushStudyTimeService();
+    final container = _container(
+      _TestBookmarkDao(),
+      database,
+      shortAudioPlayer: _FakeShortAudioPlayer(),
+      extraOverrides: [studyTimeServiceProvider.overrideWithValue(studyTime)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await database.close();
+    });
+    final notifier = container.read(bookmarkReviewProvider.notifier);
+    await _initializeBookmarkReview(container, [_bookmark(1), _bookmark(2)]);
+
+    final exit = notifier.disposeSession();
+    await studyTime.flushStarted.future;
+    final reopen = notifier.initialize();
+    // 让重新打开有机会先跑完，确保旧收尾是后完成的一方。
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    studyTime.releaseFlush.complete();
+    await Future.wait([exit, reopen]);
+
+    final state = container.read(bookmarkReviewProvider);
+    expect(state.initialTotal, 2);
+    expect(state.currentCard, isNotNull);
+    await notifier.revealBack();
+    expect(container.read(bookmarkReviewProvider).preview, isNotNull);
+    await notifier.disposeSession();
   });
 
   test('initialize filters invalid bookmarks and starts on front', () async {

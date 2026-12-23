@@ -25,6 +25,7 @@ import 'package:echo_loop/database/app_database.dart'
     show configureAppDatabaseConnection;
 
 import '../../helpers/mock_providers.dart';
+import '../../helpers/gated_flush_study_time_service.dart';
 
 class _FakeTextPlaybackController extends TextPlaybackController {
   int stops = 0;
@@ -204,6 +205,42 @@ void main() {
     }
     container.dispose();
     await database.close();
+  });
+
+  test('上次会话收尾未完成时重新打开，新会话不会被旧收尾清空', () async {
+    final studyTime = GatedFlushStudyTimeService();
+    final scope = ProviderContainer(
+      overrides: dedupeOverrides([
+        appDatabaseProvider.overrideWithValue(database),
+        isAuthenticatedProvider.overrideWithValue(true),
+        favoriteReviewSettingsProvider.overrideWith(
+          () => _TestFavoriteReviewSettings(false),
+        ),
+        textPlaybackProvider.overrideWith(_FakeTextPlaybackController.new),
+        studyTimeServiceProvider.overrideWithValue(studyTime),
+      ]),
+    );
+    addTearDown(scope.dispose);
+    final notifier = scope.read(favoriteVocabularyReviewProvider.notifier);
+    await _initializeFavoriteVocabularyReview(scope, [
+      _word('w1', 'apple'),
+      _word('w2', 'banana'),
+    ], []);
+
+    final exit = notifier.disposeSession();
+    await studyTime.flushStarted.future;
+    final reopen = notifier.initialize();
+    // 让重新打开有机会先跑完，确保旧收尾是后完成的一方。
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    studyTime.releaseFlush.complete();
+    await Future.wait([exit, reopen]);
+
+    final state = scope.read(favoriteVocabularyReviewProvider);
+    expect(state.initialTotal, 2);
+    expect(state.currentCard, isNotNull);
+    await notifier.revealBack();
+    expect(scope.read(favoriteVocabularyReviewProvider).preview, isNotNull);
+    await notifier.disposeSession();
   });
 
   test('initialize builds the deck and starts on front', () async {

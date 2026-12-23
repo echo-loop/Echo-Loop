@@ -197,6 +197,9 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
 
   /// 建立只含 FSRS 到期收藏词汇（单词 + 意群）的本次复习快照。
   Future<void> initialize() async {
+    // 上次会话的收尾会清空 controller 与状态；等它结束再建新会话，避免退出后
+    // 立即重新打开时新会话被旧收尾清掉。
+    await _disposeSessionInFlight;
     await _studySessionTimer?.dispose();
     _studySessionTimer = null;
     _summary = const ReviewSessionSummary();
