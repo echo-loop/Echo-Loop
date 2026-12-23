@@ -129,9 +129,7 @@ class BackendEntitlementRepository implements EntitlementRepository {
         ? json['productId'] as String
         : null;
     final rawExpiry = json['expiresAtMs'];
-    final expiresAt = rawExpiry is int
-        ? DateTime.fromMillisecondsSinceEpoch(rawExpiry, isUtc: true)
-        : null;
+    final expiresAt = _utcFromMillis(rawExpiry);
     final rawSource = json['source'];
     final purchaseType = purchaseTypeFromName(json['purchaseType']);
     return Entitlement(
@@ -147,8 +145,15 @@ class BackendEntitlementRepository implements EntitlementRepository {
       expiresAt: expiresAt,
       willRenew: json['willRenew'] == true,
       source: entitlementSourceFromApi(rawSource is String ? rawSource : null),
+      subscribedAt: _utcFromMillis(json['subscribedAtMs']),
+      canceledAt: _utcFromMillis(json['canceledAtMs']),
     );
   }
+
+  /// 毫秒时间戳转 UTC 时间；字段缺失或类型不符时为空。
+  DateTime? _utcFromMillis(Object? value) => value is int
+      ? DateTime.fromMillisecondsSinceEpoch(value, isUtc: true)
+      : null;
 
   /// 打印 App 实际收到的权益响应，避免排查时只看后端预期。
   ///

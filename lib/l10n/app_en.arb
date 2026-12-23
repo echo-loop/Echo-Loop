@@ -79,6 +79,22 @@
   },
   "premiumRestore": "Restore Purchases",
   "premiumManage": "Manage Subscription",
+  "cancellationSurveyTitle": "Why did you turn off auto-renewal?",
+  "cancellationSurveyBody": "Your membership stays active until {date}.",
+  "@cancellationSurveyBody": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "cancellationSurveyAvoidAutoRenew": "I just don't want auto-renewal",
+  "cancellationSurveyTooExpensive": "It's too expensive",
+  "cancellationSurveyLowUsage": "I haven't been using it much",
+  "cancellationSurveyMissingFeature": "It's missing features or content I need",
+  "cancellationSurveyBadExperience": "I ran into problems or it's hard to use",
+  "cancellationSurveyOther": "Other",
+  "cancellationSurveyCommentHint": "Anything to add? (optional)",
+  "cancellationSurveySkip": "Skip",
+  "cancellationSurveySubmit": "Submit",
   "premiumCurrentPlan": "Current plan",
   "premiumPlanMonthly": "Monthly membership",
   "premiumPlanYearly": "Annual membership",

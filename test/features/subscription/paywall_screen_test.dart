@@ -49,6 +49,7 @@ class _SpyController extends SubscriptionController {
   int checkoutCalls = 0;
   int portalCalls = 0;
   int refreshIfStaleCalls = 0;
+  int managementRefreshCalls = 0;
   String? checkoutPlanId;
   bool? checkoutAllowStoreFallback;
   Object? restoreError;
@@ -93,6 +94,10 @@ class _SpyController extends SubscriptionController {
       '?transaction_id=txn_1&user_email=user%40example.com',
     );
   }
+
+  @override
+  Future<void> refreshAfterManagingSubscription() async =>
+      managementRefreshCalls++;
 
   @override
   Future<Uri> createPaddlePortal() async {
@@ -985,6 +990,50 @@ void main() {
       urlLauncher.options.single.mode,
       PreferredLaunchMode.externalApplication,
     );
+  });
+
+  testWidgets('从外部订阅管理页返回后确认一次续费状态，普通切前台不触发', (tester) async {
+    final spy = _SpyController(
+      const EntitlementState(
+        status: EntitlementStatus.premium,
+        entitlement: Entitlement(
+          isPremium: true,
+          source: EntitlementSource.paddle,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      _harness(
+        state: spy._state,
+        authenticated: true,
+        identity: const SubscriptionIdentity(
+          userId: 'user-1',
+          accessToken: 'token',
+        ),
+        controller: () => spy,
+      ),
+    );
+    await tester.pumpAndSettle();
+    void leaveAndReturn() {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    leaveAndReturn();
+    expect(spy.managementRefreshCalls, 0);
+
+    await tester.scrollUntilVisible(find.text('Manage Subscription'), 300);
+    await tester.tap(find.text('Manage Subscription'));
+    await tester.pumpAndSettle();
+    expect(spy.managementRefreshCalls, 0);
+
+    leaveAndReturn();
+    leaveAndReturn();
+    expect(spy.managementRefreshCalls, 1);
   });
 
   testWidgets('商店包 Paddle Premium 用户：管理订阅打开 Paddle Customer Portal', (

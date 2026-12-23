@@ -79,6 +79,22 @@
   },
   "premiumRestore": "恢复购买",
   "premiumManage": "管理订阅",
+  "cancellationSurveyTitle": "方便告诉我们为什么取消续费吗？",
+  "cancellationSurveyBody": "会员在 {date} 前仍可正常使用。",
+  "@cancellationSurveyBody": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "cancellationSurveyAvoidAutoRenew": "只是不想自动续费",
+  "cancellationSurveyTooExpensive": "价格太贵",
+  "cancellationSurveyLowUsage": "最近用得少",
+  "cancellationSurveyMissingFeature": "缺少需要的功能或内容",
+  "cancellationSurveyBadExperience": "遇到问题或不好用",
+  "cancellationSurveyOther": "其他",
+  "cancellationSurveyCommentHint": "补充说明（选填）",
+  "cancellationSurveySkip": "跳过",
+  "cancellationSurveySubmit": "提交",
   "premiumCurrentPlan": "当前套餐",
   "premiumPlanMonthly": "月度会员",
   "premiumPlanYearly": "年度会员",

@@ -237,6 +237,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumManage => 'Manage Subscription';
 
   @override
+  String get cancellationSurveyTitle => 'Why did you turn off auto-renewal?';
+
+  @override
+  String cancellationSurveyBody(String date) {
+    return 'Your membership stays active until $date.';
+  }
+
+  @override
+  String get cancellationSurveyAvoidAutoRenew =>
+      'I just don\'t want auto-renewal';
+
+  @override
+  String get cancellationSurveyTooExpensive => 'It\'s too expensive';
+
+  @override
+  String get cancellationSurveyLowUsage => 'I haven\'t been using it much';
+
+  @override
+  String get cancellationSurveyMissingFeature =>
+      'It\'s missing features or content I need';
+
+  @override
+  String get cancellationSurveyBadExperience =>
+      'I ran into problems or it\'s hard to use';
+
+  @override
+  String get cancellationSurveyOther => 'Other';
+
+  @override
+  String get cancellationSurveyCommentHint => 'Anything to add? (optional)';
+
+  @override
+  String get cancellationSurveySkip => 'Skip';
+
+  @override
+  String get cancellationSurveySubmit => 'Submit';
+
+  @override
   String get premiumCurrentPlan => 'Current plan';
 
   @override

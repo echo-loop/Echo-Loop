@@ -221,6 +221,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumManage => '管理订阅';
 
   @override
+  String get cancellationSurveyTitle => '方便告诉我们为什么取消续费吗？';
+
+  @override
+  String cancellationSurveyBody(String date) {
+    return '会员在 $date 前仍可正常使用。';
+  }
+
+  @override
+  String get cancellationSurveyAvoidAutoRenew => '只是不想自动续费';
+
+  @override
+  String get cancellationSurveyTooExpensive => '价格太贵';
+
+  @override
+  String get cancellationSurveyLowUsage => '最近用得少';
+
+  @override
+  String get cancellationSurveyMissingFeature => '缺少需要的功能或内容';
+
+  @override
+  String get cancellationSurveyBadExperience => '遇到问题或不好用';
+
+  @override
+  String get cancellationSurveyOther => '其他';
+
+  @override
+  String get cancellationSurveyCommentHint => '补充说明（选填）';
+
+  @override
+  String get cancellationSurveySkip => '跳过';
+
+  @override
+  String get cancellationSurveySubmit => '提交';
+
+  @override
   String get premiumCurrentPlan => '当前套餐';
 
   @override

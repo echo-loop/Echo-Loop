@@ -68,6 +68,7 @@ import 'features/user_region/user_region_providers.dart';
 import 'features/subscription/providers/subscription_controller.dart';
 import 'features/subscription/providers/subscription_plans_provider.dart';
 import 'features/subscription/services/paddle_deep_link_handler.dart';
+import 'features/subscription/widgets/cancellation_survey_presenter.dart';
 import 'features/user_region/user_region_bootstrapper.dart';
 import 'features/user_preferences/providers/user_preferences_sync_providers.dart';
 
@@ -670,7 +671,10 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           child: AppNoticePresenter(
             child: AiPacePresenter(
               router: router,
-              child: child ?? const SizedBox.shrink(),
+              child: CancellationSurveyPresenter(
+                router: router,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),

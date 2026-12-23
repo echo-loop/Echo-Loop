@@ -268,6 +268,13 @@ abstract class Events {
 
   static const subscriptionCheckoutStarted = 'subscription_checkout_started';
   static const subscriptionPurchaseResult = 'subscription_purchase_result';
+
+  /// 取消续费原因问卷：展示 / 提交 / 跳过
+  /// params: source, plan_period, days_until_expiry；提交时另有 reason、comment
+  static const cancellationSurveyShown = 'cancellation_survey_shown';
+  static const cancellationSurveySubmitted = 'cancellation_survey_submitted';
+  static const cancellationSurveyDismissed = 'cancellation_survey_dismissed';
+
   static const chatTurnResult = 'chat_turn_result';
   static const cloudImportResult = 'cloud_import_result';
 }
@@ -456,4 +463,8 @@ abstract class EventParams {
   static const failedCount = 'failed_count';
   static const planPeriod = 'plan_period';
   static const purchaseType = 'purchase_type';
+  static const daysUntilExpiry = 'days_until_expiry';
+
+  /// 用户在问卷中主动填写的补充说明。
+  static const comment = 'comment';
 }

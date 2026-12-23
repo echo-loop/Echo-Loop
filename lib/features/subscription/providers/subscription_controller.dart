@@ -621,6 +621,25 @@ class SubscriptionController extends _$SubscriptionController {
     return _convergeAfterTransaction('external-checkout');
   }
 
+  /// 从平台订阅管理页返回后确认自动续费是否已关闭。
+  ///
+  /// 平台通知可能晚于用户返回 App：先 force 回源一次，仍未得到取消时间时再补查
+  /// 两次普通刷新（force 有服务端频率限制）。用户没有取消属正常情况，查完即止。
+  Future<void> refreshAfterManagingSubscription() async {
+    final userId = _identity.userId;
+    await refresh(force: true);
+    for (final delay in const [Duration(seconds: 5), Duration(seconds: 15)]) {
+      if (!ref.mounted ||
+          !state.isActive ||
+          state.entitlement?.canceledAt != null) {
+        return;
+      }
+      await Future<void>.delayed(delay);
+      if (!ref.mounted || _identity.userId != userId) return;
+      await refresh();
+    }
+  }
+
   /// 购买 / 恢复前的 fail-closed 身份门禁。
   ///
   /// 权益必须绑定到 Supabase user_id（跨设备、可恢复、能被 webhook 落库）。

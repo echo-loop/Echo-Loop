@@ -43,6 +43,8 @@ void main() {
         period: SubscriptionPeriod.yearly,
         expiresAt: DateTime.utc(2027, 1, 1),
         willRenew: true,
+        subscribedAt: DateTime.utc(2026, 1, 1),
+        canceledAt: DateTime.utc(2026, 2, 1),
       );
       final restored = Entitlement.fromJson(ent.toJson());
       expect(restored, ent);

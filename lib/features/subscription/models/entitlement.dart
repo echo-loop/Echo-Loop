@@ -44,6 +44,12 @@ class Entitlement {
   /// 此时管理入口回退到「按当前平台渠道」的旧逻辑。
   final EntitlementSource source;
 
+  /// 首次订阅时间（UTC），续费不改变；非订阅、旧缓存或旧后端未提供时为空。
+  final DateTime? subscribedAt;
+
+  /// 用户关闭自动续费的时间（UTC）；仍会续费或未知时为空。
+  final DateTime? canceledAt;
+
   const Entitlement({
     required this.isPremium,
     this.activeEntitlements = const {},
@@ -53,6 +59,8 @@ class Entitlement {
     this.expiresAt,
     this.willRenew = false,
     this.source = EntitlementSource.unknown,
+    this.subscribedAt,
+    this.canceledAt,
   });
 
   /// 免费态（无任何权益）。
@@ -78,6 +86,8 @@ class Entitlement {
     DateTime? expiresAt,
     bool? willRenew,
     EntitlementSource? source,
+    DateTime? subscribedAt,
+    DateTime? canceledAt,
   }) {
     return Entitlement(
       isPremium: isPremium ?? this.isPremium,
@@ -88,6 +98,8 @@ class Entitlement {
       expiresAt: expiresAt ?? this.expiresAt,
       willRenew: willRenew ?? this.willRenew,
       source: source ?? this.source,
+      subscribedAt: subscribedAt ?? this.subscribedAt,
+      canceledAt: canceledAt ?? this.canceledAt,
     );
   }
 
@@ -105,6 +117,8 @@ class Entitlement {
       'expiresAt': expiresAt?.toIso8601String(),
       'willRenew': willRenew,
       'source': source.name,
+      'subscribedAt': subscribedAt?.toIso8601String(),
+      'canceledAt': canceledAt?.toIso8601String(),
     };
   }
 
@@ -117,6 +131,8 @@ class Entitlement {
         : <String>{};
     final rawExpiry = json['expiresAt'];
     final rawPeriod = json['period'];
+    final rawSubscribedAt = json['subscribedAt'];
+    final rawCanceledAt = json['canceledAt'];
     return Entitlement(
       isPremium: json['isPremium'] == true,
       activeEntitlements: entitlements,
@@ -128,6 +144,12 @@ class Entitlement {
       expiresAt: rawExpiry is String ? DateTime.tryParse(rawExpiry) : null,
       willRenew: json['willRenew'] == true,
       source: entitlementSourceFromName(json['source'] as String?),
+      subscribedAt: rawSubscribedAt is String
+          ? DateTime.tryParse(rawSubscribedAt)
+          : null,
+      canceledAt: rawCanceledAt is String
+          ? DateTime.tryParse(rawCanceledAt)
+          : null,
     );
   }
 
@@ -150,7 +172,9 @@ class Entitlement {
           purchaseType == other.purchaseType &&
           expiresAt == other.expiresAt &&
           willRenew == other.willRenew &&
-          source == other.source;
+          source == other.source &&
+          subscribedAt == other.subscribedAt &&
+          canceledAt == other.canceledAt;
 
   @override
   int get hashCode => Object.hash(
@@ -162,6 +186,8 @@ class Entitlement {
     expiresAt,
     willRenew,
     source,
+    subscribedAt,
+    canceledAt,
   );
 }
 

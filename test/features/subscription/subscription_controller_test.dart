@@ -920,6 +920,60 @@ void main() {
     });
   });
 
+  group('refreshAfterManagingSubscription', () {
+    const renewing = Entitlement(isPremium: true, willRenew: true);
+    final cancelled = Entitlement(isPremium: true, canceledAt: now);
+    // 续费已关闭但取消时间尚未同步，需要继续补查。
+    const cancelTimePending = Entitlement(isPremium: true);
+
+    void run(
+      List<Entitlement?> remote,
+      void Function(FakeAsync async, FakeEntitlementRepository repo) verify,
+    ) {
+      fakeAsync((async) {
+        final repo = FakeEntitlementRepository.queue(remote);
+        final container = makeContainer(
+          identity: signedIn,
+          repo: repo,
+          cache: FakeEntitlementCache(),
+        );
+        container.read(subscriptionControllerProvider);
+        async.flushMicrotasks();
+        repo.forceCalls.clear();
+        unawaited(
+          container
+              .read(subscriptionControllerProvider.notifier)
+              .refreshAfterManagingSubscription(),
+        );
+        async.flushMicrotasks();
+        verify(async, repo);
+        container.dispose();
+        async.elapse(const Duration(minutes: 1));
+      });
+    }
+
+    test('首次即确认已关闭续费 → 不再补查', () {
+      run([renewing, cancelled], (async, repo) {
+        async.elapse(const Duration(minutes: 1));
+        expect(repo.forceCalls, [true]);
+      });
+    });
+
+    test('平台通知延迟 → 补查到关闭后停止', () {
+      run([renewing, cancelTimePending, cancelled], (async, repo) {
+        async.elapse(const Duration(minutes: 1));
+        expect(repo.forceCalls, [true, false]);
+      });
+    });
+
+    test('用户没有取消 → 最多补查两次', () {
+      run([renewing], (async, repo) {
+        async.elapse(const Duration(minutes: 5));
+        expect(repo.forceCalls, [true, false, false]);
+      });
+    });
+  });
+
   test('native 登录冷启动 → 读取后端权威源，不读 RC CustomerInfo', () async {
     await withClock(Clock.fixed(now), () async {
       final repo = FakeEntitlementRepository((_) async => proEntitlement);

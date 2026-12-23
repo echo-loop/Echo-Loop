@@ -506,6 +506,72 @@ abstract class AppLocalizations {
   /// **'Manage Subscription'**
   String get premiumManage;
 
+  /// No description provided for @cancellationSurveyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Why did you turn off auto-renewal?'**
+  String get cancellationSurveyTitle;
+
+  /// No description provided for @cancellationSurveyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your membership stays active until {date}.'**
+  String cancellationSurveyBody(String date);
+
+  /// No description provided for @cancellationSurveyAvoidAutoRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'I just don\'t want auto-renewal'**
+  String get cancellationSurveyAvoidAutoRenew;
+
+  /// No description provided for @cancellationSurveyTooExpensive.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s too expensive'**
+  String get cancellationSurveyTooExpensive;
+
+  /// No description provided for @cancellationSurveyLowUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'I haven\'t been using it much'**
+  String get cancellationSurveyLowUsage;
+
+  /// No description provided for @cancellationSurveyMissingFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s missing features or content I need'**
+  String get cancellationSurveyMissingFeature;
+
+  /// No description provided for @cancellationSurveyBadExperience.
+  ///
+  /// In en, this message translates to:
+  /// **'I ran into problems or it\'s hard to use'**
+  String get cancellationSurveyBadExperience;
+
+  /// No description provided for @cancellationSurveyOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get cancellationSurveyOther;
+
+  /// No description provided for @cancellationSurveyCommentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything to add? (optional)'**
+  String get cancellationSurveyCommentHint;
+
+  /// No description provided for @cancellationSurveySkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get cancellationSurveySkip;
+
+  /// No description provided for @cancellationSurveySubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get cancellationSurveySubmit;
+
   /// No description provided for @premiumCurrentPlan.
   ///
   /// In en, this message translates to:

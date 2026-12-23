@@ -56,6 +56,32 @@ void main() {
     expect(e.source, EntitlementSource.paddle);
   });
 
+  test('映射首次订阅与取消时间，缺失或类型不符时为空', () async {
+    for (final (subscribedAtMs, canceledAtMs) in [
+      (1740000000000, 1741000000000),
+      (null, 'invalid'),
+    ]) {
+      when(
+        () => dio.get<Map<String, dynamic>>(
+          '/api/entitlements',
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => resp({
+          'isPremium': true,
+          'subscribedAtMs': subscribedAtMs,
+          'canceledAtMs': canceledAtMs,
+        }),
+      );
+      final e = await repo.fetchRemote(userId: 'u1', accessToken: 't');
+      expect(e?.subscribedAt?.millisecondsSinceEpoch, subscribedAtMs);
+      expect(
+        e?.canceledAt?.millisecondsSinceEpoch,
+        canceledAtMs is int ? canceledAtMs : null,
+      );
+    }
+  });
+
   test('source 字段按购买来源映射，未知值回退 unknown', () async {
     for (final entry in {
       'apple': EntitlementSource.apple,
