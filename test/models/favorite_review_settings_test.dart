@@ -153,4 +153,20 @@ void main() {
       );
     }
   });
+
+  test('学习页显示条件默认 1 个，可往返序列化且非法值回退默认', () {
+    expect(const FavoriteReviewSettings().studyPageMinDueCount, 1);
+    final json = const FavoriteReviewSettings(
+      studyPageMinDueCount: 20,
+    ).toJson();
+    expect(FavoriteReviewSettings.fromJson(json).studyPageMinDueCount, 20);
+    for (final raw in <Object?>[null, 0, -1, 501, '5']) {
+      expect(
+        FavoriteReviewSettings.fromJson({
+          'studyPageMinDueCount': raw,
+        }).studyPageMinDueCount,
+        1,
+      );
+    }
+  });
 }

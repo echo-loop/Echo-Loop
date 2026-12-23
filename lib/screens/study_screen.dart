@@ -19,8 +19,12 @@ import '../l10n/app_localizations.dart';
 import '../models/audio_item.dart';
 import '../models/learning_progress.dart';
 import '../providers/audio_library_provider.dart';
+import '../providers/favorite_review_settings_provider.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
+import '../providers/learning_session/bookmark_review_provider.dart';
+import '../providers/learning_session/favorite_review_due_count_provider.dart';
+import '../providers/learning_session/favorite_vocabulary_review_provider.dart';
 import '../providers/learning_settings_provider.dart';
 import '../providers/new_user_guide_provider.dart';
 import '../providers/study_stats_provider.dart';
@@ -36,6 +40,7 @@ import '../widgets/learning_progress_bar.dart';
 import '../widgets/audio_artwork.dart';
 import '../widgets/audio_meta_line.dart';
 import '../widgets/audio_list_tile.dart';
+import '../widgets/study/favorite_review_task_card.dart';
 import '../widgets/study/study_lookup_button.dart';
 import '../widgets/study/study_streak_badge.dart';
 import '../widgets/study/study_stats_header.dart';
@@ -54,7 +59,7 @@ const double _kProgressLabelWidth = 44;
 /// 页面结构（从上到下）：
 /// 1. AppBar（标题）
 /// 2. 统计 Chips + 7天柱状图
-/// 3. Ready to Review（可开始的复习）
+/// 3. Ready to Review（收藏句子 → 收藏词汇 → 可开始的音视频复习）
 /// 4. Upcoming Reviews（默认折叠）
 /// 5. 为你推荐
 /// 6. Completed（默认折叠）
@@ -92,6 +97,36 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     context.push(AppRoutes.activityCalendar);
   }
 
+  /// 建立复习会话后打开收藏复习页；返回后的数量刷新由 MainShell 统一负责。
+  Future<void> _openFavoriteReview({
+    required String taskType,
+    required Future<void> Function() initialize,
+    required String route,
+  }) async {
+    ref
+        .read(usageTrackerProvider)
+        .record(
+          UsageEvent.studyTaskTapped,
+          analyticsParams: {EventParams.taskType: taskType},
+        );
+    await initialize();
+    if (!mounted) return;
+    await context.push<void>(route);
+  }
+
+  /// 首次加载尚无结果；失败不算加载中，避免骨架屏一直不消失。
+  bool _isFirstLoading(AsyncValue<int> value) =>
+      !value.hasValue && !value.hasError;
+
+  void _logDueCountFailure(String label, AsyncValue<int> value) {
+    value.whenOrNull(
+      error: (error, stackTrace) => AppLogger.log(
+        'StudyFavoriteReview',
+        '$label到期数量加载失败: $error\n$stackTrace',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -116,8 +151,29 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         ),
       );
     });
+    final sentenceDueAsync = ref.watch(favoriteSentenceDueCountProvider);
+    final vocabularyDueAsync = ref.watch(favoriteVocabularyDueCountProvider);
+    ref.listen(
+      favoriteSentenceDueCountProvider,
+      (_, next) => _logDueCountFailure('收藏句子', next),
+    );
+    ref.listen(
+      favoriteVocabularyDueCountProvider,
+      (_, next) => _logDueCountFailure('收藏词汇', next),
+    );
+    // 到期数量与收藏页复习按钮同源；刷新期间沿用旧值，避免卡片闪烁。
+    final sentenceDueCount = sentenceDueAsync.value ?? 0;
+    final vocabularyDueCount = vocabularyDueAsync.value ?? 0;
+    final minDueCount = ref.watch(
+      favoriteReviewSettingsProvider.select((s) => s.studyPageMinDueCount),
+    );
+    final isLoadingFavoriteDue =
+        _isFirstLoading(sentenceDueAsync) ||
+        _isFirstLoading(vocabularyDueAsync);
     final isBootstrappingStudy =
-        audioLibraryState.isLoading || progressState.isLoading;
+        audioLibraryState.isLoading ||
+        progressState.isLoading ||
+        isLoadingFavoriteDue;
 
     final recentCompletionsAsync = ref.watch(recentCompletionsProvider);
     final hasRecentCompletions =
@@ -129,8 +185,38 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
     final upcomingReviews = tasks
         .where((t) => t.type == StudyTaskType.reviewUpcoming)
         .toList();
+    final readyCards = <Widget>[
+      if (sentenceDueCount >= minDueCount)
+        FavoriteReviewTaskCard(
+          key: const ValueKey('study-favorite-sentence-review'),
+          icon: Icons.subject,
+          title: l10n.favoriteReviewSentenceSettings,
+          subtitle: l10n.bookmarkReviewDueCount(sentenceDueCount),
+          onOpen: () => _openFavoriteReview(
+            taskType: 'favorite_sentence_review',
+            initialize: ref.read(bookmarkReviewProvider.notifier).initialize,
+            route: AppRoutes.bookmarkReview,
+          ),
+        ),
+      if (vocabularyDueCount >= minDueCount)
+        FavoriteReviewTaskCard(
+          key: const ValueKey('study-favorite-vocabulary-review'),
+          icon: Icons.menu_book_outlined,
+          title: l10n.favoriteReviewVocabularySettings,
+          subtitle: l10n.favoriteVocabularyReviewDueCount(vocabularyDueCount),
+          onOpen: () => _openFavoriteReview(
+            taskType: 'favorite_vocabulary_review',
+            initialize: ref
+                .read(favoriteVocabularyReviewProvider.notifier)
+                .initialize,
+            route: AppRoutes.favoriteVocabularyReview,
+          ),
+        ),
+      for (final task in readyReviews)
+        _TaskCard(task: task, l10n: l10n, now: now),
+    ];
     final hasVisibleStudyTasks =
-        readyReviews.isNotEmpty || upcomingReviews.isNotEmpty;
+        readyCards.isNotEmpty || upcomingReviews.isNotEmpty;
     final hasAnyContent =
         hasVisibleStudyTasks ||
         recommendation != null ||
@@ -141,6 +227,7 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
         recommendation == null &&
         !hasRecentCompletions &&
         !recommendationAsync.isLoading &&
+        !isLoadingFavoriteDue &&
         completedAudios.isNotEmpty;
 
     // AppBar streak chip（始终显示，可点击进入活动日历）
@@ -218,13 +305,11 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
                   const SizedBox(height: AppSpacing.l),
 
                   // 可立即复习任务优先显示。
-                  if (readyReviews.isNotEmpty) ...[
+                  if (readyCards.isNotEmpty) ...[
                     _TaskSection(
-                      title: l10n.readyToReview(readyReviews.length),
+                      title: l10n.readyToReview(readyCards.length),
                       iconAsset: _studyReviewIconAsset,
-                      tasks: readyReviews,
-                      l10n: l10n,
-                      now: now,
+                      cards: readyCards,
                     ),
                     const SizedBox(height: AppSpacing.m),
                   ],
@@ -320,16 +405,12 @@ class _StudyScreenState extends ConsumerState<StudyScreen> {
 class _TaskSection extends StatelessWidget {
   final String title;
   final String iconAsset;
-  final List<StudyTask> tasks;
-  final AppLocalizations l10n;
-  final DateTime now;
+  final List<Widget> cards;
 
   const _TaskSection({
     required this.title,
     required this.iconAsset,
-    required this.tasks,
-    required this.l10n,
-    required this.now,
+    required this.cards,
   });
 
   @override
@@ -361,12 +442,11 @@ class _TaskSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.s),
-        ...tasks.map(
-          (task) => Padding(
+        for (final card in cards)
+          Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.s),
-            child: _TaskCard(task: task, l10n: l10n, now: now),
+            child: card,
           ),
-        ),
       ],
     );
   }

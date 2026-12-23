@@ -9,8 +9,8 @@ import '../../features/memory_scheduler/providers/memory_scheduler_providers.dar
 
 /// 统一使两个收藏复习入口的到期数量失效。
 ///
-/// StatefulShell 会保留收藏页实例；从其它主 Tab、统计页或回收站返回时必须
-/// 显式刷新，不能依赖 widget 重建。
+/// StatefulShell 会保留学习页与收藏页实例；从其它主 Tab、复习页、统计页或
+/// 回收站返回时必须显式刷新，不能依赖 widget 重建。
 void refreshFavoriteReviewDueCounts(WidgetRef ref) {
   ref.invalidate(favoriteSentenceDueCountProvider);
   ref.invalidate(favoriteVocabularyDueCountProvider);

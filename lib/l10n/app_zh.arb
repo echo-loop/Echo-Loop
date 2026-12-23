@@ -948,6 +948,12 @@
   "@favoriteReviewLearnAheadMinutes": {
     "placeholders": { "minutes": { "type": "int" } }
   },
+  "favoriteReviewStudyPageMinDueCount": "学习页显示条件",
+  "favoriteReviewStudyPageMinDueCountHint": "收藏句子或收藏词汇到期达到此数量时，在学习页显示对应的复习入口",
+  "favoriteReviewStudyPageMinDueCountValue": "{count} 个",
+  "@favoriteReviewStudyPageMinDueCountValue": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "favoriteReviewShowVocabularyOnFront": "正面显示词汇",
   "favoriteReviewShowWordDefinitionOnFront": "正面显示释义",
   "favoriteReviewShowWordDefinitionOnFrontHint": "仅对单词有效",

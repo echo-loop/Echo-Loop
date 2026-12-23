@@ -2403,6 +2403,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get favoriteReviewStudyPageMinDueCount => 'Show on Study page';
+
+  @override
+  String get favoriteReviewStudyPageMinDueCountHint =>
+      'Saved sentences and vocabulary each appear once this many are due';
+
+  @override
+  String favoriteReviewStudyPageMinDueCountValue(int count) {
+    return '$count due';
+  }
+
+  @override
   String get favoriteReviewShowVocabularyOnFront => 'Show vocabulary on front';
 
   @override

@@ -2283,6 +2283,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get favoriteReviewStudyPageMinDueCount => '学习页显示条件';
+
+  @override
+  String get favoriteReviewStudyPageMinDueCountHint =>
+      '收藏句子或收藏词汇到期达到此数量时，在学习页显示对应的复习入口';
+
+  @override
+  String favoriteReviewStudyPageMinDueCountValue(int count) {
+    return '$count 个';
+  }
+
+  @override
   String get favoriteReviewShowVocabularyOnFront => '正面显示词汇';
 
   @override

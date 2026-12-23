@@ -140,6 +140,12 @@ class _BookmarkReviewSettingsSheetState
                     settings.copyWith(learnAheadMinutes: minutes),
                   ),
                 ),
+                _StudyPageMinDueCountTile(
+                  count: settings.studyPageMinDueCount,
+                  onChanged: (count) => notifier.update(
+                    settings.copyWith(studyPageMinDueCount: count),
+                  ),
+                ),
               ],
             ),
           ),
@@ -409,6 +415,53 @@ class _LearnAheadTile extends StatelessWidget {
                     ? l10n.favoriteReviewLearnAheadOff
                     : l10n.favoriteReviewLearnAheadMinutes(option),
               ),
+            ),
+        ],
+        onChanged: (value) {
+          if (value != null) onChanged(value);
+        },
+      ),
+    );
+  }
+}
+
+/// 学习页显示收藏复习入口所需的到期数量，句子与词汇各自判断。
+class _StudyPageMinDueCountTile extends StatelessWidget {
+  const _StudyPageMinDueCountTile({
+    required this.count,
+    required this.onChanged,
+  });
+
+  final int count;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    // 其它设备同步来的档位外合法值保留，以免下拉框无选中项。
+    final options = {
+      ...FavoriteReviewSettings.studyPageMinDueCountOptions,
+      count,
+    }.toList()..sort();
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      title: Text(l10n.favoriteReviewStudyPageMinDueCount),
+      subtitle: Text(
+        l10n.favoriteReviewStudyPageMinDueCountHint,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+        ),
+      ),
+      trailing: DropdownButton<int>(
+        key: const Key('favorite-review-study-page-min-due-count'),
+        value: count,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final option in options)
+            DropdownMenuItem<int>(
+              value: option,
+              child: Text(l10n.favoriteReviewStudyPageMinDueCountValue(option)),
             ),
         ],
         onChanged: (value) {

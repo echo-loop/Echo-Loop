@@ -12,8 +12,12 @@ import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
+import 'package:echo_loop/providers/learning_session/bookmark_review_provider.dart';
+import 'package:echo_loop/providers/learning_session/favorite_review_due_count_provider.dart';
+import 'package:echo_loop/providers/learning_session/favorite_vocabulary_review_provider.dart';
 import 'package:echo_loop/providers/study_stats_provider.dart';
 import 'package:echo_loop/providers/study_task_provider.dart';
+import 'package:echo_loop/router/app_router.dart';
 import 'package:echo_loop/screens/study_screen.dart';
 import 'package:echo_loop/providers/time_provider.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +36,10 @@ Widget createStudyScreenTestWidget({
   AsyncValue<AudioItem?>? recommendationState,
   StudyStats stats = const StudyStats(),
   RemoteConfig remoteConfig = RemoteConfig.defaults,
+  Future<int> Function()? sentenceDueLoader,
+  Future<int> Function()? vocabularyDueLoader,
+  BookmarkReview? bookmarkReview,
+  FavoriteVocabularyReview? vocabularyReview,
 }) {
   final router = GoRouter(
     initialLocation: '/study',
@@ -82,6 +90,16 @@ Widget createStudyScreenTestWidget({
         builder: (context, state) =>
             const Scaffold(body: Text('Learning Plan')),
       ),
+      GoRoute(
+        path: AppRoutes.bookmarkReview,
+        builder: (context, state) =>
+            const Scaffold(body: Text('Sentence Review Page')),
+      ),
+      GoRoute(
+        path: AppRoutes.favoriteVocabularyReview,
+        builder: (context, state) =>
+            const Scaffold(body: Text('Vocabulary Review Page')),
+      ),
     ],
   );
 
@@ -108,6 +126,16 @@ Widget createStudyScreenTestWidget({
         recentCompletionsProvider.overrideWith(
           (ref) => Future.value(recentCompletions),
         ),
+      favoriteSentenceDueCountProvider.overrideWith(
+        (ref) => sentenceDueLoader?.call() ?? Future.value(0),
+      ),
+      favoriteVocabularyDueCountProvider.overrideWith(
+        (ref) => vocabularyDueLoader?.call() ?? Future.value(0),
+      ),
+      if (bookmarkReview != null)
+        bookmarkReviewProvider.overrideWith(() => bookmarkReview),
+      if (vocabularyReview != null)
+        favoriteVocabularyReviewProvider.overrideWith(() => vocabularyReview),
       studyRecommendationProvider.overrideWithValue(
         recommendationState ?? AsyncData<AudioItem?>(recommendedMaterial),
       ),

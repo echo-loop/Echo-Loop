@@ -23,6 +23,7 @@ class FavoriteReviewSettings {
     this.shouldPrioritizeDueRetries = true,
     this.advanceMode = FavoriteReviewAdvanceMode.manual,
     this.autoAdvanceDelaySeconds = defaultAutoAdvanceDelaySeconds,
+    this.studyPageMinDueCount = defaultStudyPageMinDueCount,
   });
 
   /// 与 Anki「提前学习上限」默认值一致。
@@ -39,6 +40,15 @@ class FavoriteReviewSettings {
 
   /// 云端或旧数据中的非法等待时长回退默认，避免 0 秒连跳或长时间卡住。
   static const int maxAutoAdvanceDelaySeconds = 60;
+
+  /// 默认只要有到期收藏就在学习页显示复习入口。
+  static const int defaultStudyPageMinDueCount = 1;
+
+  /// 学习页显示收藏复习入口所需到期数量的可选档位。
+  static const studyPageMinDueCountOptions = <int>[1, 5, 10, 20, 30, 50];
+
+  /// 云端或旧数据中超出范围的数量回退默认，避免入口永远不出现。
+  static const int maxStudyPageMinDueCount = 500;
 
   final bool showNextReviewTime;
 
@@ -71,6 +81,10 @@ class FavoriteReviewSettings {
   /// 自动模式下播放结束到自动操作之间的停顿秒数。
   final int autoAdvanceDelaySeconds;
 
+  /// 收藏句子、收藏词汇各自到期达到此数量时，学习页才显示对应的复习入口。
+  /// 词汇数量包含单词、词组和意群。
+  final int studyPageMinDueCount;
+
   bool get isAutoAdvance => advanceMode == FavoriteReviewAdvanceMode.auto;
 
   Duration get autoAdvanceDelay => Duration(seconds: autoAdvanceDelaySeconds);
@@ -87,6 +101,7 @@ class FavoriteReviewSettings {
     bool? shouldPrioritizeDueRetries,
     FavoriteReviewAdvanceMode? advanceMode,
     int? autoAdvanceDelaySeconds,
+    int? studyPageMinDueCount,
   }) => FavoriteReviewSettings(
     showNextReviewTime: showNextReviewTime ?? this.showNextReviewTime,
     autoPlayFront: autoPlayFront ?? this.autoPlayFront,
@@ -102,6 +117,7 @@ class FavoriteReviewSettings {
     advanceMode: advanceMode ?? this.advanceMode,
     autoAdvanceDelaySeconds:
         autoAdvanceDelaySeconds ?? this.autoAdvanceDelaySeconds,
+    studyPageMinDueCount: studyPageMinDueCount ?? this.studyPageMinDueCount,
   );
 
   Map<String, dynamic> toJson() => {
@@ -116,6 +132,7 @@ class FavoriteReviewSettings {
     'prioritizeDueRetries': shouldPrioritizeDueRetries,
     'advanceMode': advanceMode.name,
     'autoAdvanceDelaySeconds': autoAdvanceDelaySeconds,
+    'studyPageMinDueCount': studyPageMinDueCount,
   };
 
   factory FavoriteReviewSettings.fromJson(Map<String, dynamic> json) {
@@ -123,6 +140,7 @@ class FavoriteReviewSettings {
     final rawLearnAheadMinutes = json['learnAheadMinutes'];
     final rawAdvanceMode = json['advanceMode'];
     final rawAutoAdvanceDelaySeconds = json['autoAdvanceDelaySeconds'];
+    final rawStudyPageMinDueCount = json['studyPageMinDueCount'];
     return FavoriteReviewSettings(
       showNextReviewTime: json['showNextReviewTime'] is bool
           ? json['showNextReviewTime'] == true
@@ -174,6 +192,12 @@ class FavoriteReviewSettings {
               rawAutoAdvanceDelaySeconds <= maxAutoAdvanceDelaySeconds
           ? rawAutoAdvanceDelaySeconds
           : defaultAutoAdvanceDelaySeconds,
+      studyPageMinDueCount:
+          rawStudyPageMinDueCount is int &&
+              rawStudyPageMinDueCount >= 1 &&
+              rawStudyPageMinDueCount <= maxStudyPageMinDueCount
+          ? rawStudyPageMinDueCount
+          : defaultStudyPageMinDueCount,
     );
   }
 }

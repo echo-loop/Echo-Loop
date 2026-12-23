@@ -4274,6 +4274,24 @@ abstract class AppLocalizations {
   /// **'{minutes} min'**
   String favoriteReviewLearnAheadMinutes(int minutes);
 
+  /// No description provided for @favoriteReviewStudyPageMinDueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Show on Study page'**
+  String get favoriteReviewStudyPageMinDueCount;
+
+  /// No description provided for @favoriteReviewStudyPageMinDueCountHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved sentences and vocabulary each appear once this many are due'**
+  String get favoriteReviewStudyPageMinDueCountHint;
+
+  /// No description provided for @favoriteReviewStudyPageMinDueCountValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} due'**
+  String favoriteReviewStudyPageMinDueCountValue(int count);
+
   /// No description provided for @favoriteReviewShowVocabularyOnFront.
   ///
   /// In en, this message translates to:

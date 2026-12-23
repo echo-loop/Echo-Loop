@@ -622,6 +622,8 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.invalidate(studyTaskProvider);
     ref.invalidate(completedAudioProvider);
     ref.invalidate(studyDurationRecordsProvider);
+    // 学习页同样展示收藏复习入口，评分或到期后需要重新计数。
+    refreshFavoriteReviewDueCounts(ref);
     try {
       await ref.read(dailyGoalCheckInProvider.notifier).settlePendingCheckIns();
       if (!mounted) return;

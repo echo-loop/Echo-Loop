@@ -68,6 +68,7 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
     ]);
     if (!ref.mounted) return;
     ref.invalidate(favoriteSentenceDueCountProvider);
+    ref.invalidate(favoriteVocabularyDueCountProvider);
     // 其它设备的学习时长投影后，学习统计需要重新读取派生合计。
     ref.invalidate(studyDurationRecordsProvider);
     ref.invalidate(studyStatsProvider);
