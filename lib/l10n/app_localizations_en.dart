@@ -364,6 +364,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get premiumWebVerifying => 'Waiting for payment to be confirmed…';
 
   @override
+  String get premiumWebConfirmTimeout =>
+      'Payment not confirmed yet. If you\'ve paid, your membership will activate shortly. Please don\'t pay again.';
+
+  @override
   String get premiumWebOpenFailed =>
       'Couldn\'t open the checkout page. Please try again.';
 

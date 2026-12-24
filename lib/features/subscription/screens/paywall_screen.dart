@@ -27,6 +27,7 @@ import '../../auth/providers/auth_providers.dart';
 import '../../auth/sign_in_required_dialog.dart';
 import '../../remote_config/remote_config_providers.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/app_toast.dart';
 import '../models/entitlement.dart';
 import '../models/entitlement_source.dart';
 import '../models/subscription_plan.dart';
@@ -94,6 +95,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   /// 已打开外部订阅管理页，回到前台时需要确认续费状态。
   bool _awaitingManagementReturn = false;
+
+  /// 轮询超时时 App 不在前台，等用户切回后再提示，避免错过。
+  bool _checkoutTimeoutHintPending = false;
   late final AppLifecycleListener _lifecycleListener;
 
   @override
@@ -134,9 +138,28 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 
   void _onAppResumed() {
+    if (_checkoutTimeoutHintPending) {
+      _checkoutTimeoutHintPending = false;
+      unawaited(_confirmCheckoutAfterResume());
+    }
     if (!_awaitingManagementReturn) return;
     _awaitingManagementReturn = false;
     _refreshAfterManagingSubscription();
+  }
+
+  /// 切回前台后先补查一次权益，仍未到账才提示。
+  Future<void> _confirmCheckoutAfterResume() async {
+    await ref.read(subscriptionControllerProvider.notifier).refreshIfStale();
+    if (!mounted || ref.read(subscriptionControllerProvider).isActive) return;
+    _showCheckoutTimeoutHint();
+  }
+
+  void _showCheckoutTimeoutHint() {
+    showAppToast(
+      overlayState: Overlay.of(context, rootOverlay: true),
+      message: AppLocalizations.of(context)!.premiumWebConfirmTimeout,
+      duration: const Duration(seconds: 6),
+    );
   }
 
   void _refreshAfterManagingSubscription() {
@@ -734,7 +757,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       await Future<void>.delayed(interval);
     }
     AppLogger.log('Subscription', 'Paddle checkout 权益轮询超时');
-    if (mounted) setState(() => _waitingForWeb = false);
+    if (!mounted) return;
+    setState(() => _waitingForWeb = false);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      _showCheckoutTimeoutHint();
+    } else {
+      _checkoutTimeoutHintPending = true;
+    }
   }
 
   /// 解析当前生效选择：用户选中 > 推荐年付 > 第一个。

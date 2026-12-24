@@ -341,6 +341,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get premiumWebVerifying => '正在等待支付结果确认…';
 
   @override
+  String get premiumWebConfirmTimeout => '暂未确认到支付结果。如已付款，会员稍后会自动生效，请勿重复支付。';
+
+  @override
   String get premiumWebOpenFailed => '无法打开结账页面，请重试。';
 
   @override

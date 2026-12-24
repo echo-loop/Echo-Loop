@@ -728,6 +728,12 @@ abstract class AppLocalizations {
   /// **'Waiting for payment to be confirmed…'**
   String get premiumWebVerifying;
 
+  /// No description provided for @premiumWebConfirmTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment not confirmed yet. If you\'ve paid, your membership will activate shortly. Please don\'t pay again.'**
+  String get premiumWebConfirmTimeout;
+
   /// No description provided for @premiumWebOpenFailed.
   ///
   /// In en, this message translates to:

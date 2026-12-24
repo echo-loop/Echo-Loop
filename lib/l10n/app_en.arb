@@ -136,6 +136,7 @@
   "premiumUseWebCheckoutFallback": "Store payment not working? Use web checkout",
   "premiumUseStoreCheckout": "Continue with store payment",
   "premiumWebVerifying": "Waiting for payment to be confirmed…",
+  "premiumWebConfirmTimeout": "Payment not confirmed yet. If you've paid, your membership will activate shortly. Please don't pay again.",
   "premiumWebOpenFailed": "Couldn't open the checkout page. Please try again.",
   "premiumRefresh": "Refresh",
   "premiumRefreshStatus": "Refresh premium status",

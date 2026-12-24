@@ -77,6 +77,16 @@ class SubscriptionController extends _$SubscriptionController {
   /// [refreshIfStale]（E8）据此判断 resume 时是否需要真正回源。
   DateTime? _lastOnlineSyncAt;
 
+  /// 尚未确认到账的 Paddle 结账创建时刻；会员生效或切换账号时清除。
+  /// 浏览器结账不保证能跳回 App，切回前台时靠它决定是否补查权益。
+  DateTime? _unconfirmedCheckoutStartedAt;
+
+  /// 结账创建后多久内，切回前台需要补查权益。
+  static const _checkoutConfirmWindow = Duration(minutes: 30);
+
+  /// 补查的最小间隔：桌面端切换窗口频繁，避免每次切回都请求后端。
+  static const _checkoutConfirmMinInterval = Duration(seconds: 30);
+
   /// E6 信号触发的对账是否在途（去重：一批并发响应只触发一次 refresh）。
   bool _signalRefreshInFlight = false;
 
@@ -321,7 +331,9 @@ class SubscriptionController extends _$SubscriptionController {
       '发起购买: planId=$planId userId=${_identity.userId ?? "匿名"}',
     );
     await _ensurePurchaseIdentity(); // fail-closed：未绑定 Supabase user_id 直接中止。
-    final generation = _generation; // 成交期间身份若变化，跳过收敛（新身份自有对账）。
+    // 成交期间身份若变化，跳过收敛（新身份自有对账）。只比较用户：购买弹窗关闭会
+    // 触发切回补查，不能把普通权益刷新误判为身份变化。
+    final userId = _identity.userId;
     try {
       final entitlement = await _purchases.purchase(planId);
       AppLogger.log(
@@ -342,7 +354,7 @@ class SubscriptionController extends _$SubscriptionController {
       AppLogger.log('Subscription', '购买异常: planId=$planId error=$e');
       rethrow;
     }
-    if (generation != _generation) {
+    if (_identity.userId != userId) {
       AppLogger.log('Subscription', '购买期间身份已变化，跳过收敛刷新');
       return;
     }
@@ -375,6 +387,7 @@ class SubscriptionController extends _$SubscriptionController {
           'userId=${_identity.userId ?? "匿名"}',
     );
     await _ensurePurchaseIdentity();
+    final userId = _identity.userId;
     final token = _identity.accessToken;
     if (token == null || token.isEmpty) {
       AppLogger.log(
@@ -392,6 +405,9 @@ class SubscriptionController extends _$SubscriptionController {
         'Paddle checkout 创建完成: planId=$planId '
             'attemptId=${session.attemptId} host=${session.checkoutUrl.host}',
       );
+      if (_identity.userId == userId) {
+        _unconfirmedCheckoutStartedAt = clock.now();
+      }
       return session.checkoutUrl;
     } on PurchaseException catch (error) {
       if (error.alreadyEntitled) {
@@ -477,7 +493,7 @@ class SubscriptionController extends _$SubscriptionController {
     if (!isStoreChannel) return; // web/direct/unavailable：恢复=后端刷新，已完成。
 
     await _ensurePurchaseIdentity(); // fail-closed：仅 RC restore 需要。
-    final generation = _generation;
+    final userId = _identity.userId;
     try {
       final result = await _purchases.restore();
       final entitlement = result.entitlement;
@@ -516,7 +532,7 @@ class SubscriptionController extends _$SubscriptionController {
       AppLogger.log('Subscription', '恢复购买失败: error=$e');
       rethrow;
     }
-    if (generation != _generation) return; // 认领期间身份已变化，跳过收敛。
+    if (_identity.userId != userId) return; // 认领期间身份已变化，跳过收敛。
     await _convergeAfterTransaction('restore'); // 认领→RC 已知→force 回源即收敛。
   }
 
@@ -544,7 +560,8 @@ class SubscriptionController extends _$SubscriptionController {
         state.isStale ||
         lastSync == null ||
         now.difference(lastSync) > maxAge ||
-        crossedExpiry;
+        crossedExpiry ||
+        _shouldConfirmCheckout(now: now, lastSync: lastSync);
     if (!needsRefresh) {
       AppLogger.log(
         'Subscription',
@@ -554,6 +571,17 @@ class SubscriptionController extends _$SubscriptionController {
       return;
     }
     await refresh();
+  }
+
+  /// 是否有刚创建、尚未确认到账的结账需要补查。
+  bool _shouldConfirmCheckout({
+    required DateTime now,
+    required DateTime lastSync,
+  }) {
+    final startedAt = _unconfirmedCheckoutStartedAt;
+    return startedAt != null &&
+        now.difference(startedAt) < _checkoutConfirmWindow &&
+        now.difference(lastSync) >= _checkoutConfirmMinInterval;
   }
 
   /// E6：后端权益信号与本地 state 分歧时回源对账。
@@ -706,6 +734,7 @@ class SubscriptionController extends _$SubscriptionController {
     }
 
     _generation++; // 作废在途对账。
+    _unconfirmedCheckoutStartedAt = null;
     if (nextUserId == null) {
       if (isInitialIdentity || !previousResolved) {
         // 只有明确收到匿名结果才对账；pending → anonymous 也属于首次解析。
@@ -780,6 +809,7 @@ class SubscriptionController extends _$SubscriptionController {
   /// refresh 兜住时效边界，避免内存态越过 expiresAt 后仍保持 premium。
   void _setEntitlementState(EntitlementState next) {
     state = next;
+    if (next.isActive) _unconfirmedCheckoutStartedAt = null;
     _rescheduleExpiryRefresh(next);
   }
 

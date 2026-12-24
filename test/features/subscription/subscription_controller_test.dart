@@ -27,6 +27,9 @@ import '../../helpers/mock_providers.dart';
 
 class _MockDio extends Mock implements Dio {}
 
+class _MockPaddleBillingRepository extends Mock
+    implements PaddleBillingRepository {}
+
 /// 可注入处理函数的后端仓库替身。
 ///
 /// [FakeEntitlementRepository.queue] 支持按调用顺序出队的结果序列
@@ -85,6 +88,9 @@ class FakePurchaseService implements PurchaseService {
 
   /// 非 null 时 purchase 在返回前等待它（模拟成交 await 期间的竞态窗口）。
   Completer<void>? purchaseCompleter;
+
+  /// 非 null 时 restore 在返回前等待它。
+  Completer<void>? restoreCompleter;
   Object? identifyError;
   Completer<void>? identifyCompleter;
   Object? ensureIdentifiedError;
@@ -139,6 +145,7 @@ class FakePurchaseService implements PurchaseService {
   @override
   Future<RestorePurchaseResult> restore() async {
     restoreCalls++;
+    await restoreCompleter?.future;
     final error = restoreError;
     if (error != null) throw error;
     return RestorePurchaseResult(
@@ -1823,6 +1830,153 @@ void main() {
           .read(subscriptionControllerProvider.notifier)
           .refreshIfStale();
       expect(repo.calls.length, 2);
+    });
+  });
+
+  group('未确认的 Paddle 结账：切回前台时补查', () {
+    late _MockPaddleBillingRepository paddle;
+
+    setUp(() {
+      paddle = _MockPaddleBillingRepository();
+      when(
+        () => paddle.createCheckout(
+          accessToken: any(named: 'accessToken'),
+          planId: any(named: 'planId'),
+        ),
+      ).thenAnswer(
+        (_) async => PaddleCheckoutSession(
+          attemptId: 'attempt',
+          checkoutUrl: Uri.parse('https://pay.paddle.io/hsc_test'),
+        ),
+      );
+    });
+
+    /// 在 [now] 完成首次对账并创建结账。
+    Future<ProviderContainer> startCheckout(
+      FakeEntitlementRepository repo, {
+      FakePurchaseService? purchases,
+    }) async {
+      return withClock(Clock.fixed(now), () async {
+        final container = makeContainer(
+          identity: signedIn,
+          repo: repo,
+          cache: FakeEntitlementCache(),
+          purchases: purchases,
+          paymentChannel: purchases == null
+              ? ClientPaymentChannel.web
+              : ClientPaymentChannel.appleStore,
+          paddleRepository: paddle,
+        );
+        container.listen(subscriptionControllerProvider, (_, __) {});
+        await pumpEventQueue();
+        await container
+            .read(subscriptionControllerProvider.notifier)
+            .startPaddleCheckout(
+              'plus_yearly',
+              allowStoreFallback: purchases != null,
+            );
+        return container;
+      });
+    }
+
+    Future<void> resumeAt(ProviderContainer container, Duration elapsed) {
+      return withClock(
+        Clock.fixed(now.add(elapsed)),
+        () => container
+            .read(subscriptionControllerProvider.notifier)
+            .refreshIfStale(),
+      );
+    }
+
+    test('30 秒内不重复查，30 分钟后恢复 24 小时规则', () async {
+      final repo = FakeEntitlementRepository((_) async => Entitlement.free);
+      final container = await startCheckout(repo);
+      expect(repo.calls.length, 1);
+
+      await resumeAt(container, const Duration(seconds: 29));
+      expect(repo.calls.length, 1);
+      await resumeAt(container, const Duration(seconds: 30));
+      expect(repo.calls.length, 2);
+      await resumeAt(container, const Duration(seconds: 59));
+      expect(repo.calls.length, 2);
+      await resumeAt(container, const Duration(minutes: 29));
+      expect(repo.calls.length, 3);
+      await resumeAt(container, const Duration(minutes: 30));
+      expect(repo.calls.length, 3);
+    });
+
+    for (final action in ['purchase', 'restore']) {
+      test('商店 $action 期间切回触发补查，不影响成交后的强制确认', () async {
+        final gate = Completer<void>();
+        final purchases = FakePurchaseService()
+          ..purchaseCompleter = gate
+          ..restoreCompleter = gate
+          ..restoreResult = proEntitlement;
+        // 首次对账、（restore 的首次强制刷新）、补查均为 free，成交后才是会员。
+        final repo = FakeEntitlementRepository.queue([
+          Entitlement.free,
+          if (action == 'restore') Entitlement.free,
+          Entitlement.free,
+          proEntitlement,
+        ]);
+        final container = await startCheckout(repo, purchases: purchases);
+        final controller = container.read(
+          subscriptionControllerProvider.notifier,
+        );
+        late Future<void> operation;
+        await withClock(
+          Clock.fixed(now.add(const Duration(minutes: 1))),
+          () async {
+            operation = action == 'purchase'
+                ? controller.purchase('pro_yearly')
+                : controller.restore();
+            await pumpEventQueue();
+          },
+        );
+        await withClock(
+          Clock.fixed(now.add(const Duration(minutes: 2))),
+          () async {
+            final callsBeforeResume = repo.calls.length;
+            await controller.refreshIfStale();
+            expect(repo.calls.length, callsBeforeResume + 1);
+            gate.complete();
+            await operation;
+          },
+        );
+
+        expect(repo.forceCalls.last, isTrue);
+        expect(container.read(subscriptionControllerProvider).isActive, isTrue);
+      });
+    }
+
+    test('会员生效后不再补查', () async {
+      final repo = FakeEntitlementRepository.queue([
+        Entitlement.free,
+        proEntitlement,
+      ]);
+      final container = await startCheckout(repo);
+
+      await resumeAt(container, const Duration(minutes: 3));
+      expect(container.read(subscriptionControllerProvider).isActive, isTrue);
+      await resumeAt(container, const Duration(minutes: 5));
+      expect(repo.calls.length, 2);
+    });
+
+    test('切换账号后不沿用上一账号的结账标记', () async {
+      final repo = FakeEntitlementRepository((_) async => Entitlement.free);
+      final container = await startCheckout(repo);
+      await withClock(
+        Clock.fixed(now.add(const Duration(minutes: 1))),
+        () async {
+          container.read(testIdentityProvider.notifier).state =
+              const SubscriptionIdentity(userId: 'u2', accessToken: 't2');
+          await pumpEventQueue();
+        },
+      );
+      expect(repo.calls, ['u1', 'u2']);
+
+      await resumeAt(container, const Duration(minutes: 3));
+      expect(repo.calls, ['u1', 'u2']);
     });
   });
 

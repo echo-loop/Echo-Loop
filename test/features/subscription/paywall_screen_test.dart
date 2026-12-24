@@ -205,6 +205,29 @@ class _SpyRemoteConfigService implements RemoteConfigService {
   RemoteConfig loadInitialFromCache() => RemoteConfig.defaults;
 }
 
+/// 走完约 2 分钟的到账轮询，并等待超时提示出现。
+Future<void> _waitForPollingTimeout(WidgetTester tester) async {
+  // 按轮询间隔逐步推进：一次跳过全程会让 toast 的自动关闭定时器先于插入触发。
+  for (var i = 0; i < 24; i++) {
+    await tester.pump(const Duration(seconds: 5));
+  }
+  await _pumpToastIn(tester);
+}
+
+/// toast 经定时器延迟插入，需要推进几帧才可见。
+Future<void> _pumpToastIn(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// 等 toast 自动关闭，避免定时器残留到用例结束。
+Future<void> _dismissToast(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 7));
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 1));
+}
+
 /// 记录 Web checkout 打开参数的假 url_launcher 平台实现。
 class _FakeUrlLauncher extends UrlLauncherPlatform
     with MockPlatformInterfaceMixin {
@@ -563,7 +586,8 @@ void main() {
     ]);
     expect(Uri.parse(urlLauncher.launched.single).fragment, isEmpty);
 
-    await tester.pump(const Duration(seconds: 121));
+    await _waitForPollingTimeout(tester);
+    await _dismissToast(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -600,7 +624,8 @@ void main() {
     expect(spy.checkoutPlanId, 'plus_yearly_one_time');
     expect(spy.checkoutAllowStoreFallback, isTrue);
 
-    await tester.pump(const Duration(seconds: 121));
+    await _waitForPollingTimeout(tester);
+    await _dismissToast(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -660,7 +685,8 @@ void main() {
           '?transaction_id=txn_1&user_email=user%40example.com',
     ]);
 
-    await tester.pump(const Duration(seconds: 121));
+    await _waitForPollingTimeout(tester);
+    await _dismissToast(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -828,8 +854,66 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(spy.refreshCalls, 2);
 
-    await tester.pump(const Duration(seconds: 121));
+    await _waitForPollingTimeout(tester);
+    await _dismissToast(tester);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('direct 渠道：到账轮询超时', () {
+    const timeoutHint =
+        "Payment not confirmed yet. If you've paid, your membership will "
+        "activate shortly. Please don't pay again.";
+
+    Future<_SpyController> startCheckout(WidgetTester tester) async {
+      final spy = _SpyController(const EntitlementState.free());
+      await tester.pumpWidget(
+        _harness(
+          state: const EntitlementState.free(),
+          plans: _paddlePlans,
+          webCheckout: true,
+          authenticated: true,
+          identity: const SubscriptionIdentity(
+            userId: 'user-1',
+            accessToken: 'token',
+          ),
+          controller: () => spy,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Subscribe'));
+      await tester.pump();
+      return spy;
+    }
+
+    testWidgets('App 在前台时直接提示并恢复订阅按钮', (tester) async {
+      await startCheckout(tester);
+      expect(find.text(timeoutHint), findsNothing);
+
+      await _waitForPollingTimeout(tester);
+
+      expect(find.text(timeoutHint), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Subscribe'), findsOneWidget);
+      await _dismissToast(tester);
+    });
+
+    testWidgets('App 不在前台时，切回并补查后才提示一次', (tester) async {
+      final spy = await startCheckout(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await _waitForPollingTimeout(tester);
+      expect(find.text(timeoutHint), findsNothing);
+      final checksBeforeResume = spy.refreshIfStaleCalls;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpToastIn(tester);
+      expect(spy.refreshIfStaleCalls, checksBeforeResume + 1);
+      expect(find.text(timeoutHint), findsOneWidget);
+      await _dismissToast(tester);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpToastIn(tester);
+      expect(find.text(timeoutHint), findsNothing);
+    });
   });
 
   testWidgets('direct 渠道：Paddle 页面打不开时提示失败且不进入等待态', (tester) async {

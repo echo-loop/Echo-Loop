@@ -136,6 +136,7 @@
   "premiumUseWebCheckoutFallback": "中国用户请使用 Paddle 支付",
   "premiumUseStoreCheckout": "继续使用商店支付",
   "premiumWebVerifying": "正在等待支付结果确认…",
+  "premiumWebConfirmTimeout": "暂未确认到支付结果。如已付款，会员稍后会自动生效，请勿重复支付。",
   "premiumWebOpenFailed": "无法打开结账页面，请重试。",
   "premiumRefresh": "刷新",
   "premiumRefreshStatus": "刷新会员状态",
