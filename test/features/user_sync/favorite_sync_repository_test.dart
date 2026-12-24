@@ -464,6 +464,75 @@ void main() {
     expect(row!.deletedAt, isNull);
   });
 
+  group('词汇来源句文字', () {
+    SyncAuthoritativeRecord record(String entityType, {String? sentenceText}) {
+      final isWord = entityType == favoriteWordEntityType;
+      return SyncAuthoritativeRecord(
+        entityType: entityType,
+        naturalKey: isWord ? 'look forward to' : 'in fact',
+        entityId: 'entity',
+        serverVersion: 5,
+        deleted: false,
+        data: {
+          if (isWord) 'word': 'look forward to',
+          if (!isWord) ...{
+            'phraseText': 'in fact',
+            'displayText': 'In fact',
+            'groupStartMs': null,
+            'groupEndMs': null,
+          },
+          'audioSource': 'community',
+          'remoteAudioId': remoteAudio,
+          'podcastKey': null,
+          'episodeGuid': null,
+          'startMs': 1000,
+          'endMs': 3000,
+          'sentenceText': sentenceText,
+          'serverVersion': 5,
+        },
+      );
+    }
+
+    Future<String?> textOf(String entityType) async =>
+        entityType == favoriteWordEntityType
+        ? (await repository.savedWordByKey('look forward to'))?.sentenceText
+        : (await repository.senseGroupByKey('in fact'))?.sentenceText;
+
+    for (final entityType in const [
+      favoriteWordEntityType,
+      favoriteSenseGroupEntityType,
+    ]) {
+      test('$entityType 新建时写入云端文字', () async {
+        await insertCommunityAudio('audio', remoteId: remoteAudio);
+        await repository.projectRecord(
+          record(entityType, sentenceText: 'Cloud text.'),
+        );
+        expect(await textOf(entityType), 'Cloud text.');
+      });
+
+      test('$entityType 缺少文字时补上，已有文字不受影响', () async {
+        await insertCommunityAudio('audio', remoteId: remoteAudio);
+        await repository.projectRecord(record(entityType));
+        expect(await textOf(entityType), isNull);
+
+        final filled = await repository.projectRecord(
+          record(entityType, sentenceText: 'Cloud text.'),
+        );
+        expect(filled.outcome, FavoriteProjectionOutcome.applied);
+        expect(await textOf(entityType), 'Cloud text.');
+
+        // 补上后不再重复写库；云端没有文字或文字不同也不改动本机。
+        for (final sentenceText in ['Cloud text.', 'Other text.', null]) {
+          final repeated = await repository.projectRecord(
+            record(entityType, sentenceText: sentenceText),
+          );
+          expect(repeated.outcome, FavoriteProjectionOutcome.unchanged);
+        }
+        expect(await textOf(entityType), 'Cloud text.');
+      });
+    }
+  });
+
   group('local favorites that can be synced', () {
     test('a sentence from a local import stays local-only', () async {
       await insertLocalAudio('imported');

@@ -240,6 +240,40 @@ void favoriteReviewSyncScenarios() {
       });
     }
 
+    test('未下载字幕的设备直接显示来源句，取消再恢复不丢失云端文字', () async {
+      const word = 'look forward to';
+      const phrase = 'in fact';
+      final a = await device('A');
+      await a.start();
+      await a.saveVocabulary(word: word, phrase: phrase, audioId: 'audio-1');
+      await a.sync();
+
+      // B 只有素材条目，没有音频文件与字幕。
+      final b = await device('B');
+      await b.start();
+      expect(
+        (await b.favorites.savedWordByKey(word))?.sentenceText,
+        'Hello there.',
+      );
+      expect(
+        (await b.favorites.senseGroupByKey(phrase))?.sentenceText,
+        'Hello there.',
+      );
+
+      await b.removeVocabulary(word: word, phrase: phrase);
+      await b.sync();
+      await b.restoreVocabulary(word: word, phrase: phrase);
+      await b.sync();
+      expect(
+        server.dataOf(favoriteWordEntityType, word)?['sentenceText'],
+        'Hello there.',
+      );
+      expect(
+        server.dataOf(favoriteSenseGroupEntityType, phrase)?['sentenceText'],
+        'Hello there.',
+      );
+    });
+
     test('来源素材已删除的词汇仍跟随其它设备取消收藏', () async {
       const word = 'serendipity';
       const phrase = 'in fact';

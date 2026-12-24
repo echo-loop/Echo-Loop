@@ -464,7 +464,9 @@ class FavoriteSyncRepository {
           existing.audioItemId != audioItemId ||
           existing.sentenceStartMs != data.context.startMs ||
           existing.sentenceEndMs != data.context.endMs;
-      if (existing.deletedAt == null && !sourceChanged) {
+      if (existing.deletedAt == null &&
+          !sourceChanged &&
+          !_canFillText(existing.sentenceText, data.sentenceText)) {
         return _unchanged;
       }
       await (_db.update(
@@ -527,7 +529,8 @@ class FavoriteSyncRepository {
           sourceChanged ||
           existing.displayText != data.displayText ||
           existing.groupStartMs != data.groupStartMs ||
-          existing.groupEndMs != data.groupEndMs;
+          existing.groupEndMs != data.groupEndMs ||
+          _canFillText(existing.sentenceText, data.sentenceText);
       if (existing.deletedAt == null && !contentChanged) {
         return _unchanged;
       }
@@ -562,6 +565,7 @@ class FavoriteSyncRepository {
             memorySubjectId: Value(memorySubjectId),
             displayText: Value(data.displayText),
             audioItemId: Value(audioItemId),
+            sentenceText: Value(data.sentenceText),
             sentenceStartMs: Value(data.context.startMs),
             sentenceEndMs: Value(data.context.endMs),
             groupStartMs: Value(data.groupStartMs),
@@ -857,6 +861,12 @@ class FavoriteSyncRepository {
       identity is CommunityAudioIdentity && text != null && text.isNotEmpty
       ? text
       : null;
+
+  /// 本机缺少来源句文字而云端有。只补缺失，已有文字不因两端不同而改写。
+  bool _canFillText(String? localText, String? cloudText) =>
+      (localText == null || localText.isEmpty) &&
+      cloudText != null &&
+      cloudText.isNotEmpty;
 
   /// 云端带文字时采用云端文字；否则来源变化时文字失效，等待本机字幕补全。
   Value<String?> _sentenceTextUpdate(String? text, bool sourceChanged) {

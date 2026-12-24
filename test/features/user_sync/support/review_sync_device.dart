@@ -277,9 +277,11 @@ class ReviewSyncDevice {
   }) => database.transaction(() async {
     final sentenceStartMs = audioId == null ? null : 1000;
     final sentenceEndMs = audioId == null ? null : 3000;
+    final sentenceText = audioId == null ? null : 'Hello there.';
     await database.savedWordDao.saveWord(
       word: word,
       audioItemId: audioId,
+      sentenceText: sentenceText,
       sentenceStartMs: sentenceStartMs,
       sentenceEndMs: sentenceEndMs,
     );
@@ -290,6 +292,7 @@ class ReviewSyncDevice {
       phraseText: phrase,
       displayText: phrase,
       audioItemId: audioId,
+      sentenceText: sentenceText,
       sentenceStartMs: sentenceStartMs,
       sentenceEndMs: sentenceEndMs,
     );
@@ -304,6 +307,17 @@ class ReviewSyncDevice {
     await database.savedWordDao.removeWord(word);
     await favoriteOutbox.wordChanged(word);
     await database.savedSenseGroupDao.removeSenseGroup(phrase);
+    await favoriteOutbox.senseGroupChanged(phrase);
+  });
+
+  /// 从回收站恢复单词与意群，写入与出站同事务。
+  Future<void> restoreVocabulary({
+    required String word,
+    required String phrase,
+  }) => database.transaction(() async {
+    await database.savedWordDao.restoreWord(word);
+    await favoriteOutbox.wordChanged(word);
+    await database.savedSenseGroupDao.restoreSenseGroup(phrase);
     await favoriteOutbox.senseGroupChanged(phrase);
   });
 

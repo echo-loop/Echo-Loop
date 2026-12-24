@@ -23,6 +23,7 @@ import '../../../services/subtitle_parser.dart';
 import '../../../utils/app_data_dir.dart';
 import '../../../utils/srt_generator.dart';
 import '../../../utils/transcript_stats.dart';
+import '../../user_sync/providers/favorite_sync_providers.dart';
 import '../data/community_collection_api.dart';
 import '../data/community_file_lifecycle.dart';
 import '../models/community_asset_url.dart';
@@ -308,6 +309,7 @@ class CommunityDownload extends _$CommunityDownload {
               wordCount: Value((await getTranscriptStatsFromSrt(srt)).$2),
               updatedAt: Value(DateTime.now()),
             );
+      final favorites = ref.read(favoriteSyncRepositoryProvider);
       final committed = await database.transaction(() async {
         if (_isStale(item.id, sessionId)) return false;
         final membership =
@@ -321,6 +323,8 @@ class CommunityDownload extends _$CommunityDownload {
         await (database.update(
           database.audioItems,
         )..where((row) => row.id.equals(item.id))).write(companion);
+        // 其它设备同步来的收藏可能没有来源句文字，字幕到达后立即补全，不等下一轮同步。
+        await favorites.backfillTexts();
         return true;
       });
       if (!committed) {

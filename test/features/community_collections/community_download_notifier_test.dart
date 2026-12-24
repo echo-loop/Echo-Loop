@@ -195,6 +195,83 @@ Future<void> _until(bool Function() condition) async {
 }
 
 void main() {
+  test('下载完成后立即用新字幕补全收藏词汇的来源句', () async {
+    final database = db.AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    final directory = await Directory.systemTemp.createTemp(
+      'favorite-text-download-',
+    );
+    appDataDirectoryOverride = directory;
+    final now = DateTime.utc(2026);
+    await database.collectionDao.upsert(
+      db.CollectionsCompanion.insert(
+        id: 'collection',
+        name: '合集',
+        source: const Value('community'),
+        remoteId: const Value('remote-1'),
+        createdDate: now,
+        updatedAt: now,
+      ),
+    );
+    await database.audioItemDao.upsert(
+      db.AudioItemsCompanion.insert(
+        id: 'audio-1',
+        name: '音频',
+        remoteAudioId: const Value('file-1'),
+        addedDate: now,
+        updatedAt: now,
+      ),
+    );
+    await database.collectionDao.addAudio('collection', 'audio-1');
+    await database.savedWordDao.saveWord(
+      word: 'world',
+      audioItemId: 'audio-1',
+      sentenceStartMs: 0,
+      sentenceEndMs: 2000,
+    );
+    await database.savedSenseGroupDao.saveSenseGroup(
+      phraseText: 'hello world',
+      displayText: 'Hello world',
+      audioItemId: 'audio-1',
+      sentenceStartMs: 0,
+      sentenceEndMs: 2000,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(database),
+        communityCollectionApiProvider.overrideWithValue(_AvailableFileApi()),
+        isChinaUserProvider.overrideWithValue(false),
+        backgroundFileDownloadServiceProvider.overrideWithValue(
+          BackgroundFileDownloadService(
+            runner: _FakeBackgroundDownloadRunner(),
+            registry: ResourceDownloadRegistry(),
+          ),
+        ),
+        audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
+        collectionListProvider.overrideWith(() => TestCollectionList()),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await database.close();
+      appDataDirectoryOverride = null;
+      await directory.delete(recursive: true);
+    });
+
+    await container
+        .read(communityDownloadProvider.notifier)
+        .start(audioItemId: 'audio-1', displayName: '音频');
+    expect(await waitUntilSettled(container, 'audio-1'), isNull);
+
+    final word = await database.savedWordDao.getByWord('world');
+    final phrase = await database.savedSenseGroupDao.getByPhraseText(
+      'hello world',
+    );
+    expect(word?.sentenceText, 'Hello world');
+    expect(phrase?.sentenceText, 'Hello world');
+  });
+
   test('同一远端合集换账号重新订阅后，旧下载响应不能写入新订阅', () async {
     final database = db.AppDatabase(
       NativeDatabase.memory(setup: configureAppDatabaseConnection),
