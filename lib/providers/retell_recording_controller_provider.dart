@@ -676,18 +676,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       } on RealtimeAsrException catch (error) {
         if (generation != _roundGeneration) return;
         await _closeRealtimeAsr();
-        final quotaRejection = _realtimeQuotaRejection;
-        _finishWithCloudFailure(
-          promptId: promptId,
-          filePath: filePath,
-          status: quotaRejection == null && error.quotaRejection == null
-              ? SpeechPracticeAttemptStatus.error
-              : SpeechPracticeAttemptStatus.quotaExceeded,
-          errorMessage: quotaRejection == null && error.quotaRejection == null
-              ? error.message
-              : null,
-          quotaRejection: quotaRejection ?? error.quotaRejection,
-        );
+        AppLogger.log('RetellRec', '实时转录失败，仅保留录音: code=${error.code}');
+        _finishWithRealtimeFailure(promptId: promptId, filePath: filePath);
         return;
       } on Object catch (error) {
         if (generation != _roundGeneration) return;
@@ -703,6 +693,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       }
     } else if (ref.read(subscriptionControllerProvider).status ==
         EntitlementStatus.premium) {
+      AppLogger.log('RetellRec', '实时会话未建立，仅保留录音');
+      _finishWithRealtimeFailure(promptId: promptId, filePath: filePath);
       return;
     }
     File? preparedFile;
@@ -841,6 +833,22 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     RetellReviewBasicRating.perfect => RatingThresholds.retell.perfect,
   };
 
+  /// 实时识别不可用时保留录音。连接失败已由全局通知提示，这里不再重复文案。
+  void _finishWithRealtimeFailure({
+    required String promptId,
+    required String filePath,
+  }) {
+    final quotaRejection = _realtimeQuotaRejection;
+    _finishWithCloudFailure(
+      promptId: promptId,
+      filePath: filePath,
+      status: quotaRejection == null
+          ? SpeechPracticeAttemptStatus.error
+          : SpeechPracticeAttemptStatus.quotaExceeded,
+      quotaRejection: quotaRejection,
+    );
+  }
+
   /// 云端转录失败时保留录音，回到 idle 并写入失败状态。
   void _finishWithCloudFailure({
     required String promptId,
@@ -952,24 +960,8 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
                 'retellReview',
               );
             }
-            return;
           }
-          _isStopping = true;
-          _cancelAllTimers();
-          unawaited(_recordingService.cancelRecording());
-          state = state.copyWith(
-            phase: RetellRecordingPhase.idle,
-            currentAttempt:
-                SpeechPracticeAttempt(promptId: state.promptId ?? '').copyWith(
-                  status: error.quotaRejection == null
-                      ? SpeechPracticeAttemptStatus.error
-                      : SpeechPracticeAttemptStatus.quotaExceeded,
-                  errorMessage: error.quotaRejection == null
-                      ? error.message
-                      : null,
-                  quotaRejection: error.quotaRejection,
-                ),
-          );
+          // 识别只影响评分：录音继续，停止后仍保留可回放的录音。
         },
       );
       _realtimeCapture = capture;

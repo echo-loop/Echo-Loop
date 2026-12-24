@@ -658,38 +658,14 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
       } on Object catch (error) {
         AppLogger.log('SpeechRec', '实时转录失败，不调用同步 API: $error');
         await _closeRealtimeAsr();
-        final quotaRejection = _realtimeQuotaRejection;
-        if (quotaRejection != null && _isCurrentRound(generation, promptId)) {
-          state = state.copyWith(
-            phase: SpeechRecordingPhase.idle,
-            currentAttempt: SpeechPracticeAttempt(promptId: promptId).copyWith(
-              filePath: filePath,
-              status: SpeechPracticeAttemptStatus.quotaExceeded,
-              quotaRejection: quotaRejection,
-            ),
-            clearLiveTranscript: true,
-            hasDetectedSpeech: false,
-            silenceDuration: Duration.zero,
-          );
-        }
+        if (!_isCurrentRound(generation, promptId)) return;
+        _finishWithRealtimeFailure(promptId: promptId, filePath: filePath);
         return;
       }
     } else if (ref.read(subscriptionControllerProvider).status ==
         EntitlementStatus.premium) {
-      final quotaRejection = _realtimeQuotaRejection;
-      if (quotaRejection != null) {
-        state = state.copyWith(
-          phase: SpeechRecordingPhase.idle,
-          currentAttempt: SpeechPracticeAttempt(promptId: promptId).copyWith(
-            filePath: filePath,
-            status: SpeechPracticeAttemptStatus.quotaExceeded,
-            quotaRejection: quotaRejection,
-          ),
-          clearLiveTranscript: true,
-          hasDetectedSpeech: false,
-          silenceDuration: Duration.zero,
-        );
-      }
+      AppLogger.log('SpeechRec', '实时会话未建立，仅保留录音');
+      _finishWithRealtimeFailure(promptId: promptId, filePath: filePath);
       return;
     }
     await _evaluateWithCloudTranscript(
@@ -796,6 +772,22 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
         errorMessage: error.toString(),
       );
     }
+  }
+
+  /// 实时识别不可用时保留录音。连接失败已由全局通知提示，这里不再重复文案。
+  void _finishWithRealtimeFailure({
+    required String promptId,
+    required String filePath,
+  }) {
+    final quotaRejection = _realtimeQuotaRejection;
+    _finishWithCloudFailure(
+      promptId: promptId,
+      filePath: filePath,
+      status: quotaRejection == null
+          ? SpeechPracticeAttemptStatus.error
+          : SpeechPracticeAttemptStatus.quotaExceeded,
+      quotaRejection: quotaRejection,
+    );
   }
 
   /// 云端转录失败时保留录音，回到 idle 并写入失败状态。
@@ -926,22 +918,8 @@ class SpeechRecordingController extends Notifier<SpeechRecordingState> {
                 'listenRepeat',
               );
             }
-            return;
           }
-          _isStopping = true;
-          _cancelAllTimers();
-          final service = _recordingService;
-          if (service != null) unawaited(service.cancelRecording());
-          state = state.copyWith(
-            phase: SpeechRecordingPhase.idle,
-            currentAttempt: SpeechPracticeAttempt(promptId: promptId).copyWith(
-              status: error.quotaRejection == null
-                  ? SpeechPracticeAttemptStatus.error
-                  : SpeechPracticeAttemptStatus.quotaExceeded,
-              errorMessage: error.quotaRejection == null ? error.message : null,
-              quotaRejection: error.quotaRejection,
-            ),
-          );
+          // 识别只影响评分：录音继续，停止后仍保留可回放的录音。
         },
       );
       _realtimeCapture = capture;

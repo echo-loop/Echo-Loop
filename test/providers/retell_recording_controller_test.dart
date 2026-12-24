@@ -841,6 +841,55 @@ void main() {
       expect(client.calls, 0);
     });
 
+    for (final (description, error) in [
+      ('录音期间连接失败', const RealtimeAsrException('request_failed', 'offline')),
+      ('一直未就绪', null),
+    ]) {
+      test('实时识别$description时继续录音，结束后保留可回放录音 badge', () async {
+        final backend = _FakeSpeechPracticeBackend();
+        final client = _FakeReviewBasicApiClient();
+        final container = cloudContainer(
+          backend: backend,
+          client: client,
+          realtimeAsrRepository: _UnavailableRealtimeAsrRepository(
+            error: error,
+          ),
+          pro: true,
+          session: FakeSession(),
+        );
+        final controller = container.read(
+          retellRecordingControllerProvider.notifier,
+        );
+        addTearDown(
+          () => disposeTestResources(
+            controller: controller,
+            container: container,
+            backend: backend,
+          ),
+        );
+
+        await controller.startRecording(
+          promptId: 'retell:cloud:offline',
+          referenceText: 'Hello world',
+        );
+        await pumpEventQueue();
+        expect(
+          container.read(retellRecordingControllerProvider).phase,
+          RetellRecordingPhase.recording,
+        );
+
+        backend.emitSpeechStarted();
+        await controller.stopAndEvaluate(referenceText: 'Hello world');
+        final state = container.read(retellRecordingControllerProvider);
+
+        expect(backend.cancelSessionCalls, 0);
+        expect(state.phase, RetellRecordingPhase.idle);
+        expect(state.currentAttempt?.status, SpeechPracticeAttemptStatus.error);
+        expect(state.currentAttempt?.hasRecording, isTrue);
+        expect(client.calls, 0);
+      });
+    }
+
     test('额度用尽时保留录音、标记 quotaExceeded 并对账权益', () async {
       final backend = _FakeSpeechPracticeBackend();
       final client = _FakeReviewBasicApiClient(failureStatus: 402);
@@ -986,6 +1035,27 @@ class _FakeRealtimeAsrRepository extends RealtimeAsrRepository {
     expect(feature, RealtimeAsrFeature.retellReview);
     expect(accessToken, 'test-access-token');
     return connection;
+  }
+}
+
+/// 实时识别不可用：[error] 为空时连接一直不就绪，否则连接直接失败。
+class _UnavailableRealtimeAsrRepository extends RealtimeAsrRepository {
+  _UnavailableRealtimeAsrRepository({this.error})
+    : super(RealtimeAsrSessionService(Dio()), const IoRealtimeAsrTransport());
+
+  final RealtimeAsrException? error;
+
+  @override
+  Future<RealtimeAsrConnection> openSession({
+    required RealtimeAsrFeature feature,
+    required String accessToken,
+    String language = 'en',
+  }) {
+    expect(feature, RealtimeAsrFeature.retellReview);
+    final failure = error;
+    return failure == null
+        ? Completer<RealtimeAsrConnection>().future
+        : Future<RealtimeAsrConnection>.error(failure);
   }
 }
 

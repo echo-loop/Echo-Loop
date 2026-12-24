@@ -992,6 +992,54 @@ void main() {
       expect(client.calls, 0);
     });
 
+    for (final (description, error) in [
+      ('录音期间连接失败', const RealtimeAsrException('request_failed', 'offline')),
+      ('一直未就绪', null),
+    ]) {
+      test('实时识别$description时继续录音，结束后保留录音文件', () async {
+        final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+        final client = FakeListenRepeatTranscriptionClient(
+          transcript: 'unused',
+        );
+        final container = cloudContainer(
+          backend: backend,
+          client: client,
+          session: FakeSession(),
+          realtimeAsrRepository: _UnavailableRealtimeAsrRepository(
+            error: error,
+          ),
+          pro: true,
+        );
+        final controller = container.read(
+          speechRecordingControllerProvider.notifier,
+        );
+        addTearDown(() async {
+          await controller.fullReset();
+          await backend.dispose();
+        });
+
+        await controller.startRecording(
+          promptId: 'shadowing:cloud:0',
+          referenceText: 'Hello world',
+        );
+        await pumpEventQueue();
+        expect(
+          container.read(speechRecordingControllerProvider).phase,
+          SpeechRecordingPhase.awaitingSpeech,
+        );
+
+        backend.emitSpeechStarted();
+        await controller.stopAndEvaluate(referenceText: 'Hello world');
+        final state = container.read(speechRecordingControllerProvider);
+
+        expect(backend.cancelSessionCalls, 0);
+        expect(state.phase, SpeechRecordingPhase.idle);
+        expect(state.currentAttempt?.status, SpeechPracticeAttemptStatus.error);
+        expect(state.currentAttempt?.hasRecording, isTrue);
+        expect(client.calls, 0);
+      });
+    }
+
     test('未登录时不上传音频，直接标记 authRequired', () async {
       final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
       final client = FakeListenRepeatTranscriptionClient(
@@ -1039,6 +1087,27 @@ void main() {
       expect(state.currentAttempt?.hasRecording, isTrue);
     });
   });
+}
+
+/// 实时识别不可用：[error] 为空时连接一直不就绪，否则连接直接失败。
+class _UnavailableRealtimeAsrRepository extends RealtimeAsrRepository {
+  _UnavailableRealtimeAsrRepository({this.error})
+    : super(RealtimeAsrSessionService(Dio()), const IoRealtimeAsrTransport());
+
+  final RealtimeAsrException? error;
+
+  @override
+  Future<RealtimeAsrConnection> openSession({
+    required RealtimeAsrFeature feature,
+    required String accessToken,
+    String language = 'en',
+  }) {
+    expect(feature, RealtimeAsrFeature.listenRepeat);
+    final failure = error;
+    return failure == null
+        ? Completer<RealtimeAsrConnection>().future
+        : Future<RealtimeAsrConnection>.error(failure);
+  }
 }
 
 class _QuotaRealtimeAsrRepository extends RealtimeAsrRepository {
