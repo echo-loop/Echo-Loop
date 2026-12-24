@@ -132,6 +132,24 @@ void main() {
     );
   });
 
+  testWidgets(
+    '桌面端显示下载按钮，不显示分享按钮',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: LogViewerScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(svgIcon('assets/icon/download.svg'), findsOneWidget);
+      expect(svgIcon('assets/icon/share.svg'), findsNothing);
+      expect(find.byTooltip('下载日志'), findsOneWidget);
+      expect(find.text('仅显示最近 500 条；下载日志可导出完整记录'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
+
   testWidgets('实时日志只显示最近 500 条', (tester) async {
     for (var index = 0; index < AppLogger.maxRetainedEntries + 20; index++) {
       AppLogger.log('Live', 'line-$index');
@@ -232,6 +250,77 @@ void main() {
       archive.findFile('logs/asr_inference-20260828-150946-000.pending'),
       isNull,
     );
+  });
+
+  testWidgets('提供另存位置时把 ZIP 写到所选路径且不调用分享', (tester) async {
+    AppLogger.log('Manual', 'before save');
+    final target = File('${tempDir.path}/saved.zip');
+    String? suggestedName;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LogViewerScreen(
+          shareLauncher: captureShare,
+          saveLocationPicker: (fileName) async {
+            suggestedName = fileName;
+            return target.path;
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final shareButton = tester.widget<IconButton>(find.byKey(_shareButtonKey));
+
+    await tester.runAsync(() async {
+      shareButton.onPressed!();
+      await _waitUntilShared(
+        () => AppLogger.instance.entries.any(
+          (entry) => entry.message == 'save logs done',
+        ),
+      );
+    });
+    // toast 在后续帧才挂入 overlay，逐帧推进直到文案出现。
+    final toast = find.text('日志已保存：saved.zip');
+    for (var i = 0; i < 40 && toast.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(toast, findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(suggestedName, endsWith('.zip'));
+    expect(sharedPaths, isEmpty);
+    final archive = ZipDecoder().decodeBytes(target.readAsBytesSync());
+    expect(archive.files, isNotEmpty);
+  });
+
+  testWidgets('取消另存时不写文件、不提示失败', (tester) async {
+    AppLogger.log('Manual', 'before cancel');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LogViewerScreen(
+          shareLauncher: captureShare,
+          saveLocationPicker: (_) async => null,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final shareButton = tester.widget<IconButton>(find.byKey(_shareButtonKey));
+
+    await tester.runAsync(() async {
+      shareButton.onPressed!();
+      await _waitUntilShared(
+        () => AppLogger.instance.entries.any(
+          (entry) => entry.message == 'save logs cancelled',
+        ),
+      );
+    });
+    await tester.pump();
+
+    expect(sharedPaths, isEmpty);
+    expect(find.textContaining('导出日志失败'), findsNothing);
   });
 
   testWidgets('分享前等待设备信息写入完成', (tester) async {

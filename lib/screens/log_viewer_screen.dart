@@ -9,6 +9,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -19,6 +21,7 @@ import '../services/app_logger.dart';
 import '../services/device_diagnostics_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_data_dir.dart';
+import '../widgets/app_toast.dart';
 
 /// 日志分享启动函数，供 widget 测试替换系统分享面板。
 typedef LogShareLauncher =
@@ -29,6 +32,9 @@ typedef LogShareLauncher =
       Rect? sharePositionOrigin,
       List<String>? fileNameOverrides,
     });
+
+/// 选择日志另存位置，返回目标路径；用户取消时返回 null。
+typedef LogSaveLocationPicker = Future<String?> Function(String fileName);
 
 /// 在后台 isolate 打包日志支持文件，避免 ZIP 压缩阻塞日志页面。
 void _packLogSupportArchive({
@@ -61,10 +67,17 @@ void _packLogSupportArchive({
 
 /// 日志查看页面
 class LogViewerScreen extends StatefulWidget {
-  const LogViewerScreen({super.key, this.shareLauncher});
+  const LogViewerScreen({
+    super.key,
+    this.shareLauncher,
+    this.saveLocationPicker,
+  });
 
   /// 系统分享启动函数。生产环境为空时使用 [Share.shareXFiles]。
   final LogShareLauncher? shareLauncher;
+
+  /// 日志另存位置选择函数。为空时桌面端使用系统“另存为”对话框，移动端走分享。
+  final LogSaveLocationPicker? saveLocationPicker;
 
   @override
   State<LogViewerScreen> createState() => _LogViewerScreenState();
@@ -172,6 +185,11 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
       final path = await _writeLogSupportArchive();
       AppLogger.log('LogViewer', 'share logs file ready: $path');
       if (!mounted) return;
+      final pickSaveLocation = _saveLocationPicker;
+      if (pickSaveLocation != null) {
+        await _saveArchiveAs(path, pickSaveLocation);
+        return;
+      }
       final box = context.findRenderObject() as RenderBox?;
       final share = widget.shareLauncher ?? Share.shareXFiles;
       AppLogger.log(
@@ -188,10 +206,47 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
     } catch (e) {
       AppLogger.log('LogViewer', 'share logs failed: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('分享日志失败：$e')));
+      showAppToast(
+        overlayState: Overlay.of(context, rootOverlay: true),
+        message: '导出日志失败：$e',
+      );
     }
+  }
+
+  /// 桌面端用户需要直接拿到文件：macOS 分享菜单没有保存到本地的选项，Windows
+  /// 分享面板无法可靠分享文件。返回 null 表示走系统分享。
+  LogSaveLocationPicker? get _saveLocationPicker =>
+      widget.saveLocationPicker ??
+      switch (defaultTargetPlatform) {
+        TargetPlatform.macOS || TargetPlatform.windows => _pickSaveLocation,
+        _ => null,
+      };
+
+  Future<String?> _pickSaveLocation(String fileName) =>
+      FilePicker.platform.saveFile(
+        dialogTitle: '保存日志',
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: const ['zip'],
+      );
+
+  /// 把支持包复制到用户选择的位置。
+  Future<void> _saveArchiveAs(
+    String archivePath,
+    LogSaveLocationPicker pickSaveLocation,
+  ) async {
+    final savePath = await pickSaveLocation(p.basename(archivePath));
+    if (savePath == null) {
+      AppLogger.log('LogViewer', 'save logs cancelled');
+      return;
+    }
+    await File(archivePath).copy(savePath);
+    AppLogger.log('LogViewer', 'save logs done');
+    if (!mounted) return;
+    showAppToast(
+      overlayState: Overlay.of(context, rootOverlay: true),
+      message: '日志已保存：${p.basename(savePath)}',
+    );
   }
 
   /// 写入供系统分享使用的临时 ZIP 支持包。
@@ -225,6 +280,7 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final entries = _displayedEntries;
+    final savesToFile = _saveLocationPicker != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -233,8 +289,12 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
         actions: [
           IconButton(
             key: const ValueKey('log_viewer_share_button'),
-            tooltip: '分享日志',
-            icon: const SvgActionIcon(assetName: 'assets/icon/share.svg'),
+            tooltip: savesToFile ? '下载日志' : '分享日志',
+            icon: SvgActionIcon(
+              assetName: savesToFile
+                  ? 'assets/icon/download.svg'
+                  : 'assets/icon/share.svg',
+            ),
             onPressed: entries.isEmpty ? null : () => unawaited(_shareAll()),
           ),
           IconButton(
@@ -254,8 +314,8 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
             )
           : Column(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
                     AppSpacing.s,
                     AppSpacing.s,
                     AppSpacing.s,
@@ -263,7 +323,9 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('仅显示最近 500 条；分享日志可导出完整记录'),
+                    child: Text(
+                      '仅显示最近 500 条；${savesToFile ? '下载' : '分享'}日志可导出完整记录',
+                    ),
                   ),
                 ),
                 Expanded(
