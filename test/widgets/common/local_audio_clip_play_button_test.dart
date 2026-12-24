@@ -9,6 +9,12 @@ class _FakeBackend implements AudioClipPlayerBackend {
   @override
   Future<void> setRate(double rate) async {}
 
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
   final completedController = StreamController<void>.broadcast();
   final errorsController = StreamController<String>.broadcast();
   final positionsController = StreamController<Duration>.broadcast();

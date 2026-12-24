@@ -4,11 +4,9 @@ import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
-import 'package:just_audio/just_audio.dart' as ja;
 
 import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/database/providers.dart';
-import 'package:echo_loop/models/audio_engine_state.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart'
     show ShadowingControlMode;
 import 'package:echo_loop/models/learning_progress.dart';
@@ -17,7 +15,6 @@ import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_ranges.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
@@ -29,7 +26,7 @@ import 'package:echo_loop/services/study_activity_gate.dart';
 import '../../helpers/mock_providers.dart';
 
 /// 可控测试引擎：用于验证 stopPlayback 与下一次 playRangeOnce 的时序。
-class SequencedTestAudioEngine extends ForegroundAudioEngine {
+class SequencedTestAudioEngine extends FakePlaybackEngine {
   final Completer<void> _stopCompleter = Completer<void>();
   final Completer<void> _playRangeOnceCompleter = Completer<void>();
   int _sessionId = 0;
@@ -41,13 +38,7 @@ class SequencedTestAudioEngine extends ForegroundAudioEngine {
   Future<void> get playRangeOnceCalled => _playRangeOnceCompleter.future;
 
   @override
-  AudioEngineState build() => const AudioEngineState();
-
-  @override
   Stream<Duration> get absolutePositionStream => const Stream.empty();
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
 
   @override
   bool get isPlaying => false;
@@ -289,10 +280,10 @@ class _ForegroundTestParagraphPlaybackDriver
     implements ParagraphPlaybackDriver {
   _ForegroundTestParagraphPlaybackDriver(this._engine);
 
-  final ForegroundAudioEngine _engine;
+  final FakePlaybackEngine _engine;
 
   @override
-  Duration get currentPosition => _engine.absoluteCurrentPosition;
+  Duration get currentPosition => _engine.currentPosition;
 
   @override
   int newSession() => _engine.newSession();
@@ -358,7 +349,7 @@ ProviderContainer _createRetellStatsContainer(
 }) {
   return ProviderContainer(
     overrides: dedupeOverrides([
-      foregroundAudioEngineProvider.overrideWith(TestForegroundAudioEngine.new),
+      fakePlaybackEngineProvider.overrideWithValue(FakePlaybackEngine()),
       learningSessionProvider.overrideWith(TestLearningSession.new),
       analyticsOverride(),
       ...learningSettingsOverrides(),
@@ -531,18 +522,12 @@ class _ControlledParagraphPlaybackDriver implements ParagraphPlaybackDriver {
 /// 用于复现“倒计时中切段”问题：
 /// - 段落播放立即完成，进入复述倒计时
 /// - stopPlayback 延迟完成，给已取消倒计时的过期回调制造竞态窗口
-class CountdownNavigationTestAudioEngine extends ForegroundAudioEngine {
+class CountdownNavigationTestAudioEngine extends FakePlaybackEngine {
   final Completer<void> _stopCompleter = Completer<void>();
   int _sessionId = 0;
 
   @override
-  AudioEngineState build() => const AudioEngineState();
-
-  @override
   Stream<Duration> get absolutePositionStream => const Stream.empty();
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
 
   @override
   bool get isPlaying => false;
@@ -583,18 +568,12 @@ class CountdownNavigationTestAudioEngine extends ForegroundAudioEngine {
 }
 
 /// playRange 立刻返回并失效 session，避免 RetellPlayer 自动进入 retelling phase。
-class _SeekTestAudioEngine extends ForegroundAudioEngine {
+class _SeekTestAudioEngine extends FakePlaybackEngine {
   int _sessionId = 0;
   Duration? lastPlayStart;
 
   @override
-  AudioEngineState build() => const AudioEngineState();
-
-  @override
   Stream<Duration> get absolutePositionStream => const Stream.empty();
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
 
   @override
   bool get isPlaying => false;
@@ -631,17 +610,11 @@ class _SeekTestAudioEngine extends ForegroundAudioEngine {
   Future<void> stopPlayback() async {}
 }
 
-class DelayedRetellTestAudioEngine extends ForegroundAudioEngine {
+class DelayedRetellTestAudioEngine extends FakePlaybackEngine {
   int _sessionId = 0;
 
   @override
-  AudioEngineState build() => const AudioEngineState();
-
-  @override
   Stream<Duration> get absolutePositionStream => const Stream.empty();
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
 
   @override
   bool get isPlaying => false;
@@ -679,7 +652,7 @@ class DelayedRetellTestAudioEngine extends ForegroundAudioEngine {
 /// 位置流驱动测试引擎：`playRangeOnce` 在 `onClipReady` 时通知调用方订阅位置流，
 /// 随后挂起（保持 session 活跃 / listening 阶段），由测试用 [emitPosition] 手动推位置。
 /// 用于验证「clip 落定前后的陈旧/越界 position 被丢弃」。
-class PositionDrivenTestAudioEngine extends ForegroundAudioEngine {
+class PositionDrivenTestAudioEngine extends FakePlaybackEngine {
   int _sessionId = 0;
   final StreamController<Duration> _posController =
       StreamController<Duration>.broadcast();
@@ -688,13 +661,7 @@ class PositionDrivenTestAudioEngine extends ForegroundAudioEngine {
   Duration? lastPlayStart;
 
   @override
-  AudioEngineState build() => const AudioEngineState();
-
-  @override
   Stream<Duration> get absolutePositionStream => _posController.stream;
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
 
   @override
   bool get isPlaying => true;
@@ -1043,7 +1010,7 @@ void main() {
       engine = SequencedTestAudioEngine();
       container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => engine),
+          fakePlaybackEngineProvider.overrideWithValue(engine),
           learningSessionProvider.overrideWith(TestLearningSession.new),
           analyticsOverride(),
           ...learningSettingsOverrides(),
@@ -1123,7 +1090,7 @@ void main() {
     test('开启暂停后从句首继续时，resume 从暂停所在句的句首开播', () async {
       final sentenceContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => engine),
+          fakePlaybackEngineProvider.overrideWithValue(engine),
           learningSessionProvider.overrideWith(TestLearningSession.new),
           analyticsOverride(),
           appSettingsProvider.overrideWith(
@@ -1303,8 +1270,7 @@ void main() {
     test('等待态挂起时，当前段播完后进入 waiting for user', () async {
       final delayedContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(
-            () => DelayedRetellTestAudioEngine(),
+          fakePlaybackEngineProvider.overrideWithValue(DelayedRetellTestAudioEngine(),
           ),
           learningSessionProvider.overrideWith(TestLearningSession.new),
           analyticsOverride(),
@@ -1318,7 +1284,7 @@ void main() {
         retellPlayerProvider.notifier,
       );
       final delayedEngine = delayedContainer.read(
-        foregroundAudioEngineProvider.notifier,
+        fakePlaybackEngineProvider,
       );
       await delayedNotifier.initialize([
         [
@@ -1348,8 +1314,7 @@ void main() {
     test('无限重复时完成一遍后继续当前段', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(
-            () => SequencedTestAudioEngine(),
+          fakePlaybackEngineProvider.overrideWithValue(SequencedTestAudioEngine(),
           ),
           learningSessionProvider.overrideWith(_PassiveLearningSession.new),
           analyticsOverride(),
@@ -1393,8 +1358,7 @@ void main() {
       );
       final saveContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(
-            () => SequencedTestAudioEngine(),
+          fakePlaybackEngineProvider.overrideWithValue(SequencedTestAudioEngine(),
           ),
           learningSessionProvider.overrideWith(
             () => TestLearningSession(
@@ -1446,8 +1410,7 @@ void main() {
       );
       final saveContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(
-            () => SequencedTestAudioEngine(),
+          fakePlaybackEngineProvider.overrideWithValue(SequencedTestAudioEngine(),
           ),
           learningSessionProvider.overrideWith(
             () => TestLearningSession(
@@ -1501,7 +1464,7 @@ void main() {
       final studyTimeService = _RecordingRetellStudyTimeService();
       final posContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => posEngine),
+          fakePlaybackEngineProvider.overrideWithValue(posEngine),
           learningSessionProvider.overrideWith(
             () => TestLearningSession(
               const LearningSessionState(
@@ -1650,7 +1613,7 @@ void main() {
       final posEngine = PositionDrivenTestAudioEngine();
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => posEngine),
+          fakePlaybackEngineProvider.overrideWithValue(posEngine),
           learningSessionProvider.overrideWith(TestLearningSession.new),
           analyticsOverride(),
           ...learningSettingsOverrides(),
@@ -1710,7 +1673,7 @@ void main() {
       final countdownEngine = CountdownNavigationTestAudioEngine();
       final countdownContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => countdownEngine),
+          fakePlaybackEngineProvider.overrideWithValue(countdownEngine),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -1795,7 +1758,7 @@ void main() {
         final countdownEngine = CountdownNavigationTestAudioEngine();
         final testContainer = ProviderContainer(
           overrides: dedupeOverrides([
-            foregroundAudioEngineProvider.overrideWith(() => countdownEngine),
+            fakePlaybackEngineProvider.overrideWithValue(countdownEngine),
             learningSessionProvider.overrideWith(
               () => _PassiveLearningSession(
                 const LearningSessionState(
@@ -1878,7 +1841,7 @@ void main() {
       final countdownEngine = CountdownNavigationTestAudioEngine();
       final testContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => countdownEngine),
+          fakePlaybackEngineProvider.overrideWithValue(countdownEngine),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -1935,7 +1898,7 @@ void main() {
       final countdownEngine = CountdownNavigationTestAudioEngine();
       final countdownContainer = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(() => countdownEngine),
+          fakePlaybackEngineProvider.overrideWithValue(countdownEngine),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2047,7 +2010,7 @@ void main() {
     test('同段 seek 保留 displayMode（如用户已切 showAll）', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(_SeekTestAudioEngine.new),
+          fakePlaybackEngineProvider.overrideWithValue(_SeekTestAudioEngine()),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2074,7 +2037,7 @@ void main() {
       await notifier.initialize(
         paragraphs,
         playbackDriver: _ForegroundTestParagraphPlaybackDriver(
-          container.read(foregroundAudioEngineProvider.notifier),
+          container.read(fakePlaybackEngineProvider),
         ),
       );
       notifier.setDisplayMode(RetellDisplayMode.showAll);
@@ -2092,7 +2055,7 @@ void main() {
     test('跨段 seek 重置 displayMode 和 userOverrodeDisplayMode', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(_SeekTestAudioEngine.new),
+          fakePlaybackEngineProvider.overrideWithValue(_SeekTestAudioEngine()),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2119,7 +2082,7 @@ void main() {
       await notifier.initialize(
         paragraphs,
         playbackDriver: _ForegroundTestParagraphPlaybackDriver(
-          container.read(foregroundAudioEngineProvider.notifier),
+          container.read(fakePlaybackEngineProvider),
         ),
       );
       notifier.setDisplayMode(RetellDisplayMode.showAll);
@@ -2138,7 +2101,7 @@ void main() {
     test('seekToParagraph 跳到目标段首句，越界则不动', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(_SeekTestAudioEngine.new),
+          fakePlaybackEngineProvider.overrideWithValue(_SeekTestAudioEngine()),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2165,7 +2128,7 @@ void main() {
       await notifier.initialize(
         paragraphs,
         playbackDriver: _ForegroundTestParagraphPlaybackDriver(
-          container.read(foregroundAudioEngineProvider.notifier),
+          container.read(fakePlaybackEngineProvider),
         ),
       );
 
@@ -2189,7 +2152,7 @@ void main() {
     test('retelling phase 中 seek 强制切回 listening + 清等待态', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(_SeekTestAudioEngine.new),
+          fakePlaybackEngineProvider.overrideWithValue(_SeekTestAudioEngine()),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2216,7 +2179,7 @@ void main() {
       await notifier.initialize(
         paragraphs,
         playbackDriver: _ForegroundTestParagraphPlaybackDriver(
-          container.read(foregroundAudioEngineProvider.notifier),
+          container.read(fakePlaybackEngineProvider),
         ),
       );
 
@@ -2269,7 +2232,7 @@ void main() {
     test('pause → goToNextParagraph 下一段从段首开播（不污染）', () async {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(_SeekTestAudioEngine.new),
+          fakePlaybackEngineProvider.overrideWithValue(_SeekTestAudioEngine()),
           learningSessionProvider.overrideWith(
             () => _PassiveLearningSession(
               const LearningSessionState(
@@ -2296,7 +2259,7 @@ void main() {
       await notifier.initialize(
         paragraphs,
         playbackDriver: _ForegroundTestParagraphPlaybackDriver(
-          container.read(foregroundAudioEngineProvider.notifier),
+          container.read(fakePlaybackEngineProvider),
         ),
       );
 

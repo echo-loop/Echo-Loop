@@ -59,6 +59,12 @@ class _NoopShortAudioBackend implements AudioClipPlayerBackend {
   Future<void> setRate(double rate) async {}
 
   @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
   Stream<void> get completed => const Stream<void>.empty();
 
   @override

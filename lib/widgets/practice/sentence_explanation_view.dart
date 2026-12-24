@@ -35,7 +35,6 @@ import '../../models/sentence.dart';
 import '../../models/speech_practice_models.dart';
 import '../../models/word_timestamp.dart';
 import '../../models/word_highlight_binding.dart';
-import '../../providers/audio_engine/audio_engine_provider.dart';
 import '../../providers/audio_sentences_provider.dart';
 import '../../providers/learning_settings_provider.dart';
 import '../../providers/sentence_ai_prewarm.dart';
@@ -44,6 +43,7 @@ import '../../providers/settings_provider.dart';
 import '../../providers/word_highlight_provider.dart';
 import '../../providers/saved_sense_group_provider.dart';
 import '../../providers/sense_group_playback_speed_provider.dart';
+import '../../providers/sense_group_range_playback_provider.dart';
 import '../../services/app_logger.dart';
 import '../app_toast.dart';
 import '../../services/dictionary/ai_dictionary_source.dart';
@@ -814,7 +814,9 @@ class _SentenceExplanationViewState
     final timing = timings[index];
     final generation = ++_sgPlaybackGeneration;
     final speed = ref.read(senseGroupPlaybackSpeedProvider);
-    final rangePlayback = widget.senseGroupRangePlayback;
+    final SenseGroupRangePlayback rangePlayback =
+        widget.senseGroupRangePlayback ??
+        ref.read(senseGroupRangePlaybackProvider);
 
     setState(() {
       _playingSenseGroupIndex = index;
@@ -822,19 +824,13 @@ class _SentenceExplanationViewState
     });
 
     try {
-      if (rangePlayback != null && audioItemId != null) {
-        await rangePlayback.play(
-          audioItemId,
-          timing.start,
-          timing.end,
-          speed: speed,
-        );
-      } else {
-        final engine = ref.read(audioEngineProvider.notifier);
-        final sessionId = engine.newSession();
-        await engine.setSpeed(speed);
-        await engine.playRangeOnce(timing.start, timing.end, sessionId);
-      }
+      if (audioItemId == null) throw StateError('audio_item_missing');
+      await rangePlayback.play(
+        audioItemId,
+        timing.start,
+        timing.end,
+        speed: speed,
+      );
     } on StateError catch (error) {
       // 音频未加载到播放器（如文件未下载）是可预期的失败：提示用户并结束本次试听，
       // 不能让异步异常从点击回调里逃逸。

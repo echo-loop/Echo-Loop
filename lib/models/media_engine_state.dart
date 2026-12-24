@@ -1,7 +1,4 @@
-/// media_kit 链路的播放状态。
-///
-/// 不复用 AudioEngineState：AudioEngineState 带有 just_audio clip 补偿语义，
-/// media_kit 链路的位置天然是绝对时间。
+/// 媒体引擎的播放状态，位置与时长均为媒体内的绝对时间。
 class MediaEngineState {
   const MediaEngineState({
     this.sessionId = 0,

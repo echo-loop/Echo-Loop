@@ -30,7 +30,6 @@ import 'package:echo_loop/models/sense_group_range_playback.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_ai_result.dart';
 import 'package:echo_loop/providers/audio_sentences_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/providers/sentence_ai_provider.dart';
 import 'package:echo_loop/router/app_router.dart';
@@ -251,19 +250,6 @@ class _RecordingSenseGroupRangePlayback implements SenseGroupRangePlayback {
   }
 }
 
-/// 讲解页测试不验证真实音频播放，避免触碰未初始化的后台音频 handler。
-class _NoopAudioEngine extends TestAudioEngine {
-  @override
-  Future<void> playRangeOnce(
-    Duration start,
-    Duration end,
-    int sessionId, {
-    void Function()? onClipReady,
-  }) async {
-    onClipReady?.call();
-  }
-}
-
 class MockDio extends Mock implements Dio {}
 
 class _SentenceExplanationScrollHost extends StatefulWidget {
@@ -312,6 +298,14 @@ Session testSession() {
       createdAt: '2026-07-13T00:00:00.000Z',
     ),
   );
+}
+
+/// 材料行与字幕都不存在的 DAO。
+_MockAudioItemDao _emptyAudioItemDao() {
+  final dao = _MockAudioItemDao();
+  when(() => dao.getById(any())).thenAnswer((_) async => null);
+  when(() => dao.getTranscriptSrt(any())).thenAnswer((_) async => null);
+  return dao;
 }
 
 void main() {
@@ -421,7 +415,6 @@ void main() {
           ),
           savedSenseGroupDaoProvider.overrideWithValue(savedSenseGroupDao),
           savedWordDaoProvider.overrideWithValue(savedWordDao),
-          audioEngineProvider.overrideWith(() => _NoopAudioEngine()),
           subscriptionAvailabilityProvider.overrideWithValue(true),
           subscriptionEntitlementOverride(pro: false),
           ...extraOverrides,
@@ -749,6 +742,7 @@ void main() {
   testWidgets('点击意群 AI 后立即关闭操作栏并打开词典面板', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    final audioItemDao = _emptyAudioItemDao();
     when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
     when(savedSenseGroupDao.watchSavedPhraseTexts)
         .thenAnswer((_) => Stream<Set<String>>.value(const {}));
@@ -758,6 +752,7 @@ void main() {
       cacheDao: cacheDao,
       savedSenseGroupDao: savedSenseGroupDao,
       signedIn: true,
+      audioItemId: 'audio-1',
       autoShowAiExplanation: false,
       aiNotifier: _RecordingSentenceAiNotifier(
         cacheDao: cacheDao,
@@ -765,7 +760,10 @@ void main() {
       ),
       wrapDictionaryPanelHost: true,
       senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
-      extraOverrides: [dictionaryServiceOverride()],
+      extraOverrides: [
+        dictionaryServiceOverride(),
+        audioItemDaoProvider.overrideWithValue(audioItemDao),
+      ],
     );
 
     await tester.tap(find.byKey(const ValueKey('senseGroup')));
@@ -1006,11 +1004,8 @@ void main() {
   testWidgets('意群音频不可用时提示用户且不向外抛出异常', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
-    final audioItemDao = _MockAudioItemDao();
+    final audioItemDao = _emptyAudioItemDao();
     when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
-    when(() => audioItemDao.getById('audio-1')).thenAnswer((_) async => null);
-    when(() => audioItemDao.getTranscriptSrt('audio-1'))
-        .thenAnswer((_) async => null);
     when(savedSenseGroupDao.watchSavedPhraseTexts)
         .thenAnswer((_) => Stream<Set<String>>.value(const {}));
 
@@ -1172,6 +1167,7 @@ void main() {
   testWidgets('意群操作栏显示时可一次点击直接切换到其它意群', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    final audioItemDao = _emptyAudioItemDao();
     when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
     when(savedSenseGroupDao.watchSavedPhraseTexts)
         .thenAnswer((_) => Stream<Set<String>>.value(const {'world'}));
@@ -1181,6 +1177,7 @@ void main() {
       cacheDao: cacheDao,
       savedSenseGroupDao: savedSenseGroupDao,
       signedIn: true,
+      audioItemId: 'audio-1',
       autoShowAiExplanation: false,
       aiNotifier: _TwoGroupSentenceAiNotifier(
         cacheDao: cacheDao,
@@ -1188,6 +1185,7 @@ void main() {
       ),
       senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
       extraOverrides: [
+        audioItemDaoProvider.overrideWithValue(audioItemDao),
         remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
             .overrideWithValue(false),
       ],
@@ -1214,6 +1212,7 @@ void main() {
   testWidgets('点击意群时操作栏不闪烁，播完后高亮保持到操作栏关闭', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    final audioItemDao = _emptyAudioItemDao();
     when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
     when(savedSenseGroupDao.watchSavedPhraseTexts)
         .thenAnswer((_) => Stream<Set<String>>.value(const {}));
@@ -1223,6 +1222,7 @@ void main() {
       cacheDao: cacheDao,
       savedSenseGroupDao: savedSenseGroupDao,
       signedIn: true,
+      audioItemId: 'audio-1',
       autoShowAiExplanation: false,
       aiNotifier: _TwoGroupSentenceAiNotifier(
         cacheDao: cacheDao,
@@ -1230,6 +1230,7 @@ void main() {
       ),
       senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
       extraOverrides: [
+        audioItemDaoProvider.overrideWithValue(audioItemDao),
         remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
             .overrideWithValue(false),
       ],

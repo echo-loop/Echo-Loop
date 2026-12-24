@@ -54,7 +54,7 @@ final class LearningProgressNotifierProvider
 }
 
 String _$learningProgressNotifierHash() =>
-    r'58e2d33c046399054f0ddf73819ddf876f2377a8';
+    r'89bd7a29a5ee01d5586dcf8daa15f16b7c23159d';
 
 /// 学习进度管理 Provider
 ///

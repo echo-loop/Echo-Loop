@@ -23,11 +23,9 @@ import 'package:echo_loop/models/media_load_result.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart'
     show ShadowingControlMode;
 import 'package:echo_loop/models/sentence.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/blind_listen_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/notification_permission_provider.dart';
 import 'package:echo_loop/screens/blind_listen_player_screen.dart';
 import 'package:echo_loop/services/notification_permission_service.dart';
@@ -134,7 +132,6 @@ void main() {
     playerFactory,
     bool startAtHome = false,
   }) {
-    final sentences = createTestSentences(count: 4);
     final initialState =
         playerState ??
         const BlindListenPlayerState(
@@ -177,12 +174,6 @@ void main() {
     return ProviderScope(
       overrides: dedupeOverrides([
         isAuthenticatedProvider.overrideWithValue(true),
-        listeningPracticeProvider.overrideWith(
-          () => TestListeningPractice(
-            ListeningPracticeState(sentences: sentences),
-          ),
-        ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         learningProgressProvider.overrideWith(
           () => TestLearningProgressNotifier(),
         ),
@@ -222,7 +213,6 @@ void main() {
       final session = TestLearningSession(
         const LearningSessionState(
           learningMode: LearningMode.blindListen,
-          playbackChain: LearningPlaybackChain.mediaEngine,
         ),
       );
       await tester.pumpWidget(
@@ -268,7 +258,6 @@ void main() {
         final session = TestLearningSession(
           const LearningSessionState(
             learningMode: LearningMode.blindListen,
-            playbackChain: LearningPlaybackChain.mediaEngine,
           ),
         );
         await tester.pumpWidget(
@@ -323,7 +312,6 @@ void main() {
       final session = TestLearningSession(
         const LearningSessionState(
           learningMode: LearningMode.blindListen,
-          playbackChain: LearningPlaybackChain.mediaEngine,
         ),
       );
       await tester.pumpWidget(

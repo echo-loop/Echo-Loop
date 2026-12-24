@@ -18,20 +18,26 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../database/providers.dart';
 import '../models/sentence.dart';
+import '../services/pronunciation/local_audio_range_player.dart';
 import '../services/subtitle_parser.dart';
+import '../services/transcript_sentences_loader.dart';
 
 part 'audio_sentences_provider.g.dart';
 
 /// 某音频的完整句子列表（index 0..N-1 连续，`list[i-1]/list[i+1]` 即前后句）。
 ///
-/// 无字幕或解析失败返回空列表。直接走 `getTranscriptSrt + SubtitleParser`，
-/// 不经 `AudioEngine.loadTranscript`，与播放态解耦。
+/// 无字幕返回空列表；读取或解析失败时以错误结束。
+/// 只读数据库与遗留字幕文件，与播放态解耦。
 @riverpod
 Future<List<Sentence>> audioSentences(Ref ref, String audioItemId) async {
   if (audioItemId.isEmpty) return const [];
-  final srt = await ref
-      .read(audioItemDaoProvider)
-      .getTranscriptSrt(audioItemId);
-  if (srt == null || srt.isEmpty) return const [];
-  return SubtitleParser.parseSubtitleString(srt);
+  final dao = ref.read(audioItemDaoProvider);
+  final srt = await dao.getTranscriptSrt(audioItemId);
+  if (srt != null && srt.isNotEmpty) {
+    return SubtitleParser.parseSubtitleString(srt);
+  }
+  // 旧版本把字幕存成文件，由加载器读取并回填到数据库。
+  final row = await dao.getById(audioItemId);
+  if (row == null) return const [];
+  return loadTranscriptSentences(dao, audioItemFromDatabaseRow(row));
 }

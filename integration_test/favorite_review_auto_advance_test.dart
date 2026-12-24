@@ -36,7 +36,6 @@ import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/user_region/user_region_bootstrapper.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_session/bookmark_review_provider.dart';
 import 'package:echo_loop/providers/learning_session/favorite_vocabulary_review_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
@@ -277,7 +276,6 @@ void main() {
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(database),
           sharedPreferencesProvider.overrideWithValue(prefs),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaSessionRouterProvider.overrideWithValue(
             MediaSessionRouter(defaultHandler: BaseAudioHandler()),
           ),

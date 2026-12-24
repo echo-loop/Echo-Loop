@@ -20,7 +20,7 @@ import '../../models/word_highlight_binding.dart';
 import '../../services/app_logger.dart';
 import '../../services/study_session_timer.dart';
 import '../../services/storage_service.dart';
-import '../audio_engine/audio_engine_provider.dart';
+import '../audio_sentences_provider.dart';
 import '../listening_practice/bookmark_manager.dart';
 import '../favorite_sentence_lifecycle_provider.dart';
 import '../listening_practice/playback_reducer.dart';
@@ -37,8 +37,7 @@ final mediaPlaybackProvider =
 
 /// media_kit 随心听控制器。
 ///
-/// 音频与视频随心听共用此控制器，由 [MediaEngine] 统一驱动播放；其他学习任务继续
-/// 使用 ListeningPractice 和 AudioEngine。
+/// 音频与视频随心听共用此控制器，由 [MediaEngine] 统一驱动播放。
 class MediaPlayback extends Notifier<MediaPlaybackState> {
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<bool>? _playingSub;
@@ -412,10 +411,7 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
 
     try {
       _engineCache = engine;
-      final audioEngine = ref.read(audioEngineProvider.notifier);
       final playbackRestoreFuture = _loadPlaybackState(item);
-      if (audioEngine.isPlaying) await audioEngine.pause();
-      if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
 
       final settingsStore = await StorageService.loadSettings();
       if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
@@ -426,7 +422,7 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
 
       // 字幕读取与 media_kit 初始化互不依赖，应并行启动。字幕通常更快，完成后
       // 立即更新列表；外挂字幕轨仍在 backend 打开完成后再设置。
-      final transcriptFuture = _loadTranscriptData(item, audioEngine);
+      final transcriptFuture = _loadTranscriptData(item);
       // 断点必须在打开视频前就绪：页面先显示正确进度，Media(start) 也能直接
       // 解码目标帧，避免先露出第 0 帧再执行一次可见 seek。
       final playbackRestore = await playbackRestoreFuture;
@@ -548,8 +544,8 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
       String? subtitleSrt,
     })
   >
-  _loadTranscriptData(AudioItem item, AudioEngine audioEngine) async {
-    final sentencesFuture = audioEngine.loadTranscript(item);
+  _loadTranscriptData(AudioItem item) async {
+    final sentencesFuture = _loadSentences(item.id);
     final subtitleSrtFuture = _loadSubtitleTrackData(item);
     final sentences = await sentencesFuture;
     final subtitleSrt = await subtitleSrtFuture;
@@ -565,12 +561,24 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
         AppLogger.log('MediaPlayback', '⚠ load bookmarks failed: $e');
       }
     }
-    BookmarkManager.updateSentenceBookmarkStatus(sentences, bookmarkedIndices);
     return (
-      sentences: sentences,
+      sentences: BookmarkManager.createSentenceBookmarkSnapshot(
+        sentences,
+        bookmarkedIndices,
+      ),
       bookmarkedIndices: bookmarkedIndices,
       subtitleSrt: subtitleSrt,
     );
+  }
+
+  /// 读取字幕句子；失败时记录日志并按没有字幕继续播放。
+  Future<List<Sentence>> _loadSentences(String audioItemId) async {
+    try {
+      return await ref.read(audioSentencesProvider(audioItemId).future);
+    } catch (error) {
+      AppLogger.log('MediaPlayback', '⚠ load sentences failed: $error');
+      return const [];
+    }
   }
 
   void _onPositionChanged(Duration position) {

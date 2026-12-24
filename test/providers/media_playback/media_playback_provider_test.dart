@@ -18,8 +18,8 @@ import 'package:echo_loop/models/sentence_focus_reason.dart';
 import 'package:echo_loop/models/study_stage.dart';
 import 'package:echo_loop/models/word_highlight_binding.dart';
 import 'package:echo_loop/database/providers.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learned_vocabulary_tracker_provider.dart';
+import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/media_playback/media_playback_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
@@ -177,8 +177,8 @@ void main() {
         ratingPromptTaskCompletionStoreProvider.overrideWithValue(
           _completionStore,
         ),
-        audioEngineProvider.overrideWith(
-          () => _TranscriptAudioEngine(transcriptSentences),
+        audioSentencesProvider.overrideWith(
+          (ref, audioItemId) => transcriptSentences,
         ),
         // 既有用例描述的是播放间隔关闭时的按句区间，显式关闭以保持原有断言。
         appSettingsProvider.overrideWith(
@@ -1527,14 +1527,4 @@ Future<void> waitUntil(
     }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-}
-
-class _TranscriptAudioEngine extends TestAudioEngine {
-  _TranscriptAudioEngine(this.sentences);
-
-  final List<Sentence> sentences;
-
-  @override
-  Future<List<Sentence>> loadTranscript(AudioItem audioItem) async =>
-      List<Sentence>.of(sentences);
 }

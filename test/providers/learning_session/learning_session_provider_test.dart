@@ -19,12 +19,9 @@ import 'package:echo_loop/providers/learning_session/paragraph_playback_driver.d
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
 import 'package:echo_loop/providers/learning_session/retell_player_provider.dart';
 import 'package:echo_loop/providers/retell_recording_controller_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/daily_study_time_provider.dart';
-import 'package:echo_loop/models/playback_settings.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
@@ -220,23 +217,6 @@ class _SuccessfulMediaEngine extends MediaEngine {
   }
 }
 
-class _RecordingAudioEngine extends TestAudioEngine {
-  int pauseCalls = 0;
-  int stopCalls = 0;
-
-  @override
-  Future<void> pause() async {
-    pauseCalls += 1;
-    await super.pause();
-  }
-
-  @override
-  Future<void> stop() async {
-    stopCalls += 1;
-    await super.stop();
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -253,7 +233,6 @@ void main() {
       expect(state.blindListenCompleted, false);
       expect(state.blindListenPassCount, 0);
       expect(state.audioItemId, isNull);
-      expect(state.savedSettings, isNull);
     });
 
     test('copyWith 设置盲听模式', () {
@@ -261,13 +240,11 @@ void main() {
       final updated = state.copyWith(
         learningMode: LearningMode.blindListen,
         audioItemId: 'audio-1',
-        savedSettings: const PlaybackSettings(),
       );
 
       expect(updated.learningMode, LearningMode.blindListen);
       expect(updated.isInLearningMode, true);
       expect(updated.audioItemId, 'audio-1');
-      expect(updated.savedSettings, isNotNull);
     });
 
     test('copyWith 标记完成 + 增加遍数', () {
@@ -294,15 +271,6 @@ void main() {
       expect(cleared.isInLearningMode, false);
       // audioItemId 保留
       expect(cleared.audioItemId, 'audio-1');
-    });
-
-    test('copyWith clearSavedSettings 清除保存的设置', () {
-      final state = const LearningSessionState().copyWith(
-        savedSettings: const PlaybackSettings(playbackSpeed: 1.5),
-      );
-      final cleared = state.copyWith(clearSavedSettings: true);
-
-      expect(cleared.savedSettings, isNull);
     });
 
     test('copyWith clearAudioItemId 清除音频ID', () {
@@ -394,7 +362,6 @@ void main() {
         blindListenCompleted: true,
         blindListenPassCount: 3,
         audioItemId: 'audio-1',
-        savedSettings: const PlaybackSettings(),
       );
 
       // 创建全新的初始状态
@@ -413,10 +380,9 @@ void main() {
     test('所有学习模式枚举存在', () {
       expect(LearningMode.blindListen, isNotNull);
       expect(LearningMode.intensiveListen, isNotNull);
-      expect(LearningMode.listenAndRepeat, isNotNull);
       expect(LearningMode.retell, isNotNull);
       expect(LearningMode.reviewDifficultPractice, isNotNull);
-      expect(LearningMode.values.length, 5);
+      expect(LearningMode.values.length, 4);
     });
   });
 
@@ -426,15 +392,10 @@ void main() {
       MediaEngine? mediaEngine,
       BookmarkDao? bookmarkDao,
       TestIntensiveListenPlayer? intensivePlayer,
-      TestListeningPractice? listeningPractice,
     }) {
       return ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          audioEngineProvider.overrideWith(() => TestAudioEngine()),
-          listeningPracticeProvider.overrideWith(
-            () => listeningPractice ?? TestListeningPractice(),
-          ),
           learningProgressProvider.overrideWith(() => progressNotifier),
           intensiveListenPlayerProvider.overrideWith(
             () => intensivePlayer ?? TestIntensiveListenPlayer(),
@@ -489,14 +450,12 @@ void main() {
       );
       final intensivePlayer = TestIntensiveListenPlayer();
       final mediaEngine = _SuccessfulMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(
           LearningProgressState(progressMap: {'audio-1': progress}),
         ),
         intensivePlayer: intensivePlayer,
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
 
@@ -512,22 +471,14 @@ void main() {
         intensivePlayer.playbackDriver,
         isA<MediaSentencePlaybackDriver>(),
       );
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       expect(mediaEngine.loadedItems.single.id, 'audio-1');
-      expect(practice.pauseCalls, 1);
-      expect(practice.listenersSuspended, isTrue);
     });
 
     test('音频加载失败时释放媒体链路且不进入学习模式', () async {
       final mediaEngine = _FailingMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
 
@@ -546,16 +497,13 @@ void main() {
       expect(entered, MediaLoadResult.failure);
       expect(mediaEngine.releaseCalls, 1);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
-      expect(practice.listenersSuspended, isFalse);
     });
 
-    test('退出音频精听媒体会话后恢复 Free Player 监听并同步收藏', () async {
+    test('退出音频精听后释放媒体会话', () async {
       final mediaEngine = _SuccessfulMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final session = container.read(learningSessionProvider.notifier);
@@ -569,8 +517,6 @@ void main() {
       );
       await session.exitLearningMode();
 
-      expect(practice.listenersSuspended, isFalse);
-      expect(practice.syncBookmarksCalls, 1);
       expect(mediaEngine.releaseCalls, 1);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
     });
@@ -590,7 +536,6 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(),
           ),
@@ -639,7 +584,6 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(),
           ),
@@ -689,11 +633,9 @@ void main() {
     test('音频盲听同样加载 MediaEngine 并注入媒体段落驱动器', () async {
       final player = TestBlindListenPlayer();
       final mediaEngine = _SuccessfulMediaEngine();
-      final practice = TestListeningPractice();
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          listeningPracticeProvider.overrideWith(() => practice),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(),
           ),
@@ -723,27 +665,18 @@ void main() {
       expect(mediaEngine.loadedItems.single.id, item.id);
       expect(mediaEngine.subtitleClearCalls, 1);
       expect(player.lastPlaybackDriver, isA<MediaParagraphPlaybackDriver>());
-      expect(practice.listenersSuspended, isTrue);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
 
       await container
           .read(learningSessionProvider.notifier)
           .cancelBlindListenEntry();
-      expect(practice.listenersSuspended, isFalse);
-      expect(practice.syncBookmarksCalls, 1);
       expect(mediaEngine.releaseCalls, 1);
     });
 
-    test('盲听媒体加载失败会释放会话并恢复 ListeningPractice 监听', () async {
+    test('盲听媒体加载失败会释放会话', () async {
       final mediaEngine = _FailingMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final result = await container
@@ -760,17 +693,14 @@ void main() {
 
       expect(result, MediaLoadResult.failure);
       expect(mediaEngine.releaseCalls, 1);
-      expect(practice.listenersSuspended, isFalse);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
     });
 
-    test('盲听加载失败且媒体释放报错时仍恢复 ListeningPractice 监听', () async {
+    test('盲听加载失败且媒体释放报错时仍返回失败', () async {
       final mediaEngine = _FailingMediaEngine()..failRelease = true;
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
 
@@ -788,17 +718,14 @@ void main() {
 
       expect(result, MediaLoadResult.failure);
       expect(mediaEngine.releaseCalls, 1);
-      expect(practice.listenersSuspended, isFalse);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
     });
 
-    test('退出盲听时媒体释放报错也恢复监听并清空学习状态', () async {
+    test('退出盲听时媒体释放报错也清空学习状态', () async {
       final mediaEngine = _SuccessfulMediaEngine()..failRelease = true;
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final session = container.read(learningSessionProvider.notifier);
@@ -813,22 +740,18 @@ void main() {
         paragraphs: [sentences],
       );
       expect(result, MediaLoadResult.ready);
-      expect(practice.listenersSuspended, isTrue);
 
       await session.cancelBlindListenEntry();
 
       expect(mediaEngine.releaseCalls, 1);
-      expect(practice.listenersSuspended, isFalse);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
     });
 
-    test('盲听加载取消后丢弃迟到结果并恢复 ListeningPractice 监听', () async {
+    test('盲听加载取消后丢弃迟到结果', () async {
       final mediaEngine = _BlockingMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final session = container.read(learningSessionProvider.notifier);
@@ -843,9 +766,7 @@ void main() {
       );
       await mediaEngine.loadStarted.future;
 
-      expect(practice.listenersSuspended, isTrue);
       await session.cancelBlindListenEntry();
-      expect(practice.listenersSuspended, isFalse);
       mediaEngine.loadResult.complete(const Duration(minutes: 1));
 
       expect(await entry, MediaLoadResult.cancelled);
@@ -855,11 +776,9 @@ void main() {
 
     test('精听加载中取消后迟到成功被丢弃并释放媒体链路', () async {
       final mediaEngine = _BlockingMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final session = container.read(learningSessionProvider.notifier);
@@ -881,7 +800,6 @@ void main() {
       expect(await entry, MediaLoadResult.cancelled);
       expect(mediaEngine.releaseCalls, 1);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
-      expect(practice.listenersSuspended, isFalse);
     });
 
     test('精听旧加载完成时不会释放后一次取得的媒体会话', () async {
@@ -1066,7 +984,6 @@ void main() {
       final c = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(),
           ),
@@ -1099,10 +1016,6 @@ void main() {
         paragraphs: const [],
       );
       expect(result, MediaLoadResult.ready);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
     });
   });
 
@@ -1137,18 +1050,10 @@ void main() {
     ProviderContainer createContainer(
       LearningProgressNotifier progressNotifier, {
       MediaEngine? mediaEngine,
-      TestListeningPractice? listeningPractice,
-      TestAudioEngine? audioEngine,
     }) {
       return ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          audioEngineProvider.overrideWith(
-            () => audioEngine ?? TestAudioEngine(),
-          ),
-          listeningPracticeProvider.overrideWith(
-            () => listeningPractice ?? TestListeningPractice(),
-          ),
           learningProgressProvider.overrideWith(() => progressNotifier),
           reviewDifficultPracticeProvider.overrideWith(
             () => TestReviewDifficultPractice(),
@@ -1205,10 +1110,6 @@ void main() {
       expect(playerState.currentSentenceIndex, 0);
       final player = container.read(reviewDifficultPracticeProvider.notifier);
       expect(player.sentences.map((sentence) => sentence.index), [1, 3]);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       expect(playerState.hasVideo, isFalse);
     });
 
@@ -1266,10 +1167,6 @@ void main() {
           );
 
       expect(result, MediaLoadResult.ready);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       final playerState = container.read(reviewDifficultPracticeProvider);
       expect(playerState.hasVideo, isTrue);
       expect(playerState.totalSentences, 2);
@@ -1349,15 +1246,11 @@ void main() {
         [sentences[2], sentences[3]],
       ];
       final mediaEngine = _SuccessfulMediaEngine();
-      final practice = TestListeningPractice();
-      final audioEngine = _RecordingAudioEngine();
       final container = createContainer(
         TestLearningProgressNotifier(
           LearningProgressState(progressMap: {'audio-1': progress}),
         ),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
-        audioEngine: audioEngine,
       );
       addTearDown(container.dispose);
 
@@ -1376,11 +1269,6 @@ void main() {
       expect(result, MediaLoadResult.ready);
       expect(mediaEngine.loadedItems.single.id, 'audio-1');
       expect(mediaEngine.publishedSystemMediaSessions, [false]);
-      expect(audioEngine.stopCalls, 1);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       final retellPlayer = container.read(retellPlayerProvider.notifier);
       if (retellPlayer case final TestRetellPlayer testPlayer) {
         expect(
@@ -1392,13 +1280,10 @@ void main() {
       }
       final playerState = container.read(retellPlayerProvider);
       expect(playerState.currentParagraphIndex, 0);
-      expect(practice.listenersSuspended, isTrue);
 
       await container.read(learningSessionProvider.notifier).exitLearningMode();
 
       expect(mediaEngine.releaseCalls, 1);
-      expect(practice.listenersSuspended, isFalse);
-      expect(practice.syncBookmarksCalls, 1);
     });
 
     test('复述自由练习恢复段首句断点', () async {
@@ -1438,10 +1323,6 @@ void main() {
 
       expect(result, MediaLoadResult.ready);
       expect(mediaEngine.loadedItems.single.id, 'audio-1');
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       final playerState = container.read(retellPlayerProvider);
       expect(playerState.currentParagraphIndex, 1);
     });
@@ -1460,8 +1341,6 @@ void main() {
       final container = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(_createTestDb()),
-          audioEngineProvider.overrideWith(() => TestAudioEngine()),
-          listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(
               LearningProgressState(progressMap: {'video-retell': progress}),
@@ -1496,10 +1375,6 @@ void main() {
 
       expect(result, MediaLoadResult.ready);
       expect(mediaEngine.publishedSystemMediaSessions, [true]);
-      expect(
-        container.read(learningSessionProvider).playbackChain,
-        LearningPlaybackChain.mediaEngine,
-      );
       expect(container.read(retellPlayerProvider).currentParagraphIndex, 1);
       expect(
         player.testParagraphs
@@ -1517,11 +1392,9 @@ void main() {
 
     test('复述媒体加载失败不进入会话，取消后迟到成功也被丢弃', () async {
       final failedEngine = _FailingMediaEngine();
-      final failedPractice = TestListeningPractice();
       final failedContainer = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: failedEngine,
-        listeningPractice: failedPractice,
       );
       addTearDown(failedContainer.dispose);
       final item = model.AudioItem(
@@ -1538,19 +1411,15 @@ void main() {
         MediaLoadResult.failure,
       );
       expect(failedEngine.releaseCalls, 1);
-      expect(failedPractice.listenersSuspended, isFalse);
-      expect(failedPractice.syncBookmarksCalls, 1);
       expect(
         failedContainer.read(learningSessionProvider).isInLearningMode,
         isFalse,
       );
 
       final blockingEngine = _BlockingMediaEngine();
-      final cancelledPractice = TestListeningPractice();
       final cancelledContainer = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: blockingEngine,
-        listeningPractice: cancelledPractice,
       );
       addTearDown(cancelledContainer.dispose);
       final session = cancelledContainer.read(learningSessionProvider.notifier);
@@ -1561,21 +1430,17 @@ void main() {
 
       expect(await entry, MediaLoadResult.cancelled);
       expect(blockingEngine.releaseCalls, 1);
-      expect(cancelledPractice.listenersSuspended, isFalse);
-      expect(cancelledPractice.syncBookmarksCalls, 1);
       expect(
         cancelledContainer.read(learningSessionProvider).isInLearningMode,
         isFalse,
       );
     });
 
-    test('新复述进入被取消时恢复被旧进入挂起的自由播放器监听', () async {
+    test('新复述进入被取消时，被取代的旧进入也返回取消', () async {
       final mediaEngine = _OverlappingMediaEngine();
-      final practice = TestListeningPractice();
       final container = createContainer(
         TestLearningProgressNotifier(),
         mediaEngine: mediaEngine,
-        listeningPractice: practice,
       );
       addTearDown(container.dispose);
       final session = container.read(learningSessionProvider.notifier);
@@ -1595,8 +1460,6 @@ void main() {
       expect(await firstEntry, MediaLoadResult.cancelled);
       expect(await supersededEntry, MediaLoadResult.cancelled);
       expect(mediaEngine.releaseCalls, 1);
-      expect(practice.listenersSuspended, isFalse);
-      expect(practice.syncBookmarksCalls, 1);
     });
 
     // TODO: 旧 ListenAndRepeatPlayer 已删除，需要基于新播放器重写

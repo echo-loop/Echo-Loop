@@ -2,7 +2,6 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
-  private var speechPracticeHandler: MacSpeechPracticeHandler?
   private var textEmbeddingHandler: MacTextEmbeddingHandler?
   private var audioDecodeHandler: MacAudioDecodeHandler?
   private var notificationPermissionHandler: NotificationPermissionHandler?
@@ -17,7 +16,6 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    speechPracticeHandler = MacSpeechPracticeHandler(binaryMessenger: flutterViewController.engine.binaryMessenger)
     textEmbeddingHandler = MacTextEmbeddingHandler(binaryMessenger: flutterViewController.engine.binaryMessenger)
     audioDecodeHandler = MacAudioDecodeHandler(binaryMessenger: flutterViewController.engine.binaryMessenger)
     notificationPermissionHandler = NotificationPermissionHandler(binaryMessenger: flutterViewController.engine.binaryMessenger)

@@ -1,8 +1,7 @@
 /// 学习会话层 Provider
 ///
-/// 管理学习模式状态（盲听等），进入盲听时暂停 ListeningPractice
-/// 的 stream 监听，通过 BlindListenPlayer 和 MediaEngine 播放媒体。
-/// 负责：进入/退出学习模式、保存/恢复用户播放设置、监听播放完成。
+/// 管理学习模式状态（盲听、精听、复述、难句补练），音视频统一由 MediaEngine 播放。
+/// 负责进入/退出学习模式，以及媒体会话的加载与释放。
 library;
 
 import 'dart:async';
@@ -20,7 +19,6 @@ import '../../models/intensive_listen_settings.dart';
 import '../../models/learning_progress.dart';
 import '../../models/audio_item.dart';
 import '../../models/media_load_result.dart';
-import '../../models/playback_settings.dart';
 import '../../models/retell_settings.dart';
 import '../../models/sentence.dart';
 import '../../database/providers.dart';
@@ -30,15 +28,12 @@ import '../learned_vocabulary_tracker_provider.dart';
 import '../study_stats_provider.dart';
 import '../study_duration_provider.dart';
 import '../../services/app_logger.dart';
-import '../audio_engine/audio_engine_provider.dart';
-import '../audio_engine/foreground_audio_engine_provider.dart';
 import '../learning_progress_provider.dart';
 import '../retell_prefs_provider.dart';
 import '../../models/stage_settings_overrides.dart';
 import '../../utils/playback_speed_default.dart';
 import '../speech/speech_recording_controller.dart';
 import '../retell_recording_controller_provider.dart';
-import '../listening_practice/listening_practice_provider.dart';
 import '../listening_practice/bookmark_manager.dart';
 import '../media_engine/media_engine_provider.dart';
 import '../media_engine/media_sense_group_range_playback.dart';
@@ -48,7 +43,6 @@ import 'intensive_listen_player_provider.dart';
 import 'intensive_listen_playback_driver.dart';
 import 'retell_player_provider.dart';
 import 'review_difficult_practice_provider.dart';
-import 'sentence_playback_engine.dart';
 import '../settings_provider.dart';
 import '../sentence_playback_ranges_resolver.dart';
 
@@ -62,18 +56,12 @@ enum LearningMode {
   /// 逐句精听
   intensiveListen,
 
-  /// 难句跟读
-  listenAndRepeat,
-
   /// 段落复述
   retell,
 
   /// 复习难句补练
   reviewDifficultPractice,
 }
-
-/// 当前学习会话使用的播放器引擎链路。
-enum LearningPlaybackChain { audioEngine, mediaEngine }
 
 /// 学习会话状态
 class LearningSessionState {
@@ -89,23 +77,11 @@ class LearningSessionState {
   /// 当前学习的音频 ID
   final String? audioItemId;
 
-  /// 进入学习模式前的用户播放设置（退出时恢复）
-  final PlaybackSettings? savedSettings;
-
   /// 是否为自由练习模式（已完成步骤的单独练习，不计入遍数、不弹完成对话框）
   final bool isFreePlay;
 
   /// 目标盲听遍数（暂时硬编码，后续由 AI 决定）
   final int targetBlindListenPasses;
-
-  /// 跟读难句列表（enterListenAndRepeatMode 准备，Screen 读取初始化 ListenAndRepeatController）
-  final List<Sentence>? shadowingSentences;
-
-  /// 跟读起始句子索引
-  final int shadowingStartIndex;
-
-  /// 跟读目标遍数
-  final int shadowingTargetPlayCount;
 
   /// 自由练习时用户点击的目标大阶段（用于"补做跳过的复述"语义）。
   ///
@@ -117,22 +93,16 @@ class LearningSessionState {
 
   /// 自由练习时用户点击的目标子步骤（与 [catchUpStage] 配套）。
   final SubStageType? catchUpSubStage;
-  final LearningPlaybackChain playbackChain;
 
   const LearningSessionState({
     this.learningMode,
     this.blindListenCompleted = false,
     this.blindListenPassCount = 0,
     this.audioItemId,
-    this.savedSettings,
     this.isFreePlay = false,
     this.targetBlindListenPasses = 1,
-    this.shadowingSentences,
-    this.shadowingStartIndex = 0,
-    this.shadowingTargetPlayCount = 3,
     this.catchUpStage,
     this.catchUpSubStage,
-    this.playbackChain = LearningPlaybackChain.audioEngine,
   });
 
   /// 是否处于学习模式中
@@ -149,19 +119,12 @@ class LearningSessionState {
     bool? blindListenCompleted,
     int? blindListenPassCount,
     String? audioItemId,
-    PlaybackSettings? savedSettings,
     bool? isFreePlay,
     int? targetBlindListenPasses,
-    List<Sentence>? shadowingSentences,
-    int? shadowingStartIndex,
-    int? shadowingTargetPlayCount,
     LearningStage? catchUpStage,
     SubStageType? catchUpSubStage,
-    LearningPlaybackChain? playbackChain,
     bool clearLearningMode = false,
-    bool clearSavedSettings = false,
     bool clearAudioItemId = false,
-    bool clearShadowingSentences = false,
     bool clearCatchUp = false,
   }) {
     return LearningSessionState(
@@ -171,32 +134,21 @@ class LearningSessionState {
       blindListenCompleted: blindListenCompleted ?? this.blindListenCompleted,
       blindListenPassCount: blindListenPassCount ?? this.blindListenPassCount,
       audioItemId: clearAudioItemId ? null : (audioItemId ?? this.audioItemId),
-      savedSettings: clearSavedSettings
-          ? null
-          : (savedSettings ?? this.savedSettings),
       isFreePlay: isFreePlay ?? this.isFreePlay,
       targetBlindListenPasses:
           targetBlindListenPasses ?? this.targetBlindListenPasses,
-      shadowingSentences: clearShadowingSentences
-          ? null
-          : (shadowingSentences ?? this.shadowingSentences),
-      shadowingStartIndex: shadowingStartIndex ?? this.shadowingStartIndex,
-      shadowingTargetPlayCount:
-          shadowingTargetPlayCount ?? this.shadowingTargetPlayCount,
       catchUpStage: clearCatchUp ? null : (catchUpStage ?? this.catchUpStage),
       catchUpSubStage: clearCatchUp
           ? null
           : (catchUpSubStage ?? this.catchUpSubStage),
-      playbackChain: playbackChain ?? this.playbackChain,
     );
   }
 }
 
 /// 学习会话 Provider
 ///
-/// 作为播放器之上的学习流程控制层。
-/// 进入盲听模式时暂停 LP 监听、初始化 BlindListenPlayer，
-/// 退出时停止盲听播放、恢复 LP 监听。
+/// 作为播放器之上的学习流程控制层：进入时加载媒体并初始化对应任务的播放器，
+/// 退出时释放播放器与媒体会话。
 @Riverpod(keepAlive: true)
 class LearningSession extends _$LearningSession {
   /// 盲听进入流程 generation；取消、重试或退出会使旧结果失效。
@@ -207,11 +159,9 @@ class LearningSession extends _$LearningSession {
 
   /// 复述媒体进入流程 generation；取消、重试或退出会使旧异步结果失效。
   int _retellEntryGeneration = 0;
-  int? _suspendedRetellEntryGeneration;
 
   /// 难句补练进入流程 generation；音视频共用同一媒体会话入口。
   int _reviewDifficultEntryGeneration = 0;
-  int? _suspendedReviewDifficultEntryGeneration;
 
   @override
   LearningSessionState build() {
@@ -288,7 +238,7 @@ class LearningSession extends _$LearningSession {
   /// 进入音频或视频盲听，共用 MediaEngine 媒体加载与段落播放链路。
   ///
   /// 页面通过 [MediaLearningStartup] 管理加载状态；此处负责媒体会话所有权、
-  /// 断点与收藏快照、ListeningPractice 监听移交，以及盲听播放器初始化。
+  /// 断点与收藏快照，以及盲听播放器初始化。
   Future<MediaLoadResult> enterBlindListenMode(
     AudioItem mediaItem, {
     required List<List<Sentence>> paragraphs,
@@ -298,7 +248,6 @@ class LearningSession extends _$LearningSession {
   }) async {
     final generation = ++_blindListenEntryGeneration;
     bool isCurrentGeneration() => generation == _blindListenEntryGeneration;
-    final practice = ref.read(listeningPracticeProvider.notifier);
     final mediaEngine = ref.read(mediaEngineProvider.notifier);
     final mediaType = mediaItem.isVideo ? 'video' : 'audio';
     AppLogger.log(
@@ -321,11 +270,6 @@ class LearningSession extends _$LearningSession {
       paragraphs,
       bookmarkedIndices,
     );
-
-    // 先暂停并移交 Free Player，避免旧音频在媒体加载期间继续播放或更新锁屏状态。
-    await practice.pause();
-    if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
-    practice.suspendListeners();
 
     // MediaEngine 是跨学习入口共享的。每次进入先取得独立会话所有权，旧请求
     // 迟到时只能释放仍归自己所有的链路，不能关闭后一次进入已加载的媒体。
@@ -439,8 +383,6 @@ class LearningSession extends _$LearningSession {
       blindListenPassCount: progress.blindListenPassCount + 1,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
-      clearSavedSettings: true,
     );
 
     try {
@@ -514,7 +456,7 @@ class LearningSession extends _$LearningSession {
     return MediaLoadResult.ready;
   }
 
-  /// 盲听准备失败时统一释放本次媒体会话，并在仍由本次流程负责时恢复 Free Player 监听。
+  /// 盲听准备失败时释放仍归本次流程所有的媒体会话。
   Future<void> _cleanupBlindListenEntry({
     required MediaEngine mediaEngine,
     required int generation,
@@ -522,21 +464,14 @@ class LearningSession extends _$LearningSession {
     required String stage,
     required bool releaseMediaSession,
   }) async {
-    try {
-      if (releaseMediaSession) {
-        await _releaseMediaSessionSafely(
-          mediaEngine,
-          scope: 'BlindListen',
-          reason: 'entry-failed-$stage',
-          itemId: itemId,
-          generation: generation,
-        );
-      }
-    } finally {
-      if (generation == _blindListenEntryGeneration) {
-        ref.read(listeningPracticeProvider.notifier).resumeListeners();
-      }
-    }
+    if (!releaseMediaSession) return;
+    await _releaseMediaSessionSafely(
+      mediaEngine,
+      scope: 'BlindListen',
+      reason: 'entry-failed-$stage',
+      itemId: itemId,
+      generation: generation,
+    );
   }
 
   /// 媒体释放失败时记录错误并继续执行所属学习会话的其他清理步骤。
@@ -561,11 +496,8 @@ class LearningSession extends _$LearningSession {
   /// 取消盲听媒体加载，或退出已建立的盲听媒体会话。
   Future<void> cancelBlindListenEntry() async {
     _blindListenEntryGeneration += 1;
-    if (state.learningMode == LearningMode.blindListen &&
-        state.playbackChain == LearningPlaybackChain.mediaEngine) {
+    if (state.learningMode == LearningMode.blindListen) {
       await exitLearningMode();
-    } else {
-      ref.read(listeningPracticeProvider.notifier).resumeListeners();
     }
   }
 
@@ -644,24 +576,6 @@ class LearningSession extends _$LearningSession {
           'bookmarkCount=${bookmarkedIndices.length}',
     );
 
-    // 先暂停并移交 Free Player，避免媒体加载期间旧音频继续播放或更新锁屏状态。
-    final freePlayer = ref.read(listeningPracticeProvider.notifier);
-    await freePlayer.pause();
-    if (!isCurrentGeneration()) {
-      AppLogger.log(
-        'IntensiveListen',
-        'event=entry-cancelled generation=$generation stage=pause-player '
-            'currentGeneration=$_intensiveListenEntryGeneration',
-      );
-      return MediaLoadResult.cancelled;
-    }
-    freePlayer.suspendListeners();
-    AppLogger.log(
-      'IntensiveListen',
-      'event=free-player-listeners-suspended generation=$generation '
-          'itemId=${mediaItem.id} listenersSuspended=true',
-    );
-
     final mediaEngine = ref.read(mediaEngineProvider.notifier);
     final mediaSessionId = mediaEngine.newSession();
     bool ownsMediaSession() => mediaEngine.isActiveSession(mediaSessionId);
@@ -697,7 +611,6 @@ class LearningSession extends _$LearningSession {
             '${mediaLoadTimer.elapsedMilliseconds} error=$error',
       );
       await mediaEngine.releaseFromScreen();
-      freePlayer.resumeListeners();
       return MediaLoadResult.failure;
     }
 
@@ -719,8 +632,6 @@ class LearningSession extends _$LearningSession {
       learningMode: LearningMode.intensiveListen,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
-      clearSavedSettings: true,
     );
 
     final playbackRanges = resolveSentencePlaybackRanges(
@@ -757,7 +668,6 @@ class LearningSession extends _$LearningSession {
       );
       if (ownsMediaSession() &&
           state.learningMode == LearningMode.intensiveListen &&
-          state.playbackChain == LearningPlaybackChain.mediaEngine &&
           state.audioItemId == mediaItem.id) {
         await exitLearningMode();
       }
@@ -791,91 +701,12 @@ class LearningSession extends _$LearningSession {
     AppLogger.log(
       'IntensiveListen',
       'event=cancel-request generation=$_intensiveListenEntryGeneration '
-          'mode=${state.learningMode} chain=${state.playbackChain} '
+          'mode=${state.learningMode} '
           'itemId=${state.audioItemId}',
     );
-    if (state.learningMode == LearningMode.intensiveListen &&
-        state.playbackChain == LearningPlaybackChain.mediaEngine) {
+    if (state.learningMode == LearningMode.intensiveListen) {
       await exitLearningMode();
-    } else {
-      ref.read(listeningPracticeProvider.notifier).resumeListeners();
     }
-  }
-
-  // TODO: 跟读页已迁移到 ListenAndRepeatController.initialize()，此方法不再被调用。
-  // 等所有 enterXxxMode 都迁移到各自 Controller 后，删除整个 LearningSessionProvider。
-  /// 进入难句跟读模式（已废弃，保留供参考）
-  ///
-  /// 1. 保存当前用户播放设置
-  /// 2. 暂停 LP 的 stream 监听
-  /// 3. 从 BookmarkDao 读取难句索引集 → 过滤句子
-  /// 4. 从 LearningProgress 读取断点 shadowingSentenceIndex
-  /// 5. 根据 difficulty 计算 targetPlayCount
-  /// 6. 初始化 ListenAndRepeatPlayer
-  Future<void> enterListenAndRepeatMode(
-    String audioItemId,
-    List<Sentence> allSentences, {
-    bool isFreePlay = false,
-    double playbackSpeed = 1.0,
-  }) async {
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    final currentSettings = ref.read(listeningPracticeProvider).settings;
-
-    // 从数据库读取难句索引
-    final bookmarkDao = ref.read(bookmarkDaoProvider);
-    final bookmarkedIndices = await bookmarkDao.getBookmarkedIndices(
-      audioItemId,
-    );
-
-    // 过滤出难句列表
-    final difficultSentences = allSentences
-        .where((s) => bookmarkedIndices.contains(s.index))
-        .toList();
-
-    // 跟读断点与难度都需要优先使用持久化的最新值，避免只吃到陈旧内存态。
-    final progress = await ref
-        .read(learningProgressProvider.notifier)
-        .getLatestOrEnsureProgress(audioItemId);
-    int startIndex = 0;
-    if (isFreePlay && _isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
-      startIndex = progress.freePlayShadowingSentenceIndex ?? 0;
-    } else if (!isFreePlay &&
-        _isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
-      startIndex = progress.shadowingSentenceIndex ?? 0;
-    }
-    final difficultyValue = progress.difficulty.value;
-    final targetPlayCount = targetPlayCountForDifficulty(difficultyValue);
-
-    state = state.copyWith(
-      learningMode: LearningMode.listenAndRepeat,
-      blindListenCompleted: false,
-      audioItemId: audioItemId,
-      savedSettings: currentSettings,
-      isFreePlay: isFreePlay,
-    );
-
-    // 暂停 LP 的 stream 监听
-    practice.suspendListeners();
-    // 跟读为录音类任务，用前台引擎（此 enter 方法已废弃，跟读改走
-    // ListenAndRepeatController.initialize；保留以对齐前台引擎语义）。
-    await _ensureForegroundAudioLoaded(audioItemId);
-
-    _logEnterMode(
-      'enterListenAndRepeatMode',
-      audioItemId,
-      sentenceCount: difficultSentences.length,
-      firstSentenceText: difficultSentences.isNotEmpty
-          ? difficultSentences.first.text
-          : null,
-    );
-
-    // 存储难句数据供 Screen 初始化 ListenAndRepeatController
-    state = state.copyWith(
-      shadowingSentences: difficultSentences,
-      shadowingStartIndex: startIndex,
-      shadowingTargetPlayCount: targetPlayCount,
-    );
-    _trackSessionStart();
   }
 
   /// 进入音频或视频段落复述，共用 MediaEngine 媒体会话与段落播放器。
@@ -890,12 +721,7 @@ class LearningSession extends _$LearningSession {
     SubStageType? catchUpSubStage,
   }) async {
     final generation = ++_retellEntryGeneration;
-    // 新入口接管尚未恢复的自由播放器监听；旧请求随后完成时不能抢先恢复它。
-    if (_suspendedRetellEntryGeneration != null) {
-      _suspendedRetellEntryGeneration = generation;
-    }
     bool isCurrentGeneration() => generation == _retellEntryGeneration;
-    final practice = ref.read(listeningPracticeProvider.notifier);
     final mediaEngine = ref.read(mediaEngineProvider.notifier);
     var mediaSessionId = 0;
     var hasMediaSession = false;
@@ -938,19 +764,6 @@ class LearningSession extends _$LearningSession {
       final effectiveStage = catchUpStage ?? progress.currentStage;
       final resolvedSettings = _resolveRetellSettings(progress, effectiveStage);
 
-      // 移交自由播放器会话，避免旧播放与媒体加载并行。
-      await practice.pause();
-      if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
-      practice.suspendListeners();
-      _suspendedRetellEntryGeneration = generation;
-
-      // 音频复述不注册系统媒体会话，因此需先停止默认 AudioService handler，
-      // 清掉自由播放器留下的 Now Playing 卡片。视频复述保留默认音频会话暂停态。
-      if (!mediaItem.isVideo) {
-        await ref.read(audioEngineProvider.notifier).stop();
-        if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
-      }
-
       mediaSessionId = mediaEngine.newSession();
       hasMediaSession = true;
       final duration = await mediaEngine.loadMedia(
@@ -971,7 +784,6 @@ class LearningSession extends _$LearningSession {
               'error=${mediaEngine.state.errorMessage ?? 'duration-unavailable'}',
         );
         await releaseOwnedMediaSession('entry-failed-media-load');
-        await _restoreRetellListeners(generation);
         return MediaLoadResult.failure;
       }
 
@@ -989,8 +801,6 @@ class LearningSession extends _$LearningSession {
         catchUpStage: catchUpStage,
         catchUpSubStage: catchUpSubStage,
         clearCatchUp: catchUpStage == null,
-        playbackChain: LearningPlaybackChain.mediaEngine,
-        clearSavedSettings: true,
       );
 
       final retellSentences = sessionParagraphs
@@ -1025,8 +835,7 @@ class LearningSession extends _$LearningSession {
       if (!isCurrentGeneration() || !ownsMediaSession()) {
         if (ownsMediaSession() &&
             state.learningMode == LearningMode.retell &&
-            state.audioItemId == mediaItem.id &&
-            state.playbackChain == LearningPlaybackChain.mediaEngine) {
+            state.audioItemId == mediaItem.id) {
           await exitLearningMode();
         } else {
           await releaseOwnedMediaSession('stale-entry-after-player-initialize');
@@ -1054,13 +863,11 @@ class LearningSession extends _$LearningSession {
       final ownsSession = ownsMediaSession();
       final isActiveRetellSession =
           state.learningMode == LearningMode.retell &&
-          state.audioItemId == mediaItem.id &&
-          state.playbackChain == LearningPlaybackChain.mediaEngine;
+          state.audioItemId == mediaItem.id;
       if (isCurrentGeneration() && ownsSession && isActiveRetellSession) {
         await exitLearningMode();
       } else {
         await releaseOwnedMediaSession('entry-failed');
-        await _restoreRetellListeners(generation);
       }
       return MediaLoadResult.failure;
     }
@@ -1068,46 +875,9 @@ class LearningSession extends _$LearningSession {
 
   /// 取消尚未完成的复述媒体加载，或退出已建立的复述会话。
   Future<void> cancelRetellEntry() async {
-    final suspendedGeneration = _suspendedRetellEntryGeneration;
     _retellEntryGeneration += 1;
-    if (state.learningMode == LearningMode.retell &&
-        state.playbackChain == LearningPlaybackChain.mediaEngine) {
+    if (state.learningMode == LearningMode.retell) {
       await exitLearningMode();
-    } else {
-      if (suspendedGeneration != null) {
-        await _restoreRetellListeners(suspendedGeneration);
-      }
-    }
-  }
-
-  Future<void> _restoreRetellListeners(
-    int generation, {
-    bool allowActiveRetell = false,
-  }) async {
-    if (_suspendedRetellEntryGeneration != generation) return;
-    if (state.learningMode != null &&
-        !(allowActiveRetell && state.learningMode == LearningMode.retell)) {
-      return;
-    }
-    _suspendedRetellEntryGeneration = null;
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    try {
-      practice.resumeListeners();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'Retell',
-        'event=free-player-listener-restore-failed generation=$generation '
-            'error=$error\n$stackTrace',
-      );
-    }
-    try {
-      await practice.syncBookmarks();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'Retell',
-        'event=free-player-bookmark-sync-failed generation=$generation '
-            'error=$error\n$stackTrace',
-      );
     }
   }
 
@@ -1154,16 +924,9 @@ class LearningSession extends _$LearningSession {
     final generation = ++_reviewDifficultEntryGeneration;
     bool isCurrentGeneration() => generation == _reviewDifficultEntryGeneration;
     final audioItemId = mediaItem.id;
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    final currentSettings = ref.read(listeningPracticeProvider).settings;
     MediaEngine? mediaEngine;
     var mediaLoadStarted = false;
     try {
-      await practice.pause();
-      if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
-      practice.suspendListeners();
-      _suspendedReviewDifficultEntryGeneration = generation;
-
       final bookmarkDao = ref.read(bookmarkDaoProvider);
       final bookmarkedIndices = await bookmarkDao.getBookmarkedIndices(
         audioItemId,
@@ -1187,9 +950,6 @@ class LearningSession extends _$LearningSession {
         startIndex = progress.difficultPracticeSentenceIndex ?? 0;
       }
 
-      // 清除旧自由播放器媒体卡片，再由 MediaEngine 接管当前材料。
-      await ref.read(audioEngineProvider.notifier).stop();
-      if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
       final activeMediaEngine = ref.read(mediaEngineProvider.notifier);
       mediaEngine = activeMediaEngine;
       mediaLoadStarted = true;
@@ -1219,7 +979,6 @@ class LearningSession extends _$LearningSession {
           itemId: audioItemId,
           generation: generation,
         );
-        await _restoreReviewDifficultListeners(generation);
         return MediaLoadResult.failure;
       }
 
@@ -1239,9 +998,7 @@ class LearningSession extends _$LearningSession {
         learningMode: LearningMode.reviewDifficultPractice,
         blindListenCompleted: false,
         audioItemId: audioItemId,
-        savedSettings: currentSettings,
         isFreePlay: isFreePlay,
-        playbackChain: LearningPlaybackChain.mediaEngine,
       );
       final playbackRanges = resolveSentencePlaybackRanges(
         settings: ref.read(appSettingsProvider),
@@ -1305,17 +1062,14 @@ class LearningSession extends _$LearningSession {
         if (state.learningMode == LearningMode.reviewDifficultPractice &&
             state.audioItemId == audioItemId) {
           await exitLearningMode();
-        } else {
-          if (mediaLoadStarted && mediaEngine != null) {
-            await _releaseMediaSessionSafely(
-              mediaEngine,
-              scope: 'Session',
-              reason: 'review-difficult-entry-error',
-              itemId: audioItemId,
-              generation: generation,
-            );
-          }
-          await _restoreReviewDifficultListeners(generation);
+        } else if (mediaLoadStarted && mediaEngine != null) {
+          await _releaseMediaSessionSafely(
+            mediaEngine,
+            scope: 'Session',
+            reason: 'review-difficult-entry-error',
+            itemId: audioItemId,
+            generation: generation,
+          );
         }
       }
       rethrow;
@@ -1324,46 +1078,19 @@ class LearningSession extends _$LearningSession {
 
   /// 取消难句补练进入；迟到的媒体结果由 generation guard 丢弃。
   Future<void> cancelReviewDifficultPracticeEntry() async {
-    final generation = _reviewDifficultEntryGeneration;
     _reviewDifficultEntryGeneration += 1;
     AppLogger.log('Session', 'event=review_difficult_startup_cancelled');
     if (state.learningMode == LearningMode.reviewDifficultPractice) {
       await exitLearningMode();
-      return;
-    }
-    await _restoreReviewDifficultListeners(generation);
-  }
-
-  /// 恢复进入补练前挂起的自由播放器监听，并同步书签。
-  Future<void> _restoreReviewDifficultListeners(int generation) async {
-    if (_suspendedReviewDifficultEntryGeneration != generation) return;
-    _suspendedReviewDifficultEntryGeneration = null;
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    try {
-      practice.resumeListeners();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'Session',
-        'review difficult listener restore failed generation=$generation '
-            'error=$error\n$stackTrace',
-      );
-    }
-    try {
-      await practice.syncBookmarks();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'Session',
-        'review difficult bookmark sync failed generation=$generation '
-            'error=$error\n$stackTrace',
-      );
     }
   }
 
   /// 退出学习模式
   ///
-  /// 根据当前学习模式分支处理：停止播放、释放资源、恢复 LP 监听。
+  /// 停止播放、释放任务播放器与媒体会话，并刷新学习统计。没有进行中的会话时不做处理。
   Future<void> exitLearningMode() async {
     final mode = state.learningMode;
+    if (mode == null) return;
     final itemId = state.audioItemId;
     final intensivePlayer = mode == LearningMode.intensiveListen
         ? ref.read(intensiveListenPlayerProvider.notifier)
@@ -1377,9 +1104,6 @@ class LearningSession extends _$LearningSession {
     final difficultPracticePlayer = mode == LearningMode.reviewDifficultPractice
         ? ref.read(reviewDifficultPracticeProvider.notifier)
         : null;
-    final suspendedRetellGeneration = mode == LearningMode.retell
-        ? _suspendedRetellEntryGeneration
-        : null;
     _trackSessionEnd(
       durationMs:
           intensivePlayer?.elapsed.inMilliseconds ??
@@ -1389,7 +1113,7 @@ class LearningSession extends _$LearningSession {
     );
     AppLogger.log(
       'Session',
-      'exitLearningMode: begin mode=$mode chain=${state.playbackChain} '
+      'exitLearningMode: begin mode=$mode '
           'itemId=${state.audioItemId}',
     );
     if (mode == LearningMode.intensiveListen) {
@@ -1397,17 +1121,14 @@ class LearningSession extends _$LearningSession {
         'IntensiveListen',
         'event=exit-start itemId=$itemId '
             'mediaType=${intensivePlayer?.state.hasVideo == true ? 'video' : 'audio'} '
-            'chain=${state.playbackChain} '
             'elapsedMs=${intensivePlayer?.elapsed.inMilliseconds ?? 0}',
       );
     }
 
-    final usesMediaEngine =
-        state.playbackChain == LearningPlaybackChain.mediaEngine;
-    if (mode == LearningMode.retell && usesMediaEngine) {
+    if (mode == LearningMode.retell) {
       _retellEntryGeneration += 1;
     }
-    if (mode == LearningMode.blindListen && usesMediaEngine) {
+    if (mode == LearningMode.blindListen) {
       _blindListenEntryGeneration += 1;
     }
     if (mode == LearningMode.reviewDifficultPractice) {
@@ -1418,8 +1139,6 @@ class LearningSession extends _$LearningSession {
     } else if (mode == LearningMode.intensiveListen) {
       // 释放精听播放器资源
       await intensivePlayer?.disposePlayer();
-    } else if (mode == LearningMode.listenAndRepeat) {
-      // 跟读资源由 ListenAndRepeatController 在 Screen 层释放
     } else if (mode == LearningMode.retell) {
       // 释放复述播放器资源
       await retellPlayer?.disposePlayer();
@@ -1436,139 +1155,56 @@ class LearningSession extends _$LearningSession {
       await ref.read(speechRecordingControllerProvider.notifier).fullReset();
     }
 
-    if (usesMediaEngine) {
-      AppLogger.log(
-        'Session',
-        'exitLearningMode: releasing media chain mode=$mode',
+    AppLogger.log(
+      'Session',
+      'exitLearningMode: releasing media chain mode=$mode',
+    );
+    try {
+      await _releaseMediaSessionSafely(
+        ref.read(mediaEngineProvider.notifier),
+        scope: 'Session',
+        reason: 'exit-$mode',
+        itemId: itemId ?? 'unknown',
+        generation: null,
       );
       try {
-        await _releaseMediaSessionSafely(
-          ref.read(mediaEngineProvider.notifier),
-          scope: 'Session',
-          reason: 'exit-$mode',
-          itemId: itemId ?? 'unknown',
-          generation: null,
-        );
-        if (mode == LearningMode.retell && suspendedRetellGeneration != null) {
-          await _restoreRetellListeners(
-            suspendedRetellGeneration,
-            allowActiveRetell: true,
-          );
-        } else if (mode == LearningMode.intensiveListen ||
-            mode == LearningMode.blindListen) {
-          final freePlayer = ref.read(listeningPracticeProvider.notifier);
-          try {
-            freePlayer.resumeListeners();
-          } catch (error, stackTrace) {
-            AppLogger.log(
-              'Session',
-              'event=free-player-listener-restore-failed mode=$mode '
-                  'itemId=${itemId ?? 'unknown'} error=$error\n$stackTrace',
-            );
-          }
-          try {
-            await freePlayer.syncBookmarks();
-          } catch (error, stackTrace) {
-            AppLogger.log(
-              'Session',
-              'event=free-player-bookmark-sync-failed mode=$mode '
-                  'itemId=${itemId ?? 'unknown'} error=$error\n$stackTrace',
-            );
-          }
-        } else if (mode == LearningMode.reviewDifficultPractice) {
-          final generation = _suspendedReviewDifficultEntryGeneration;
-          if (generation != null) {
-            await _restoreReviewDifficultListeners(generation);
-          }
-        }
-        try {
-          await _flushLearnedVocabulary();
-        } catch (error, stackTrace) {
-          AppLogger.log(
-            'Session',
-            'event=learned-vocabulary-flush-failed mode=$mode '
-                'itemId=${itemId ?? 'unknown'} error=$error\n$stackTrace',
-          );
-        }
-        ref.read(dailyStudyTimeProvider.notifier).refresh();
-        ref.invalidate(studyDurationRecordsProvider);
-        ref.read(studyStatsProvider.notifier).refresh();
-      } finally {
-        state = const LearningSessionState();
-      }
-      if (mode == LearningMode.intensiveListen) {
+        await _flushLearnedVocabulary();
+      } catch (error, stackTrace) {
         AppLogger.log(
-          'IntensiveListen',
-          'event=exit-complete itemId=${itemId ?? 'unknown'} '
-              'mediaChainReleased=true',
+          'Session',
+          'event=learned-vocabulary-flush-failed mode=$mode '
+              'itemId=${itemId ?? 'unknown'} error=$error\n$stackTrace',
         );
       }
+      ref.read(dailyStudyTimeProvider.notifier).refresh();
+      ref.invalidate(studyDurationRecordsProvider);
+      ref.read(studyStatsProvider.notifier).refresh();
+    } finally {
+      state = const LearningSessionState();
+    }
+    if (mode == LearningMode.intensiveListen) {
       AppLogger.log(
-        'Session',
-        'exitLearningMode: complete mode=$mode media chain',
+        'IntensiveListen',
+        'event=exit-complete itemId=${itemId ?? 'unknown'} '
+            'mediaChainReleased=true',
       );
-      return;
     }
-
-    // 通用：清除 clip 防止残留影响 LP 的 absolutePositionStream
-    final engine = ref.read(audioEngineProvider.notifier);
-    await engine.clearClip();
-    final savedSettings = state.savedSettings;
-    if (savedSettings != null) {
-      await engine.setSpeed(savedSettings.playbackSpeed);
-    }
-    // 按模式调用对应录音控制器的 fullReset
-    if (mode == LearningMode.listenAndRepeat) {
-      await ref.read(speechRecordingControllerProvider.notifier).fullReset();
-    }
-
-    // 恢复 LP 的 stream 监听
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    practice.resumeListeners();
-
-    // 同步精听期间新增的书签到 LP 内存状态
-    await practice.syncBookmarks();
-
-    // 停止引擎播放（确保干净退出）
-    await practice.stop();
-
-    await _flushLearnedVocabulary();
-
-    // 通知 UI 刷新今日学习时长
-    ref.read(dailyStudyTimeProvider.notifier).refresh();
-    ref.invalidate(studyDurationRecordsProvider);
-    ref.read(studyStatsProvider.notifier).refresh();
-
-    state = const LearningSessionState();
+    AppLogger.log('Session', 'exitLearningMode: complete mode=$mode');
   }
 
-  /// 记录进入学习模式时的音频/字幕诊断信息
+  /// 记录进入学习模式时的材料与字幕诊断信息。
   void _logEnterMode(
     String mode,
     String audioItemId, {
-    int? sentenceCount,
+    required int sentenceCount,
     String? firstSentenceText,
   }) {
-    final engineId = ref.read(audioEngineProvider).currentAudioId;
-    final lp = ref.read(listeningPracticeProvider);
-    final lpItem = lp.currentAudioItem;
-    final preview = firstSentenceText != null
-        ? firstSentenceText.substring(0, min(40, firstSentenceText.length))
-        : (lp.sentences.isNotEmpty
-              ? lp.sentences.first.text.substring(
-                  0,
-                  min(40, lp.sentences.first.text.length),
-                )
-              : 'empty');
+    final preview = firstSentenceText == null
+        ? 'empty'
+        : firstSentenceText.substring(0, min(40, firstSentenceText.length));
     AppLogger.log(
       'Session',
-      '🎬 $mode: '
-          'targetId=$audioItemId, '
-          'engineId=$engineId, '
-          'lpId=${lpItem?.id}, '
-          'lpName=${lpItem?.name}, '
-          'transcript=${lpItem?.transcriptPath}, '
-          'sentences=${sentenceCount ?? lp.sentences.length}, '
+      '🎬 $mode: targetId=$audioItemId, sentences=$sentenceCount, '
           'first="$preview"',
     );
   }
@@ -1577,21 +1213,5 @@ class LearningSession extends _$LearningSession {
   bool _isBreakpointValid(DateTime? savedAt) {
     if (savedAt == null) return false;
     return DateTime.now().difference(savedAt).inDays <= 3;
-  }
-
-  /// 确保前台音频引擎已加载目标材料。
-  ///
-  /// 收藏页、单词卡等页面可能切换全局引擎中的材料，因此进入复述或难句补练前
-  /// 需要确认前台引擎加载的是当前目标。盲听与精听由 MediaEngine 负责加载。
-  Future<void> _ensureForegroundAudioLoaded(String audioItemId) async {
-    final lp = ref.read(listeningPracticeProvider);
-    final audioItem = lp.currentAudioItem;
-    final engine = ref.read(foregroundAudioEngineProvider);
-    if (engine.currentAudioId == audioItemId && !engine.isLoading) return;
-    if (audioItem != null && audioItem.id == audioItemId) {
-      await ref
-          .read(foregroundAudioEngineProvider.notifier)
-          .loadAudio(audioItem, lp.settings.playbackSpeed);
-    }
   }
 }

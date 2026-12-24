@@ -8,12 +8,10 @@ import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/collection.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/blind_listen_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/tag_provider.dart';
 import 'package:echo_loop/features/audio_import/audio_import_models.dart';
@@ -1807,12 +1805,6 @@ void main() {
           ),
           collectionListProvider.overrideWith(() => TestCollectionList()),
           tagListProvider.overrideWith(() => TestTagList()),
-          listeningPracticeProvider.overrideWith(
-            () => TestListeningPractice(
-              ListeningPracticeState(currentAudioItem: baseItem),
-            ),
-          ),
-          audioEngineProvider.overrideWith(() => TestAudioEngine()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(),
           ),

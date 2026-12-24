@@ -13,7 +13,7 @@ import 'package:echo_loop/models/playback_settings.dart';
 import 'package:echo_loop/models/sentence_focus_reason.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
+import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/media_playback/media_playback_provider.dart';
 import 'package:echo_loop/providers/favorite_sentence_lifecycle_provider.dart';
@@ -145,12 +145,9 @@ void main() {
       mediaSplitOverride(mediaSplit),
       if (withTranscript) ...[
         audioItemDaoProvider.overrideWithValue(audioItemDao),
-        audioEngineProvider.overrideWith(
-          () => transcriptFuture == null
-              ? _TranscriptAudioEngine(
-                  transcriptOverride ?? transcriptSentences,
-                )
-              : _FutureTranscriptAudioEngine(transcriptFuture),
+        audioSentencesProvider.overrideWith(
+          (ref, audioItemId) =>
+              transcriptFuture ?? (transcriptOverride ?? transcriptSentences),
         ),
         ...learningSettingsOverrides(),
         sentenceAiNotifierProvider.overrideWithValue(
@@ -2764,16 +2761,6 @@ void main() {
   });
 }
 
-class _TranscriptAudioEngine extends TestAudioEngine {
-  _TranscriptAudioEngine(this.sentences);
-
-  final List<Sentence> sentences;
-
-  @override
-  Future<List<Sentence>> loadTranscript(AudioItem audioItem) async =>
-      List<Sentence>.of(sentences);
-}
-
 class _MockPlaybackStateDao extends Mock implements PlaybackStateDao {}
 
 class _FakePlaybackStatesCompanion extends Fake
@@ -2805,15 +2792,6 @@ class _TestFavoriteSentenceLifecycle extends Mock
     final located = await _bookmarkDao.getForSentence(audioItemId, sentence);
     await _bookmarkDao.softDeleteByIds(located.bookmarks.map((b) => b.id));
   }
-}
-
-class _FutureTranscriptAudioEngine extends TestAudioEngine {
-  _FutureTranscriptAudioEngine(this.sentencesFuture);
-
-  final Future<List<Sentence>> sentencesFuture;
-
-  @override
-  Future<List<Sentence>> loadTranscript(AudioItem audioItem) => sentencesFuture;
 }
 
 class _BlockingOpenMediaPlayerBackend extends FakeMediaPlayerBackend {

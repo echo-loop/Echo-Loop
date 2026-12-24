@@ -83,10 +83,13 @@ void main() {
 }
 
 /// 替代设备麦克风和文件写入，校验真实模型传到平台边界的范围。
-class _FixtureRecorder extends SpeechPracticePlatform {
+class _FixtureRecorder extends Fake implements SpeechPracticeBackend {
   _FixtureRecorder(this.path);
   final String path;
   SpeechTrimRange? range;
+
+  @override
+  bool get isSupported => true;
 
   @override
   Stream<SpeechPracticeEvent> get events => const Stream.empty();

@@ -14,7 +14,6 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/word_timestamp.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
-import '../../../providers/listening_practice/listening_practice_provider.dart';
 import '../../../providers/download_clock_provider.dart';
 import '../../../providers/download_provider.dart';
 import '../../../providers/transcript_change_sync_provider.dart';
@@ -212,7 +211,6 @@ class CommunityDownload extends _$CommunityDownload {
       'event=updated audioItemId=$audioItemId remoteFileId=$remoteId '
           'sentences=${newSentences.length}',
     );
-    await _reloadCurrentSessionIfNeeded(audioItemId);
     return SubtitleUpdateResult.updated;
   }
 
@@ -469,24 +467,6 @@ class CommunityDownload extends _$CommunityDownload {
         .toLowerCase();
     if (extension.isNotEmpty && extension.length <= 5) return extension;
     return type == CommunityMediaType.video ? 'mp4' : 'm4a';
-  }
-
-  Future<void> _reloadCurrentSessionIfNeeded(String audioItemId) async {
-    try {
-      if (!ref.exists(listeningPracticeProvider)) return;
-      final current = ref.read(listeningPracticeProvider).currentAudioItem;
-      if (current?.id != audioItemId) return;
-      final updated = ref
-          .read(audioLibraryProvider.notifier)
-          .getItemById(audioItemId);
-      if (updated != null) {
-        await ref
-            .read(listeningPracticeProvider.notifier)
-            .loadAudio(updated, forceTranscriptReload: true);
-      }
-    } catch (error) {
-      AppLogger.log('CommunitySubtitle', 'session reload failed: $error');
-    }
   }
 
   AppLocalizations? _pickL10n() {

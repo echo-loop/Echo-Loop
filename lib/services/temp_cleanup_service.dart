@@ -1,11 +1,10 @@
 /// 临时目录清理服务。
 ///
-/// 录音 .caf 文件、导出/导入临时目录等在 app 非正常退出时可能残留，
+/// 录音文件、导出/导入临时目录等在 app 非正常退出时可能残留，
 /// 提供统一的清理入口供启动时和手动清缓存时调用。
 ///
-/// iOS/macOS 原生录音用 `NSTemporaryDirectory()`（沙盒根/tmp/），
-/// 而 Flutter `getTemporaryDirectory()` 返回 `Library/Caches`（不同目录）。
-/// Android 不支持录音功能，无 .caf 文件，tmp/ 不存在时自动跳过。
+/// 录音写在 `getTemporaryDirectory()` 的专用子目录。iOS/macOS 旧版本写在
+/// `NSTemporaryDirectory()`（沙盒根/tmp/），两处都要清理。
 ///
 /// 注意：`Library/Caches` 是系统与各框架共享目录，其中含 `URLSession.shared`
 /// (NSURLCache) 正在打开的 SQLite 缓存库 `<bundleId>/Cache.db`。**禁止整目录删除**，
@@ -16,11 +15,13 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../utils/file_size.dart';
 import '../utils/app_data_dir.dart';
 import 'app_logger.dart';
+import 'record_speech_practice_backend.dart';
 
 /// 清理结果。
 class CleanupResult {
@@ -30,16 +31,18 @@ class CleanupResult {
   final int freedBytes;
 }
 
-/// 启动时清理：只清沙盒根/tmp/ 中超过 [minAge] 的文件。
+/// 启动时清理：删除录音目录和沙盒根/tmp/ 中超过 [minAge] 的文件。
 ///
-/// 不清 Library/Caches（避免误删其他插件缓存）。
 /// [minAge] 默认 60 秒，防止极端情况下删掉刚创建的录音文件。
 Future<CleanupResult> cleanupRecordingTempFiles({
   Duration minAge = const Duration(seconds: 60),
 }) async {
-  final nsTmpDir = await _getNsTmpDir();
-  if (nsTmpDir == null) return const CleanupResult(freedBytes: 0);
-  return _cleanupDirectory(nsTmpDir, minAge: minAge);
+  var totalBytes = 0;
+  for (final dir in [await _getRecordingDir(), await _getNsTmpDir()]) {
+    if (dir == null) continue;
+    totalBytes += (await _cleanupDirectory(dir, minAge: minAge)).freedBytes;
+  }
+  return CleanupResult(freedBytes: totalBytes);
 }
 
 /// 启动时清理：删除 `Library/Caches` 中超过 [minAge] 的分享导出临时目录。
@@ -86,8 +89,10 @@ Future<CleanupResult> cleanupStaleBaiduNetdiskTemp({
 /// 仅这些目录可在清缓存时删除，其余条目（系统 URLCache `Cache.db`、
 /// `app_network_images`、各框架缓存）一律跳过。
 /// 前缀来源：`audio_export_service.dart`、
-/// `study_pdf_export_service.dart`、`log_viewer_screen.dart` 的临时导出。
+/// `study_pdf_export_service.dart`、`log_viewer_screen.dart` 的临时导出，
+/// 以及 `record_speech_practice_backend.dart` 的录音目录。
 const _ownCacheTempPrefixes = <String>[
+  speechRecordingDirectoryName,
   'audio_export_',
   'pdf_export_',
   'log_export_',
@@ -164,11 +169,27 @@ bool _isShareExportTemp(String path) {
       _shareExportTempPrefixes.any(name.startsWith);
 }
 
-/// 获取沙盒根/tmp/ 目录（iOS/macOS），不存在时返回 null。
+/// 获取录音目录，不存在时返回 null。
+Future<Directory?> _getRecordingDir() async {
+  try {
+    final dir = await speechRecordingDirectory();
+    if (await dir.exists()) return dir;
+  } catch (e) {
+    AppLogger.log('TempCleanup', '获取录音目录失败: $e');
+  }
+  return null;
+}
+
+/// 获取沙盒根/tmp/ 目录（仅 iOS/macOS），不存在时返回 null。
 ///
 /// 此处保留 getApplicationDocumentsDirectory()：目的是导航沙盒目录结构
-/// 找到 tmp 目录，而非存储用户数据。
+/// 找到 tmp 目录，而非存储用户数据。其他平台的文档目录不在沙盒内，
+/// 同级 tmp 可能是用户自己的目录（如 Windows 的 `C:\Users\<用户>\tmp`），不能清理。
 Future<Directory?> _getNsTmpDir() async {
+  if (defaultTargetPlatform != TargetPlatform.iOS &&
+      defaultTargetPlatform != TargetPlatform.macOS) {
+    return null;
+  }
   try {
     final docsDir = await getApplicationDocumentsDirectory();
     final dir = Directory('${docsDir.parent.path}/tmp');

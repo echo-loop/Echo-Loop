@@ -9,7 +9,6 @@ import 'package:drift/native.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/database/app_database.dart';
-import 'package:echo_loop/models/audio_engine_state.dart';
 import 'package:echo_loop/models/audio_item.dart' as model;
 import 'package:echo_loop/models/media_engine_state.dart';
 import 'package:echo_loop/models/media_load_result.dart';
@@ -17,8 +16,6 @@ import 'package:echo_loop/models/intensive_listen_prefs.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/speech/speech_recording_controller.dart';
 import 'package:echo_loop/providers/listen_and_repeat/listen_and_repeat_controller.dart';
@@ -26,7 +23,6 @@ import 'package:echo_loop/providers/listen_and_repeat/listen_and_repeat_phase.da
 import 'package:echo_loop/providers/listen_and_repeat/listen_and_repeat_session_state.dart';
 import 'package:echo_loop/providers/repeat_flow/repeat_flow_engine.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/learned_vocabulary_tracker_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/study_stats_provider.dart';
@@ -171,6 +167,11 @@ class _ControlledMediaEngine extends MediaEngine {
   Future<void> cancelActiveRange({String reason = 'caller-cancel'}) async {
     pauseCalls += 1;
     _rangeCancelled = true;
+    completeRange();
+  }
+
+  /// 让正在进行的区间播放结束。
+  void completeRange() {
     if (rangePlayback?.isCompleted == false) rangePlayback?.complete();
   }
 
@@ -181,99 +182,52 @@ class _ControlledMediaEngine extends MediaEngine {
   }
 }
 
-/// 测试用 AudioEngine — playClipOnce 即时完成
-class _InstantAudioEngine extends TestForegroundAudioEngine {
-  int _sessionId = 0;
-
-  _InstantAudioEngine()
-    : super(initialState: const AudioEngineState(sessionId: 0));
-
+/// 区间播放即时完成的媒体引擎。
+class _InstantMediaEngine extends _ControlledMediaEngine {
   @override
-  int newSession() {
-    _sessionId += 1;
-    return _sessionId;
-  }
-
-  @override
-  bool isActiveSession(int id) => id == _sessionId;
-
-  @override
-  Future<void> playClipOnce(Sentence sentence, int sessionId) async {
-    if (!isActiveSession(sessionId)) return;
-    // 即时完成，不等待播放
+  Future<SentencePlaybackResult> playRange(
+    Duration start,
+    Duration end, {
+    required double speed,
+    void Function()? onRangeReady,
+    int? sessionId,
+  }) async {
+    onRangeReady?.call();
     await Future<void>.delayed(const Duration(milliseconds: 1));
+    return SentencePlaybackResult.completed;
   }
 }
 
-/// 测试用可控 AudioEngine
-class _ControlledAudioEngine extends TestForegroundAudioEngine {
-  int _sessionId = 0;
-  Completer<void>? playCompleter;
-
-  _ControlledAudioEngine()
-    : super(initialState: const AudioEngineState(sessionId: 0));
-
-  @override
-  int newSession() {
-    _sessionId += 1;
-    return _sessionId;
-  }
-
-  @override
-  bool isActiveSession(int id) => id == _sessionId;
-
-  @override
-  Future<void> playClipOnce(Sentence sentence, int sessionId) async {
-    if (!isActiveSession(sessionId)) return;
-    final completer = playCompleter ??= Completer<void>();
-    await completer.future;
-  }
-}
-
-class _PauseResumeAudioEngine extends TestForegroundAudioEngine {
-  _PauseResumeAudioEngine({bool holdNextPlayback = true})
+/// 记录每次区间播放的起点，可挂起第一次播放以便在中途暂停。
+class _PauseResumeMediaEngine extends _ControlledMediaEngine {
+  _PauseResumeMediaEngine({bool holdNextPlayback = true})
     : _holdNextPlayback = holdNextPlayback;
 
-  int _sessionId = 0;
-  Duration position = Duration.zero;
   bool _holdNextPlayback;
-  Completer<void>? activePlayback;
-  final sentenceStarts = <Duration>[];
-  final resumeStarts = <Duration>[];
+  Duration position = Duration.zero;
+  final playbackStarts = <Duration>[];
 
   @override
-  int newSession() => ++_sessionId;
+  Duration get currentPosition => position;
 
   @override
-  bool isActiveSession(int id) => id == _sessionId;
-
-  @override
-  Duration get absoluteCurrentPosition => position;
-
-  @override
-  Future<void> playClipOnce(Sentence sentence, int sessionId) async {
-    sentenceStarts.add(sentence.startTime);
-    if (!_holdNextPlayback) return;
+  Future<SentencePlaybackResult> playRange(
+    Duration start,
+    Duration end, {
+    required double speed,
+    void Function()? onRangeReady,
+    int? sessionId,
+  }) async {
+    playbackStarts.add(start);
+    if (!_holdNextPlayback) return SentencePlaybackResult.completed;
     _holdNextPlayback = false;
-    final playback = Completer<void>();
-    activePlayback = playback;
-    await playback.future;
-  }
-
-  @override
-  Future<void> playClipFromPosition(
-    Sentence sentence,
-    int sessionId,
-    Duration startAt,
-  ) async {
-    resumeStarts.add(startAt);
-  }
-
-  @override
-  Future<void> pause() async {
-    final playback = activePlayback;
-    activePlayback = null;
-    if (playback != null && !playback.isCompleted) playback.complete();
+    return super.playRange(
+      start,
+      end,
+      speed: speed,
+      onRangeReady: onRangeReady,
+      sessionId: sessionId,
+    );
   }
 }
 
@@ -326,9 +280,8 @@ void main() {
     studyTimeService = _RecordingStudyTimeService();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        mediaEngineProvider.overrideWith(_InstantMediaEngine.new),
         appDatabaseProvider.overrideWithValue(database),
-        foregroundAudioEngineProvider.overrideWith(() => _InstantAudioEngine()),
-        audioEngineProvider.overrideWith(TestAudioEngine.new),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
         speechRecordingControllerProvider.overrideWith(
           TestSpeechRecordingController.new,
@@ -365,16 +318,11 @@ void main() {
           .thenAnswer((_) async => {0});
       final container = ProviderContainer(
         overrides: dedupeOverrides([
-          foregroundAudioEngineProvider.overrideWith(
-            () => _InstantAudioEngine(),
-          ),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaEngineProvider.overrideWith(() => mediaEngine),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
           learningProgressProvider.overrideWith(
             TestLearningProgressNotifier.new,
           ),
-          listeningPracticeProvider.overrideWith(TestListeningPractice.new),
           studyTimeServiceProvider.overrideWithValue(FakeStudyTimeService()),
           learnedVocabularyTrackerProvider.overrideWithValue(
             LearnedVocabularyTracker(
@@ -537,14 +485,13 @@ void main() {
         stage: StudyStage.listenAndRepeat,
       ));
 
-      final controlledEngine = _ControlledAudioEngine();
+      final controlledEngine = _ControlledMediaEngine();
       container.dispose();
       studyTimeService = _RecordingStudyTimeService();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          mediaEngineProvider.overrideWith(() => controlledEngine),
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(() => controlledEngine),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           studyTimeServiceProvider.overrideWithValue(studyTimeService),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
@@ -561,7 +508,7 @@ void main() {
       final playing = controller.startPlaying();
       await Future<void>.delayed(Duration.zero);
       await controller.disposeSession();
-      controlledEngine.playCompleter?.complete();
+      controlledEngine.completeRange();
       await playing;
 
       expect(studyTimeService.sentencePlaybacks, isEmpty);
@@ -574,16 +521,11 @@ void main() {
       final statsContainer = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(
-            () => _InstantAudioEngine(),
-          ),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaEngineProvider.overrideWith(() => _ControlledMediaEngine()),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
           learningProgressProvider.overrideWith(
             TestLearningProgressNotifier.new,
           ),
-          listeningPracticeProvider.overrideWith(TestListeningPractice.new),
           studyTimeServiceProvider.overrideWithValue(studyTimeService),
           studyStatsProvider.overrideWith(_TestStudyStatsNotifier.new),
           speechRecordingControllerProvider.overrideWith(
@@ -723,13 +665,12 @@ void main() {
     });
 
     test('播放中 onUserInteraction 不打断当前句，播完后进入 WaitingForUser', () async {
-      final audioEngine = _ControlledAudioEngine();
+      final mediaEngine = _ControlledMediaEngine();
       container.dispose();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          mediaEngineProvider.overrideWith(() => mediaEngine),
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(() => audioEngine),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
           ),
@@ -752,21 +693,20 @@ void main() {
 
       expect(readState().phase, isA<PlayingPrompt>());
 
-      audioEngine.playCompleter?.complete();
+      mediaEngine.completeRange();
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
       expect(readState().phase, isA<WaitingForUser>());
     });
 
     test('播放中修改设置不打断也不重播，播完后进入 WaitingForUser', () async {
-      final audioEngine = _ControlledAudioEngine();
+      final mediaEngine = _ControlledMediaEngine();
       var repeatCount = 3;
       container.dispose();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          mediaEngineProvider.overrideWith(() => mediaEngine),
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(() => audioEngine),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
           ),
@@ -797,7 +737,7 @@ void main() {
       expect(readState().repeatIndex, 0);
       expect(readState().totalRepeats, 5);
 
-      audioEngine.playCompleter?.complete();
+      mediaEngine.completeRange();
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
       final state = readState();
@@ -870,16 +810,11 @@ void main() {
       final initializedContainer = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(
-            () => _InstantAudioEngine(),
-          ),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaEngineProvider.overrideWith(() => _ControlledMediaEngine()),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
           learningProgressProvider.overrideWith(
             TestLearningProgressNotifier.new,
           ),
-          listeningPracticeProvider.overrideWith(TestListeningPractice.new),
           studyTimeServiceProvider.overrideWithValue(FakeStudyTimeService()),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
@@ -927,16 +862,11 @@ void main() {
       final fullTextContainer = ProviderContainer(
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(
-            () => _InstantAudioEngine(),
-          ),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaEngineProvider.overrideWith(() => _ControlledMediaEngine()),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
           learningProgressProvider.overrideWith(
             TestLearningProgressNotifier.new,
           ),
-          listeningPracticeProvider.overrideWith(TestListeningPractice.new),
           studyTimeServiceProvider.overrideWithValue(FakeStudyTimeService()),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
@@ -986,14 +916,13 @@ void main() {
     });
 
     test('播放中切换书签不应使当前播放回调失效', () async {
-      final controlledEngine = _ControlledAudioEngine();
+      final controlledEngine = _ControlledMediaEngine();
       final bookmarkDao = _MockBookmarkDao();
       _stubBookmarkRemoval(bookmarkDao);
       final controlledContainer = ProviderContainer(
         overrides: dedupeOverrides([
+          mediaEngineProvider.overrideWith(() => controlledEngine),
           appDatabaseProvider.overrideWithValue(database),
-          foregroundAudioEngineProvider.overrideWith(() => controlledEngine),
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
           speechRecordingControllerProvider.overrideWith(
             TestSpeechRecordingController.new,
@@ -1041,7 +970,7 @@ void main() {
       verify(() => bookmarkDao.softDeleteByIds([1])).called(1);
       verifyNever(() => bookmarkDao.addBookmark(any()));
 
-      controlledEngine.playCompleter?.complete();
+      controlledEngine.completeRange();
       await startFuture;
 
       expect(
@@ -1122,13 +1051,12 @@ void main() {
   });
 
   test('暂停跟读句子后重新播放从暂停位置继续', () async {
-    final audioEngine = _PauseResumeAudioEngine();
+    final mediaEngine = _PauseResumeMediaEngine();
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
-        foregroundAudioEngineProvider.overrideWith(() => audioEngine),
-        audioEngineProvider.overrideWith(TestAudioEngine.new),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
         speechRecordingControllerProvider.overrideWith(
           TestSpeechRecordingController.new,
@@ -1144,26 +1072,27 @@ void main() {
 
     final playing = controller.startPlaying();
     await Future<void>.delayed(Duration.zero);
-    audioEngine.position = const Duration(seconds: 2);
+    mediaEngine.position = const Duration(seconds: 2);
     controller.pausePlayback();
     await playing;
 
     await controller.resumeOrReplayCurrentSentence();
 
-    expect(audioEngine.resumeStarts, [const Duration(seconds: 2)]);
-    expect(audioEngine.sentenceStarts, [Duration.zero]);
+    expect(mediaEngine.playbackStarts, [
+      Duration.zero,
+      const Duration(seconds: 2),
+    ]);
     expect(readState().repeatIndex, 0);
   });
 
   test('开启暂停后从句首继续时，跟读句子从当前句句首重新播放', () async {
-    final audioEngine = _PauseResumeAudioEngine();
+    final mediaEngine = _PauseResumeMediaEngine();
     final sentences = createTestSentences(count: 2);
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
-        foregroundAudioEngineProvider.overrideWith(() => audioEngine),
-        audioEngineProvider.overrideWith(TestAudioEngine.new),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
         speechRecordingControllerProvider.overrideWith(
           TestSpeechRecordingController.new,
@@ -1184,25 +1113,26 @@ void main() {
 
     final playing = controller.startPlaying();
     await Future<void>.delayed(Duration.zero);
-    audioEngine.position = const Duration(seconds: 2);
+    mediaEngine.position = const Duration(seconds: 2);
     controller.pausePlayback();
     await playing;
 
     await controller.resumeOrReplayCurrentSentence();
 
-    expect(audioEngine.resumeStarts, [sentences.first.startTime]);
-    expect(audioEngine.sentenceStarts, [Duration.zero]);
+    expect(mediaEngine.playbackStarts, [
+      Duration.zero,
+      sentences.first.startTime,
+    ]);
     expect(readState().repeatIndex, 0);
   });
 
   test('句子自然播放完后再次播放仍从句首开始', () async {
-    final audioEngine = _PauseResumeAudioEngine(holdNextPlayback: false);
+    final mediaEngine = _PauseResumeMediaEngine(holdNextPlayback: false);
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
-        foregroundAudioEngineProvider.overrideWith(() => audioEngine),
-        audioEngineProvider.overrideWith(TestAudioEngine.new),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
         speechRecordingControllerProvider.overrideWith(
           TestSpeechRecordingController.new,
@@ -1219,8 +1149,7 @@ void main() {
     await controller.startPlaying();
     await controller.resumeOrReplayCurrentSentence();
 
-    expect(audioEngine.sentenceStarts, [Duration.zero, Duration.zero]);
-    expect(audioEngine.resumeStarts, isEmpty);
+    expect(mediaEngine.playbackStarts, [Duration.zero, Duration.zero]);
   });
 
   group('便捷 getter', () {

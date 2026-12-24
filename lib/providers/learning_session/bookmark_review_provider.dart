@@ -34,8 +34,6 @@ import '../../models/favorite_review_settings.dart';
 import '../../models/study_stage.dart';
 import '../../services/app_logger.dart';
 import '../../services/study_session_timer.dart';
-import '../audio_engine/audio_engine_provider.dart';
-import '../audio_engine/foreground_audio_engine_provider.dart';
 import '../media_engine/media_engine_provider.dart';
 import '../../models/audio_item.dart';
 import '../../models/sentence_playback_result.dart';
@@ -236,8 +234,6 @@ class BookmarkReview extends _$BookmarkReview {
       );
       unawaited(_applyShowVideoChange());
     });
-    final audioEngine = ref.read(audioEngineProvider.notifier);
-    final foregroundEngine = ref.read(foregroundAudioEngineProvider.notifier);
     final shortAudioPlayer = ref.read(shortAudioPlayerProvider);
     _lifecycleListener = AppLifecycleListener(
       onStateChange: (value) {
@@ -258,10 +254,6 @@ class BookmarkReview extends _$BookmarkReview {
       _autoAdvance.dispose();
       _lifecycleListener.dispose();
       _controller?.dispose();
-      unawaited(audioEngine.stop());
-      if (foregroundEngine.isPlaying) {
-        unawaited(foregroundEngine.stop());
-      }
       unawaited(shortAudioPlayer.stop());
       unawaited(_studySessionTimer?.dispose());
       _videoGeneration++;
@@ -280,8 +272,6 @@ class BookmarkReview extends _$BookmarkReview {
     _summary = const ReviewSessionSummary();
     _generation++;
     _autoAdvance.reset();
-    unawaited(ref.read(audioEngineProvider.notifier).stop());
-    unawaited(_stopForegroundPlaybackIfActive());
     unawaited(ref.read(shortAudioPlayerProvider).stop());
 
     _controller?.dispose();
@@ -407,7 +397,6 @@ class BookmarkReview extends _$BookmarkReview {
     _autoAdvance.cancel('replay');
     final generation = ++_generation;
     final player = ref.read(shortAudioPlayerProvider);
-    await _stopForegroundPlaybackIfActive();
     await player.stop();
     if (!_isCurrent(generation, card)) return;
     markStudyActivity();
@@ -643,17 +632,8 @@ class BookmarkReview extends _$BookmarkReview {
     if (state.playbackState != BookmarkReviewPlaybackState.idle) {
       state = state.copyWith(playbackState: BookmarkReviewPlaybackState.idle);
     }
-    await _stopForegroundPlaybackIfActive();
     await ref.read(shortAudioPlayerProvider).stop();
     await _videoSession?.cancelPlayback();
-  }
-
-  /// 仅清理确实正在播放的旧 just_audio 会话，避免 media_kit 播放时产生误导日志。
-  Future<void> _stopForegroundPlaybackIfActive() async {
-    final engine = ref.read(foregroundAudioEngineProvider.notifier);
-    if (engine.isPlaying) {
-      await engine.stop();
-    }
   }
 
   /// 幂等结束复习会话，确保退出路由和页面回调不会重复清理资源或漏刷统计。
@@ -906,7 +886,6 @@ class BookmarkReview extends _$BookmarkReview {
     }
     final session = _videoSession ??= FavoriteSentenceVideoSession(
       engine: ref.read(mediaEngineProvider.notifier),
-      audioEngine: ref.read(audioEngineProvider.notifier),
       audioItemDao: ref.read(audioItemDaoProvider),
     );
     if (session.isLoaded(item.id)) {

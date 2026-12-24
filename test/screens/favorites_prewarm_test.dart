@@ -21,7 +21,6 @@ import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/short_audio_player_provider.dart';
 import 'package:echo_loop/providers/dictionary/visible_sources_provider.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
@@ -163,6 +162,12 @@ class _RecordingShortAudioPlayer extends LocalAudioClipPlayer {
 class _NoopShortAudioBackend implements AudioClipPlayerBackend {
   @override
   Future<void> setRate(double rate) async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
 
   @override
   Stream<void> get completed => const Stream<void>.empty();
@@ -354,7 +359,6 @@ void main() {
           _TestSavedSenseGroupDao(phraseC),
         ),
         audioItemDaoProvider.overrideWithValue(audioItemDao),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         shortAudioPlayerProvider.overrideWithValue(shortAudioPlayer),
         sentenceAiNotifierProvider.overrideWithValue(
           SentenceAiNotifier(

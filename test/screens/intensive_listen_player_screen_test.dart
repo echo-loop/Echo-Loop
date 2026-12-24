@@ -21,8 +21,6 @@ import 'package:echo_loop/models/media_load_result.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/screens/intensive_listen_player_screen.dart';
 import 'package:echo_loop/providers/practice_media_split_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
 import 'package:echo_loop/providers/learning_session/intensive_listen_player_provider.dart';
@@ -304,12 +302,6 @@ void main() {
           unclearAutoSaveReminderShown: unclearReminderShown,
           showPlaybackSpeedButton: showPlaybackSpeedButton,
         ),
-        listeningPracticeProvider.overrideWith(
-          () => TestListeningPractice(
-            ListeningPracticeState(sentences: sentences),
-          ),
-        ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         learningProgressProvider.overrideWith(
           () => TestLearningProgressNotifier(),
         ),

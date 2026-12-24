@@ -10,25 +10,22 @@ part of 'learning_session_provider.dart';
 // ignore_for_file: type=lint, type=warning
 /// 学习会话 Provider
 ///
-/// 作为播放器之上的学习流程控制层。
-/// 进入盲听模式时暂停 LP 监听、初始化 BlindListenPlayer，
-/// 退出时停止盲听播放、恢复 LP 监听。
+/// 作为播放器之上的学习流程控制层：进入时加载媒体并初始化对应任务的播放器，
+/// 退出时释放播放器与媒体会话。
 
 @ProviderFor(LearningSession)
 final learningSessionProvider = LearningSessionProvider._();
 
 /// 学习会话 Provider
 ///
-/// 作为播放器之上的学习流程控制层。
-/// 进入盲听模式时暂停 LP 监听、初始化 BlindListenPlayer，
-/// 退出时停止盲听播放、恢复 LP 监听。
+/// 作为播放器之上的学习流程控制层：进入时加载媒体并初始化对应任务的播放器，
+/// 退出时释放播放器与媒体会话。
 final class LearningSessionProvider
     extends $NotifierProvider<LearningSession, LearningSessionState> {
   /// 学习会话 Provider
   ///
-  /// 作为播放器之上的学习流程控制层。
-  /// 进入盲听模式时暂停 LP 监听、初始化 BlindListenPlayer，
-  /// 退出时停止盲听播放、恢复 LP 监听。
+  /// 作为播放器之上的学习流程控制层：进入时加载媒体并初始化对应任务的播放器，
+  /// 退出时释放播放器与媒体会话。
   LearningSessionProvider._()
     : super(
         from: null,
@@ -56,13 +53,12 @@ final class LearningSessionProvider
   }
 }
 
-String _$learningSessionHash() => r'afb7a5dff84b1615d06eb642cacbbe3ad632d27a';
+String _$learningSessionHash() => r'4ba5e0273a70522431239b13bc9b5952b7bc3029';
 
 /// 学习会话 Provider
 ///
-/// 作为播放器之上的学习流程控制层。
-/// 进入盲听模式时暂停 LP 监听、初始化 BlindListenPlayer，
-/// 退出时停止盲听播放、恢复 LP 监听。
+/// 作为播放器之上的学习流程控制层：进入时加载媒体并初始化对应任务的播放器，
+/// 退出时释放播放器与媒体会话。
 
 abstract class _$LearningSession extends $Notifier<LearningSessionState> {
   LearningSessionState build();

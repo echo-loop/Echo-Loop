@@ -18,8 +18,7 @@ import 'package:echo_loop/database/app_database.dart' hide AudioItem;
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/main.dart';
 import 'package:echo_loop/models/audio_item.dart';
-import 'package:echo_loop/models/sentence.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
+import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/practice_media_split_provider.dart';
 import 'package:echo_loop/router/app_router.dart';
@@ -57,19 +56,6 @@ class _MockPlaybackStateDao extends Mock implements PlaybackStateDao {}
 
 class _FakePlaybackStatesCompanion extends Fake
     implements PlaybackStatesCompanion {}
-
-/// 字幕读取可由 [gate] 挂起，用来让页面停在加载态。
-class _TranscriptAudioEngine extends TestAudioEngine {
-  _TranscriptAudioEngine(this.gate);
-
-  final Future<void>? gate;
-
-  @override
-  Future<List<Sentence>> loadTranscript(AudioItem audioItem) async {
-    await gate;
-    return createTestSentences(count: 12);
-  }
-}
 
 void main() {
   setupIntegrationTestBinding();
@@ -117,9 +103,11 @@ void main() {
             MediaSessionRouter(defaultHandler: BaseAudioHandler()),
           ),
           playbackStateDaoProvider.overrideWithValue(playbackStateDao),
-          audioEngineProvider.overrideWith(
-            () => _TranscriptAudioEngine(beforeReady),
-          ),
+          // 字幕读取可由 beforeReady 挂起，用来让页面停在加载态。
+          audioSentencesProvider.overrideWith((ref, audioItemId) async {
+            await beforeReady;
+            return createTestSentences(count: 12);
+          }),
         ],
       ),
     );

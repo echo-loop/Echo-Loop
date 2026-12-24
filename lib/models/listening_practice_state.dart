@@ -20,8 +20,8 @@ class ListeningPracticeState {
   /// 逻辑播放态：controller 当前是否处于「播放意图」。
   ///
   /// 这是播放/暂停按钮图标的唯一真相源，由 controller 在起播/暂停/停止/自然播完
-  /// 等明确入口显式维护，**不**读 just_audio 的 `AudioPlayer.playing`——后者在
-  /// 自然播完（completed）后仍为 true，会让图标误显「暂停」。
+  /// 等明确入口显式维护，**不**读播放器自身的播放标志——后者在
+  /// 自然播完、切句时的更新时机不受控制，会让图标误显。
   final bool isPlaying;
 
   /// 整篇循环已完成的遍数（controller 内部计数的只读镜像）。

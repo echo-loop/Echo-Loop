@@ -37,7 +37,6 @@ import '../providers/reminder_settings_provider.dart';
 import '../providers/review_reminder_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/startup_bootstrap_provider.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../providers/media_playback/media_playback_provider.dart';
 import '../providers/study_stats_provider.dart';
 import '../providers/study_duration_provider.dart';
@@ -174,30 +173,13 @@ class _MainShellState extends ConsumerState<MainShell>
   /// Navigator 判定为取消。页面销毁会启动同一幂等收尾，这里只负责在返回后
   /// 等待已有 Future，确保 Study 首次刷新不会读到旧统计。
   Future<void> _finishFreePlayerSessionsThenRefreshStudyData() async {
-    final finishers = <({String name, Future<void> Function() finish})>[
-      (
-        name: 'audio',
-        finish: () =>
-            ref.read(listeningPracticeProvider.notifier).finishStudyPage(),
-      ),
-      (
-        name: 'media',
-        finish: () =>
-            ref.read(mediaPlaybackProvider.notifier).finishStudyPage(),
-      ),
-    ];
-
-    for (final finisher in finishers) {
-      if (!mounted) return;
-      try {
-        await finisher.finish();
-      } catch (error, stackTrace) {
-        AppLogger.log(
-          'StudyExit',
-          '${finisher.name} finish before Study refresh failed: '
-              '$error\n$stackTrace',
-        );
-      }
+    try {
+      await ref.read(mediaPlaybackProvider.notifier).finishStudyPage();
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        'StudyExit',
+        'media finish before Study refresh failed: $error\n$stackTrace',
+      );
     }
 
     if (!mounted) return;

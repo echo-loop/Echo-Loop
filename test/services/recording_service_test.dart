@@ -35,9 +35,6 @@ class _Backend implements SpeechPracticeBackend {
       getPermissionStatus();
 
   @override
-  Future<int> getDeviceRamBytes() async => 0;
-
-  @override
   Future<void> warmup({String locale = 'en-US'}) async {
     await warmupGate?.future;
   }

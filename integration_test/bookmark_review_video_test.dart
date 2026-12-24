@@ -39,7 +39,6 @@ import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/models/dictionary/dictionary_lookup_result.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/dictionary/dictionary_registry.dart';
 import 'package:echo_loop/providers/dictionary/lookup_controller.dart';
 import 'package:echo_loop/providers/dictionary/visible_sources_provider.dart';
@@ -283,6 +282,14 @@ void main() {
       expect(finder, findsWidgets, reason: reason);
     }
 
+    /// 设置项较多，开关可能在可视区外，先滚动到可见再点。
+    Future<void> toggleShowVideo() async {
+      final toggle = find.byKey(const Key('bookmark-review-show-video'));
+      await tester.ensureVisible(toggle);
+      await settle();
+      await tester.tap(toggle);
+    }
+
     Future<void> capture(String name) async {
       await settle(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);
@@ -314,9 +321,6 @@ void main() {
         overrides: dedupeOverrides([
           appDatabaseProvider.overrideWithValue(database),
           sharedPreferencesProvider.overrideWithValue(prefs),
-          // 旧 just_audio 引擎与本功能无关；复习 provider 销毁时会调用其 stop，
-          // 真实实现会在销毁期间修改其它 provider 而触发 Riverpod 断言（既有问题）。
-          audioEngineProvider.overrideWith(TestAudioEngine.new),
           mediaSessionRouterProvider.overrideWithValue(
             MediaSessionRouter(defaultHandler: BaseAudioHandler()),
           ),
@@ -482,7 +486,10 @@ void main() {
     await waitFor(find.byKey(const Key('flashcard-rating-good')));
     await tester.tap(find.byKey(const Key('flashcard-rating-good')));
     await settle(const Duration(milliseconds: 800));
-    expect(state().currentCard?.sentence.index, 1);
+    expect(
+      state().currentCard?.sentence.text,
+      'The second video sentence.',
+    );
     expect(find.byKey(_collapsedKey), findsOneWidget, reason: '隐藏画面应跨卡片保留');
     expect(engine.currentPosition.inMilliseconds, closeTo(5000, 300));
     expect(logs().where((l) => l.contains('video.sync action=open')).length, 1);
@@ -495,7 +502,7 @@ void main() {
     // 设置关闭：立即回到纯音频单栏；再打开恢复画面。
     await tester.tap(find.byKey(const Key('bookmark-review-settings')));
     await settle(const Duration(milliseconds: 600));
-    await tester.tap(find.byKey(const Key('bookmark-review-show-video')));
+    await toggleShowVideo();
     await settle(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const Key('bookmark-review-settings-close')));
     await settle(const Duration(milliseconds: 600));
@@ -504,7 +511,7 @@ void main() {
     await capture('07-desktop-video-off');
     await tester.tap(find.byKey(const Key('bookmark-review-settings')));
     await settle(const Duration(milliseconds: 600));
-    await tester.tap(find.byKey(const Key('bookmark-review-show-video')));
+    await toggleShowVideo();
     await settle(const Duration(milliseconds: 600));
     await tester.tap(find.byKey(const Key('bookmark-review-settings-close')));
     await waitFor(find.byKey(_surfaceKey), reason: '设置重新开启后应恢复画面');

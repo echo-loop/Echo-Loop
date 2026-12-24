@@ -22,7 +22,6 @@ import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/models/media_learning_startup.dart';
 import 'package:echo_loop/models/media_load_result.dart';
 import 'package:echo_loop/models/media_engine_state.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
@@ -321,7 +320,6 @@ Widget _createTestWidget({
       speechPermissionServiceProvider.overrideWithValue(
         _FakeSpeechPermissionService(),
       ),
-      audioEngineProvider.overrideWith(() => TestAudioEngine()),
       mediaEngineProvider.overrideWith(_VideoViewMediaEngine.new),
       learningProgressProvider.overrideWith(
         () => TestLearningProgressNotifier(),
@@ -329,7 +327,6 @@ Widget _createTestWidget({
       learningSessionProvider.overrideWith(
         () => TestLearningSession(
           const LearningSessionState(
-            learningMode: LearningMode.listenAndRepeat,
             audioItemId: 'a1',
           ),
         ),

@@ -28,7 +28,6 @@ import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/models/audio_item.dart' as model;
 import 'package:echo_loop/models/dict_entry.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_session/bookmark_review_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/learning_session/favorite_review_due_count_provider.dart';
@@ -330,7 +329,6 @@ void main() {
             transcriptSrt: sourceTranscriptSrt,
           ),
         ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         if (mediaEngineOverride != null) mediaEngineOverride,
         if (bookmarkReview != null)
           bookmarkReviewProvider.overrideWith(() => bookmarkReview),

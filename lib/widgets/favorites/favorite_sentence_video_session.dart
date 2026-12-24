@@ -5,7 +5,6 @@ import '../../models/audio_item.dart';
 import '../../models/sense_group_range_playback.dart';
 import '../../models/sentence_playback_result.dart';
 import '../../models/word_highlight_binding.dart';
-import '../../providers/audio_engine/audio_engine_provider.dart';
 import '../../providers/media_engine/media_engine_provider.dart';
 import '../../providers/media_engine/media_sense_group_range_playback.dart';
 import '../../services/app_logger.dart';
@@ -35,14 +34,11 @@ enum FavoriteVideoOpenResult {
 class FavoriteSentenceVideoSession {
   FavoriteSentenceVideoSession({
     required MediaEngine engine,
-    required AudioEngine audioEngine,
     required AudioItemDao audioItemDao,
   }) : _engine = engine,
-       _audioEngine = audioEngine,
        _audioItemDao = audioItemDao;
 
   final MediaEngine _engine;
-  final AudioEngine _audioEngine;
   final AudioItemDao _audioItemDao;
   int? _mediaSessionId;
   MediaPresentationController? _presentation;
@@ -85,8 +81,6 @@ class FavoriteSentenceVideoSession {
     required AudioItem item,
     required Duration sentenceStart,
   }) async {
-    // 音频与视频共用系统媒体会话，进入视频讲解前先停掉音频。
-    if (_audioEngine.isPlaying) await _audioEngine.pause();
     final sessionId = _engine.newSession();
     _mediaSessionId = sessionId;
     _loadedAudioItemId = null;

@@ -12,8 +12,6 @@ import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/tag_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
@@ -140,8 +138,6 @@ void main() {
           ),
           collectionListProvider.overrideWith(() => TestCollectionList()),
           tagListProvider.overrideWith(() => TestTagList()),
-          listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-          audioEngineProvider.overrideWith(() => TestAudioEngine()),
           learningProgressProvider.overrideWith(
             () => TestLearningProgressNotifier(
               progressState ?? const LearningProgressState(),

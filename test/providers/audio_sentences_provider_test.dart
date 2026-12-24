@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/models/audio_item.dart' show TranscriptSource;
 import 'package:echo_loop/providers/audio_sentences_provider.dart';
+import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -82,5 +86,34 @@ void main() {
       audioSentencesProvider('missing').future,
     );
     expect(sentences, isEmpty);
+  });
+
+  test('字幕只存在旧版文件时读取文件并回填数据库', () async {
+    final appDir = await Directory.systemTemp.createTemp('legacy-transcript-');
+    appDataDirectoryOverride = appDir;
+    addTearDown(() async {
+      appDataDirectoryOverride = null;
+      await appDir.delete(recursive: true);
+    });
+    await File('${appDir.path}/legacy.srt').writeAsString(_srt);
+    final now = DateTime.now();
+    await db.audioItemDao.upsert(
+      AudioItemsCompanion(
+        id: const Value('legacy'),
+        name: const Value('Test'),
+        audioPath: const Value('t.mp3'),
+        transcriptPath: const Value('legacy.srt'),
+        transcriptSource: Value(TranscriptSource.local.index),
+        addedDate: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+
+    final sentences = await container.read(
+      audioSentencesProvider('legacy').future,
+    );
+
+    expect(sentences, hasLength(3));
+    expect(await db.audioItemDao.getTranscriptSrt('legacy'), _srt);
   });
 }

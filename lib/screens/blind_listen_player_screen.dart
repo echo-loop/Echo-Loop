@@ -30,11 +30,11 @@ import '../models/word_highlight_binding.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
 import '../providers/learning_settings_provider.dart';
+import '../providers/audio_library_provider.dart';
 import '../providers/learning_session/blind_listen_player_provider.dart';
 import '../providers/learning_session/learning_session_provider.dart';
 import '../providers/media_engine/media_engine_provider.dart';
 import '../providers/media_engine/media_sense_group_range_playback.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../providers/new_user_guide_provider.dart';
 import 'sentence_detail_screen.dart';
 import '../services/app_logger.dart';
@@ -222,8 +222,12 @@ class _BlindListenPlayerScreenState
       return;
     }
 
-    final lpState = ref.read(listeningPracticeProvider);
-    final audioName = lpState.currentAudioItem?.name ?? '';
+    final audioName =
+        ref
+            .read(audioLibraryProvider.notifier)
+            .getItemById(widget.audioItemId)
+            ?.name ??
+        '';
     final mediaReady = widget.mediaStartup != null && _mediaStartupReady;
     final usesVideo =
         widget.mediaStartup?.showVideoLoading == true && _mediaStartupReady;
@@ -571,9 +575,7 @@ class _BlindListenPlayerScreenState
         child: PracticeMediaPresentationHost(
           enabled:
               mediaReady &&
-              widget.mediaStartup?.showVideoLoading == true &&
-              ref.read(learningSessionProvider).playbackChain ==
-                  LearningPlaybackChain.mediaEngine,
+              widget.mediaStartup?.showVideoLoading == true,
           suppressVisualView: _isNavigatingToDetail,
           audioItemId: widget.audioItemId,
           isPlaying: playerState.isPlaying,

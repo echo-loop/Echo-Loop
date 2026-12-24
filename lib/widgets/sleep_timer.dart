@@ -1,4 +1,4 @@
-/// 自由播放器睡眠定时器（定时停止）UI。
+/// 随心听睡眠定时器（定时停止）UI。
 ///
 /// [SleepTimerButton] 放在 AppBar 右上角，点击在按钮**下方**弹出气泡浮层
 /// （[_SleepTimerPopup]）选择预设时长，到点自动暂停播放。复用「循环设置」浮层的
@@ -9,11 +9,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_localizations.dart';
-import '../providers/listening_practice/sleep_timer_provider.dart';
+import '../models/sleep_timer_state.dart';
 import '../providers/media_playback/media_sleep_timer_provider.dart';
 import '../theme/app_theme.dart';
 import 'common/anchored_bubble.dart';
-import 'package:flutter_riverpod/misc.dart';
 
 /// 剩余时长格式化为 `mm:ss`。
 String _formatRemaining(Duration d) {
@@ -27,12 +26,7 @@ String _formatRemaining(Duration d) {
 /// 未激活用弱化 [Icons.timer_outlined]；激活态改为轻量倒计时胶囊，直接在 AppBar
 /// 暴露剩余时间，同时仍保持低视觉权重。
 class SleepTimerButton extends ConsumerStatefulWidget {
-  const SleepTimerButton({super.key, this.forMediaPlayback = false});
-
-  /// 媒体随心听入口：复用同一套菜单与倒计时展示，到点暂停 media_kit 播放器。
-  const SleepTimerButton.mediaPlayback({super.key}) : forMediaPlayback = true;
-
-  final bool forMediaPlayback;
+  const SleepTimerButton({super.key});
 
   @override
   ConsumerState<SleepTimerButton> createState() => _SleepTimerButtonState();
@@ -40,27 +34,6 @@ class SleepTimerButton extends ConsumerStatefulWidget {
 
 class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
   final OverlayPortalController _portalController = OverlayPortalController();
-
-  /// 自由播放器睡眠定时器的保活链接（仅非媒体入口持有）。
-  ///
-  /// 宿主页被其他全屏页覆盖（如进入句子详情）时 Riverpod 3 会暂停监听，autoDispose
-  /// 的定时器会随之销毁、计时被取消。持有该链接后，覆盖期间定时器保持运行；本按钮
-  /// 卸载（离开页面）时释放，仍保持「离开页面即取消」语义。
-  KeepAliveLink? _timerKeepAlive;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!widget.forMediaPlayback) {
-      _timerKeepAlive = ref.read(sleepTimerProvider.notifier).holdKeepAlive();
-    }
-  }
-
-  @override
-  void dispose() {
-    _timerKeepAlive?.close();
-    super.dispose();
-  }
 
   /// 浮层宽度与锚点尺寸。
   static const double _popupWidth = 144;
@@ -70,9 +43,7 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final timerState = widget.forMediaPlayback
-        ? ref.watch(mediaSleepTimerProvider)
-        : ref.watch(sleepTimerProvider);
+    final timerState = ref.watch(mediaSleepTimerProvider);
     final isActive = timerState.isActive;
     final colorScheme = Theme.of(context).colorScheme;
     final remaining = timerState.remaining;
@@ -93,7 +64,6 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
       showCaret: false,
       contentBuilder: (_) => _SleepTimerPopup(
         onSelected: _portalController.hide,
-        forMediaPlayback: widget.forMediaPlayback,
       ),
       child: Semantics(
         button: true,
@@ -169,22 +139,16 @@ class _SleepTimerButtonState extends ConsumerState<SleepTimerButton> {
 /// 卡片内的预设列表。未激活：列出预设时长，点选即启动并关闭浮层。激活中：显示「关闭
 /// 定时」与预设列表，当前档位打勾，用户可直接切到其他时长完成重设。
 class _SleepTimerPopup extends ConsumerWidget {
-  const _SleepTimerPopup({
-    required this.onSelected,
-    required this.forMediaPlayback,
-  });
+  const _SleepTimerPopup({required this.onSelected});
 
   /// 选择预设/关闭后回调（用于收起浮层）。
   final VoidCallback onSelected;
-  final bool forMediaPlayback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final timerState = forMediaPlayback
-        ? ref.watch(mediaSleepTimerProvider)
-        : ref.watch(sleepTimerProvider);
+    final timerState = ref.watch(mediaSleepTimerProvider);
     final activeMinutes = timerState.presetMinutes;
 
     final children = <Widget>[];
@@ -214,11 +178,7 @@ class _SleepTimerPopup extends ConsumerWidget {
           label: l10n.sleepTimerOff,
           color: theme.colorScheme.error,
           onTap: () {
-            if (forMediaPlayback) {
-              ref.read(mediaSleepTimerProvider.notifier).cancel();
-            } else {
-              ref.read(sleepTimerProvider.notifier).cancel();
-            }
+            ref.read(mediaSleepTimerProvider.notifier).cancel();
             onSelected();
           },
         ),
@@ -240,15 +200,9 @@ class _SleepTimerPopup extends ConsumerWidget {
               : null,
           selected: selected,
           onTap: () {
-            if (forMediaPlayback) {
-              ref
-                  .read(mediaSleepTimerProvider.notifier)
-                  .start(Duration(minutes: minutes));
-            } else {
-              ref
-                  .read(sleepTimerProvider.notifier)
-                  .start(Duration(minutes: minutes));
-            }
+            ref
+                .read(mediaSleepTimerProvider.notifier)
+                .start(Duration(minutes: minutes));
             onSelected();
           },
         ),

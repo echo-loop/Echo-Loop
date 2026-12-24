@@ -25,11 +25,12 @@ import '../features/media_readiness/media_provisioner.dart';
 import '../features/media_readiness/media_readiness.dart';
 import '../features/media_readiness/media_readiness_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/short_audio_player_provider.dart';
+import '../services/playback_audio_session.dart';
+import '../services/pronunciation/local_audio_sense_group_range_playback.dart';
 import '../models/sense_group_range_playback.dart';
 import '../models/sentence.dart';
 import '../models/word_highlight_binding.dart';
-import '../providers/audio_engine/audio_engine_provider.dart';
-import '../providers/audio_engine/audio_engine_sense_group_range_playback.dart';
 import '../providers/audio_sentences_provider.dart';
 import '../providers/listening_practice/bookmark_manager.dart';
 import '../providers/favorite_sentence_lifecycle_provider.dart';
@@ -148,9 +149,6 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
   final PracticeSentencePagerController _sentencePager =
       PracticeSentencePagerController();
 
-  /// 缓存 engine 引用，dispose 时 ref 已不可用
-  late final AudioEngine _engine;
-
   /// 句子与意群共用的区间播放器，播放速度读取本页的 [_playbackSpeed]。
   late final SenseGroupRangePlayback _rangePlayback;
 
@@ -185,13 +183,14 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
           'range=${widget.args.startTimeMs}-${widget.args.endTimeMs}ms '
           'media=${widget.args.mediaSession != null}',
     );
-    _engine = ref.read(audioEngineProvider.notifier);
     final rangePlaybackBuilder = widget.args.rangePlaybackBuilder;
     _rangePlayback =
         rangePlaybackBuilder?.call(() => _playbackSpeed) ??
-        AudioEngineSenseGroupRangePlayback(
-          engine: _engine,
+        LocalAudioSenseGroupRangePlayback(
+          audioItemDao: ref.read(audioItemDaoProvider),
+          audioClipPlayer: ref.read(shortAudioPlayerProvider),
           playbackSpeed: () => _playbackSpeed,
+          audioSession: const PlaybackAudioSession(),
         );
     _loadBookmarkStatus();
     _previewCurrentSentenceFrame();
@@ -214,8 +213,8 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
       'sentence-detail dispose audio=${widget.args.audioItemId} '
           'range=${widget.args.startTimeMs}-${widget.args.endTimeMs}ms',
     );
-    // 延迟到帧结束后再暂停音频：返回上一页时，监听 audioEngineProvider 的
-    // 页面（如全能播放器的进度条）正在重建，若在 dispose 同步阶段改 provider
+    // 延迟到帧结束后再暂停播放：返回上一页时，监听播放引擎的页面（如随心听的
+    // 进度条）正在重建，若在 dispose 同步阶段改 provider
     // 会触发 "Tried to modify a provider while the widget tree was building"。
     // 这里只取消讲解页 session，不 stop；否则晚到的 stop 会在播放器返回后
     // 重置 clip/position，造成句首短暂漏播和按钮状态误判。

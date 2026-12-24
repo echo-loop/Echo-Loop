@@ -55,7 +55,7 @@ final class AudioImportServiceProvider
 }
 
 String _$audioImportServiceHash() =>
-    r'e2f957e79a4bc80d64725177faa6e97b20c6faec';
+    r'77378512f3c7162cc5056a035659fbe2d77ae9e8';
 
 @ProviderFor(AudioImportController)
 final audioImportControllerProvider = AudioImportControllerProvider._();
@@ -168,7 +168,7 @@ final class PodcastDownloadControllerProvider
 }
 
 String _$podcastDownloadControllerHash() =>
-    r'32451b8543a7704950ac212cbc272ca674803f84';
+    r'7d7cd16fd053febe3350b189939ede2ae4479cbf';
 
 /// Podcast 单集懒下载控制器。
 ///

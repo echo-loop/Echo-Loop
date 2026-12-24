@@ -362,11 +362,21 @@ void main() {
           child: _Probe(onResult: (r) => result = r),
         ),
       );
-      await tester.pumpAndSettle();
+      final toast = find.text(
+        'Recording is not supported on this platform',
+      );
+      for (var i = 0; i < 40 && toast.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       expect(result, isFalse);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(toast, findsOneWidget);
+
+      // 清理 toast 内部定时器。
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }

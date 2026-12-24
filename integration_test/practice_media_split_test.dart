@@ -60,7 +60,7 @@ class _PracticeTask {
     required this.name,
     required this.route,
     required this.screenType,
-    required this.learningMode,
+    this.learningMode,
     required this.prepare,
     this.overrides = const [],
   });
@@ -68,7 +68,8 @@ class _PracticeTask {
   final String name;
   final Type screenType;
   final String route;
-  final LearningMode learningMode;
+  /// 学习会话模式；跟读不经过学习会话，留空。
+  final LearningMode? learningMode;
 
   /// 在 load 中准备该任务的视频会话，对应真实入口里 controller 的初始化。
   final Future<void> Function(ProviderContainer container) prepare;
@@ -108,7 +109,6 @@ final _tasks = <_PracticeTask>[
     name: '难句跟读',
     route: '$_taskRoot/listen-and-repeat',
     screenType: ListenAndRepeatPlayerScreen,
-    learningMode: LearningMode.listenAndRepeat,
     prepare: (container) async {},
     overrides: [
       listenAndRepeatControllerProvider.overrideWith(
@@ -290,7 +290,6 @@ Future<ProviderContainer> _openTask(
         LearningSessionState(
           learningMode: task.learningMode,
           audioItemId: 'test-audio-1',
-          playbackChain: LearningPlaybackChain.mediaEngine,
         ),
       );
   final startup = MediaLearningStartup(

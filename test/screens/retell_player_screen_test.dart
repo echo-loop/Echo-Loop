@@ -27,9 +27,6 @@ import 'package:echo_loop/screens/retell_player_screen.dart';
 import 'package:echo_loop/screens/sentence_detail_screen.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/providers/new_user_guide_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_sense_group_range_playback.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
@@ -407,17 +404,6 @@ void main() {
         isAuthenticatedProvider.overrideWithValue(true),
         ...learningSettingsOverrides(),
         guideRegistryProvider.overrideWithValue(_SeenGuideRegistry()),
-        listeningPracticeProvider.overrideWith(
-          () => TestListeningPractice(
-            ListeningPracticeState(
-              sentences: testParagraphs.expand((p) => p).toList(),
-            ),
-          ),
-        ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
-        foregroundAudioEngineProvider.overrideWith(
-          () => TestForegroundAudioEngine(),
-        ),
         mediaEngineProvider.overrideWith(MediaEngine.new),
         learningProgressProvider.overrideWith(
           () => TestLearningProgressNotifier(),

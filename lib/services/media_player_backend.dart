@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 /// 媒体播放后端抽象。真实实现是 media_kit；测试注入 fake。
 ///
-/// 位置与时长均为绝对时间，media_kit 链路不使用 just_audio 的 clip 语义。
+/// 位置与时长均为媒体内的绝对时间。
 abstract class MediaPlayerBackend {
   Future<void> open(
     String filePath, {

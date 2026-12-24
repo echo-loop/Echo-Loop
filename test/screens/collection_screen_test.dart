@@ -11,8 +11,6 @@ import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/features/community_collections/providers/community_content_failure_provider.dart';
 import 'package:echo_loop/services/app_logger.dart';
@@ -126,10 +124,6 @@ void main() {
                   ),
                 ),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -201,10 +195,6 @@ void main() {
               appSettingsProvider.overrideWith(() => TestAppSettings()),
               audioLibraryProvider.overrideWith(() => audioLibrary),
               collectionListProvider.overrideWith(() => collectionList),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -455,10 +445,6 @@ void main() {
               collectionListProvider.overrideWith(
                 () => TestCollectionList(CollectionState(rawCollections: [c])),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -479,10 +465,6 @@ void main() {
                 () =>
                     TestCollectionList(const CollectionState(isLoading: true)),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -624,10 +606,6 @@ void main() {
               collectionListProvider.overrideWith(
                 () => TestCollectionList(CollectionState(rawCollections: [c])),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -673,10 +651,6 @@ void main() {
               appSettingsProvider.overrideWith(() => TestAppSettings()),
               audioLibraryProvider.overrideWith(() => audioLib),
               collectionListProvider.overrideWith(() => collectionList),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -793,10 +767,6 @@ void main() {
               collectionListProvider.overrideWith(
                 () => TestCollectionList(CollectionState(rawCollections: [c])),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -840,10 +810,6 @@ void main() {
               collectionListProvider.overrideWith(
                 () => TestCollectionList(CollectionState(rawCollections: [c])),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );
@@ -896,10 +862,6 @@ void main() {
               communityContentFailuresProvider.overrideWith(
                 () => _FixedCommunityContentFailures({'community-failed'}),
               ),
-              listeningPracticeProvider.overrideWith(
-                () => TestListeningPractice(),
-              ),
-              audioEngineProvider.overrideWith(() => TestAudioEngine()),
             ]),
           ),
         );

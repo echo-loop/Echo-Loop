@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:media_kit/media_kit.dart';
 
@@ -16,6 +17,8 @@ abstract interface class AudioClipPlayerBackend {
   Duration get position;
   Future<void> open(String filePath, {Duration start = Duration.zero});
   Future<void> setRate(double rate);
+  Future<void> pause();
+  Future<void> resume();
   Future<void> stop();
   Future<void> dispose();
 }
@@ -44,6 +47,12 @@ class UnavailableAudioClipPlayerBackend implements AudioClipPlayerBackend {
   Future<void> setRate(double rate) async {}
 
   @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
   Future<void> stop() async {}
 
   @override
@@ -55,7 +64,14 @@ class UnavailableAudioClipPlayerBackend implements AudioClipPlayerBackend {
 /// 未附加 [VideoController] 时，media_kit 原生播放器会禁用视频轨解码；
 /// 因此此后端可试听视频文件中的音轨，但不能用于需要画面的视频片段。
 class MediaKitAudioClipPlayerBackend implements AudioClipPlayerBackend {
-  MediaKitAudioClipPlayerBackend() : _player = _createPlayer();
+  MediaKitAudioClipPlayerBackend({this.keepsOutputOpen = false})
+    : _player = _createPlayer();
+
+  /// 停止时在 iOS 上只暂停，不释放音频输出。
+  ///
+  /// mpv 在 iOS 上释放输出时会异步停用全局音频会话，可能停掉紧接着启动的学习音频
+  /// 或录音。代价是被压低或暂停的其他应用不会随停止恢复。
+  final bool keepsOutputOpen;
   final Player _player;
 
   static Player _createPlayer() {
@@ -87,7 +103,14 @@ class MediaKitAudioClipPlayerBackend implements AudioClipPlayerBackend {
   Future<void> setRate(double rate) => _player.setRate(rate);
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> resume() => _player.play();
+
+  @override
+  Future<void> stop() =>
+      keepsOutputOpen && Platform.isIOS ? _player.pause() : _player.stop();
 
   @override
   Future<void> dispose() => _player.dispose();
@@ -118,16 +141,22 @@ class LocalAudioClipPlaybackState {
 /// 只播放其音轨，且可在后台继续播放；需要视频画面、全屏或字幕 UI 时，应使用
 /// 前台 [MediaKitPlayerBackend] 和媒体呈现宿主，而不是此服务。
 class LocalAudioClipPlayer {
-  LocalAudioClipPlayer({AudioClipPlayerBackend? backend}) : _backend = backend {
+  /// [keepsOutputOpen] 见 [MediaKitAudioClipPlayerBackend.keepsOutputOpen]。
+  LocalAudioClipPlayer({
+    this._backend,
+    this._keepsOutputOpen = false,
+  }) {
     _positions = StreamController<Duration>.broadcast(
       onListen: _attachPositionListener,
       onCancel: _detachPositionListener,
     );
   }
 
-  static AudioClipPlayerBackend _createDefaultBackend() {
+  final bool _keepsOutputOpen;
+
+  AudioClipPlayerBackend _createDefaultBackend() {
     // 初始化失败必须向调用方返回失败且不缓存 backend，下一次播放才能重试。
-    return MediaKitAudioClipPlayerBackend();
+    return MediaKitAudioClipPlayerBackend(keepsOutputOpen: _keepsOutputOpen);
   }
 
   AudioClipPlayerBackend? _backend;
@@ -367,6 +396,24 @@ class LocalAudioClipPlayer {
         await errorSub.cancel();
       }),
     );
+  }
+
+  /// 调整正在进行的播放的速度；未在播放时不处理，下一次播放会显式设置自己的速度。
+  Future<void> setSpeed(double speed) async {
+    if (_activePlayback == null) return;
+    await _backend?.setRate(speed);
+  }
+
+  /// 暂停正在进行的播放，播放请求保持未完成；未在播放时不处理。
+  Future<void> pause() async {
+    if (_activePlayback == null) return;
+    await _backend?.pause();
+  }
+
+  /// 继续被 [pause] 暂停的播放；播放已结束或停止时不处理。
+  Future<void> resume() async {
+    if (_activePlayback == null) return;
+    await _backend?.resume();
   }
 
   Future<void> stop() async {

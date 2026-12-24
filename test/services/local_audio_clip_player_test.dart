@@ -5,54 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
 
-class _FakeBackend implements AudioClipPlayerBackend {
-  final rates = <double>[];
-
-  @override
-  Future<void> setRate(double rate) async => rates.add(rate);
-
-  bool completeOnOpen = false;
-  String? errorOnOpen;
-  final completedController = StreamController<void>.broadcast();
-  final errorController = StreamController<String>.broadcast();
-  final positionController = StreamController<Duration>.broadcast();
-  final firstOpen = Completer<void>();
-  final opened = <String>[];
-  final openedStarts = <Duration>[];
-  Duration currentPosition = Duration.zero;
-  int stops = 0;
-
-  @override
-  Stream<void> get completed => completedController.stream;
-  @override
-  Stream<String> get errors => errorController.stream;
-  @override
-  Stream<Duration> get positions => positionController.stream;
-  @override
-  Duration get position => currentPosition;
-  @override
-  Future<void> open(String filePath, {Duration start = Duration.zero}) async {
-    opened.add(filePath);
-    if (!firstOpen.isCompleted) firstOpen.complete();
-    openedStarts.add(start);
-    currentPosition = start;
-    if (completeOnOpen) completedController.add(null);
-    if (errorOnOpen case final message?) errorController.add(message);
-  }
-
-  @override
-  Future<void> stop() async => stops++;
-  @override
-  Future<void> dispose() async {
-    await completedController.close();
-    await errorController.close();
-    await positionController.close();
-  }
-}
+import '../helpers/shared/fake_audio_clip_player_backend.dart';
 
 void main() {
   test('playFile waits for completion and reuses one backend', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final result = player.playFile('/audio/read.opus');
     expect(
@@ -72,7 +29,7 @@ void main() {
   });
 
   test('backend error returns failed for TTS fallback', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final result = player.playFile('/audio/broken.opus');
     await Future<void>.delayed(Duration.zero);
@@ -82,7 +39,7 @@ void main() {
   });
 
   test('captures completion emitted immediately by open', () async {
-    final backend = _FakeBackend()..completeOnOpen = true;
+    final backend = FakeAudioClipPlayerBackend()..completeOnOpen = true;
     final player = LocalAudioClipPlayer(backend: backend);
 
     expect(
@@ -93,7 +50,7 @@ void main() {
   });
 
   test('captures error emitted immediately by open', () async {
-    final backend = _FakeBackend()..errorOnOpen = 'decode failed';
+    final backend = FakeAudioClipPlayerBackend()..errorOnOpen = 'decode failed';
     final player = LocalAudioClipPlayer(backend: backend);
 
     expect(
@@ -104,7 +61,7 @@ void main() {
   });
 
   test('无位置流订阅者时不监听后端位置事件', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final playback = player.playFile('/audio/read.opus');
     await backend.firstOpen.future;
@@ -117,7 +74,7 @@ void main() {
   });
 
   test('playRangeFile starts at range start and stops at range end', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final result = player.playRangeFile(
       '/audio/source.m4a',
@@ -134,7 +91,7 @@ void main() {
   });
 
   test('区间速度只作用于本次播放，后续播放恢复原速', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final slow = player.playRangeFile(
       '/audio/source.m4a',
@@ -154,7 +111,7 @@ void main() {
   });
 
   test('位置流在后端首次创建前订阅也能收到播放位置', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final positions = <Duration>[];
     final subscription = player.positionStream.listen(positions.add);
@@ -179,7 +136,7 @@ void main() {
   });
 
   test('new playback immediately cancels an active range', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final range = player.playRangeFile(
       '/audio/source.m4a',
@@ -198,7 +155,7 @@ void main() {
   test(
     'publishes caller key while active and clears it when stopped',
     () async {
-      final backend = _FakeBackend();
+      final backend = FakeAudioClipPlayerBackend();
       final player = LocalAudioClipPlayer(backend: backend);
       final states = <LocalAudioClipPlaybackState>[];
       final subscription = player.states.listen(states.add);
@@ -227,7 +184,7 @@ void main() {
   test(
     'range captures immediate completion and rejects invalid bounds',
     () async {
-      final backend = _FakeBackend()..completeOnOpen = true;
+      final backend = FakeAudioClipPlayerBackend()..completeOnOpen = true;
       final player = LocalAudioClipPlayer(backend: backend);
 
       expect(
@@ -260,7 +217,7 @@ void main() {
   );
 
   test('stop immediately cancels an active playback', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final playback = player.playFile('/audio/read.opus');
     await Future<void>.delayed(Duration.zero);
@@ -272,7 +229,7 @@ void main() {
   });
 
   test('dispose immediately cancels an active playback', () async {
-    final backend = _FakeBackend();
+    final backend = FakeAudioClipPlayerBackend();
     final player = LocalAudioClipPlayer(backend: backend);
     final playback = player.playFile('/audio/read.opus');
     await Future<void>.delayed(Duration.zero);
@@ -280,5 +237,22 @@ void main() {
     await player.dispose();
 
     expect(await playback, AudioPlaybackResult.cancelled);
+  });
+
+  test('setSpeed 只作用于正在进行的播放', () async {
+    final backend = FakeAudioClipPlayerBackend();
+    final player = LocalAudioClipPlayer(backend: backend);
+
+    await player.setSpeed(1.5);
+    expect(backend.rates, isEmpty);
+
+    final playback = player.playFile('/audio/read.opus');
+    await backend.firstOpen.future;
+    await player.setSpeed(1.5);
+    expect(backend.rates, [1.0, 1.5]);
+
+    backend.completedController.add(null);
+    expect(await playback, AudioPlaybackResult.completed);
+    await player.dispose();
   });
 }

@@ -13,6 +13,7 @@ import '../l10n/app_localizations.dart';
 import '../models/speech_practice_models.dart';
 import '../services/app_logger.dart';
 import '../services/speech_permission_service.dart';
+import 'app_toast.dart';
 
 /// 判断学习子阶段是否会开始录音。
 bool requiresMicForSubStage(SubStageType subStage) => switch (subStage) {
@@ -53,11 +54,12 @@ Future<bool> _ensureSpeechReady(BuildContext context, WidgetRef ref) async {
   final service = ref.read(speechPermissionServiceProvider);
   if (!service.isSupported) {
     AppLogger.log('SpeechPermGate', '└ unsupported platform → false');
-    final messenger = ScaffoldMessenger.maybeOf(context);
+    final overlay = Overlay.maybeOf(context);
     final l10n = AppLocalizations.of(context);
-    if (messenger != null && l10n != null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.speechPermUnsupportedToast)),
+    if (overlay != null && l10n != null) {
+      showAppToast(
+        overlayState: overlay,
+        message: l10n.speechPermUnsupportedToast,
       );
     }
     return false;

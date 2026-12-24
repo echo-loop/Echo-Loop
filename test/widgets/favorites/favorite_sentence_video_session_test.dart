@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:echo_loop/models/audio_item.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/widgets/favorites/favorite_sentence_video_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,7 +42,6 @@ class _ControlledMediaEngine extends MediaEngine {
 void main() {
   late ProviderContainer container;
   late _ControlledMediaEngine engine;
-  late FakeAudioEngine audioEngine;
   late FakeAudioItemDao audioItemDao;
   late AudioItem videoItem;
   final sessions = <FavoriteSentenceVideoSession>[];
@@ -52,13 +50,10 @@ void main() {
     container = ProviderContainer(
       overrides: [
         mediaEngineProvider.overrideWith(_ControlledMediaEngine.new),
-        audioEngineProvider.overrideWith(() => FakeAudioEngine()),
       ],
     );
     engine =
         container.read(mediaEngineProvider.notifier) as _ControlledMediaEngine;
-    audioEngine =
-        container.read(audioEngineProvider.notifier) as FakeAudioEngine;
     audioItemDao = FakeAudioItemDao();
     videoItem = AudioItem(
       id: 'video-1',
@@ -79,18 +74,16 @@ void main() {
   FavoriteSentenceVideoSession createSession() {
     final session = FavoriteSentenceVideoSession(
       engine: engine,
-      audioEngine: audioEngine,
       audioItemDao: audioItemDao,
     );
     sessions.add(session);
     return session;
   }
 
-  /// 等待 open 内部在暂停音频后发起的加载请求。
+  /// 等待 open 内部异步发起的加载请求。
   Future<void> flushMicrotasks() => Future<void>.delayed(Duration.zero);
 
-  test('打开视频时加载材料并定位到句首，同时停止正在播放的音频', () async {
-    audioEngine.isPlaying = true;
+  test('打开视频时加载材料并定位到句首', () async {
     final session = createSession();
 
     final opening = session.open(
@@ -106,7 +99,6 @@ void main() {
       engine.loadRequests.single.initialPosition,
       const Duration(seconds: 51),
     );
-    expect(audioEngine.isPlaying, isFalse);
     expect(session.mediaSession, isNotNull);
   });
 

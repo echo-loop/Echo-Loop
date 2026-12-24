@@ -13,7 +13,6 @@ class MainActivity : AudioServiceActivity() {
     private var googleServicesChannel: MethodChannel? = null
     private var appUpdateChannel: MethodChannel? = null
     private var deviceInfoChannel: MethodChannel? = null
-    private var speechPracticeHandler: AndroidSpeechPracticeHandler? = null
     private var audioDecodeHandler: AndroidAudioDecodeHandler? = null
     private var localAudioPicker: AndroidLocalAudioPicker? = null
 
@@ -58,9 +57,6 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
-        speechPracticeHandler = AndroidSpeechPracticeHandler(
-            this, flutterEngine.dartExecutor.binaryMessenger,
-        )
         audioDecodeHandler = AndroidAudioDecodeHandler(
             flutterEngine.dartExecutor.binaryMessenger,
         )
@@ -77,8 +73,6 @@ class MainActivity : AudioServiceActivity() {
         appUpdateChannel = null
         deviceInfoChannel?.setMethodCallHandler(null)
         deviceInfoChannel = null
-        speechPracticeHandler?.dispose()
-        speechPracticeHandler = null
         audioDecodeHandler?.dispose()
         audioDecodeHandler = null
         localAudioPicker?.dispose()
@@ -90,13 +84,6 @@ class MainActivity : AudioServiceActivity() {
         // 本地音频选择器消费掉自己的请求码，其余一律继续交给插件体系分发。
         if (localAudioPicker?.onActivityResult(requestCode, resultCode, data) == true) return
         super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        speechPracticeHandler?.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     /**

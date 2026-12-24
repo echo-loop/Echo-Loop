@@ -10,43 +10,15 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_localizations.dart';
 import '../models/playback_settings.dart';
 import '../models/repeat_count_options.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../theme/app_theme.dart';
 
 /// 循环设置浮层内容（气泡卡片内部内容）。
 ///
-/// 由调用方用 [AnchoredBubble] 锚定到循环按钮上方并套上气泡卡片外壳，本组件只负责
-/// 卡片内的两组循环设置（整篇 / 单句）。
-class LoopSettingsPopup extends ConsumerWidget {
-  const LoopSettingsPopup({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(
-      listeningPracticeProvider.select((s) => s.settings),
-    );
-    // 单句循环依赖字幕分句，无字幕时只保留整篇循环。
-    final hasSentences = ref.watch(
-      listeningPracticeProvider.select((s) => s.hasSentences),
-    );
-    final controller = ref.read(listeningPracticeProvider.notifier);
-
-    return LoopSettingsContent(
-      settings: settings,
-      hasSentences: hasSentences,
-      onChanged: controller.updateSettings,
-    );
-  }
-}
-
-/// 可由不同播放控制器复用的循环设置内容。
-///
-/// 组件只负责整篇/单句循环的展示与交互，状态来源和持久化由调用方通过 [onChanged]
-/// 注入，确保音频与媒体随心听共用同一套次数、间隔和布局规则。
+/// 由调用方用 [AnchoredBubble] 锚定到循环按钮上方并套上卡片外壳。组件只负责整篇/
+/// 单句循环的展示与交互，状态来源和持久化由调用方通过 [onChanged] 注入。
 class LoopSettingsContent extends StatelessWidget {
   const LoopSettingsContent({
     super.key,

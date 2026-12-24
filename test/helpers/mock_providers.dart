@@ -1,7 +1,7 @@
 /// Mock Provider 集合
 ///
 /// 用 Riverpod overrideWith 模式创建测试用 Notifier，
-/// 避免真实 I/O（SharedPreferences、文件系统、just_audio）。
+/// 避免真实 I/O（SharedPreferences、文件系统、播放器）。
 ///
 /// 公共 Notifier/DAO 替身已抽到 shared/，本文件仅保留 widget test 特化部分。
 library;
@@ -20,7 +20,6 @@ import 'package:echo_loop/features/subscription/state/entitlement_state.dart';
 import 'package:echo_loop/features/usage/usage_event.dart';
 import 'package:echo_loop/features/usage/usage_providers.dart';
 import 'package:echo_loop/features/usage/usage_tracker.dart';
-import 'package:echo_loop/models/audio_engine_state.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
 import 'package:echo_loop/providers/app_update_provider.dart';
@@ -45,6 +44,7 @@ import 'shared/fake_notifiers.dart';
 import 'shared/fake_daos.dart';
 export 'shared/fake_notifiers.dart';
 export 'shared/fake_daos.dart';
+export 'shared/fake_playback_engine.dart';
 export 'shared/test_fixtures.dart';
 
 // ========== 向后兼容的 Test* 别名 ==========
@@ -65,10 +65,6 @@ class TestCollectionList extends FakeCollectionList {
 
 class TestTagList extends FakeTagList {
   TestTagList([super.initialState = const TagState()]);
-}
-
-class TestListeningPractice extends FakeListeningPractice {
-  TestListeningPractice([super.initialState = const ListeningPracticeState()]);
 }
 
 class TestLearningProgressNotifier extends FakeLearningProgressNotifier {
@@ -105,20 +101,6 @@ class TestReviewDifficultPractice extends FakeReviewDifficultPractice {
     super.initialState = const ReviewDifficultPracticeState(),
     super.testSentences = const [],
   ]);
-}
-
-class TestAudioEngine extends FakeAudioEngine {
-  TestAudioEngine({
-    super.initialState = const AudioEngineState(),
-    super.isPlaying = false,
-  });
-}
-
-class TestForegroundAudioEngine extends FakeForegroundAudioEngine {
-  TestForegroundAudioEngine({
-    super.initialState = const AudioEngineState(),
-    super.isPlaying = false,
-  });
 }
 
 class TestDailyStudyTime extends FakeDailyStudyTime {}

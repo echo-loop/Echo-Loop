@@ -13,7 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/speech_practice_models.dart';
 import '../services/notification_permission_reporter.dart';
-import '../services/speech_practice_platform.dart';
+import '../services/record_speech_practice_backend.dart';
+import '../services/speech_permission_service.dart';
 import 'analytics_service.dart';
 import 'models/event_names.dart';
 
@@ -159,14 +160,16 @@ class DefaultPermissionProbe implements PermissionProbe {
   @override
   Future<({String microphone, String speech})>
   readSpeechAndMicrophoneStatus() async {
-    final platform = SpeechPracticePlatform.instance;
-    if (!platform.isSupported) {
+    final service = PermissionHandlerSpeechPermissionService(
+      RecordSpeechPracticeBackend(),
+    );
+    if (!service.isSupported) {
       return (
         microphone: PermissionSnapshot.statusNotApplicable,
         speech: PermissionSnapshot.statusNotApplicable,
       );
     }
-    final state = await platform.getPermissionStatus();
+    final state = await service.getStatus();
     return (
       microphone: _mapSpeechStatus(state.microphone),
       speech: _mapSpeechStatus(state.speech),

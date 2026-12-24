@@ -13,8 +13,6 @@ import 'package:echo_loop/features/memory_scheduler/domain/memory_subject_ref.da
 import 'package:echo_loop/features/memory_scheduler/providers/memory_scheduler_providers.dart';
 import 'package:echo_loop/features/scheduled_flashcard/application/flashcard_auto_advance.dart';
 import 'package:echo_loop/models/favorite_review_settings.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/models/bookmark_review_settings.dart';
 import 'package:echo_loop/providers/bookmark_review_settings_provider.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -133,16 +131,6 @@ class _FakeShortAudioPlayer extends LocalAudioClipPlayer {
   }
 }
 
-class _RecordingForegroundAudioEngine extends TestForegroundAudioEngine {
-  int stopCalls = 0;
-
-  @override
-  Future<void> stop() async {
-    stopCalls++;
-    await super.stop();
-  }
-}
-
 /// 固定「显示视频画面」开关；原有用例只验证音频路径，默认关闭。
 class _TestBookmarkReviewSettings extends BookmarkReviewSettingsNotifier {
   _TestBookmarkReviewSettings({required this.showVideo});
@@ -213,10 +201,6 @@ ProviderContainer _container(
   overrides: dedupeOverrides([
     appDatabaseProvider.overrideWithValue(database),
     bookmarkDaoProvider.overrideWithValue(dao),
-    audioEngineProvider.overrideWith(TestAudioEngine.new),
-    foregroundAudioEngineProvider.overrideWith(
-      _RecordingForegroundAudioEngine.new,
-    ),
     shortAudioPlayerProvider.overrideWithValue(shortAudioPlayer),
     favoriteReviewSettingsProvider.overrideWith(
       () => _TestFavoriteReviewSettings(
@@ -568,47 +552,6 @@ void main() {
       BookmarkReviewFace.back,
     );
     expect(scope.player.stops, greaterThan(0));
-  });
-
-  test(
-    'does not stop foreground engine when no legacy playback is active',
-    () async {
-      final scope = _testScope(_TestBookmarkDao());
-      final container = scope.container;
-      addTearDown(() async {
-        await _disposeBookmarkContainer(container);
-        await scope.database.close();
-      });
-      final foreground = container.read(
-        foregroundAudioEngineProvider.notifier,
-      ) as _RecordingForegroundAudioEngine;
-      final notifier = container.read(bookmarkReviewProvider.notifier);
-
-      await _initializeBookmarkReview(container, [_bookmark(1)]);
-      await notifier.revealBack();
-      await notifier.interruptPlayback();
-
-      expect(foreground.stopCalls, 0);
-    },
-  );
-
-  test('stops foreground engine when legacy playback is active', () async {
-    final scope = _testScope(_TestBookmarkDao());
-    final container = scope.container;
-    addTearDown(() async {
-      await _disposeBookmarkContainer(container);
-      await scope.database.close();
-    });
-    final foreground = container.read(
-      foregroundAudioEngineProvider.notifier,
-    ) as _RecordingForegroundAudioEngine;
-    final notifier = container.read(bookmarkReviewProvider.notifier);
-
-    foreground.isPlaying = true;
-    await notifier.interruptPlayback();
-
-    expect(foreground.stopCalls, 1);
-    expect(foreground.isPlaying, isFalse);
   });
 
   test('shared auto-play settings control sentence front and back', () async {

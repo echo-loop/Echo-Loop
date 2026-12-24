@@ -30,15 +30,12 @@ import '../../models/study_stage.dart';
 import '../../services/app_logger.dart';
 import '../../services/study_session_timer.dart';
 import '../../services/study_time_service.dart';
-import '../audio_engine/audio_engine_provider.dart';
-import '../audio_engine/foreground_audio_engine_provider.dart';
 import '../daily_study_time_provider.dart';
 import '../study_duration_provider.dart';
 import '../study_stats_provider.dart';
-import '../listening_practice/listening_practice_provider.dart';
 import '../learning_progress_provider.dart';
 import '../learning_settings_provider.dart';
-import '../learning_session/sentence_playback_engine.dart';
+import '../learning_session/sentence_practice_defaults.dart';
 import '../learning_session/intensive_listen_playback_driver.dart';
 import '../media_engine/media_engine_provider.dart';
 import '../media_engine/media_sense_group_range_playback.dart';
@@ -68,7 +65,12 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
   late final RepeatFlowEngine _engine;
 
   /// 当前会话的句子播放驱动；音频与视频共用同一流程状态机。
-  late SentencePlaybackDriver _playback;
+  ///
+  /// 会话建立前为 null：provider 销毁时不能去解绑其他任务正在使用的媒体控制。
+  SentencePlaybackDriver? _sessionPlayback;
+
+  SentencePlaybackDriver get _playback => _sessionPlayback ??=
+      MediaSentencePlaybackDriver(ref.read(mediaEngineProvider.notifier));
 
   /// 是否为自由练习模式
   bool _isFreePlay = false;
@@ -79,7 +81,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
   bool _sessionPrepared = false;
   MediaEngine? _ownedMediaEngine;
   int? _ownedMediaGeneration;
-  int? _suspendedListenersGeneration;
   SenseGroupRangePlayback? _senseGroupRangePlayback;
   late StudyTimeService _studyTimeService;
   StudySessionTimer? _studySessionTimer;
@@ -95,14 +96,11 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     final speechController = ref.read(
       speechRecordingControllerProvider.notifier,
     );
-    _playback = ForegroundSentencePlaybackDriver(
-      ref.read(foregroundAudioEngineProvider.notifier),
-    );
     // 创建引擎
     _engine = RepeatFlowEngine(
       onStateChanged: _onEngineStateChanged,
       callbacks: RepeatFlowCallbacks(
-        // 运行时读取当前驱动：媒体初始化会替换 [_playback]，不能捕获旧音频实例。
+        // 运行时读取当前驱动：每次媒体初始化都会替换它，不能捕获旧实例。
         pauseAudio: () => unawaited(_playback.pause()),
         playSentence: _playSentence,
         resumeSentence: _resumeSentence,
@@ -142,7 +140,7 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
     listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
-      _playback.unbindLockScreen();
+      _sessionPlayback?.unbindLockScreen();
       _engine.dispose();
       speechController.setRecordingCompletionHandler(null);
       final mediaEngine = _ownedMediaEngine;
@@ -175,16 +173,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
           'hasVideo=${mediaItem.isVideo} generation=$generation',
     );
     try {
-      final practice = ref.read(listeningPracticeProvider.notifier);
-      await practice.pause();
-      if (!isCurrentEntry()) return MediaLoadResult.cancelled;
-      practice.suspendListeners();
-      _suspendedListenersGeneration = generation;
-
-      // 清除自由播放器遗留的系统媒体卡片，再由 MediaEngine 接管当前材料。
-      await ref.read(audioEngineProvider.notifier).stop();
-      if (!isCurrentEntry() || !ref.mounted) return MediaLoadResult.cancelled;
-
       final settingsSlot = stageSlotKey(
         StageSettingsSlots.listenAndRepeat,
         stage ?? LearningStage.firstLearn,
@@ -209,7 +197,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
           'event=load-failed audioItemId=$audioItemId generation=$generation',
         );
         await _releaseOwnedMediaEngine(mediaEngine, generation);
-        await _restoreListeningPractice(generation);
         return MediaLoadResult.failure;
       }
 
@@ -239,7 +226,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       }
       if (!_sessionPrepared) {
         await _releaseOwnedMediaEngine(mediaEngine, generation);
-        await _restoreListeningPractice(generation);
         return MediaLoadResult.cancelled;
       }
       return MediaLoadResult.ready;
@@ -280,7 +266,7 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       sentences: allSentences,
       source: 'listenAndRepeat',
     );
-    _playback = MediaSentencePlaybackDriver(
+    _sessionPlayback = MediaSentencePlaybackDriver(
       mediaEngine,
       ranges: _playbackRanges,
     );
@@ -438,13 +424,7 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     final ownedGeneration = _ownedMediaGeneration;
     ++_entryGeneration;
     AppLogger.log('L&R Session', 'event=startup_cancelled');
-    if (ownedGeneration == null) {
-      final suspendedGeneration = _suspendedListenersGeneration;
-      if (suspendedGeneration != null) {
-        await _restoreListeningPractice(suspendedGeneration);
-      }
-      return;
-    }
+    if (ownedGeneration == null) return;
     if (_sessionPrepared || _studyAudioItemId != null) {
       await _exitLearningModeInternal(expectedGeneration: ownedGeneration);
     } else {
@@ -452,7 +432,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
       if (mediaEngine != null) {
         await _releaseOwnedMediaEngine(mediaEngine, ownedGeneration);
       }
-      await _restoreListeningPractice(ownedGeneration);
     }
   }
 
@@ -782,31 +761,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
     await mediaEngine.releaseFromScreen();
   }
 
-  /// 恢复本次进入时暂停的自由播放器监听，并同步练习期间的书签变化。
-  Future<void> _restoreListeningPractice(int generation) async {
-    if (_suspendedListenersGeneration != generation) return;
-    _suspendedListenersGeneration = null;
-    final practice = ref.read(listeningPracticeProvider.notifier);
-    try {
-      practice.resumeListeners();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'StudyExit',
-        'listen and repeat listener restore failed '
-            'generation=$generation error=$error\n$stackTrace',
-      );
-    }
-    try {
-      await practice.syncBookmarks();
-    } catch (error, stackTrace) {
-      AppLogger.log(
-        'StudyExit',
-        'listen and repeat bookmark sync failed '
-            'generation=$generation error=$error\n$stackTrace',
-      );
-    }
-  }
-
   /// 记录一次跟读录音的有效输出时长，并丢弃退出后的迟到回调。
   void _recordSpeechRecognition(Duration duration, int sessionGeneration) {
     if (sessionGeneration != _studySessionGeneration ||
@@ -863,8 +817,7 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
 
   Future<void> _exitLearningModeInternal({int? expectedGeneration}) async {
     if (expectedGeneration != null &&
-        _ownedMediaGeneration != expectedGeneration &&
-        _suspendedListenersGeneration != expectedGeneration) {
+        _ownedMediaGeneration != expectedGeneration) {
       return;
     }
     final audioItemId = _studyAudioItemId;
@@ -972,11 +925,6 @@ class ListenAndRepeatController extends _$ListenAndRepeatController {
         'StudyExit',
         'listen and repeat media cleanup failed error=$error\n$stackTrace',
       );
-    }
-    final restoreGeneration =
-        expectedGeneration ?? _suspendedListenersGeneration;
-    if (restoreGeneration != null) {
-      await _restoreListeningPractice(restoreGeneration);
     }
 
     // 退出清理期间 provider 可能已销毁，销毁后不再刷新依赖项。

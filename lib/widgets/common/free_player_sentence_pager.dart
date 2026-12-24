@@ -49,7 +49,7 @@ class FreePlayerSentencePagerController {
 
 /// 单句视图触发的播放器动作。
 ///
-/// 组件只表达交互意图，不依赖 just_audio 或 media_kit 的 controller。
+/// 组件只表达交互意图，不依赖播放器 controller。
 class FreePlayerSentenceActions {
   const FreePlayerSentenceActions({
     required this.onSentenceSelected,

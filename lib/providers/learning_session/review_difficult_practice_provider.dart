@@ -1,7 +1,7 @@
 /// 复习难句补练 Provider
 ///
 /// 两种模式：
-/// 1. **盲听模式**：使用 [SentencePlaybackEngine] 播放 N 遍，句间停顿后自动推进。
+/// 1. **盲听模式**：使用 [SentencePlaybackDriver] 播放 N 遍，句间停顿后自动推进。
 /// 2. **跟读模式**：使用 [RepeatFlowEngine] 驱动 play→record→interval 流程。
 ///
 /// 用户可随时「偷看」字幕或按「听不懂」进入跟读模式。
@@ -42,7 +42,7 @@ import '../settings_provider.dart';
 import '../speech/speech_recording_controller.dart';
 import 'intensive_listen_playback_driver.dart';
 import 'learning_session_provider.dart';
-import 'sentence_playback_engine.dart' show listenAndRepeatPauseCalculator;
+import 'sentence_practice_defaults.dart' show listenAndRepeatPauseCalculator;
 import '../../models/sentence_playback_ranges.dart';
 
 part 'review_difficult_practice_provider.g.dart';

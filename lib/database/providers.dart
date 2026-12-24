@@ -33,7 +33,6 @@ import '../providers/learning_progress_provider.dart';
 import '../providers/saved_word_provider.dart';
 import '../providers/saved_sense_group_provider.dart';
 import '../providers/tag_provider.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../providers/learning_session/bookmark_review_provider.dart';
 import '../providers/learning_session/learning_session_provider.dart';
 import '../providers/learning_session/blind_listen_player_provider.dart';
@@ -106,7 +105,6 @@ void switchAppDatabase(
   invalidate(savedSenseGroupListProvider);
   invalidate(savedSenseGroupTextsProvider);
   invalidate(tagListProvider);
-  invalidate(listeningPracticeProvider);
   invalidate(bookmarkReviewProvider);
   invalidate(learningSessionProvider);
   invalidate(blindListenPlayerProvider);

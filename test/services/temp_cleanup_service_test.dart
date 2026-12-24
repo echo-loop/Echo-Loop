@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/services/temp_cleanup_service.dart';
@@ -23,6 +24,7 @@ void main() {
   late Directory fakeAppDataDir;
 
   setUp(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     // 创建模拟的沙盒结构：sandbox/Documents, sandbox/tmp, sandbox/Library/Caches
     final sandbox = Directory.systemTemp.createTempSync('cleanup_test_');
     fakeDocsDir = Directory('${sandbox.path}/Documents')..createSync();
@@ -50,6 +52,7 @@ void main() {
   });
 
   tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
     appDataDirectoryOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -78,6 +81,18 @@ void main() {
       expect(oldFile.existsSync(), false);
     });
 
+    test('Windows 上不清理文档目录旁边的 tmp/', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final userFile = File('${fakeTmpDir.path}/user.txt')
+        ..writeAsBytesSync([1])
+        ..setLastModifiedSync(DateTime.now().subtract(const Duration(days: 9)));
+
+      await cleanupRecordingTempFiles();
+      await cleanupAllTempFiles();
+
+      expect(userFile.existsSync(), true);
+    });
+
     test('跳过 tmp/ 中不足 minAge 的文件', () async {
       final newFile = File('${fakeTmpDir.path}/new.caf');
       newFile.writeAsBytesSync(List.filled(500, 0));
@@ -86,6 +101,23 @@ void main() {
       final result = await cleanupRecordingTempFiles();
 
       expect(result.freedBytes, 0);
+      expect(newFile.existsSync(), true);
+    });
+
+    test('删除录音目录中的旧录音，保留刚创建的', () async {
+      final dir = Directory('${fakeCacheDir.path}/speech_recordings')
+        ..createSync();
+      final oldFile = File('${dir.path}/old.wav')
+        ..writeAsBytesSync(List.filled(1000, 0))
+        ..setLastModifiedSync(
+          DateTime.now().subtract(const Duration(minutes: 2)),
+        );
+      final newFile = File('${dir.path}/new.wav')..writeAsBytesSync([0]);
+
+      final result = await cleanupRecordingTempFiles();
+
+      expect(result.freedBytes, 1000);
+      expect(oldFile.existsSync(), false);
       expect(newFile.existsSync(), true);
     });
 

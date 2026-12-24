@@ -13,7 +13,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart' as ja;
 
 // Re-export types used by wrapper classes (needed because Dart doesn't re-export transitive imports)
 export 'package:echo_loop/providers/settings_provider.dart'
@@ -23,8 +22,6 @@ export 'package:echo_loop/providers/audio_library_provider.dart'
 export 'package:echo_loop/providers/collection_provider.dart'
     show CollectionState;
 export 'package:echo_loop/providers/tag_provider.dart' show TagState;
-export 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart'
-    show ListeningPracticeState;
 export 'package:echo_loop/providers/learning_progress_provider.dart'
     show LearningProgressState;
 export 'package:echo_loop/providers/learning_session/learning_session_provider.dart'
@@ -39,7 +36,6 @@ export 'package:echo_loop/providers/learning_session/review_difficult_practice_p
     show ReviewDifficultPracticeState;
 export 'package:echo_loop/database/app_database.dart' show SavedWord;
 import 'package:echo_loop/database/enums.dart';
-import 'package:echo_loop/models/audio_engine_state.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/blind_listen_settings.dart';
 import 'package:echo_loop/models/collection.dart';
@@ -50,7 +46,6 @@ import 'package:echo_loop/models/learning_plan.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/providers/learning_session/intensive_listen_playback_driver.dart';
 import 'package:echo_loop/providers/learning_session/paragraph_playback_driver.dart';
-import 'package:echo_loop/models/playback_settings.dart';
 import 'package:echo_loop/models/retell_settings.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_ranges.dart';
@@ -58,8 +53,6 @@ import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/sense_group_range_playback.dart';
 import 'package:echo_loop/models/study_stage.dart';
 import 'package:echo_loop/models/tag.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/daily_study_time_provider.dart';
@@ -69,7 +62,6 @@ import 'package:echo_loop/providers/learning_session/intensive_listen_player_pro
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
 import 'package:echo_loop/providers/learning_session/retell_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/repeat_flow/repeat_flow_engine.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/tag_provider.dart';
@@ -490,116 +482,6 @@ class FakeTagList extends TagList {
   }
 }
 
-// ========== FakeListeningPractice ==========
-
-/// 测试用 ListeningPractice — 不访问音频引擎
-class FakeListeningPractice extends ListeningPractice {
-  final ListeningPracticeState initialState;
-  bool listenersSuspended = false;
-  int pauseCalls = 0;
-  int syncBookmarksCalls = 0;
-
-  FakeListeningPractice([this.initialState = const ListeningPracticeState()]);
-
-  @override
-  ListeningPracticeState build() => initialState;
-
-  @override
-  Future<void> loadAudio(
-    AudioItem audioItem, {
-    bool forceTranscriptReload = false,
-  }) async {
-    state = state.copyWith(currentAudioItem: audioItem);
-  }
-
-  @override
-  Future<void> play() async {}
-
-  @override
-  Future<void> pause() async {
-    pauseCalls += 1;
-    state = state.copyWith(isPlaying: false);
-  }
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> seek(Duration position) async {}
-
-  @override
-  Future<void> seekAbsolute(Duration absolutePosition) async {}
-
-  @override
-  Future<void> seekRelative(Duration delta) async {}
-
-  @override
-  Future<void> selectFullSentence(int index, {bool autoPlay = true}) async {
-    state = state.copyWith(currentFullIndex: index);
-  }
-
-  @override
-  Future<void> selectBookmarkedSentence(
-    int index, {
-    bool autoPlay = true,
-  }) async {
-    state = state.copyWith(currentBookmarkIndex: index);
-  }
-
-  @override
-  Future<void> nextSentence() async {}
-
-  @override
-  Future<void> previousSentence() async {}
-
-  @override
-  Future<void> replayCurrentSentence() async {}
-
-  @override
-  Future<void> toggleBookmark(int index) async {
-    final bookmarks = Set<int>.from(state.bookmarkedIndices);
-    if (bookmarks.contains(index)) {
-      bookmarks.remove(index);
-    } else {
-      bookmarks.add(index);
-    }
-    state = state.copyWith(bookmarkedIndices: bookmarks);
-  }
-
-  @override
-  Future<void> updateSettings(PlaybackSettings newSettings) async {
-    state = state.copyWith(settings: newSettings);
-  }
-
-  @override
-  Future<void> setPlaylistMode(PlaylistMode mode) async {
-    state = state.copyWith(playlistMode: mode);
-  }
-
-  @override
-  Future<void> saveCurrentPlaybackState({bool silent = false}) async {}
-
-  @override
-  void suspendListeners() {
-    listenersSuspended = true;
-  }
-
-  @override
-  void resumeListeners() {
-    listenersSuspended = false;
-  }
-
-  @override
-  Future<void> syncBookmarks() async {
-    syncBookmarksCalls += 1;
-  }
-
-  /// 设置测试用句子列表
-  void setTestSentences(List<Sentence> sentences) {
-    state = state.copyWith(sentences: sentences);
-  }
-}
-
 // ========== FakeLearningProgressNotifier ==========
 
 /// 测试用 LearningProgressNotifier — 不访问数据库
@@ -1015,7 +897,6 @@ class FakeLearningSession extends LearningSession {
       learningMode: LearningMode.blindListen,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
     );
     return MediaLoadResult.ready;
   }
@@ -1035,27 +916,12 @@ class FakeLearningSession extends LearningSession {
       learningMode: LearningMode.intensiveListen,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
     );
     return MediaLoadResult.ready;
   }
 
   @override
   Future<void> cancelIntensiveListenEntry() async {}
-
-  @override
-  Future<void> enterListenAndRepeatMode(
-    String audioItemId,
-    List<Sentence> sentences, {
-    bool isFreePlay = false,
-    double playbackSpeed = 1.0,
-  }) async {
-    state = state.copyWith(
-      learningMode: LearningMode.listenAndRepeat,
-      audioItemId: audioItemId,
-      isFreePlay: isFreePlay,
-    );
-  }
 
   @override
   Future<MediaLoadResult> enterReviewDifficultPracticeMode(
@@ -1069,7 +935,6 @@ class FakeLearningSession extends LearningSession {
       learningMode: LearningMode.reviewDifficultPractice,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
     );
     return MediaLoadResult.ready;
   }
@@ -1089,7 +954,6 @@ class FakeLearningSession extends LearningSession {
       learningMode: LearningMode.retell,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
-      playbackChain: LearningPlaybackChain.mediaEngine,
     );
     return MediaLoadResult.ready;
   }
@@ -1957,295 +1821,6 @@ class FakeReviewDifficultPractice extends ReviewDifficultPractice {
   /// 设置测试句子（测试辅助方法）
   void setTestSentences(List<Sentence> sentences) {
     testSentences = List.of(sentences);
-  }
-}
-
-// ========== FakeAudioEngine ==========
-
-/// 测试用 AudioEngine — 不依赖 just_audio
-class FakeAudioEngine extends AudioEngine {
-  final AudioEngineState engineInitialState;
-  bool playingState;
-  double playbackSpeed = 1.0;
-
-  FakeAudioEngine({
-    AudioEngineState initialState = const AudioEngineState(),
-    bool isPlaying = false,
-  }) : engineInitialState = initialState,
-       playingState = isPlaying;
-
-  @override
-  AudioEngineState build() => engineInitialState;
-
-  @override
-  bool get isPlaying => playingState;
-
-  set isPlaying(bool value) => playingState = value;
-
-  /// 续播判定用的处理状态；默认 `ready`，使「暂停后从精确位置续播」分支可在
-  /// 测试中走通。需要模拟「已播完/空闲」的测试可覆写。
-  ja.ProcessingState processingStateValue = ja.ProcessingState.ready;
-
-  @override
-  ja.ProcessingState get processingState => processingStateValue;
-
-  @override
-  Duration get currentPosition => Duration.zero;
-
-  @override
-  Duration get absoluteCurrentPosition => Duration.zero;
-
-  @override
-  Stream<Duration> get absolutePositionStream => Stream.value(Duration.zero);
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
-
-  @override
-  Future<void> play() async {
-    playingState = true;
-  }
-
-  @override
-  Future<void> pause() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> pauseKeepSession() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> stop() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> seek(Duration pos) async {}
-
-  @override
-  Future<void> setSpeed(double speed) async {
-    playbackSpeed = speed;
-  }
-
-  @override
-  int newSession() => 0;
-
-  @override
-  bool isActiveSession(int id) => true;
-
-  @override
-  Future<void> clearClip() async {}
-
-  // ---- 锁屏控制 / 后台保活：记录最近一次注册，供后台播放接入测试断言 ----
-  Future<void> Function()? lastOnPlay;
-  Future<void> Function()? lastOnPause;
-  Future<void> Function()? lastOnNext;
-  Future<void> Function()? lastOnPrevious;
-
-  /// 逻辑播放态覆盖的最近值（null = 已恢复读裸 player）。
-  bool? logicalPlaying;
-  bool? progressFrozen;
-  int startKeepAliveCount = 0;
-  int stopKeepAliveCount = 0;
-
-  @override
-  void setSkipHandlers({
-    Future<void> Function()? onPrevious,
-    Future<void> Function()? onNext,
-  }) {
-    lastOnPrevious = onPrevious;
-    lastOnNext = onNext;
-  }
-
-  @override
-  void setTransportHandlers({
-    Future<void> Function()? onPlay,
-    Future<void> Function()? onPause,
-  }) {
-    lastOnPlay = onPlay;
-    lastOnPause = onPause;
-  }
-
-  @override
-  void setSeekHandlers({
-    Future<void> Function()? onRewind,
-    Future<void> Function()? onFastForward,
-  }) {}
-
-  @override
-  void setLogicalPlaying(bool? playing) {
-    logicalPlaying = playing;
-  }
-
-  @override
-  void setProgressFrozen(bool frozen) {
-    progressFrozen = frozen;
-  }
-
-  @override
-  Future<void> startKeepAlive() async {
-    startKeepAliveCount += 1;
-  }
-
-  @override
-  Future<void> stopKeepAlive() async {
-    stopKeepAliveCount += 1;
-  }
-
-  @override
-  Future<void> playClipOnce(Sentence sentence, int sessionId) async {}
-
-  @override
-  Future<void> playToEnd(int sessionId) async {
-    if (!isActiveSession(sessionId)) return;
-    playingState = true;
-    // 基类不模拟自然播完：起播后挂起，由具体测试引擎覆写以驱动完成。
-    // 不立即返回，避免 `_playWholeDriven` 在「整篇循环」下空转成死循环。
-    await Completer<void>().future;
-  }
-
-  @override
-  Future<void> playClipWithLoops(
-    Sentence sentence,
-    int sessionId, {
-    required int loopCount,
-    required Duration interval,
-  }) async {}
-
-  /// 设置总时长（测试辅助方法）
-  void setTotalDuration(Duration duration) {
-    state = state.copyWith(totalDuration: duration);
-  }
-}
-
-// ========== FakeForegroundAudioEngine ==========
-
-/// 测试用 ForegroundAudioEngine — 不依赖 just_audio、从不触达 audio_service。
-///
-/// 镜像 [FakeAudioEngine] 的 no-op/记录式实现，但只含前台引擎的播放子集
-/// （无 suppress/logicalPlaying/keepAlive/锁屏回调）。录音/复习类任务测试
-/// override `foregroundAudioEngineProvider` 时用它。
-class FakeForegroundAudioEngine extends ForegroundAudioEngine {
-  final AudioEngineState engineInitialState;
-  bool playingState;
-  double playbackSpeed = 1.0;
-
-  FakeForegroundAudioEngine({
-    AudioEngineState initialState = const AudioEngineState(),
-    bool isPlaying = false,
-  }) : engineInitialState = initialState,
-       playingState = isPlaying;
-
-  @override
-  AudioEngineState build() => engineInitialState;
-
-  @override
-  bool get isPlaying => playingState;
-
-  set isPlaying(bool value) => playingState = value;
-
-  ja.ProcessingState processingStateValue = ja.ProcessingState.ready;
-
-  @override
-  ja.ProcessingState get processingState => processingStateValue;
-
-  @override
-  Duration get currentPosition => Duration.zero;
-
-  @override
-  Duration get absoluteCurrentPosition => Duration.zero;
-
-  @override
-  Stream<Duration> get absolutePositionStream => Stream.value(Duration.zero);
-
-  @override
-  Stream<ja.PlayerState> get playerStateStream => const Stream.empty();
-
-  @override
-  Future<void> play() async {
-    playingState = true;
-  }
-
-  @override
-  Future<void> pause() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> pauseKeepSession() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> stop() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> stopPlayback() async {
-    playingState = false;
-  }
-
-  @override
-  Future<void> seek(Duration pos) async {}
-
-  @override
-  Future<void> seekToAbsolute(Duration absolute) async {}
-
-  @override
-  Future<void> setSpeed(double speed) async {
-    playbackSpeed = speed;
-  }
-
-  @override
-  int newSession() => 0;
-
-  @override
-  bool isActiveSession(int id) => true;
-
-  @override
-  Future<void> setClip(Duration start, Duration end) async {}
-
-  @override
-  Future<void> clearClip() async {}
-
-  @override
-  Future<void> playClipOnce(Sentence sentence, int sessionId) async {}
-
-  @override
-  Future<void> playRangeOnce(
-    Duration start,
-    Duration end,
-    int sessionId, {
-    void Function()? onClipReady,
-  }) async {}
-
-  @override
-  Future<void> playClipWithLoops(
-    Sentence sentence,
-    int sessionId, {
-    required int loopCount,
-    required Duration interval,
-  }) async {}
-
-  @override
-  Future<Duration?> loadAudio(
-    AudioItem item,
-    double speed, {
-    String? subtitle,
-  }) async {
-    state = state.copyWith(currentAudioId: item.id);
-    return Duration.zero;
-  }
-
-  @override
-  Future<List<Sentence>> loadTranscript(AudioItem audioItem) async => [];
-
-  /// 设置总时长（测试辅助方法）
-  void setTotalDuration(Duration duration) {
-    state = state.copyWith(totalDuration: duration);
   }
 }
 

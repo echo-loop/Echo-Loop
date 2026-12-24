@@ -26,10 +26,9 @@ import 'package:echo_loop/main.dart';
 import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/collection.dart';
 import 'package:echo_loop/models/learning_progress.dart';
-import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/speech_practice_models.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
+import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/daily_study_time_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
@@ -39,7 +38,6 @@ import 'package:echo_loop/providers/learning_session/learning_session_provider.d
 import 'package:echo_loop/providers/learning_session/retell_player_provider.dart';
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/new_user_guide_provider.dart';
 import 'package:echo_loop/providers/package_info_provider.dart';
 import 'package:echo_loop/providers/review_reminder_provider.dart';
@@ -80,10 +78,6 @@ class TestTagList extends FakeTagList {
   TestTagList() : super(const TagState());
 }
 
-class TestListeningPractice extends FakeListeningPractice {
-  TestListeningPractice() : super(const ListeningPracticeState());
-}
-
 class TestLearningProgressNotifier extends FakeLearningProgressNotifier {
   TestLearningProgressNotifier() : super(const LearningProgressState());
 }
@@ -107,10 +101,6 @@ class TestRetellPlayer extends FakeRetellPlayer {
 class TestReviewDifficultPractice extends FakeReviewDifficultPractice {
   TestReviewDifficultPractice()
     : super(const ReviewDifficultPracticeState(), const []);
-}
-
-class TestAudioEngine extends FakeAudioEngine {
-  TestAudioEngine() : super();
 }
 
 class TestDailyStudyTime extends FakeDailyStudyTime {}
@@ -186,9 +176,6 @@ class TestSpeechPracticePlatform implements SpeechPracticeBackend {
 
   @override
   Future<void> warmup({String locale = 'en-US'}) async {}
-
-  @override
-  Future<int> getDeviceRamBytes() async => 0;
 
   @override
   Future<void> shutdown() async {}
@@ -357,8 +344,6 @@ Widget createTestApp() {
       audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
       collectionListProvider.overrideWith(() => TestCollectionList()),
       tagListProvider.overrideWith(() => TestTagList()),
-      listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-      audioEngineProvider.overrideWith(() => TestAudioEngine()),
       learningProgressProvider.overrideWith(
         () => TestLearningProgressNotifier(),
       ),
@@ -410,7 +395,7 @@ Widget createTestAppWithAudio({
       progressOverride ??
       createTestLearningProgress(currentStageStartedAt: DateTime.now());
 
-  // extraOverrides 可替换默认替身（如带字幕的 audioEngineProvider），按「后者生效」去重。
+  // extraOverrides 可替换默认替身（如 audioSentencesProvider），按「后者生效」去重。
   return ProviderScope(
     overrides: dedupeOverrides([
       ...onboardingTestOverrides(),
@@ -419,8 +404,6 @@ Widget createTestAppWithAudio({
       audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
       collectionListProvider.overrideWith(() => TestCollectionList()),
       tagListProvider.overrideWith(() => TestTagList()),
-      listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-      audioEngineProvider.overrideWith(() => TestAudioEngine()),
       learningProgressProvider.overrideWith(
         () => TestLearningProgressNotifier(),
       ),
@@ -454,12 +437,12 @@ Widget createTestAppWithAudio({
         TestReviewReminderService(),
       ),
       savedWordDaoProvider.overrideWithValue(TestSavedWordDao()),
+      audioSentencesProvider.overrideWith((ref, audioItemId) => sentences),
       ...extraOverrides,
     ]),
     child: _AudioPreloadWrapper(
       audioItem: audioItem,
       collection: collection,
-      sentences: sentences,
       progress: progress,
     ),
   );
@@ -469,13 +452,11 @@ Widget createTestAppWithAudio({
 class _AudioPreloadWrapper extends ConsumerStatefulWidget {
   final AudioItem audioItem;
   final Collection collection;
-  final List<Sentence> sentences;
   final LearningProgress progress;
 
   const _AudioPreloadWrapper({
     required this.audioItem,
     required this.collection,
-    required this.sentences,
     required this.progress,
   });
 
@@ -510,10 +491,7 @@ class _AudioPreloadWrapperState extends ConsumerState<_AudioPreloadWrapper> {
     // 使用真实 LearningProgressNotifier 的用例（如乱序完成流程）自行建立进度，
     // 这里只为测试替身预置。
     final progressNotifier = ref.read(learningProgressProvider.notifier);
-    if (progressNotifier is! TestLearningProgressNotifier) {
-      _preloadMediaData();
-      return;
-    }
+    if (progressNotifier is! TestLearningProgressNotifier) return;
     progressNotifier.setProgress(widget.progress);
 
     // 按 (currentStage, currentSubStage) 推导已完成的 sub_stage key 集合
@@ -535,17 +513,6 @@ class _AudioPreloadWrapperState extends ConsumerState<_AudioPreloadWrapper> {
       }
     }
     progressNotifier.setCompletionKeys(progress.audioItemId, completed);
-    _preloadMediaData();
-  }
-
-  /// 预置字幕句子与音频时长。
-  void _preloadMediaData() {
-    final practice =
-        ref.read(listeningPracticeProvider.notifier) as TestListeningPractice;
-    practice.setTestSentences(widget.sentences);
-
-    final engine = ref.read(audioEngineProvider.notifier) as TestAudioEngine;
-    engine.setTotalDuration(const Duration(seconds: 25));
   }
 
   @override

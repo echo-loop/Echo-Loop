@@ -6,10 +6,10 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio/just_audio.dart';
 
 import '../providers/settings_provider.dart';
 import 'app_logger.dart';
+import 'pronunciation/local_audio_clip_player.dart';
 
 /// App 内可用的音效。新增音效时在此登记资源路径，并在 pubspec 中声明。
 enum SoundEffect {
@@ -21,16 +21,15 @@ enum SoundEffect {
   final String assetPath;
 }
 
-/// 播放 [SoundEffect]，每种音效懒创建并复用一个播放器。
+/// 播放 [SoundEffect]。
 ///
-/// 播放器不接管音频会话（不激活会话、不响应中断），避免短提示音抢占音频焦点、
-/// 打断或暂停正在进行的学习音频播放。
+/// 使用独立的播放器，不会打断学习音频或共享短音频播放器；原生播放器在首次播放时创建。
 class SoundEffectPlayer {
-  SoundEffectPlayer({required this._isEnabled});
+  SoundEffectPlayer({required this._isEnabled, LocalAudioClipPlayer? player})
+    : _player = player ?? LocalAudioClipPlayer();
 
   final bool Function() _isEnabled;
-  // 存 Future 而不是播放器，避免并发首次播放时重复创建播放器。
-  final Map<SoundEffect, Future<AudioPlayer>> _players = {};
+  final LocalAudioClipPlayer _player;
   bool _isDisposed = false;
 
   /// 从头播放 [effect]；音效开关关闭时直接跳过。不等待播放结束。
@@ -40,51 +39,21 @@ class SoundEffectPlayer {
       AppLogger.log('SoundEffect', '音效已关闭，跳过: ${effect.name}');
       return;
     }
-    try {
-      final player = await (_players[effect] ??= _createPlayer(effect));
-      await player.seek(Duration.zero);
-      // just_audio 的 play() 在播放结束时才完成，这里只需起播。
-      unawaited(
-        player.play().catchError((Object error) => _logFailure(effect, error)),
-      );
-      AppLogger.log('SoundEffect', '播放音效: ${effect.name}');
-    } on Object catch (error) {
-      // 加载失败的播放器不缓存，下次重新尝试。
-      _players.remove(effect);
-      _logFailure(effect, error);
-    }
+    AppLogger.log('SoundEffect', '播放音效: ${effect.name}');
+    unawaited(_playAndLogFailure(effect));
   }
 
   /// 音效属于锦上添花，失败时只记日志，不打断调用方流程。
-  void _logFailure(SoundEffect effect, Object error) {
-    AppLogger.log('SoundEffect', '音效播放失败: ${effect.name} error=$error');
-  }
-
-  Future<AudioPlayer> _createPlayer(SoundEffect effect) async {
-    final player = AudioPlayer(
-      handleInterruptions: false,
-      handleAudioSessionActivation: false,
-    );
-    try {
-      await player.setAsset(effect.assetPath);
-    } on Object {
-      await player.dispose();
-      rethrow;
+  Future<void> _playAndLogFailure(SoundEffect effect) async {
+    final result = await _player.playFile('asset:///${effect.assetPath}');
+    if (result == AudioPlaybackResult.failed) {
+      AppLogger.log('SoundEffect', '音效播放失败: ${effect.name}');
     }
-    return player;
   }
 
   Future<void> dispose() async {
     _isDisposed = true;
-    final players = _players.values.toList();
-    _players.clear();
-    for (final player in players) {
-      try {
-        await (await player).dispose();
-      } on Object {
-        // 创建失败的播放器已在 _createPlayer 中释放。
-      }
-    }
+    await _player.dispose();
   }
 }
 

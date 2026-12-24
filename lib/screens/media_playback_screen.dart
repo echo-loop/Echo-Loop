@@ -233,7 +233,7 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
               : AppBar(
                   titleSpacing: 0,
                   title: _buildAppBarTitle(state, l10n),
-                  actions: const [SleepTimerButton.mediaPlayback()],
+                  actions: const [SleepTimerButton()],
                 ),
           body: PracticeMediaStartupHost(
             startup: MediaLearningStartup(

@@ -34,7 +34,7 @@ import '../services/app_logger.dart';
 import '../features/media_trim/media_trim_exporter.dart';
 import '../features/media_trim/media_trim_processor.dart';
 import '../features/media_trim/media_trim_repository.dart';
-import '../services/background_audio_handler.dart';
+import '../services/background_media_session.dart';
 import '../services/bundled_example_installer.dart';
 import '../services/network_permission_trigger.dart';
 import '../services/startup_trace.dart';
@@ -239,7 +239,7 @@ class DefaultStartupBootstrapper implements StartupBootstrapper {
     await _runBestEffort(
       issues,
       'background_audio_handler_initialize',
-      initEchoLoopAudioHandler,
+      backgroundMediaSessionCoordinator.initializeSystemSession,
     );
 
     if (!kIsWeb && Platform.isIOS) {
@@ -255,16 +255,32 @@ class DefaultStartupBootstrapper implements StartupBootstrapper {
       );
     }
 
+    // Firebase 只用于移动端推送与分析，Windows 没有对应配置，直接跳过。
+    final isFirebaseSupported = kIsWeb || !Platform.isWindows;
     var firebaseReady = false;
-    try {
-      await _trace('firebase_initialize', () {
-        return Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-      });
-      firebaseReady = true;
-    } catch (error, stackTrace) {
-      _recordIssue(issues, 'firebase_initialize', error, stackTrace);
+    if (isFirebaseSupported) {
+      try {
+        await _trace('firebase_initialize', () {
+          return Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+        });
+        firebaseReady = true;
+      } catch (error, stackTrace) {
+        _recordIssue(issues, 'firebase_initialize', error, stackTrace);
+      }
+    } else {
+      AppLogger.log(
+        'Firebase',
+        'initialize skipped reason=unsupported_platform',
+      );
+      activeStartupTrace?.mark(
+        'step_skipped',
+        fields: {
+          'step': 'firebase_initialize',
+          'reason': 'unsupported_platform',
+        },
+      );
     }
     if (firebaseReady && !kDebugMode && !Platform.isMacOS) {
       await _runBestEffort(issues, 'firebase_analytics_disable', () {

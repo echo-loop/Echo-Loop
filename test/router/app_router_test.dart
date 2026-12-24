@@ -15,8 +15,6 @@ import 'package:echo_loop/router/app_router.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/package_info_provider.dart';
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -38,8 +36,6 @@ void main() {
         appSettingsProvider.overrideWith(() => TestAppSettings()),
         audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
         collectionListProvider.overrideWith(() => TestCollectionList()),
-        listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         packageInfoProvider.overrideWithValue(testPackageInfo),
       ]),
       child: MaterialApp.router(

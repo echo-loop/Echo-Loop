@@ -20,6 +20,7 @@ import '../features/subscription/models/premium_feature.dart';
 import '../features/subscription/widgets/ai_quota_exceeded_dialog.dart';
 import '../features/subscription/widgets/feature_gate.dart' show openPaywall;
 import '../l10n/app_localizations.dart';
+import '../providers/audio_library_provider.dart';
 import '../widgets/common/playback_controls.dart';
 import '../utils/playback_speed.dart';
 import '../models/retell_review_sample.dart';
@@ -32,7 +33,6 @@ import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
 import '../providers/learning_settings_provider.dart';
 import '../providers/settings_provider.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../providers/learning_session/learning_session_provider.dart';
 import '../providers/learning_session/retell_player_provider.dart';
 import '../providers/media_engine/media_engine_provider.dart';
@@ -1577,12 +1577,13 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
       return;
     }
 
-    final lpState = ref.read(listeningPracticeProvider);
-    final audioName = lpState.currentAudioItem?.name ?? '';
-    final usesMedia =
-        _mediaStartupReady &&
-        ref.read(learningSessionProvider).playbackChain ==
-            LearningPlaybackChain.mediaEngine;
+    final audioName =
+        ref
+            .read(audioLibraryProvider.notifier)
+            .getItemById(widget.audioItemId)
+            ?.name ??
+        '';
+    final usesMedia = _mediaStartupReady;
 
     await AppRoutes.pushNested(
       context,
@@ -1769,9 +1770,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
           enabled:
               mediaStartup != null &&
               _mediaStartupReady &&
-              mediaStartup.showVideoLoading &&
-              ref.read(learningSessionProvider).playbackChain ==
-                  LearningPlaybackChain.mediaEngine,
+              mediaStartup.showVideoLoading,
           suppressVisualView: _isNavigatingToDetail,
           audioItemId: widget.audioItemId,
           isPlaying: state.isPlaying,

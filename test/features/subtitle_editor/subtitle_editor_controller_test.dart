@@ -7,7 +7,6 @@ import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/word_timestamp.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
 import 'package:echo_loop/providers/transcript_change_sync_provider.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1489,7 +1488,6 @@ void main() {
     });
 
     ProviderContainer saveContainer({
-      TestListeningPractice Function()? listeningPractice,
       TestAudioLibrary Function()? audioLibrary,
     }) {
       // 用独立的播放器实例：全局 setUp 的容器已持有共享 backend。
@@ -1501,9 +1499,6 @@ void main() {
           audioItemDaoProvider.overrideWithValue(audioItemDao),
           audioLibraryProvider.overrideWith(
             audioLibrary ?? () => TestAudioLibrary(),
-          ),
-          listeningPracticeProvider.overrideWith(
-            listeningPractice ?? () => TestListeningPractice(),
           ),
           transcriptChangeSyncProvider.overrideWith((ref) {
             return transcriptSync = _RecordingTranscriptChangeSync(ref);
@@ -1664,29 +1659,6 @@ void main() {
       expect(current().sentences[0].endTime, const Duration(seconds: 4));
       expect(current().isDirty, isTrue);
     });
-
-    test('LP 正持有该音频时，保存后以 forceTranscriptReload 重载', () async {
-      // 字幕原地改写同名 SRT，id/transcriptPath 不变。loadAudio 去重守卫只比 id+path，
-      // 不强制重载会命中守卫跳过解析，使自由练习/盲听显示陈旧拆分句子。
-      final recordingLp = _RecordingListeningPractice(
-        ListeningPracticeState(currentAudioItem: audioItem),
-      );
-      final c = saveContainer(listeningPractice: () => recordingLp);
-      final notifier = c.read(
-        subtitleEditorControllerProvider(audioItem).notifier,
-      );
-      await notifier.load();
-
-      notifier.deleteSentence(2);
-      expect(await notifier.save(), isTrue);
-
-      expect(recordingLp.loadAudioForceFlags, isNotEmpty, reason: '应触发 LP 重载');
-      expect(
-        recordingLp.loadAudioForceFlags.last,
-        isTrue,
-        reason: '必须强制重载以绕过 loadAudio 的 id+path 去重守卫',
-      );
-    });
   });
 }
 
@@ -1730,24 +1702,5 @@ class _RecordingTranscriptChangeSync extends TranscriptChangeSync {
       oldSentences: oldSentences,
       newSentences: newSentences,
     ));
-  }
-}
-
-/// 记录 loadAudio 的 forceTranscriptReload 入参，用于验证保存后是否强制重载 LP。
-class _RecordingListeningPractice extends TestListeningPractice {
-  _RecordingListeningPractice([super.initialState]);
-
-  final List<bool> loadAudioForceFlags = [];
-
-  @override
-  Future<void> loadAudio(
-    AudioItem audioItem, {
-    bool forceTranscriptReload = false,
-  }) async {
-    loadAudioForceFlags.add(forceTranscriptReload);
-    await super.loadAudio(
-      audioItem,
-      forceTranscriptReload: forceTranscriptReload,
-    );
   }
 }

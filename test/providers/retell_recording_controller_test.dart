@@ -68,9 +68,6 @@ class _FakeSpeechPracticeBackend implements SpeechPracticeBackend {
   }
 
   @override
-  Future<int> getDeviceRamBytes() async => 0;
-
-  @override
   @override
   Future<void> shutdown() async {
     shutdownCalls += 1;

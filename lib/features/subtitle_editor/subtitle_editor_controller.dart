@@ -12,7 +12,6 @@ import '../../models/audio_item.dart';
 import '../../models/sentence.dart';
 import '../../models/word_timestamp.dart';
 import '../../providers/audio_library_provider.dart';
-import '../../providers/listening_practice/listening_practice_provider.dart';
 import '../../providers/media_engine/media_engine_provider.dart';
 import '../../providers/pause_other_playback_provider.dart';
 import '../../providers/transcript_change_sync_provider.dart';
@@ -1358,9 +1357,6 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       final dao = _ref.read(audioItemDaoProvider);
       final transcriptSync = _ref.read(transcriptChangeSyncProvider);
       final library = _ref.read(audioLibraryProvider.notifier);
-      final practice = _ref.read(listeningPracticeProvider.notifier);
-      final isPracticeHoldingItem =
-          _ref.read(listeningPracticeProvider).currentAudioItem?.id == item.id;
 
       final srt = _generateSrt(state.sentences);
 
@@ -1409,14 +1405,6 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
         wordCount: wordCount,
       );
       await library.updateAudioItem(updatedItem);
-
-      if (isPracticeHoldingItem) {
-        // 字幕保存只改 DB transcript_srt 列，id / transcriptPath 不变（都为 null）。
-        // loadAudio 的去重守卫只比较 id + transcriptPath，不带 force 会命中守卫
-        // 直接跳过重新解析，使 keepAlive 的 LP 保留旧句子（自由练习/盲听显示陈旧
-        // 拆分版本）。必须强制重载以绕过守卫，从 DB 列读到最新内容。
-        await practice.loadAudio(updatedItem, forceTranscriptReload: true);
-      }
 
       if (!mounted) return true;
       state = state.copyWith(

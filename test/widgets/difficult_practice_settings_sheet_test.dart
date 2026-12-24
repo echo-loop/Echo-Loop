@@ -8,7 +8,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/widgets/difficult_practice/difficult_practice_settings_sheet.dart';
 import 'package:echo_loop/providers/learning_session/review_difficult_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/models/difficult_practice_settings.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -27,7 +26,6 @@ void main() {
         reviewDifficultPracticeProvider.overrideWith(
           () => TestReviewDifficultPractice(initialState),
         ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
       ]),
       child: MaterialApp(
         locale: locale,

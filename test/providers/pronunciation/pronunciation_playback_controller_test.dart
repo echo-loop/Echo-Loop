@@ -30,6 +30,12 @@ class _FakeBackend implements AudioClipPlayerBackend {
   @override
   Future<void> setRate(double rate) async {}
 
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
   _FakeBackend({this.failOnOpen = false});
 
   final bool failOnOpen;

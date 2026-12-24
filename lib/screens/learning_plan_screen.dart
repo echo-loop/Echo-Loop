@@ -30,7 +30,6 @@ import '../models/learning_progress.dart';
 import '../models/media_learning_startup.dart';
 import '../models/media_load_result.dart';
 import '../models/sentence.dart';
-import '../providers/audio_engine/audio_engine_provider.dart';
 import '../providers/audio_library_provider.dart';
 import '../providers/audio_sentences_provider.dart';
 import '../providers/collection_provider.dart';
@@ -44,7 +43,6 @@ import '../providers/blind_listen_prefs_provider.dart';
 import '../providers/retell_prefs_provider.dart';
 import '../providers/difficult_practice_prefs_provider.dart';
 import '../providers/listen_and_repeat/listen_and_repeat_controller.dart';
-import '../providers/listening_practice/listening_practice_provider.dart';
 import '../providers/new_user_guide_provider.dart';
 import '../providers/settings_provider.dart';
 import '../l10n/app_localizations.dart';
@@ -84,13 +82,51 @@ import '../widgets/audio_artwork.dart';
 import '../widgets/learning_progress_bar.dart';
 import '../providers/listening_practice/bookmark_manager.dart';
 import '../database/providers.dart';
-import '../providers/learning_session/sentence_playback_engine.dart';
+import '../providers/learning_session/sentence_practice_defaults.dart';
 
 /// 学习计划复习轮次标题左侧图标。
 ///
 /// 使用固定 SVG，避免 `🔁` emoji 在不同平台被系统字体渲染成不一致的蓝色方块。
 const String _refreshIconAsset = 'assets/icon/refresh.svg';
 const _durationDebugLogTag = 'MediaDuration';
+
+/// 读取材料的全部句子，供各学习任务进入前使用。
+///
+/// 每次进入都从数据库读取，字幕更新后无需刷新页面。读取失败按没有字幕处理。
+Future<List<Sentence>> _loadSentences(WidgetRef ref, String audioItemId) async {
+  try {
+    final sentences = await ref.read(
+      audioSentencesProvider(audioItemId).future,
+    );
+    AppLogger.log(
+      'LearningPlan',
+      '读取字幕 item=$audioItemId sentences=${sentences.length}',
+    );
+    return sentences;
+  } on Exception catch (error) {
+    AppLogger.log('LearningPlan', '读取字幕失败 item=$audioItemId error=$error');
+    return const [];
+  }
+}
+
+/// 当前收藏句的总时长，用于估算难句补练用时。
+Future<Duration> _loadBookmarkedDuration(
+  WidgetRef ref,
+  String audioItemId,
+  List<Sentence> sentences,
+) async {
+  final bookmarkedIndices = await BookmarkManager.loadBookmarks(
+    audioItemId,
+    dao: ref.read(bookmarkDaoProvider),
+  );
+  return sentences
+      .where((sentence) => bookmarkedIndices.contains(sentence.index))
+      .fold<Duration>(Duration.zero, (sum, s) => sum + s.duration);
+}
+
+/// 材料总时长；尚未读出时长时返回 null。
+Duration? _totalDurationOf(AudioItem item) =>
+    item.totalDuration > 0 ? Duration(seconds: item.totalDuration) : null;
 
 /// 统一打开音频或视频盲听任务，避免首次学习与复习入口各自维护媒体分流。
 ///
@@ -513,12 +549,6 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   /// autoStart 是否已触发
   bool _autoStartTriggered = false;
 
-  /// loadAudio 的 Future，用于在读取 sentences 前确保音频加载完成
-  Future<void>? _loadAudioFuture;
-
-  /// 字幕变化监听只注册一次（媒体可能多次进入就绪状态）
-  bool _transcriptListenerAttached = false;
-
   /// 首次学习区域是否展开（首次学习阶段默认展开，进入复习阶段后默认折叠）
   bool? _isFirstLearnExpanded;
 
@@ -603,7 +633,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     await ref.read(mediaEnsurerProvider).ensure(id);
   }
 
-  /// 媒体已就绪：加载音频与字幕到学习引擎，并懒检测内容有效性。
+  /// 媒体已就绪：懒检测内容有效性。字幕在进入各任务时按需读取。
   void _onMediaReady() {
     final audioItem = ref
         .read(audioLibraryProvider.notifier)
@@ -618,54 +648,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       'durationSeconds=${audioItem.totalDuration}',
     );
 
-    // 始终调用 loadAudio：同一音频时只重新读取字幕，不重新加载音频文件
-    _maybeLoadAudio(audioItem);
     // 用户实际打开音频时才检测内容有效性（所有入口统一在此生效）。
     maybeCheckAudioContent(ref, audioItem);
-
-    if (_transcriptListenerAttached) return;
-    _transcriptListenerAttached = true;
-    // 监听字幕变化（上传/AI转录完成后重新加载字幕）。
-    //
-    // 字幕内容入库后，AI 转录完成不会再写 transcriptPath；学习计划页必须
-    // 监听 transcriptSource / 统计字段等模型列，否则当前页内 LP 仍保留空句子，
-    // 点击「开始学习」会在 sentences.isEmpty 分支静默返回。
-    ref.listenManual(
-      audioLibraryProvider.select(
-        (s) =>
-            s.audioItems.where((i) => i.id == widget.audioItemId).firstOrNull,
-      ),
-      (prev, next) {
-        if (next == null) return;
-        final transcriptChanged =
-            prev?.transcriptPath != next.transcriptPath ||
-            prev?.transcriptSource != next.transcriptSource ||
-            prev?.transcriptLanguage != next.transcriptLanguage ||
-            prev?.sentenceCount != next.sentenceCount ||
-            prev?.wordCount != next.wordCount;
-        if (transcriptChanged) {
-          _maybeLoadAudio(next, forceTranscriptReload: true);
-        }
-      },
-    );
-  }
-
-  /// 加载音频到听力练习引擎；视频条目本期不接入播放引擎，直接跳过（仅保证页面不崩溃）。
-  void _maybeLoadAudio(AudioItem item, {bool forceTranscriptReload = false}) {
-    if (item.isVideo) return;
-    _loadAudioFuture = ref
-        .read(listeningPracticeProvider.notifier)
-        .loadAudio(item, forceTranscriptReload: forceTranscriptReload);
-  }
-
-  /// 等待音频加载完成，返回 LP 状态。
-  ///
-  /// 如果加载后 audioItemId 不匹配（加载失败等），返回 null。
-  Future<ListeningPracticeState?> _ensureAudioLoaded() async {
-    await _loadAudioFuture;
-    final lpState = ref.read(listeningPracticeProvider);
-    if (lpState.currentAudioItem?.id != widget.audioItemId) return null;
-    return lpState;
   }
 
   /// 构造"跳过当前子步骤"的回调（所有按计划学习的子步骤均可跳过）。
@@ -974,13 +958,13 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     }
 
     // 按当前难句书签数实时重算难度，难度降低后速度随之回升
-    final lpState = await _ensureAudioLoaded();
+    final sentences = await _loadSentences(ref, widget.audioItemId);
     if (!context.mounted) return;
     final liveDifficulty = await ref
         .read(learningProgressProvider.notifier)
         .refreshDifficultyFromBookmarks(
           widget.audioItemId,
-          lpState?.sentences.length ?? 0,
+          sentences.length,
         );
     if (!context.mounted) return;
 
@@ -995,12 +979,18 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       );
       final dp = ref.read(difficultPracticePrefsProvider.notifier);
       final defaults = dp.resolve(slot, smartSpeed: smartSpeed);
-      final estimatedDuration = _estimateReviewDuration(
-        subStage,
-        difficultBlindListenRepeatCount: defaults.isManualMode
+      final difficultDuration = await _loadBookmarkedDuration(
+        ref,
+        widget.audioItemId,
+        sentences,
+      );
+      if (!context.mounted) return;
+      final estimatedDuration = estimateDifficultPracticeDuration(
+        difficultSentenceDuration: difficultDuration,
+        blindListenRepeatCount: defaults.isManualMode
             ? 1
             : defaults.blindListenRepeatCount,
-        difficultShadowReadingRepeatCount: defaults.isManualMode
+        shadowReadingRepeatCount: defaults.isManualMode
             ? 1
             : defaults.shadowReadingRepeatCount,
       );
@@ -1039,10 +1029,16 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       smartSpeed: smartSpeed,
       smartRatio: smartRatio,
     );
-    final estimatedDuration = _estimateReviewDuration(
-      subStage,
-      retellRepeatCount: defaults.isManualMode ? 1 : defaults.repeatCount,
-    );
+    // 全文作为单段；无限循环或没有字幕时不显示估时。
+    final repeatCount = defaults.isManualMode ? 1 : defaults.repeatCount;
+    final estimatedDuration = repeatCount == 0 || sentences.isEmpty
+        ? null
+        : estimateRetellSessionDuration(
+            sentences: sentences,
+            targetSeconds: -1,
+            pauseMultiplier: -1,
+            repeatCount: repeatCount,
+          );
     showReviewBriefingSheet(
       context: context,
       stage: reviewStage,
@@ -1058,53 +1054,6 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     );
   }
 
-  /// 预估复习子步骤时长
-  Duration? _estimateReviewDuration(
-    SubStageType subStage, {
-    int difficultBlindListenRepeatCount = 1,
-    int difficultShadowReadingRepeatCount = 3,
-    int retellRepeatCount = 1,
-  }) {
-    switch (subStage) {
-      case SubStageType.blindListen:
-        // 盲听 = 跳过静音开启时按字幕有效时长，否则按音频总时长
-        return estimateBlindListenSessionDuration(
-          sentences: ref.read(listeningPracticeProvider).sentences,
-          fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
-          skipSilenceEnabled: ref
-              .read(appSettingsProvider)
-              .skipSilenceEffectiveFor(
-                _mediaTypeOfAudioItem(ref, widget.audioItemId),
-              ),
-        );
-      case SubStageType.reviewDifficultPractice:
-        // 难句补练按实际盲听和跟读遍数估时；无限循环不显示有限估时。
-        final lpState = ref.read(listeningPracticeProvider);
-        final difficultDuration = lpState.sentences
-            .where((s) => s.isBookmarked)
-            .fold<Duration>(Duration.zero, (sum, s) => sum + s.duration);
-        return estimateDifficultPracticeDuration(
-          difficultSentenceDuration: difficultDuration,
-          blindListenRepeatCount: difficultBlindListenRepeatCount,
-          shadowReadingRepeatCount: difficultShadowReadingRepeatCount,
-        );
-      case SubStageType.reviewRetellSummary:
-        // 全文复述 = 真实播放（字幕 wall-clock）+ smart 停顿
-        // 全文作为单段，pauseMultiplier=-1 走 smart 模式
-        if (retellRepeatCount == 0) return null;
-        final sentences = ref.read(listeningPracticeProvider).sentences;
-        if (sentences.isEmpty) return null;
-        return estimateRetellSessionDuration(
-          sentences: sentences,
-          targetSeconds: -1,
-          pauseMultiplier: -1,
-          repeatCount: retellRepeatCount,
-        );
-      default:
-        return null;
-    }
-  }
-
   /// 复习盲听：弹段落选择弹窗后进入段落播放
   ///
   /// [stage] 当前复习阶段，用于在弹窗上显示阶段名和预估时长。
@@ -1116,23 +1065,17 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final lpState = audioItem.isVideo ? null : await _ensureAudioLoaded();
-    if (!context.mounted) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : lpState?.sentences ?? const <Sentence>[];
+    final sentences = await _loadSentences(ref, widget.audioItemId);
     if (!context.mounted) return;
     if (sentences.isEmpty) return;
 
     final l10n = AppLocalizations.of(context)!;
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
-      fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
+      fullAudioDuration: _totalDurationOf(audioItem),
       skipSilenceEnabled: ref
           .read(appSettingsProvider)
-          .skipSilenceEffectiveFor(
-            audioItem.mediaType,
-          ),
+          .skipSilenceEffectiveFor(audioItem.mediaType),
     );
     final estimatedText = estimatedDuration != null
         ? formatEstimatedDuration(l10n, estimatedDuration)
@@ -1208,12 +1151,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final lpState = audioItem.isVideo ? null : await _ensureAudioLoaded();
+    final sentences = await _loadSentences(ref, widget.audioItemId);
     if (!context.mounted) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : lpState?.sentences;
-    if (!context.mounted || sentences == null) return;
     final l10n = AppLocalizations.of(context)!;
 
     if (sentences.isEmpty) {
@@ -1296,12 +1235,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final lpState = audioItem.isVideo ? null : await _ensureAudioLoaded();
+    final sentences = await _loadSentences(ref, widget.audioItemId);
     if (!context.mounted) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : lpState?.sentences;
-    if (!context.mounted || sentences == null) return;
 
     if (sentences.isEmpty) {
       if (mounted) {
@@ -1409,14 +1344,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    // 视频字幕直接从数据库读取，避免把视频送入原音频播放链路。
-    final lpState = audioItem.isVideo ? null : await _ensureAudioLoaded();
-    if (!context.mounted) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : lpState?.sentences ?? const [];
-
-    if (sentences.isEmpty) return;
+    final sentences = await _loadSentences(ref, widget.audioItemId);
+    if (!context.mounted || sentences.isEmpty) return;
 
     // 按当前难句书签数实时重算难度，难度降低后速度随之回升（与难句跟读/复述一致）
     final liveDifficulty = await ref
@@ -1427,12 +1356,10 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     final l10n = AppLocalizations.of(context)!;
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
-      fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
+      fullAudioDuration: _totalDurationOf(audioItem),
       skipSilenceEnabled: ref
           .read(appSettingsProvider)
-          .skipSilenceEffectiveFor(
-            _mediaTypeOfAudioItem(ref, widget.audioItemId),
-          ),
+          .skipSilenceEffectiveFor(audioItem.mediaType),
     );
 
     // 全文盲听属于首次学习步骤，按 firstLearn 阶段算默认速度
@@ -1487,10 +1414,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : (await _ensureAudioLoaded())?.sentences;
-    if (!context.mounted || sentences == null) return;
+    final sentences = await _loadSentences(ref, widget.audioItemId);
+    if (!context.mounted) return;
     final l10n = AppLocalizations.of(context)!;
 
     // 无字幕则提示用户上传
@@ -1574,10 +1499,8 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : (await _ensureAudioLoaded())?.sentences;
-    if (!context.mounted || sentences == null) return;
+    final sentences = await _loadSentences(ref, widget.audioItemId);
+    if (!context.mounted) return;
     final l10n = AppLocalizations.of(context)!;
 
     if (sentences.isEmpty) {
@@ -1743,19 +1666,14 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     );
     if (!allowed || !context.mounted) return;
     // 诊断：定位复述入口在门控通过后的耗时步骤（见 §7 卡顿排查）
-    AppLogger.log('RetellEntry', '门控通过 → 加载音频');
+    AppLogger.log('RetellEntry', '门控通过 → 读取字幕');
 
     final audioItem = ref
         .read(audioLibraryProvider.notifier)
         .getItemById(widget.audioItemId);
     if (audioItem == null) return;
-    final lpState = audioItem.isVideo ? null : await _ensureAudioLoaded();
-    AppLogger.log('RetellEntry', '音频加载完成 → 准备段落');
+    final sentences = await _loadSentences(ref, widget.audioItemId);
     if (!context.mounted) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(widget.audioItemId).future)
-        : lpState?.sentences;
-    if (!context.mounted || sentences == null) return;
     final l10n = AppLocalizations.of(context)!;
 
     // 无字幕则提示
@@ -2887,10 +2805,8 @@ class _FirstStudySection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
-    if (sentences.isEmpty) return;
+    final sentences = await _loadSentences(ref, audioItemId);
+    if (!context.mounted || sentences.isEmpty) return;
 
     // 按当前难句书签数实时重算难度，难度降低后速度随之回升（与难句跟读/复述一致）
     final liveDifficulty = await ref
@@ -2901,12 +2817,10 @@ class _FirstStudySection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
-      fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
+      fullAudioDuration: _totalDurationOf(audioItem),
       skipSilenceEnabled: ref
           .read(appSettingsProvider)
-          .skipSilenceEffectiveFor(
-            _mediaTypeOfAudioItem(ref, audioItemId),
-          ),
+          .skipSilenceEffectiveFor(audioItem.mediaType),
     );
 
     // 全文盲听属于首次学习步骤,按 firstLearn 算默认速度;与按计划共用同一槽位偏好。
@@ -2965,9 +2879,7 @@ class _FirstStudySection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (sentences.isEmpty || !context.mounted) return;
 
     final totalSentenceDuration = sentences.fold<Duration>(
@@ -3042,9 +2954,7 @@ class _FirstStudySection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (!context.mounted || sentences.isEmpty) return;
 
     final bookmarkDao = ref.read(bookmarkDaoProvider);
@@ -3181,9 +3091,7 @@ class _FirstStudySection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (!context.mounted || sentences.isEmpty) return;
 
     // 段落时长 default 按用户**当前**学习阶段算（review28 用户能驾驭长段），
@@ -3778,9 +3686,7 @@ class _ReviewRoundSection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (!context.mounted) return;
     if (sentences.isEmpty) return;
 
@@ -3793,12 +3699,10 @@ class _ReviewRoundSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final estimatedDuration = estimateBlindListenSessionDuration(
       sentences: sentences,
-      fullAudioDuration: ref.read(audioEngineProvider).totalDuration,
+      fullAudioDuration: _totalDurationOf(audioItem),
       skipSilenceEnabled: ref
           .read(appSettingsProvider)
-          .skipSilenceEffectiveFor(
-            _mediaTypeOfAudioItem(ref, audioItemId),
-          ),
+          .skipSilenceEffectiveFor(audioItem.mediaType),
     );
 
     final smartSpeed = progress == null
@@ -3862,15 +3766,15 @@ class _ReviewRoundSection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (sentences.isEmpty || !context.mounted) return;
 
     // 难句补练自由练习也按"先弹 briefing 含速度下拉"流程，与按计划学习对齐。
-    final difficultDuration = sentences
-        .where((s) => s.isBookmarked)
-        .fold<Duration>(Duration.zero, (sum, s) => sum + s.duration);
+    final difficultDuration = await _loadBookmarkedDuration(
+      ref,
+      audioItemId,
+      sentences,
+    );
     // 按当前难句书签数实时重算难度，难度降低后速度随之回升
     final liveDifficulty = await ref
         .read(learningProgressProvider.notifier)
@@ -3959,9 +3863,7 @@ class _ReviewRoundSection extends ConsumerWidget {
         .read(audioLibraryProvider.notifier)
         .getItemById(audioItemId);
     if (audioItem == null) return;
-    final sentences = audioItem.isVideo
-        ? await ref.read(audioSentencesProvider(audioItemId).future)
-        : ref.read(listeningPracticeProvider).sentences;
+    final sentences = await _loadSentences(ref, audioItemId);
     if (!context.mounted || sentences.isEmpty) return;
 
     final catchUpSub = isSummary
@@ -4611,10 +4513,4 @@ List<SubStageType> _orderedSubStagesForDisplay({
       })
       .toList(growable: false);
   return [...planned, ...extras];
-}
-
-/// 估算时长需要知道素材类型：播放间隔接管的素材不再按字幕有效时长估算跳过静音。
-MediaType _mediaTypeOfAudioItem(WidgetRef ref, String audioItemId) {
-  final notifier = ref.read(audioLibraryProvider.notifier);
-  return notifier.getItemById(audioItemId)?.mediaType ?? MediaType.audio;
 }

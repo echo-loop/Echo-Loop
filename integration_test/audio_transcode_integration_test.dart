@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:echo_loop/features/audio_import/audio_transcode_service.dart';
+import 'package:echo_loop/services/media_kit_duration_probe.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -63,7 +63,7 @@ void main() {
             reason: 'format .$ext',
           );
 
-          final duration = await _readDuration(outputFile.path);
+          final duration = await MediaKitDurationProbe().read(outputFile.path);
           expect(duration, isNotNull, reason: 'format .$ext');
           expect(
             duration!.inMilliseconds,
@@ -74,13 +74,4 @@ void main() {
       },
     );
   });
-}
-
-Future<Duration?> _readDuration(String path) async {
-  final player = AudioPlayer();
-  try {
-    return await player.setFilePath(path);
-  } finally {
-    await player.dispose();
-  }
 }

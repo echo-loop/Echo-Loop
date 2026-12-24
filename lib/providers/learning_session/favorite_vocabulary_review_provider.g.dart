@@ -48,7 +48,7 @@ final class FavoriteVocabularyReviewProvider
 }
 
 String _$favoriteVocabularyReviewHash() =>
-    r'6094af50f4dd9c32d2043ec8a36b2fa02f7874c0';
+    r'7b1418bd86ca71518d3a3bacce32b8c84c8c02a4';
 
 abstract class _$FavoriteVocabularyReview
     extends $Notifier<FavoriteVocabularyReviewState> {

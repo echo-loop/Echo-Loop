@@ -22,8 +22,6 @@ import 'package:echo_loop/models/media_engine_state.dart';
 import 'package:echo_loop/models/media_learning_startup.dart';
 import 'package:echo_loop/models/media_load_result.dart';
 import 'package:echo_loop/screens/review_difficult_practice_screen.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
@@ -339,12 +337,6 @@ void main() {
         ...studyTimeOverrides(),
         ...learningSettingsOverrides(),
         guideEnabledProvider.overrideWith(_DisabledGuideEnabledNotifier.new),
-        listeningPracticeProvider.overrideWith(
-          () => TestListeningPractice(
-            ListeningPracticeState(sentences: sentences),
-          ),
-        ),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
         mediaEngineProvider.overrideWith(_VideoViewMediaEngine.new),
         learningProgressProvider.overrideWith(
           () => TestLearningProgressNotifier(),

@@ -24,7 +24,6 @@ import 'package:echo_loop/features/user_region/user_region_bootstrapper.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/main.dart';
-import 'package:echo_loop/models/audio_engine_state.dart';
 import 'package:echo_loop/models/audio_item.dart' show AudioItem;
 import 'package:echo_loop/models/collection.dart' show Collection;
 import 'package:echo_loop/models/learning_progress.dart';
@@ -35,14 +34,12 @@ import 'package:echo_loop/providers/package_info_provider.dart';
 import 'package:echo_loop/providers/startup_bootstrap_provider.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
+import 'package:echo_loop/providers/audio_sentences_provider.dart';
 import 'package:echo_loop/providers/collection_provider.dart';
 import 'package:echo_loop/providers/saved_word_provider.dart';
 import 'package:echo_loop/providers/saved_sense_group_provider.dart';
 import 'package:echo_loop/providers/study_task_provider.dart';
 import 'package:echo_loop/providers/tag_provider.dart';
-import 'package:echo_loop/providers/listening_practice/listening_practice_provider.dart';
-import 'package:echo_loop/providers/audio_engine/audio_engine_provider.dart';
-import 'package:echo_loop/providers/audio_engine/foreground_audio_engine_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/media_playback/media_playback_provider.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
@@ -92,11 +89,6 @@ Widget createTestApp(
     audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
     collectionListProvider.overrideWith(() => TestCollectionList()),
     tagListProvider.overrideWith(() => TestTagList()),
-    listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-    audioEngineProvider.overrideWith(() => TestAudioEngine()),
-    foregroundAudioEngineProvider.overrideWith(
-      () => TestForegroundAudioEngine(),
-    ),
     // media engine 在生产中 keep-alive，但测试 App 每次都必须拥有独立实例，
     // 避免上一用例的异步生命周期队列污染下一用例。
     mediaEngineProvider.overrideWith(MediaEngine.new),
@@ -169,11 +161,6 @@ Widget createTestScreen(
     audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
     collectionListProvider.overrideWith(() => TestCollectionList()),
     tagListProvider.overrideWith(() => TestTagList()),
-    listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-    audioEngineProvider.overrideWith(() => TestAudioEngine()),
-    foregroundAudioEngineProvider.overrideWith(
-      () => TestForegroundAudioEngine(),
-    ),
     // 屏幕测试也必须注入内存数据库；否则收藏、播放断点等 Provider 会
     // 在测试环境读取尚未由应用启动流程初始化的全局数据库。
     appDatabaseProvider.overrideWithValue(_testAppDatabase),
@@ -265,11 +252,6 @@ Future<void> pumpFullApp(
         audioLibraryProvider.overrideWith(() => TestAudioLibrary()),
         collectionListProvider.overrideWith(() => TestCollectionList()),
         tagListProvider.overrideWith(() => TestTagList()),
-        listeningPracticeProvider.overrideWith(() => TestListeningPractice()),
-        audioEngineProvider.overrideWith(() => TestAudioEngine()),
-        foregroundAudioEngineProvider.overrideWith(
-          () => TestForegroundAudioEngine(),
-        ),
         learningProgressProvider.overrideWith(
           () => TestLearningProgressNotifier(),
         ),
@@ -418,25 +400,9 @@ Future<void> pumpFullAppWithAudio(
           ),
         ),
       ),
-      listeningPracticeProvider.overrideWith(
-        () => TestListeningPractice(
-          ListeningPracticeState(sentences: seedSentences),
-        ),
-      ),
-      audioEngineProvider.overrideWith(
-        () => TestAudioEngine(
-          initialState: const AudioEngineState(
-            totalDuration: Duration(seconds: 25),
-          ),
-        ),
-      ),
-      foregroundAudioEngineProvider.overrideWith(
-        () => TestForegroundAudioEngine(
-          initialState: const AudioEngineState(
-            totalDuration: Duration(seconds: 25),
-          ),
-        ),
-      ),
+      audioSentencesProvider(
+        seedAudioItem.id,
+      ).overrideWith((ref) => seedSentences),
       ...overrides,
     ],
   );
