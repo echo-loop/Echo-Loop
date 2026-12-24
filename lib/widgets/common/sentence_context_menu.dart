@@ -10,6 +10,8 @@ import 'sentence_action_icons.dart';
 enum SentenceContextAction { copy, toggleBookmark, explain }
 
 /// 在触发位置显示整句菜单，复用应用现有文本菜单的视觉样式。
+///
+/// [bookmarkLabel] 用于覆盖收藏项文案（如收藏词汇列表），缺省时使用句子文案。
 Future<SentenceContextAction?> showSentenceContextMenu({
   required BuildContext context,
   required Offset position,
@@ -17,6 +19,7 @@ Future<SentenceContextAction?> showSentenceContextMenu({
   required bool canToggleBookmark,
   required bool canExplain,
   bool includeExplain = true,
+  String? bookmarkLabel,
 }) {
   final l10n = AppLocalizations.of(context);
   final overlay = Overlay.of(context).context.findRenderObject();
@@ -67,7 +70,8 @@ Future<SentenceContextAction?> showSentenceContextMenu({
       ),
       item(
         SentenceContextAction.toggleBookmark,
-        isBookmarked ? l10n.sentenceMenuUnsave : l10n.sentenceMenuSave,
+        bookmarkLabel ??
+            (isBookmarked ? l10n.sentenceMenuUnsave : l10n.sentenceMenuSave),
         SentenceBookmarkIcon(isBookmarked: isBookmarked),
         enabled: canToggleBookmark,
       ),

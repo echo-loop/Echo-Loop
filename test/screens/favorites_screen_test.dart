@@ -5,7 +5,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -31,6 +33,7 @@ import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/providers/learning_session/bookmark_review_provider.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/learning_session/favorite_review_due_count_provider.dart';
+import 'package:echo_loop/providers/favorite_vocabulary_lifecycle_provider.dart';
 import 'package:echo_loop/providers/new_user_guide_provider.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
@@ -40,6 +43,7 @@ import 'package:echo_loop/services/dictionary/ai_dictionary_source.dart';
 import 'package:echo_loop/services/dictionary/dictionary_source.dart';
 import 'package:echo_loop/services/sentence_ai_api_client.dart';
 import 'package:echo_loop/services/dictionary_service.dart';
+import 'package:echo_loop/widgets/common/sentence_context_menu.dart';
 import 'package:echo_loop/widgets/dictionary/dictionary_panel.dart';
 import 'package:echo_loop/widgets/dictionary/source_switcher.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -110,6 +114,20 @@ class _TestSavedSenseGroupDao implements SavedSenseGroupDao {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+/// 记录取消收藏调用，验证各入口走同一生命周期操作。
+class _RecordingVocabularyLifecycle extends Mock
+    implements FavoriteVocabularyLifecycle {
+  final removedWords = <String>[];
+  final removedPhrases = <String>[];
+
+  @override
+  Future<void> removeWord(String word) async => removedWords.add(word);
+
+  @override
+  Future<void> removeSenseGroup(String phraseText) async =>
+      removedPhrases.add(phraseText);
 }
 
 class _DeferredBookmarkReview extends BookmarkReview {
@@ -273,6 +291,7 @@ void main() {
     DictionaryService? dictionaryService,
     List<DictionarySource> visibleDictionarySources = const [],
     Override? mediaEngineOverride,
+    FavoriteVocabularyLifecycle? vocabularyLifecycle,
   }) {
     final router = GoRouter(
       initialLocation: '/favorites',
@@ -330,6 +349,10 @@ void main() {
           ),
         ),
         if (mediaEngineOverride != null) mediaEngineOverride,
+        if (vocabularyLifecycle != null)
+          favoriteVocabularyLifecycleProvider.overrideWithValue(
+            vocabularyLifecycle,
+          ),
         if (bookmarkReview != null)
           bookmarkReviewProvider.overrideWith(() => bookmarkReview),
         if (sentenceDueCount != null)
@@ -1484,6 +1507,101 @@ void main() {
         findsNothing,
       );
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+    });
+  });
+
+  group('FavoritesScreen — 词汇长按菜单', () {
+    late _RecordingVocabularyLifecycle lifecycle;
+
+    Future<void> pumpVocabulary(WidgetTester tester) async {
+      lifecycle = _RecordingVocabularyLifecycle();
+      await tester.pumpWidget(createTestWidget(vocabularyLifecycle: lifecycle));
+      await tester.pump();
+      await tester.tap(find.text('Vocabulary'));
+      await tester.pump();
+      bookmarkController.add([]);
+      wordController.add([_createSavedWord(id: 1, word: 'apple')]);
+      phraseController.add([_createSavedPhrase(id: 1, phraseText: 'take off')]);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('长按单词只显示复制和取消收藏，取消后菜单关闭', (tester) async {
+      await pumpVocabulary(tester);
+      await tester.longPress(find.text('apple'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byType(PopupMenuItem<SentenceContextAction>),
+        findsNWidgets(2),
+      );
+      expect(find.text('Copy'), findsOneWidget);
+      // 长按不应同时展开卡片。
+      expect(
+        find.byKey(const Key('favorite-word-expanded-content')),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Unsave'));
+      await tester.pumpAndSettle();
+      expect(lifecycle.removedWords, ['apple']);
+      expect(find.text('Unsave'), findsNothing);
+    });
+
+    testWidgets('右键意群可取消收藏', (tester) async {
+      await pumpVocabulary(tester);
+      await tester.tap(find.text('take off'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unsave'));
+      await tester.pumpAndSettle();
+      expect(lifecycle.removedPhrases, ['take off']);
+      expect(lifecycle.removedWords, isEmpty);
+    });
+
+    testWidgets('左滑单词调用相同的取消收藏操作', (tester) async {
+      await pumpVocabulary(tester);
+      await tester.fling(find.text('apple'), const Offset(-600, 0), 2000);
+      // 真实列表会随数据库流移除该行，这里手动推送。
+      await tester.pump();
+      // 滑出动画与收起动画依次结束后才触发取消收藏。
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      wordController.add([]);
+      await tester.pumpAndSettle();
+      expect(lifecycle.removedWords, ['apple']);
+    });
+
+    testWidgets('复制写入剪贴板并提示，不取消收藏', (tester) async {
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await pumpVocabulary(tester);
+      await tester.longPress(find.text('apple'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      // 依次等待菜单关闭、toast 插入与入场动画。
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+
+      expect(copiedText, 'apple');
+      expect(find.text('Copied to clipboard'), findsOneWidget);
+      expect(lifecycle.removedWords, isEmpty);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
     });
   });
 
