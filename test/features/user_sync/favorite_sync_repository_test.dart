@@ -340,12 +340,14 @@ void main() {
     test(
       'a remote delete hard-deletes a local word and reports its schedule',
       () async {
+        await insertCommunityAudio('audio-w', remoteId: remoteAudio);
         await database
             .into(database.savedWords)
             .insert(
               SavedWordsCompanion(
                 word: const Value('run'),
                 memorySubjectId: const Value('local-mine'),
+                audioItemId: const Value('audio-w'),
                 createdAt: Value(clock),
                 updatedAt: Value(clock),
               ),
@@ -368,6 +370,98 @@ void main() {
         expect(await repository.savedWordByKey('run'), isNull);
       },
     );
+  });
+
+  test('远端删除不清除本机回收站中的句子、单词与意群', () async {
+    await insertCommunityAudio('local-audio', remoteId: remoteAudio);
+    await repository.projectRecord(liveSentence());
+    await (database.update(
+      database.bookmarks,
+    )).write(BookmarksCompanion(deletedAt: Value(clock)));
+    await database
+        .into(database.savedWords)
+        .insert(
+          SavedWordsCompanion(
+            word: const Value('run'),
+            memorySubjectId: const Value('word-subject'),
+            createdAt: Value(clock),
+            updatedAt: Value(clock),
+            deletedAt: Value(clock),
+          ),
+        );
+    await database
+        .into(database.savedSenseGroups)
+        .insert(
+          SavedSenseGroupsCompanion(
+            phraseText: const Value('in fact'),
+            displayText: const Value('In fact'),
+            memorySubjectId: const Value('phrase-subject'),
+            createdAt: Value(clock),
+            updatedAt: Value(clock),
+            deletedAt: Value(clock),
+          ),
+        );
+
+    final projections = await repository.projectRecords([
+      for (final (entityType, naturalKey) in const [
+        (favoriteSentenceEntityType, subject),
+        (favoriteWordEntityType, 'run'),
+        (favoriteSenseGroupEntityType, 'in fact'),
+      ])
+        SyncAuthoritativeRecord(
+          entityType: entityType,
+          naturalKey: naturalKey,
+          entityId: 'entity',
+          serverVersion: 9,
+          deleted: true,
+          data: favoriteDeleteData(entityType, naturalKey),
+        ),
+    ]);
+
+    expect(
+      projections.map((projection) => projection.outcome),
+      everyElement(FavoriteProjectionOutcome.unchanged),
+    );
+    expect(
+      (await repository.bookmarkByMemorySubjectId(subject))?.deletedAt,
+      isNotNull,
+    );
+    expect((await repository.savedWordByKey('run'))?.deletedAt, isNotNull);
+    expect((await repository.senseGroupByKey('in fact'))?.deletedAt, isNotNull);
+  });
+
+  test('来源无同步身份的收藏句不被远端删除清除', () async {
+    // 播客退订后音频仍在其它合集中：音频保留，但失去播客身份。
+    await insertLocalAudio('orphan-podcast-audio');
+    await database
+        .into(database.bookmarks)
+        .insert(
+          BookmarksCompanion(
+            audioItemId: const Value('orphan-podcast-audio'),
+            memorySubjectId: const Value(subject),
+            sentenceText: const Value('Local.'),
+            startTime: const Value(1),
+            endTime: const Value(2),
+            createdAt: Value(clock),
+            updatedAt: Value(clock),
+          ),
+        );
+
+    final projection = await repository.projectRecord(
+      SyncAuthoritativeRecord(
+        entityType: favoriteSentenceEntityType,
+        naturalKey: subject,
+        entityId: 'entity-1',
+        serverVersion: 6,
+        deleted: true,
+        data: favoriteDeleteData(favoriteSentenceEntityType, subject),
+      ),
+    );
+
+    expect(projection.outcome, FavoriteProjectionOutcome.unchanged);
+    final row = await repository.bookmarkByMemorySubjectId(subject);
+    expect(row, isNotNull);
+    expect(row!.deletedAt, isNull);
   });
 
   group('local favorites that can be synced', () {

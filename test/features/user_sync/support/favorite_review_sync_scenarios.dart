@@ -132,8 +132,11 @@ void favoriteReviewSyncScenarios() {
       await a.sync();
 
       expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
-      // 删除经 Pull 确认后与其它设备一致：本机收藏行移除，不再从基线恢复。
-      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      // 删除经 Pull 确认后仍留在本机回收站，不从基线恢复为有效收藏。
+      expect(
+        (await a.favorites.bookmarkByMemorySubjectId(_sentence))?.deletedAt,
+        isNotNull,
+      );
       expect(
         (await a.scheduleOf(a.sentenceSubject(_sentence)))!.status,
         MemoryScheduleStatus.archived,
@@ -146,6 +149,119 @@ void favoriteReviewSyncScenarios() {
 
       await b.sync();
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+    });
+
+    test('取消收藏同步完成后仍在本机回收站，恢复后重新同步到其它设备', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+
+      await a.removeSentence(_sentence);
+      await a.sync();
+      // 后续每轮同步都会重新投影完整基线，回收站不能因此被清空。
+      await a.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
+      expect(
+        (await a.favorites.bookmarkByMemorySubjectId(_sentence))?.deletedAt,
+        isNotNull,
+      );
+      await b.sync();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+
+      await a.restoreSentence(_sentence);
+      await a.sync();
+      await b.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+      for (final item in [a, b]) {
+        final row = await item.favorites.bookmarkByMemorySubjectId(_sentence);
+        expect(row, isNotNull);
+        expect(row!.deletedAt, isNull);
+        expect(
+          (await item.scheduleOf(item.sentenceSubject(_sentence)))!.status,
+          MemoryScheduleStatus.active,
+        );
+      }
+      expect(await a.pendingCount(), 0);
+    });
+
+    for (final (name, audioId, syncBeforeResave) in const [
+      ('删除已同步，再从本地导入素材收藏', 'imported', true),
+      ('删除尚未上传，就从本地导入素材收藏', 'imported', false),
+      ('删除已同步，再从词典页无来源收藏', null, true),
+    ]) {
+      test('仅本机的收藏不被旧的云端删除清除：$name', () async {
+        const word = 'serendipity';
+        const phrase = 'in fact';
+        final a = await device('A');
+        await a.addImportedAudio('imported');
+        await a.start();
+        await a.saveVocabulary(word: word, phrase: phrase, audioId: 'audio-1');
+        await a.sync();
+        final b = await device('B');
+        await b.start();
+        expect(await b.favorites.savedWordByKey(word), isNotNull);
+
+        await a.removeVocabulary(word: word, phrase: phrase);
+        if (syncBeforeResave) await a.sync();
+        // 清空回收站：意群重新收藏时不再沿用原来的社区来源。
+        await a.database.savedWordDao.permanentlyDeleteAllDeleted();
+        await a.database.savedSenseGroupDao.permanentlyDeleteAllDeleted();
+        await a.saveVocabulary(word: word, phrase: phrase, audioId: audioId);
+        await a.sync();
+        // 无变化的轮询会跳过投影；用一次无关的收藏触发完整基线重新投影。
+        await a.favoriteSentence(_sentence);
+        await a.sync();
+
+        expect(server.dataOf(favoriteWordEntityType, word), isNull);
+        expect(server.dataOf(favoriteSenseGroupEntityType, phrase), isNull);
+        final savedWord = await a.favorites.savedWordByKey(word);
+        final savedPhrase = await a.favorites.senseGroupByKey(phrase);
+        expect(savedWord, isNotNull);
+        expect(savedWord!.deletedAt, isNull);
+        expect(savedWord.audioItemId, audioId);
+        // 词典页只能收藏单词，意群必须有来源音频。
+        expect(savedPhrase, audioId == null ? isNull : isNotNull);
+        expect(savedPhrase?.deletedAt, isNull);
+        expect(await a.pendingCount(), 0);
+
+        // 取消收藏仍照常同步到其它设备。
+        await b.sync();
+        expect(await b.favorites.savedWordByKey(word), isNull);
+        expect(await b.favorites.senseGroupByKey(phrase), isNull);
+
+        // 之后改从社区素材收藏，恢复正常同步。
+        await a.saveVocabulary(word: word, phrase: phrase, audioId: 'audio-1');
+        await a.sync();
+        await b.sync();
+        expect(await b.favorites.savedWordByKey(word), isNotNull);
+      });
+    }
+
+    test('来源素材已删除的词汇仍跟随其它设备取消收藏', () async {
+      const word = 'serendipity';
+      const phrase = 'in fact';
+      final a = await device('A');
+      await a.start();
+      await a.saveVocabulary(word: word, phrase: phrase, audioId: 'audio-1');
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+
+      await a.database.audioItemDao.hardDeleteManyWithLearningCleanup({
+        'audio-1',
+      });
+      expect((await a.favorites.savedWordByKey(word))!.audioItemId, isNull);
+      await a.sync();
+      expect(await a.favorites.savedWordByKey(word), isNotNull);
+
+      await b.removeVocabulary(word: word, phrase: phrase);
+      await b.sync();
+      await a.sync();
+      expect(await a.favorites.savedWordByKey(word), isNull);
+      expect(await a.favorites.senseGroupByKey(phrase), isNull);
     });
 
     test('单词的记忆主体各设备不同，复习仍按收藏键对应', () async {

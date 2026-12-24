@@ -257,6 +257,56 @@ class ReviewSyncDevice {
     return subject;
   }
 
+  /// 写入一条本地导入的音频，其上的收藏没有同步身份。
+  Future<void> addImportedAudio(String audioId) => database
+      .into(database.audioItems)
+      .insert(
+        AudioItemsCompanion.insert(
+          id: audioId,
+          name: '本地导入',
+          addedDate: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+
+  /// 用真实 DAO 收藏单词与意群（含重新收藏），写入与出站同事务。[audioId] 为空表示从词典页收藏。
+  Future<void> saveVocabulary({
+    required String word,
+    required String phrase,
+    String? audioId,
+  }) => database.transaction(() async {
+    final sentenceStartMs = audioId == null ? null : 1000;
+    final sentenceEndMs = audioId == null ? null : 3000;
+    await database.savedWordDao.saveWord(
+      word: word,
+      audioItemId: audioId,
+      sentenceStartMs: sentenceStartMs,
+      sentenceEndMs: sentenceEndMs,
+    );
+    await favoriteOutbox.wordChanged(word);
+    // 与应用入口一致：意群必须有来源音频，词典页只能收藏单词。
+    if (audioId == null) return;
+    await database.savedSenseGroupDao.saveSenseGroup(
+      phraseText: phrase,
+      displayText: phrase,
+      audioItemId: audioId,
+      sentenceStartMs: sentenceStartMs,
+      sentenceEndMs: sentenceEndMs,
+    );
+    await favoriteOutbox.senseGroupChanged(phrase);
+  });
+
+  /// 用真实 DAO 取消收藏单词与意群，写入与出站同事务。
+  Future<void> removeVocabulary({
+    required String word,
+    required String phrase,
+  }) => database.transaction(() async {
+    await database.savedWordDao.removeWord(word);
+    await favoriteOutbox.wordChanged(word);
+    await database.savedSenseGroupDao.removeSenseGroup(phrase);
+    await favoriteOutbox.senseGroupChanged(phrase);
+  });
+
   /// 取消收藏句：进入回收站并入队删除，归档调度（与生命周期入口一致）。
   Future<void> removeSentence(String subjectId) async {
     await database.transaction(() async {
@@ -273,6 +323,24 @@ class ReviewSyncDevice {
         expectedRevision: schedule.revision,
       ),
     );
+  }
+
+  /// 从回收站恢复收藏句：恢复调度并入队上传（与生命周期入口一致）。
+  Future<void> restoreSentence(String subjectId) async {
+    final schedule = await scheduler.getSchedule(sentenceSubject(subjectId));
+    await scheduler.restore(
+      RestoreMemoryScheduleCommand(
+        subject: schedule!.subject,
+        restoredAt: now,
+        expectedRevision: schedule.revision,
+      ),
+    );
+    await database.transaction(() async {
+      await (database.update(database.bookmarks)
+            ..where((row) => row.memorySubjectId.equals(subjectId)))
+          .write(const BookmarksCompanion(deletedAt: Value(null)));
+      await favoriteOutbox.sentenceChanged(subjectId);
+    });
   }
 
   MemorySubjectRef sentenceSubject(String subjectId) => MemorySubjectRef(

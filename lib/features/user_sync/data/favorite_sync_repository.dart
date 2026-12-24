@@ -577,13 +577,20 @@ class FavoriteSyncRepository {
     );
   }
 
-  /// 远端删除是云端的最终结果：本机硬删除（不进入回收箱），并归档记忆调度。
+  /// 远端删除是云端的最终结果：本机仍有效的收藏硬删除（不进入回收箱），并归档记忆调度。
+  ///
+  /// 两类本机收藏保留：
+  /// - 已在回收箱：本机取消收藏上传后，同一删除会随基线投影回来；回收箱由用户自行清空。
+  /// - 仅本机（来源不可同步）：重新收藏后不上传，基线里仍是之前的删除，与它无关。
   Future<FavoriteProjection> _removeSentence(String memorySubjectId) async {
     final row = await bookmarkByMemorySubjectId(memorySubjectId);
-    if (row == null) {
+    if (row == null ||
+        row.deletedAt != null ||
+        await _isUnsyncableAudio(row.audioItemId)) {
       return _unchanged;
     }
     await (_db.delete(_db.bookmarks)..where((r) => r.id.equals(row.id))).go();
+    _logRemoteRemoval(favoriteSentenceEntityType, row.memorySubjectId);
     return _stateChanged(
       favoriteSentenceEntityType,
       memorySubjectId,
@@ -593,10 +600,14 @@ class FavoriteSyncRepository {
 
   Future<FavoriteProjection> _removeWord(String word) async {
     final row = await savedWordByKey(word);
-    if (row == null) {
+    if (row == null ||
+        row.deletedAt != null ||
+        _isSavedWithoutSource(row) ||
+        await _isUnsyncableAudio(row.audioItemId)) {
       return _unchanged;
     }
     await (_db.delete(_db.savedWords)..where((r) => r.word.equals(word))).go();
+    _logRemoteRemoval(favoriteWordEntityType, row.memorySubjectId);
     return _stateChanged(
       favoriteWordEntityType,
       row.memorySubjectId,
@@ -606,16 +617,38 @@ class FavoriteSyncRepository {
 
   Future<FavoriteProjection> _removeSenseGroup(String phraseText) async {
     final row = await senseGroupByKey(phraseText);
-    if (row == null) {
+    if (row == null ||
+        row.deletedAt != null ||
+        await _isUnsyncableAudio(row.audioItemId)) {
       return _unchanged;
     }
     await (_db.delete(
       _db.savedSenseGroups,
     )..where((r) => r.phraseText.equals(phraseText))).go();
+    _logRemoteRemoval(favoriteSenseGroupEntityType, row.memorySubjectId);
     return _stateChanged(
       favoriteSenseGroupEntityType,
       row.memorySubjectId,
       deleted: true,
+    );
+  }
+
+  /// 来源音频仍在本机，但没有同步身份（如本地导入）。
+  ///
+  /// 来源音频已删除（ID 为空）的词汇不算：云端记录仍与它对应，继续跟随其它设备取消收藏。
+  Future<bool> _isUnsyncableAudio(String? audioItemId) async =>
+      audioItemId != null && await identityOfAudio(audioItemId) == null;
+
+  /// 单词收藏时就没有来源（词典页）。来源音频被删除的单词会保留来源句区间，据此区分；
+  /// 意群收藏时必须有来源音频，不存在这种情况。
+  bool _isSavedWithoutSource(SavedWord row) =>
+      row.audioItemId == null && row.sentenceStartMs == null;
+
+  void _logRemoteRemoval(String entityType, String? memorySubjectId) {
+    AppLogger.log(
+      _logTag,
+      '远端删除已移除本机收藏 event=favorite_removed_by_remote '
+      'entityType=$entityType subjectId=$memorySubjectId',
     );
   }
 
