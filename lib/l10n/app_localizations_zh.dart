@@ -3026,11 +3026,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lookupSignInRequiredMessage => '查词需要使用账号服务，请先登录。';
 
   @override
-  String get senseGroupSyntheticTimingNoticeTitle => '意群时间可能不准';
-
-  @override
-  String get senseGroupSyntheticTimingNoticeMessage =>
-      '这个意群播放时间是从你上传的字幕推测出来的，可能不准确。';
+  String get senseGroupWordTimestampsMissing => '导入的字幕没有词级时间戳，无法播放意群，可尝试云端转录';
 
   @override
   String get transcriptionSignInRequiredTitle => '登录后使用 AI 转录';
@@ -4080,6 +4076,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subtitleTextEditHint => '回车保存 · Esc 取消';
+
+  @override
+  String get subtitleSplitAtCursor => '在光标处分句';
 
   @override
   String get insertWordBefore => '在前面插入词';

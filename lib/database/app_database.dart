@@ -120,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 79;
+  static const currentSchemaVersion = 80;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1054,6 +1054,15 @@ class AppDatabase extends _$AppDatabase {
             'collections',
             'item_order_mode',
             "TEXT NOT NULL DEFAULT 'automatic'",
+          );
+        }
+        // v79→v80：导入字幕与旧版设备转录的词级时间戳都是按字符长度推算的，不再使用；
+        // 清除后，这两类素材中留存的词级时间戳只会来自字幕文件本身。
+        // 0 / 2 为 TranscriptSource.local / device；AI 转录（1）与来源未知的行不动。
+        if (from < 80 && await _tableExists('audio_items')) {
+          await customStatement(
+            'UPDATE audio_items SET word_timestamps_json = NULL '
+            'WHERE transcript_source IN (0, 2)',
           );
         }
       },

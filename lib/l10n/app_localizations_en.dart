@@ -3195,11 +3195,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Dictionary lookup requires an account. Please sign in first.';
 
   @override
-  String get senseGroupSyntheticTimingNoticeTitle => 'Timing may be inaccurate';
-
-  @override
-  String get senseGroupSyntheticTimingNoticeMessage =>
-      'Playback timing for this chunk is estimated from your uploaded subtitles and may be inaccurate.';
+  String get senseGroupWordTimestampsMissing =>
+      'The imported subtitles have no word-level timestamps, so chunks can\'t be played. Try cloud transcription.';
 
   @override
   String get transcriptionSignInRequiredTitle =>
@@ -4315,6 +4312,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subtitleTextEditHint => 'Enter to save · Esc to cancel';
+
+  @override
+  String get subtitleSplitAtCursor => 'Split at cursor';
 
   @override
   String get insertWordBefore => 'Insert word before';

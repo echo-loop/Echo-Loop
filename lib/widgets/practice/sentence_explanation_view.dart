@@ -51,7 +51,6 @@ import '../../theme/app_theme.dart';
 import '../../utils/playback_speed.dart';
 import '../../utils/sense_group_service.dart';
 import '../../utils/text_normalize.dart';
-import '../../utils/sense_group_timing_notice_store.dart';
 import '../../utils/sense_group_timing.dart';
 import '../dictionary/dictionary_panel_host.dart';
 import '../../providers/new_user_guide_provider.dart';
@@ -285,8 +284,11 @@ class _SentenceExplanationViewState
   DictionaryPanelHostState? _lookupLockHost;
   VoidCallback? _lookupLockListener;
 
-  /// 上传字幕推测时间提示是否正在展示，防止快速连点弹出多个对话框。
-  bool _isShowingSyntheticTimingNotice = false;
+  /// 缺少词级时间戳的提示时长。
+  static const _wordTimestampsToastDuration = Duration(seconds: 4);
+
+  /// 上次提示缺少词级时间戳的时间，防止连续点击叠多个 toast。
+  DateTime? _wordTimestampsToastShownAt;
 
   /// quota 提醒弹窗是否正在展示，防止翻译/解析并发失败时叠多个弹窗。
   bool _isShowingAiQuotaDialog = false;
@@ -790,11 +792,21 @@ class _SentenceExplanationViewState
 
   /// 点击意群播放
   Future<void> _handleTapSenseGroup(int index) async {
+    final audioItemId = widget.audioItemId;
+    final sentenceText = _text;
+    final hasTiming = await _hasSenseGroupTiming();
+    // 等待期间可能已切句，索引不再对应当前意群。
+    if (!mounted ||
+        widget.audioItemId != audioItemId ||
+        _text != sentenceText) {
+      return;
+    }
+    if (!hasTiming) {
+      _showWordTimestampsMissingToast();
+      return;
+    }
     final timings = _senseGroupTimings;
     if (timings == null || index >= timings.length) return;
-
-    final shouldContinue = await _ensureSyntheticTimingNoticeAcknowledged();
-    if (!mounted || !shouldContinue) return;
 
     // 停止主播放
     widget.onStopMainPlayer?.call();
@@ -803,7 +815,6 @@ class _SentenceExplanationViewState
     final generation = ++_sgPlaybackGeneration;
     final speed = ref.read(senseGroupPlaybackSpeedProvider);
     final rangePlayback = widget.senseGroupRangePlayback;
-    final audioItemId = widget.audioItemId;
 
     setState(() {
       _playingSenseGroupIndex = index;
@@ -844,58 +855,41 @@ class _SentenceExplanationViewState
     }
   }
 
-  /// 确保用户已知晓上传字幕生成的意群时间只是推测值。
+  /// 意群是否有可信的播放时间。
   ///
-  /// AI 转录字幕自带词级时间戳；本地上传字幕的词级时间戳由字幕片段按词长
-  /// 推算，意群播放边界可能不准，因此首次播放前展示一次阻塞提示。
-  Future<bool> _ensureSyntheticTimingNoticeAcknowledged() async {
+  /// 导入的字幕只有自带词级时间戳时才能定位意群。AI 转录字幕的词级时间戳可能尚未
+  /// 取回，沿用按词数均分的兜底，不在此拦截。
+  Future<bool> _hasSenseGroupTiming() async {
     final audioItemId = widget.audioItemId;
     if (audioItemId == null) return true;
-    if (_isShowingSyntheticTimingNotice) return false;
-
-    final noticeStore = SenseGroupTimingNoticeStore(
-      ref.read(sharedPreferencesProvider),
-    );
-    if (noticeStore.hasSeenSyntheticTimingNotice) return true;
-
     final audioItem = await ref.read(audioItemDaoProvider).getById(audioItemId);
-    if (!mounted || widget.audioItemId != audioItemId) return false;
-    // 本地上传与设备离线转录的词级时间戳都是合成近似值，均需提示；AI 转录自带
-    // 真实词级时间戳，无需提示。
-    final source = audioItem?.transcriptSource;
-    if (source != app_model.TranscriptSource.local.index &&
-        source != app_model.TranscriptSource.device.index) {
+    if (!mounted) return false;
+    if (audioItem == null ||
+        audioItem.transcriptSource == app_model.TranscriptSource.ai.index) {
       return true;
     }
+    final words = await ref.read(wordTimestampsProvider(audioItemId).future);
+    return words != null && words.isNotEmpty;
+  }
 
-    try {
-      _isShowingSyntheticTimingNotice = true;
-      final l10n = AppLocalizations.of(context);
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            l10n?.senseGroupSyntheticTimingNoticeTitle ??
-                'Timing may be inaccurate',
-          ),
-          content: Text(
-            l10n?.senseGroupSyntheticTimingNoticeMessage ?? 'Playback timing for this chunk is estimated from your uploaded subtitles and may be inaccurate.',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n?.guideDone ?? 'Got it'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      _isShowingSyntheticTimingNotice = false;
+  /// 提示导入的字幕没有词级时间戳；提示仍在显示时不重复弹出。
+  void _showWordTimestampsMissingToast() {
+    final now = DateTime.now();
+    final lastShownAt = _wordTimestampsToastShownAt;
+    if (lastShownAt != null &&
+        now.difference(lastShownAt) < _wordTimestampsToastDuration) {
+      return;
     }
-    if (!mounted) return false;
-    await noticeStore.markSyntheticTimingNoticeSeen();
-    return true;
+    _wordTimestampsToastShownAt = now;
+    AppLogger.log(
+      'SentenceExplanation',
+      '字幕没有词级时间戳，不播放意群 audio=${widget.audioItemId}',
+    );
+    showAppToast(
+      overlayState: Overlay.of(context, rootOverlay: true),
+      message: AppLocalizations.of(context)!.senseGroupWordTimestampsMissing,
+      duration: _wordTimestampsToastDuration,
+    );
   }
 
   /// 停止意群播放
@@ -1165,8 +1159,15 @@ class _SentenceExplanationViewState
       if (audioItemId == null) return;
       int? groupStartMs;
       int? groupEndMs;
-      if (_senseGroupTimings != null && index < _senseGroupTimings!.length) {
-        final timing = _senseGroupTimings![index];
+      // 先取出当前句内容：等待期间切句不能改变收藏的来源句。
+      final timings = _senseGroupTimings;
+      final sentenceText = _text;
+      final sentenceStartMs = _sentenceStartMs;
+      final sentenceEndMs = _sentenceEndMs;
+      // 没有词级时间戳时意群时间只是按词数均分的估算，不随收藏保存。
+      final hasTiming = await _hasSenseGroupTiming();
+      if (hasTiming && timings != null && index < timings.length) {
+        final timing = timings[index];
         groupStartMs = timing.start.inMilliseconds;
         groupEndMs = timing.end.inMilliseconds;
       }
@@ -1174,9 +1175,9 @@ class _SentenceExplanationViewState
         phraseText: normalizedText,
         displayText: displayText.trim(),
         audioItemId: audioItemId,
-        sentenceText: _text,
-        sentenceStartMs: _sentenceStartMs,
-        sentenceEndMs: _sentenceEndMs,
+        sentenceText: sentenceText,
+        sentenceStartMs: sentenceStartMs,
+        sentenceEndMs: sentenceEndMs,
         groupStartMs: groupStartMs,
         groupEndMs: groupEndMs,
       );

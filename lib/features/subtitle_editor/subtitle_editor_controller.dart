@@ -20,7 +20,6 @@ import '../../services/app_logger.dart';
 import '../../services/subtitle_parser.dart';
 import '../../services/transcript_sentences_loader.dart';
 import '../../utils/srt_generator.dart';
-import '../../utils/synthetic_word_timestamps.dart';
 import '../../utils/waveform_peaks.dart';
 import '../media_trim/media_trim_processor.dart';
 import '../media_trim/media_trim_waveform_loader.dart';
@@ -81,10 +80,11 @@ class SubtitleEditorState {
 
   /// 当前音频的词级时间戳（全量）。
   ///
-  /// AI 转录音频来自 DB `word_timestamps_json`；本地上传字幕没有真实词级数据时，
-  /// 由 [generateSyntheticWordTimestamps] 按句内字符比例近似生成（编辑会话内存使用，
-  /// 本任务不持久化）。词级编辑（拆成单词 label、点词播放、词边界显示）的数据源。
+  /// 来自 DB `word_timestamps_json`；[hasWordTimestamps] 为 false 时始终为空。
   final List<WordTimestamp> words;
+
+  /// 字幕是否带有词级时间戳；没有时以整句为单位编辑文字与起止时间，不拆词。
+  final bool hasWordTimestamps;
 
   /// 当前点中词在「选中句词列表」内的序号；null 表示未点中任何词（纯文本态）。
   ///
@@ -118,6 +118,7 @@ class SubtitleEditorState {
     this.maxWaveformZoomScale = 1.0,
     this.selectionEpoch = 0,
     this.words = const [],
+    this.hasWordTimestamps = false,
     this.focusedWordIndex,
     this.canUndo = false,
     this.canRedo = false,
@@ -158,6 +159,7 @@ class SubtitleEditorState {
     double? maxWaveformZoomScale,
     int? selectionEpoch,
     List<WordTimestamp>? words,
+    bool? hasWordTimestamps,
     Object? focusedWordIndex = _sentinel,
     bool? canUndo,
     bool? canRedo,
@@ -192,6 +194,7 @@ class SubtitleEditorState {
       maxWaveformZoomScale: maxWaveformZoomScale ?? this.maxWaveformZoomScale,
       selectionEpoch: selectionEpoch ?? this.selectionEpoch,
       words: words ?? this.words,
+      hasWordTimestamps: hasWordTimestamps ?? this.hasWordTimestamps,
       focusedWordIndex: focusedWordIndex == _sentinel
           ? this.focusedWordIndex
           : focusedWordIndex as int?,
@@ -277,13 +280,18 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       _baselineSubtitleHash = _subtitleHash(sentences);
       _baselineSentences = sentences;
       // 物化为按句子文本 token 对齐的可编辑词列表（词边界拖动直接改它）。
-      final words = _buildWords(sentences, await _loadWords(sentences));
+      final savedWords = await _loadWords();
+      if (!mounted) return;
+      final words = savedWords.isEmpty
+          ? const <WordTimestamp>[]
+          : _buildWords(sentences, savedWords);
       _baselineWords = words;
       state = state.copyWith(
         isLoading: false,
         totalDuration: duration,
         sentences: sentences,
         words: words,
+        hasWordTimestamps: savedWords.isNotEmpty,
         selectedSentenceIndex: sentences.isEmpty ? null : 0,
         playbackPosition: sentences.isEmpty
             ? Duration.zero
@@ -292,7 +300,8 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       AppLogger.log(
         'SubtitleEditor',
         '编辑页加载完成 audio=${state.audioItem.id} video=${state.audioItem.isVideo} '
-            'duration=${duration?.inMilliseconds}ms sentences=${sentences.length}',
+            'duration=${duration?.inMilliseconds}ms sentences=${sentences.length} '
+            'hasWordTimestamps=${savedWords.isNotEmpty}',
       );
       unawaited(_loadWaveform());
     } catch (e) {
@@ -318,22 +327,12 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
     return _audioPlayer.open(path);
   }
 
-  /// 加载当前音频的词级时间戳。
-  ///
-  /// 优先读 DB `word_timestamps_json`（AI 转录音频有真实词级数据）；为空或读取失败
-  /// （本地上传字幕无词级数据）时按字幕句子近似生成，保证词级编辑入口对所有有字幕的
-  /// 音频一致可用。本任务只在编辑会话内存使用，不写回 DB。
-  Future<List<WordTimestamp>> _loadWords(List<Sentence> sentences) async {
-    try {
-      final json = await _ref
-          .read(audioItemDaoProvider)
-          .getWordTimestamps(state.audioItem.id);
-      final decoded = json == null ? null : decodeWordTimestamps(json);
-      if (decoded != null && decoded.isNotEmpty) return decoded;
-    } catch (_) {
-      // DB 不可用时退化为合成词级时间戳，不阻塞编辑器加载。
-    }
-    return generateSyntheticWordTimestamps(sentences);
+  /// 读取 DB 中的词级时间戳；字幕没有词级数据时返回空列表。
+  Future<List<WordTimestamp>> _loadWords() async {
+    final json = await _ref
+        .read(audioItemDaoProvider)
+        .getWordTimestamps(state.audioItem.id);
+    return json == null ? const [] : decodeWordTimestamps(json) ?? const [];
   }
 
   /// 词边界拖动时的最小词长，避免把词拖成零长或负长。
@@ -344,8 +343,9 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
   /// 取自 [SubtitleEditorState.words]（加载时按句子文本 token 物化、可被拖动编辑）对应
   /// 本句的切片，并把时间钳到当前句区间、首词贴句首 / 末词贴句尾（句子边界可能被单独
   /// 拖过）。词来自**句子文本按空格切分**，绝不丢词（含句首单字母词如 "I"）。
-  /// 无选中句时返回空。
+  /// 无选中句或没有词级时间戳时返回空。
   List<WordTimestamp> get wordsOfSelectedSentence {
+    if (!state.hasWordTimestamps) return const [];
     final index = state.selectedSentenceIndex;
     if (index == null || index < 0 || index >= state.sentences.length) {
       return const [];
@@ -375,19 +375,22 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
   ///
   /// 句子的起止边界即首词起点 / 末词终点，统一为单词边界（见 [adjustWord]），不再
   /// 单列句子边界。当前句为主样式，相邻句为次样式。无选中句返回空。
+  /// 没有词级时间戳时每句只有一条，表示整句，`globalIndex` 为句子序号。
   List<WaveformWordBoundary> get wordBoundariesForWaveform {
     final selected = state.selectedSentenceIndex;
     if (selected == null) return const [];
     final result = <WaveformWordBoundary>[];
     for (final i in [selected - 1, selected, selected + 1]) {
       if (i < 0 || i >= state.sentences.length) continue;
-      final view = _sentenceWords(i);
+      final view = _draggableWords(i);
       if (view.isEmpty) continue;
-      final range = _sentenceTokenRange(i);
+      final offset = state.hasWordTimestamps
+          ? _sentenceTokenRange(i)?.offset
+          : i;
       final last = view.length - 1;
       for (var local = 0; local < view.length; local++) {
         result.add((
-          globalIndex: range == null ? -1 : range.offset + local,
+          globalIndex: offset == null ? -1 : offset + local,
           word: view[local],
           primary: i == selected,
           isSentenceStart: local == 0,
@@ -406,14 +409,9 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
   /// 与相邻句边界（[_prevSentenceEnd] / [_nextSentenceStart]），相邻词 / 句子边界绝
   /// 不被穿越。
   void adjustWord(int globalIndex, BoundaryEdge edge, Duration target) {
-    if (globalIndex < 0 || globalIndex >= state.words.length) return;
-    final sentenceIndex = _sentenceIndexOfWord(globalIndex);
-    if (sentenceIndex == null) return;
-    final range = _sentenceTokenRange(sentenceIndex);
-    if (range == null) return;
-    final local = globalIndex - range.offset;
-    final view = _sentenceWords(sentenceIndex);
-    if (local < 0 || local >= view.length) return;
+    final dragged = _locateDraggable(globalIndex);
+    if (dragged == null) return;
+    final (:sentenceIndex, :local, :view) = dragged;
     final word = view[local];
 
     final bounds = _wordEdgeBounds(sentenceIndex, view, local, edge);
@@ -433,9 +431,11 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
 
     // 写回原始词列表（采用句区间内显示值，避免原始词积累越界时间）。
     final words = List<WordTimestamp>.of(state.words);
-    words[globalIndex] = edge == BoundaryEdge.start
-        ? word.copyWith(startTime: clamped)
-        : word.copyWith(endTime: clamped);
+    if (state.hasWordTimestamps) {
+      words[globalIndex] = edge == BoundaryEdge.start
+          ? word.copyWith(startTime: clamped)
+          : word.copyWith(endTime: clamped);
+    }
 
     // 句首词起点 / 句末词终点即句子边界：同步更新句子时间保持不变量。
     final isSentenceEdge =
@@ -455,14 +455,9 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
   /// 是硬边界。句首词 / 句末词同时带动句子起止，保持「句起 = 首词起、句止 = 末词
   /// 止」不变量（同 [adjustWord]）。
   void moveWord(int globalIndex, Duration targetStart) {
-    if (globalIndex < 0 || globalIndex >= state.words.length) return;
-    final sentenceIndex = _sentenceIndexOfWord(globalIndex);
-    if (sentenceIndex == null) return;
-    final range = _sentenceTokenRange(sentenceIndex);
-    if (range == null) return;
-    final local = globalIndex - range.offset;
-    final view = _sentenceWords(sentenceIndex);
-    if (local < 0 || local >= view.length) return;
+    final dragged = _locateDraggable(globalIndex);
+    if (dragged == null) return;
+    final (:sentenceIndex, :local, :view) = dragged;
     final word = view[local];
     final length = word.endTime - word.startTime;
     final last = view.length - 1;
@@ -497,7 +492,9 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
 
     final end = start + length;
     final words = List<WordTimestamp>.of(state.words);
-    words[globalIndex] = word.copyWith(startTime: start, endTime: end);
+    if (state.hasWordTimestamps) {
+      words[globalIndex] = word.copyWith(startTime: start, endTime: end);
+    }
     if (isPrevLinked) words[globalIndex - 1] = prev.copyWith(endTime: start);
     if (isNextLinked) words[globalIndex + 1] = next.copyWith(startTime: end);
     var nextSentences = state.sentences;
@@ -510,6 +507,29 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       );
     }
     _commitWordDrag(words, nextSentences);
+  }
+
+  /// 由波形边界的 `globalIndex` 定位所在句、句内序号与该句的可拖动区间。
+  ({int sentenceIndex, int local, List<WordTimestamp> view})? _locateDraggable(
+    int globalIndex,
+  ) {
+    if (globalIndex < 0) return null;
+    final int sentenceIndex;
+    final int local;
+    if (state.hasWordTimestamps) {
+      final index = _sentenceIndexOfWord(globalIndex);
+      final range = index == null ? null : _sentenceTokenRange(index);
+      if (index == null || range == null) return null;
+      sentenceIndex = index;
+      local = globalIndex - range.offset;
+    } else {
+      if (globalIndex >= state.sentences.length) return null;
+      sentenceIndex = globalIndex;
+      local = 0;
+    }
+    final view = _draggableWords(sentenceIndex);
+    if (local >= view.length) return null;
+    return (sentenceIndex: sentenceIndex, local: local, view: view);
   }
 
   /// 写入一帧词拖动结果；拖动会打断正在进行的试听。
@@ -655,6 +675,20 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
     return slice;
   }
 
+  /// 第 [index] 句在波形上可拖动的区间：有词级时间戳时逐词，否则整句作为一个区间。
+  List<WordTimestamp> _draggableWords(int index) {
+    if (state.hasWordTimestamps) return _sentenceWords(index);
+    final sentence = state.sentences[index];
+    if (_splitTokens(sentence.text).isEmpty) return const [];
+    return [
+      WordTimestamp(
+        word: sentence.text,
+        startTime: sentence.startTime,
+        endTime: sentence.endTime,
+      ),
+    ];
+  }
+
   /// 整篇词列表（保存用）：逐句取 [_sentenceWords]（已钳到句区间、首尾贴合句子边界）。
   List<WordTimestamp> _wordsSnappedToSentences() {
     final result = <WordTimestamp>[];
@@ -663,6 +697,12 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
     }
     return result;
   }
+
+  /// 编辑后重建词列表；没有词级时间戳时始终为空。
+  List<WordTimestamp> _rebuildWords(
+    List<Sentence> sentences,
+    List<WordTimestamp> words,
+  ) => state.hasWordTimestamps ? _buildWords(sentences, words) : const [];
 
   /// 加载 / 结构变化后，按句子文本 token 物化整篇可编辑词列表。
   ///
@@ -775,12 +815,19 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
   /// 把第 [index] 句的文字整体改为 [text]。
   ///
   /// 逐词对比新旧文字：没改的词保留原时间，新增 / 改写的词在前后两个保留词之间按
-  /// 字数分时间，删掉的词直接去掉。清空文字等同删除该句。
+  /// 字数分时间，删掉的词直接去掉。清空文字等同删除该句。没有词级时间戳时只改文字，
+  /// 句子起止不变。
   void editSentenceText(int index, String text) {
     final tokens = _sentenceTokens(index);
     if (tokens == null) return;
     final newTokens = _splitTokens(text);
     if (listEquals(tokens, newTokens)) return;
+    if (!state.hasWordTimestamps && newTokens.isNotEmpty) {
+      final sentences = [...state.sentences];
+      sentences[index] = sentences[index].copyWith(text: newTokens.join(' '));
+      _commitTextEdit(sentences, const []);
+      return;
+    }
     final matches = _engine.matchTokens(tokens, newTokens);
     _replaceSentenceTokens(index, [
       for (var i = 0; i < newTokens.length; i++) (newTokens[i], matches[i]),
@@ -821,13 +868,17 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       startTime: retimed.first.startTime,
       endTime: retimed.last.endTime,
     );
+    _commitTextEdit(sentences, words);
+  }
 
+  /// 写入一次改文字的结果，并停止正在进行的试听。
+  void _commitTextEdit(List<Sentence> sentences, List<WordTimestamp> words) {
     _recordHistory();
     _cancelPlaybackSession();
     _commitEdit(
       state.copyWith(
         sentences: sentences,
-        words: _buildWords(sentences, words),
+        words: _rebuildWords(sentences, words),
         focusedWordIndex: null,
         playingSentenceIndex: null,
         isPlaying: false,
@@ -864,22 +915,24 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
     final inserted = _engine.insertSentence(state.sentences, slot, text);
     final index = inserted.index;
     // 新句的词插在它前面各句的词之后，其余词时间不变。
-    final offset = index < state.sentences.length
-        ? _sentenceTokenRange(index)?.offset
-        : state.words.length;
-    if (offset == null) return;
-    final words = List<WordTimestamp>.of(state.words)
-      ..insertAll(
+    final words = List<WordTimestamp>.of(state.words);
+    if (state.hasWordTimestamps) {
+      final offset = index < state.sentences.length
+          ? _sentenceTokenRange(index)?.offset
+          : state.words.length;
+      if (offset == null) return;
+      words.insertAll(
         offset,
         SubtitleEditEngine.distributeTokens(tokens, slot.start, slot.end),
       );
+    }
 
     _recordHistory();
     _cancelPlaybackSession();
     _commitEdit(
       state.copyWith(
         sentences: inserted.sentences,
-        words: _buildWords(inserted.sentences, words),
+        words: _rebuildWords(inserted.sentences, words),
         selectedSentenceIndex: index,
         selectionEpoch: state.selectionEpoch + 1,
         playbackPosition: slot.start,
@@ -923,6 +976,43 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
       secondStart: view[localWordIndex].startTime,
     );
     if (identical(next, state.sentences)) return;
+    _commitSplit(next, selected);
+  }
+
+  /// 把第 [index] 句拆成 [first] 与 [second] 两句，用于没有词级时间戳的字幕。
+  ///
+  /// 不知道断点的真实时间，按两段文字的长度比例给出初始边界，由用户在波形上调整。
+  /// 两段文字取自输入框，可能已被改动；改字与分句合为一步撤销。
+  void splitSentenceText(int index, String first, String second) {
+    if (state.hasWordTimestamps ||
+        index < 0 ||
+        index >= state.sentences.length) {
+      return;
+    }
+    final firstText = _splitTokens(first).join(' ');
+    final secondText = _splitTokens(second).join(' ');
+    if (firstText.isEmpty || secondText.isEmpty) return;
+    final sentence = state.sentences[index];
+    final duration = sentence.endTime - sentence.startTime;
+    final ratio = firstText.length / (firstText.length + secondText.length);
+    final boundary =
+        sentence.startTime +
+        Duration(milliseconds: (duration.inMilliseconds * ratio).round());
+    _commitSplit(
+      _engine.splitSentence(
+        state.sentences,
+        index,
+        firstText: firstText,
+        firstEnd: boundary,
+        secondText: secondText,
+        secondStart: boundary,
+      ),
+      index,
+    );
+  }
+
+  /// 写入分句结果并选中前半句 [selected]。
+  void _commitSplit(List<Sentence> next, int selected) {
     _recordHistory();
     _cancelPlaybackSession();
     _commitEdit(
@@ -934,7 +1024,7 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
         playbackMode: SubtitleEditorPlaybackMode.idle,
         playbackPosition: next[selected].startTime,
         focusedWordIndex: null,
-        words: _buildWords(next, state.words),
+        words: _rebuildWords(next, state.words),
       ),
     );
   }
@@ -1141,7 +1231,7 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
         playbackPosition: _positionForSelected(next, selectedIndex),
         focusedWordIndex: null,
         // 合并不增减词，词数不变 → 顺序索引对齐，保留已编辑的词级时间。
-        words: _buildWords(next, state.words),
+        words: _rebuildWords(next, state.words),
       ),
     );
   }
@@ -1171,7 +1261,7 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
         playbackMode: SubtitleEditorPlaybackMode.idle,
         playbackPosition: _positionForSelected(next, selectedIndex),
         focusedWordIndex: null,
-        words: _buildWords(next, trimmedWords),
+        words: _rebuildWords(next, trimmedWords),
       ),
     );
   }
@@ -1276,8 +1366,13 @@ class SubtitleEditorController extends StateNotifier<SubtitleEditorState> {
 
       // 词级字幕：直接落编辑后的词列表（加载时按句子文本 token 物化、可被拖动编辑），
       // 每句首尾词贴合句子边界，与句子 SRT 保持一致。句子与词级字幕同时更新。
-      final words = _wordsSnappedToSentences();
-      final syncedWordsJson = encodeWordTimestamps(words);
+      // 没有词级时间戳的字幕保存后仍然没有。
+      final words = state.hasWordTimestamps
+          ? _wordsSnappedToSentences()
+          : const <WordTimestamp>[];
+      final syncedWordsJson = state.hasWordTimestamps
+          ? encodeWordTimestamps(words)
+          : null;
       final sentencesSnapshot = state.sentences;
       final wordsSnapshot = state.words;
 

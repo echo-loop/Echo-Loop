@@ -36,7 +36,11 @@ List<SenseGroupTiming> mapSenseGroupTimings({
   // 取出本句的词子集
   final clampedStart = sentenceStartWordIndex.clamp(0, words.length);
   final clampedEnd = (sentenceEndWordIndex + 1).clamp(0, words.length);
-  final sentenceWords = words.sublist(clampedStart, clampedEnd);
+  // 独立标点（如破折号）不参与意群分词，保留会使意群的结束词错位。
+  final sentenceWords = [
+    for (final word in words.sublist(clampedStart, clampedEnd))
+      if (_normalizeWord(word.word).isNotEmpty) word,
+  ];
 
   if (sentenceWords.isEmpty || chunks.isEmpty) {
     return _fallbackTimings(chunks, sentenceStart, sentenceEnd);

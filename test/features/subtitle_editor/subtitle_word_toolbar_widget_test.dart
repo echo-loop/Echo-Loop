@@ -25,6 +25,9 @@ void main() {
 
   Future<void> pumpEditor(WidgetTester tester, List<Sentence> sentences) async {
     audioItemDao.transcriptSrtStore[audioItem.id] = srtOf(sentences);
+    audioItemDao.wordTimestampsStore[audioItem.id] = wordTimestampsJsonOf(
+      sentences,
+    );
     await tester.pumpWidget(
       createTestApp(
         Consumer(

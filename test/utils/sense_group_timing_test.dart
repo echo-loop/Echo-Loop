@@ -18,6 +18,31 @@ WordTimestamp _word(String text, int startMs, int endMs) {
 
 void main() {
   group('mapSenseGroupTimings', () {
+    test('独立标点不占意群词数，结束时间落在最后一个词上', () {
+      WordTimestamp word(String text, int start, int end) => WordTimestamp(
+        word: text,
+        startTime: Duration(seconds: start),
+        endTime: Duration(seconds: end),
+      );
+      final timings = mapSenseGroupTimings(
+        chunks: ['well - yes', 'go on'],
+        words: [
+          word('Well', 0, 1),
+          word('-', 1, 2),
+          word('yes', 2, 3),
+          word('go', 3, 4),
+          word('on', 4, 5),
+        ],
+        sentenceStart: Duration.zero,
+        sentenceEnd: const Duration(seconds: 5),
+        sentenceStartWordIndex: 0,
+        sentenceEndWordIndex: 4,
+      );
+      expect(timings[0].end, const Duration(seconds: 3));
+      expect(timings[1].start, const Duration(seconds: 3));
+      expect(timings[1].end, const Duration(seconds: 5));
+    });
+
     test('三个意群正常匹配', () {
       // 句子: "I have been working very hard"
       final words = [

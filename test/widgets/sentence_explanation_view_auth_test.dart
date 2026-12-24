@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,6 +24,7 @@ import 'package:echo_loop/features/subscription/models/premium_feature.dart';
 import 'package:echo_loop/features/subscription/models/ai_quota_rejection.dart';
 import 'package:echo_loop/features/subscription/providers/subscription_availability.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/models/audio_item.dart' show TranscriptSource;
 import 'package:echo_loop/models/sense_group_result.dart';
 import 'package:echo_loop/models/sense_group_range_playback.dart';
 import 'package:echo_loop/models/sentence.dart';
@@ -1044,6 +1046,127 @@ void main() {
     // 提示会自动消失；等待其计时器结束，避免测试结束时残留计时器。
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+  });
+
+  group('意群播放依赖词级时间戳', () {
+    late _RecordingSenseGroupRangePlayback playback;
+    late _MockSavedSenseGroupDao savedSenseGroupDao;
+    late AppLocalizations l10n;
+
+    /// toast 需要若干帧才插入浮层；不能 pumpAndSettle，试听进行中时它不会结束。
+    Future<void> pumpToastFrames(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    /// 展示来源为 [source] 的字幕中的句子，并点击第一个意群。
+    Future<void> tapFirstGroup(
+      WidgetTester tester, {
+      required TranscriptSource source,
+      String? wordTimestampsJson,
+    }) async {
+      playback = _RecordingSenseGroupRangePlayback();
+      savedSenseGroupDao = _MockSavedSenseGroupDao();
+      final cacheDao = _MockCacheDao();
+      final database = AppDatabase(
+        NativeDatabase.memory(setup: configureAppDatabaseConnection),
+      );
+      addTearDown(database.close);
+      await tester.runAsync(
+        () => database
+            .into(database.audioItems)
+            .insert(
+              AudioItemsCompanion.insert(
+                id: 'audio-1',
+                name: 'Audio',
+                addedDate: DateTime(2026),
+                updatedAt: DateTime(2026),
+                transcriptSource: Value(source.index),
+                wordTimestampsJson: Value(wordTimestampsJson),
+              ),
+            ),
+      );
+      final row = (await tester.runAsync(
+        () => database.audioItemDao.getById('audio-1'),
+      ))!;
+      final audioItemDao = _MockAudioItemDao();
+      when(() => audioItemDao.getById('audio-1')).thenAnswer((_) async => row);
+      when(() => audioItemDao.getTranscriptSrt('audio-1'))
+          .thenAnswer((_) async => null);
+      when(() => cacheDao.getByHash(any(), any()))
+          .thenAnswer((_) async => null);
+      when(savedSenseGroupDao.watchSavedPhraseTexts)
+          .thenAnswer((_) => Stream<Set<String>>.value(const {}));
+
+      await pumpAuthTestApp(
+        tester,
+        cacheDao: cacheDao,
+        savedSenseGroupDao: savedSenseGroupDao,
+        signedIn: true,
+        audioItemId: 'audio-1',
+        autoShowAiExplanation: false,
+        aiNotifier: _TwoGroupSentenceAiNotifier(
+          cacheDao: cacheDao,
+          apiClient: _NoopSentenceAiApiClient(),
+        ),
+        senseGroupRangePlayback: playback,
+        extraOverrides: [
+          audioItemDaoProvider.overrideWithValue(audioItemDao),
+          remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
+              .overrideWithValue(false),
+        ],
+      );
+      await tester.tap(find.byKey(const ValueKey('senseGroup')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hello'));
+      await pumpToastFrames(tester);
+      l10n = AppLocalizations.of(
+        tester.element(find.byType(SentenceExplanationView)),
+      )!;
+    }
+
+    Future<void> dismissToast(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('导入字幕没有词级时间戳：不播放，提示一次且快捷菜单仍可用', (tester) async {
+      await tapFirstGroup(tester, source: TranscriptSource.local);
+
+      expect(playback.playCount, 0);
+      expect(find.text(l10n.senseGroupWordTimestampsMissing), findsOneWidget);
+      expect(
+        find.byKey(const Key('selection_toolbar_button_Save')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Hello'));
+      await pumpToastFrames(tester);
+      expect(playback.playCount, 0);
+      expect(find.text(l10n.senseGroupWordTimestampsMissing), findsOneWidget);
+      await dismissToast(tester);
+    });
+
+    testWidgets('导入字幕自带词级时间戳：正常播放，不提示', (tester) async {
+      await tapFirstGroup(
+        tester,
+        source: TranscriptSource.local,
+        wordTimestampsJson:
+            '[{"word":"Hello","startTime":0.0,"endTime":0.4},'
+            '{"word":"world","startTime":0.4,"endTime":1.0}]',
+      );
+
+      expect(playback.playCount, 1);
+      expect(find.text(l10n.senseGroupWordTimestampsMissing), findsNothing);
+    });
+
+    testWidgets('AI 转录暂无词级时间戳：沿用均分兜底播放，不提示', (tester) async {
+      await tapFirstGroup(tester, source: TranscriptSource.ai);
+
+      expect(playback.playCount, 1);
+      expect(find.text(l10n.senseGroupWordTimestampsMissing), findsNothing);
+    });
   });
 
   testWidgets('意群操作栏显示时可一次点击直接切换到其它意群', (tester) async {

@@ -5672,17 +5672,11 @@ abstract class AppLocalizations {
   /// **'Dictionary lookup requires an account. Please sign in first.'**
   String get lookupSignInRequiredMessage;
 
-  /// No description provided for @senseGroupSyntheticTimingNoticeTitle.
+  /// No description provided for @senseGroupWordTimestampsMissing.
   ///
   /// In en, this message translates to:
-  /// **'Timing may be inaccurate'**
-  String get senseGroupSyntheticTimingNoticeTitle;
-
-  /// No description provided for @senseGroupSyntheticTimingNoticeMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Playback timing for this chunk is estimated from your uploaded subtitles and may be inaccurate.'**
-  String get senseGroupSyntheticTimingNoticeMessage;
+  /// **'The imported subtitles have no word-level timestamps, so chunks can\'t be played. Try cloud transcription.'**
+  String get senseGroupWordTimestampsMissing;
 
   /// No description provided for @transcriptionSignInRequiredTitle.
   ///
@@ -7633,6 +7627,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter to save · Esc to cancel'**
   String get subtitleTextEditHint;
+
+  /// No description provided for @subtitleSplitAtCursor.
+  ///
+  /// In en, this message translates to:
+  /// **'Split at cursor'**
+  String get subtitleSplitAtCursor;
 
   /// No description provided for @insertWordBefore.
   ///

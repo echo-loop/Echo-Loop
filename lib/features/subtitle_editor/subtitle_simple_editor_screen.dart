@@ -408,6 +408,11 @@ class _SubtitleSimpleEditorScreenState
     _controller.editSentenceText(index, text);
   }
 
+  void _splitSentenceText(int index, String first, String second) {
+    setState(() => _editingSentenceIndex = null);
+    _controller.splitSentenceText(index, first, second);
+  }
+
   /// 打开新句输入：新句占 [slot]，确认文字后才真正插入。
   void _startDraft(SentenceSlot slot) {
     AppLogger.log(
@@ -508,9 +513,12 @@ class _SubtitleSimpleEditorScreenState
                       state.playbackMode == SubtitleEditorPlaybackMode.sentence,
                   wordBoundaries: controller.wordBoundariesForWaveform,
                   // 波形上点词只试听，播放头不动；字幕列表点词才移动播放头帮助定位。
-                  onWordTap: (index) => unawaited(
-                    controller.playWord(index, movesPlayhead: false),
-                  ),
+                  showsWordLabels: state.hasWordTimestamps,
+                  onWordTap: state.hasWordTimestamps
+                      ? (index) => unawaited(
+                          controller.playWord(index, movesPlayhead: false),
+                        )
+                      : null,
                   highlightedWord: switch (controller.highlightedWordIndex) {
                     final index? => controller.wordsOfSelectedSentence[index],
                     null => null,
@@ -542,6 +550,7 @@ class _SubtitleSimpleEditorScreenState
       key: _sentenceListKey,
       child: _SentenceList(
         sentences: state.sentences,
+        hasWordTimestamps: state.hasWordTimestamps,
         selectedIndex: state.selectedSentenceIndex,
         playingIndex: state.playingSentenceIndex,
         selectedSentenceWords: controller.wordsOfSelectedSentence,
@@ -558,6 +567,7 @@ class _SubtitleSimpleEditorScreenState
         editingIndex: _editingSentenceIndex,
         onStartEditText: _startEditingText,
         onCommitText: _commitSentenceText,
+        onSplitText: _splitSentenceText,
         onCancelText: () => setState(() => _editingSentenceIndex = null),
         insertSlotNear: (index, {required after}) =>
             controller.insertSlotNear(index, after: after),
@@ -1025,6 +1035,9 @@ class _EditorError extends StatelessWidget {
 
 class _SentenceList extends StatefulWidget {
   final List<Sentence> sentences;
+
+  /// 有词级时间戳时选中句拆成单词编辑，否则以整句编辑。
+  final bool hasWordTimestamps;
   final int? selectedIndex;
   final int? playingIndex;
 
@@ -1058,6 +1071,9 @@ class _SentenceList extends StatefulWidget {
   final int? editingIndex;
   final void Function(int index) onStartEditText;
   final void Function(int index, String text) onCommitText;
+
+  /// 整句编辑时在光标处分句，传入光标前后的文字；仅用于没有词级时间戳的字幕。
+  final void Function(int index, String first, String second) onSplitText;
   final VoidCallback onCancelText;
 
   /// 某句前 / 后可插入新句的区间；null 表示空隙不足（菜单项置灰）。
@@ -1073,6 +1089,7 @@ class _SentenceList extends StatefulWidget {
 
   const _SentenceList({
     required this.sentences,
+    required this.hasWordTimestamps,
     required this.selectedIndex,
     required this.playingIndex,
     required this.selectedSentenceWords,
@@ -1090,6 +1107,7 @@ class _SentenceList extends StatefulWidget {
     required this.editingIndex,
     required this.onStartEditText,
     required this.onCommitText,
+    required this.onSplitText,
     required this.onCancelText,
     required this.insertSlotNear,
     required this.onInsertNear,
@@ -1113,6 +1131,10 @@ class _SentenceListState extends State<_SentenceList> {
 
   final List<GlobalKey> _rowKeys = [];
   final GlobalKey _draftRowKey = GlobalKey(debugLabel: 'subtitleDraftRow');
+
+  /// 按下时是否正在输入文字。按下即触发「点别处保存」并退出编辑，抬手时已看不出
+  /// 编辑态，需在按下时记录，避免保存文字的那一下同时开始播放。
+  bool _wasTypingOnPointerDown = false;
 
   @override
   void didUpdateWidget(covariant _SentenceList oldWidget) {
@@ -1138,6 +1160,23 @@ class _SentenceListState extends State<_SentenceList> {
   void initState() {
     super.initState();
     _syncRowKeys();
+  }
+
+  /// 点句子卡片（按钮除外）：未选中时选中；没有词级时间戳的选中句播放 / 停止整句。
+  ///
+  /// 有词级时间戳时点词才播放，词间空白容易误触，点卡片仍只选中。
+  void _onRowTap(int index) {
+    final playsSentence =
+        index == widget.selectedIndex &&
+        !widget.hasWordTimestamps &&
+        !_wasTypingOnPointerDown;
+    if (!playsSentence) {
+      widget.onSelect(index);
+    } else if (index == widget.playingIndex) {
+      widget.onStop();
+    } else {
+      widget.onPlay(index);
+    }
   }
 
   void _syncRowKeys() {
@@ -1180,7 +1219,7 @@ class _SentenceListState extends State<_SentenceList> {
 
     const gutter = _SubtitleSimpleEditorScreenState._gutter;
     final draftPosition = _draftPosition;
-    return ListView.builder(
+    final list = ListView.builder(
       padding: const EdgeInsets.fromLTRB(
         gutter,
         AppSpacing.xs,
@@ -1215,6 +1254,11 @@ class _SentenceListState extends State<_SentenceList> {
           ),
         );
       },
+    );
+    return Listener(
+      onPointerDown: (_) => _wasTypingOnPointerDown =
+          widget.editingIndex != null || widget.draftSlot != null,
+      child: list,
     );
   }
 
@@ -1397,7 +1441,7 @@ class _SentenceListState extends State<_SentenceList> {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => widget.onSelect(index),
+          onTap: () => _onRowTap(index),
           // 行内就地编辑的 TextField 是本 InkWell 的后代，其获焦会让本
           // InkWell 的 focusNode.hasFocus 为真而绘制 focus 高亮（整列变深
           // 灰）。选中行不需要 focus 高亮，置空避免编辑时背景变深。
@@ -1414,8 +1458,8 @@ class _SentenceListState extends State<_SentenceList> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 选中句拆成单词 label（可点词播放并显示词边界）；
-                      // 其余句保持纯文本，降低视觉噪音、突出当前编辑句。
+                      // 有词级时间戳时选中句拆成单词 label（可点词播放并显示词
+                      // 边界）；没有词级时间戳的句子与其余句保持纯文本。
                       if (widget.editingIndex == index)
                         _SentenceTextField(
                           key: ValueKey('subtitle-sentence-text-field-$index'),
@@ -1423,8 +1467,12 @@ class _SentenceListState extends State<_SentenceList> {
                           hintText: null,
                           onCommit: (text) => widget.onCommitText(index, text),
                           onCancel: widget.onCancelText,
+                          onSplit: widget.hasWordTimestamps
+                              ? null
+                              : (first, second) =>
+                                    widget.onSplitText(index, first, second),
                         )
-                      else if (isSelected)
+                      else if (isSelected && widget.hasWordTimestamps)
                         _SentenceWordLabels(
                           text: sentence.text,
                           words: widget.selectedSentenceWords,
@@ -1447,10 +1495,13 @@ class _SentenceListState extends State<_SentenceList> {
                             ),
                           ),
                           if (isSelected && widget.editingIndex != index)
-                            _EditTextButton(
+                            // 整句改文字，比逐词点开改更直接。
+                            _RowTextButton(
                               key: ValueKey(
                                 'subtitle-sentence-edit-text-$index',
                               ),
+                              icon: Icons.edit_note_rounded,
+                              label: l10n.subtitleEditSentenceText,
                               onPressed: () => widget.onStartEditText(index),
                             ),
                         ],
@@ -1606,28 +1657,38 @@ class _TimeRangeText extends StatelessWidget {
   }
 }
 
-/// 选中句右下角的「编辑文字」入口：整句改文字，比逐词点开改更直接。
-class _EditTextButton extends StatelessWidget {
-  const _EditTextButton({super.key, required this.onPressed});
+/// 句子行内的小号文字按钮（「编辑文字」「在光标处分句」）；[onPressed] 为 null 时置灰。
+class _RowTextButton extends StatelessWidget {
+  const _RowTextButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
 
-  final VoidCallback onPressed;
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.primary;
+    final color = onPressed == null
+        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: .5)
+        : theme.colorScheme.primary;
     return InkWell(
       onTap: onPressed,
+      canRequestFocus: false,
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.edit_note_rounded, size: 16, color: color),
+            Icon(icon, size: 16, color: color),
             const SizedBox(width: 3),
             Text(
-              AppLocalizations.of(context)!.subtitleEditSentenceText,
+              label,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w600,
@@ -1650,12 +1711,16 @@ class _SentenceTextField extends StatefulWidget {
     required this.hintText,
     required this.onCommit,
     required this.onCancel,
+    this.onSplit,
   });
 
   final String initialText;
   final String? hintText;
   final ValueChanged<String> onCommit;
   final VoidCallback onCancel;
+
+  /// 在光标处分句，传入光标前后的文字；null 表示不提供该入口。
+  final void Function(String first, String second)? onSplit;
 
   @override
   State<_SentenceTextField> createState() => _SentenceTextFieldState();
@@ -1703,6 +1768,23 @@ class _SentenceTextFieldState extends State<_SentenceTextField> {
     widget.onCommit(text);
   }
 
+  /// 光标前后的文字；任一侧为空时不能分句，返回 null。
+  (String, String)? get _textAroundCursor {
+    final selection = _controller.selection;
+    if (!selection.isValid) return null;
+    final text = _controller.text;
+    final first = text.substring(0, selection.start).trim();
+    final second = text.substring(selection.start).trim();
+    return first.isEmpty || second.isEmpty ? null : (first, second);
+  }
+
+  void _split() {
+    final parts = _textAroundCursor;
+    if (_isDone || parts == null) return;
+    _isDone = true;
+    widget.onSplit?.call(parts.$1, parts.$2);
+  }
+
   void _cancel() {
     if (_isDone) return;
     _isDone = true;
@@ -1713,6 +1795,7 @@ class _SentenceTextFieldState extends State<_SentenceTextField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1755,14 +1838,37 @@ class _SentenceTextFieldState extends State<_SentenceTextField> {
             ),
           ),
         ),
-        if (_showsKeyboardHint)
+        if (_showsKeyboardHint || widget.onSplit != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              AppLocalizations.of(context)!.subtitleTextEditHint,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant.withValues(alpha: .7),
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _showsKeyboardHint
+                      ? Text(
+                          l10n.subtitleTextEditHint,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: .7,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                if (widget.onSplit != null)
+                  // 属于输入框的点按区域：点它不触发「点别处保存」。
+                  TextFieldTapRegion(
+                    child: ListenableBuilder(
+                      listenable: _controller,
+                      builder: (context, _) => _RowTextButton(
+                        key: const ValueKey('subtitle-sentence-split-button'),
+                        icon: Icons.content_cut,
+                        label: l10n.subtitleSplitAtCursor,
+                        onPressed: _textAroundCursor == null ? null : _split,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
       ],

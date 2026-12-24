@@ -1,6 +1,7 @@
 import 'package:universal_io/io.dart';
 import 'package:subtitle/subtitle.dart' as subtitle;
 import '../models/sentence.dart';
+import 'webvtt_parser.dart';
 
 /// 字幕解析错误类型。
 ///
@@ -53,16 +54,7 @@ class SubtitleParser {
   }) async {
     try {
       if (content.isEmpty) return [];
-      final subtitles = _parseSubtitleCues(content, type);
-      return subtitles.asMap().entries.map((entry) {
-        final subtitle = entry.value;
-        return Sentence(
-          index: entry.key,
-          text: subtitle.data.trim(),
-          startTime: subtitle.start,
-          endTime: subtitle.end,
-        );
-      }).toList();
+      return _parseSentences(content, type);
     } catch (e) {
       print('Error parsing subtitle: $e');
       return [];
@@ -119,9 +111,9 @@ class SubtitleParser {
     String content, {
     subtitle.SubtitleType type = subtitle.SubtitleType.srt,
   }) async {
-    final List<subtitle.Subtitle> subtitles;
+    final List<Sentence> sentences;
     try {
-      subtitles = _parseSubtitleCues(content, type);
+      sentences = _parseSentences(content, type);
     } catch (e) {
       throw SubtitleParseException(
         SubtitleParseErrorKind.formatInvalid,
@@ -129,34 +121,48 @@ class SubtitleParser {
       );
     }
 
-    if (subtitles.isEmpty) {
+    if (sentences.isEmpty) {
       throw const SubtitleParseException(SubtitleParseErrorKind.empty);
     }
 
-    return subtitles.asMap().entries.map((entry) {
-      final subtitle = entry.value;
-      return Sentence(
-        index: entry.key,
-        text: subtitle.data.trim(),
-        startTime: subtitle.start,
-        endTime: subtitle.end,
-      );
-    }).toList();
+    return sentences;
   }
 
-  /// 使用新版逐行解析器，并只按时间排序，不执行 controller 的去重合并。
+  /// 逐条解析字幕并按时间排序，不执行 controller 的去重合并。
   ///
   /// 学习流程将每条字幕映射为独立 Sentence，合并字幕会改变句子数量和索引。
-  static List<subtitle.Subtitle> _parseSubtitleCues(
+  static List<Sentence> _parseSentences(
     String content,
     subtitle.SubtitleType type,
   ) {
+    if (type == subtitle.SubtitleType.vtt) {
+      return sentencesFromWebVttCues(parseWebVttCues(content));
+    }
     final subtitles = subtitle.SubtitleParser(
       subtitle.SubtitleObject(data: content, type: type),
     ).parsing();
     subtitles.sort((a, b) => a.compareTo(b));
-    return subtitles;
+    return [
+      for (final (index, cue) in subtitles.indexed)
+        Sentence(
+          index: index,
+          text: cue.data.trim(),
+          startTime: cue.start,
+          endTime: cue.end,
+        ),
+    ];
   }
+
+  /// 把 WebVTT cue 映射为句子，每条 cue 一句。
+  static List<Sentence> sentencesFromWebVttCues(List<WebVttCue> cues) => [
+    for (final (index, cue) in cues.indexed)
+      Sentence(
+        index: index,
+        text: cue.text,
+        startTime: cue.startTime,
+        endTime: cue.endTime,
+      ),
+  ];
 
   /// 提取文件扩展名（小写、不含点）。
   static String _extensionOf(String filePath) {

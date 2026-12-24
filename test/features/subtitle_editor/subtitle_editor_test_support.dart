@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:echo_loop/features/subtitle_editor/subtitle_edit_engine.dart';
 import 'package:echo_loop/models/sentence.dart';
+import 'package:echo_loop/models/word_timestamp.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/providers/pause_other_playback_provider.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
@@ -71,11 +73,31 @@ String srtOf(List<Sentence> sentences) => generateSrtContent([
     ),
 ]);
 
+/// 按句内字数分配时间的词级时间戳 JSON，模拟带词级时间戳的字幕。
+String wordTimestampsJsonOf(List<Sentence> sentences) => encodeWordTimestamps([
+  for (final sentence in sentences)
+    ...SubtitleEditEngine.distributeTokens(
+      sentence.text.trim().split(RegExp(r'\s+')),
+      sentence.startTime,
+      sentence.endTime,
+    ),
+]);
+
 /// 字幕从 DB 读取：未写入时按 [sentences] 当前内容生成 SRT，便于用例在加载前改句子。
 class TranscriptAudioItemDao extends TestAudioItemDao {
   TranscriptAudioItemDao(this._sentences);
 
   final List<Sentence> Function() _sentences;
+
+  /// 未写入词级时间戳时，是否按句子内容提供一份；false 模拟只有句子的导入字幕。
+  bool providesWordTimestamps = true;
+
+  @override
+  Future<String?> getWordTimestamps(String audioItemId) async =>
+      wordTimestampsStore[audioItemId] ??
+      (providesWordTimestamps
+          ? wordTimestampsJsonOf(_sentences())
+          : null);
 
   @override
   Future<String?> getTranscriptSrt(String audioItemId) async =>

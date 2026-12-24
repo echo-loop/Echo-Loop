@@ -204,6 +204,10 @@ class SubtitleWaveformView extends StatefulWidget {
   /// 边界 / 整词拖动结束时回调。
   final VoidCallback onAdjustEnd;
 
+  /// 选中句顶部显示逐词单词块；没有词级时间戳的字幕为 false，与其它句一样显示整句
+  /// 文字，[wordBoundaries] 每句只有一条整句区间。
+  final bool showsWordLabels;
+
   /// 与播放头对应的单词（选中句内）；非 null 时在波形上淡色标出它的区间，
   /// 与句子列表里高亮的单词、视频画面保持同一时刻。
   final WordTimestamp? highlightedWord;
@@ -235,6 +239,7 @@ class SubtitleWaveformView extends StatefulWidget {
     this.followsPlayhead = true,
     required this.zoomScale,
     this.wordBoundaries = const [],
+    this.showsWordLabels = true,
     this.onAdjustWord = _ignoreWordAdjust,
     this.onMoveWord = _ignoreWordMove,
     required this.onZoomChanged,
@@ -464,6 +469,7 @@ class _SubtitleWaveformViewState extends State<SubtitleWaveformView> {
                                   sentences: widget.sentences,
                                   activeSentence: widget.activeSentence,
                                   wordBoundaries: widget.wordBoundaries,
+                                  showsWordLabels: widget.showsWordLabels,
                                   highlightedWord: widget.highlightedWord,
                                   palette: palette,
                                   textScaler: MediaQuery.textScalerOf(context),
@@ -1490,6 +1496,9 @@ class _WaveformLayerPainter extends CustomPainter {
   /// 选中句 + 前后相邻句的全部单词边界（含句子起止）。当前句为主样式，邻句为次样式。
   final List<WaveformWordBoundary> wordBoundaries;
 
+  /// 选中句是否画逐词单词块；为 false 时画整句文字。
+  final bool showsWordLabels;
+
   /// 播放头所在单词，淡色标出它的区间。
   final WordTimestamp? highlightedWord;
   final WaveformPalette palette;
@@ -1526,6 +1535,7 @@ class _WaveformLayerPainter extends CustomPainter {
     required this.sentences,
     required this.activeSentence,
     required this.wordBoundaries,
+    required this.showsWordLabels,
     required this.highlightedWord,
     required this.palette,
     required this.textScaler,
@@ -1641,7 +1651,7 @@ class _WaveformLayerPainter extends CustomPainter {
     // 顶部文字行：未选中句画整句，选中句画逐词单词块（有词时）。
     final activeWords = [
       for (final b in wordBoundaries)
-        if (b.primary) b.word,
+        if (showsWordLabels && b.primary) b.word,
     ];
     _drawSentenceTexts(
       canvas,
@@ -2034,6 +2044,7 @@ class _WaveformLayerPainter extends CustomPainter {
         highlightedWord?.endTime != oldDelegate.highlightedWord?.endTime ||
         // 按值比较词边界：词边界列表每帧重建，仅当时间 / 主次样式真正变化才重绘，
         // 避免播放时（实例每帧不同但内容相同）触发整层波形重绘。
+        showsWordLabels != oldDelegate.showsWordLabels ||
         !_wordBoundariesEqual(wordBoundaries, oldDelegate.wordBoundaries) ||
         palette != oldDelegate.palette ||
         textScaler != oldDelegate.textScaler;

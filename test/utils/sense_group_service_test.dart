@@ -13,7 +13,7 @@ import '../helpers/mock_providers.dart';
 
 void main() {
   group('SenseGroupService.fetchWordTimestamps', () {
-    test('本地字幕缺少词级时间戳时，从 SRT 懒生成并回写', () async {
+    test('本地字幕没有词级时间戳时返回 null，不推算也不写库', () async {
       const srt =
           '1\n'
           '00:00:01,000 --> 00:00:02,000\n'
@@ -33,15 +33,8 @@ void main() {
         accessToken: null,
       );
 
-      expect(words, isNotNull);
-      expect(words!.map((w) => w.word), ['Hello,', 'world.']);
-      expect(words.first.startTime, const Duration(milliseconds: 1000));
-      expect(words.last.endTime, const Duration(milliseconds: 2000));
-
-      final stored = dao.wordTimestampsStore['audio-1'];
-      expect(stored, isNotNull);
-      final decoded = decodeWordTimestamps(stored!);
-      expect(decoded!.map((w) => w.word), ['Hello,', 'world.']);
+      expect(words, isNull);
+      expect(dao.wordTimestampsStore['audio-1'], isNull);
     });
 
     test('已有词级时间戳时，非 AI 字幕也直接使用 DB 数据', () async {

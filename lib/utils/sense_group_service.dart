@@ -14,7 +14,6 @@ import '../providers/sentence_ai_provider.dart';
 import '../services/app_logger.dart';
 import '../services/transcription_api_client.dart';
 import 'sense_group_timing.dart';
-import 'synthetic_word_timestamps.dart';
 
 /// 意群数据服务
 class SenseGroupService {
@@ -39,16 +38,8 @@ class SenseGroupService {
       await dao.updateWordTimestamps(audioItemId, null);
     }
 
-    // 2. 非 AI 字幕没有远端词级数据，缺失时从 DB 中的 SRT 懒生成并回写。
-    if (audioItem.transcriptSource != TranscriptSource.ai.index) {
-      final srt =
-          audioItem.transcriptSrt ?? await dao.getTranscriptSrt(audioItemId);
-      if (srt == null || srt.isEmpty) return null;
-      final words = await generateSyntheticWordTimestampsFromSrt(srt);
-      if (words.isEmpty) return null;
-      await dao.updateWordTimestamps(audioItemId, encodeWordTimestamps(words));
-      return words;
-    }
+    // 2. 导入的字幕没有远端词级数据，缺失即不支持，不做推算。
+    if (audioItem.transcriptSource != TranscriptSource.ai.index) return null;
 
     // 3. AI 转录 DB 未命中，从 API 拉取并保存
     final sha256 = audioItem.audioSha256;

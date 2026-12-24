@@ -984,6 +984,102 @@ void main() {
     await h.closeEditor();
   });
 
+  testWidgets('没有词级时间戳的字幕：按整句显示、编辑、分句与拖动边界', (tester) async {
+    final h = await createHarness(tester);
+    const audioId = 'lesson-audio';
+    final dao = database.audioItemDao;
+    await tester.runAsync(() => dao.updateWordTimestamps(audioId, null));
+    final original = h.sentences;
+
+    await h.resize(const Size(390, 844));
+    await h.openEditor(id: audioId, path: 'lesson.m4a');
+    h.editorController().selectSentence(1);
+    await h.settle(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('subtitle-word-label-0')), findsNothing);
+    await h.capture('50-phone-sentence-level');
+
+    // 点整句文字播放该句，再点停止，不进入编辑。
+    final sentenceText = find.text(original[1].text);
+    await tester.tap(sentenceText);
+    await h.settle(const Duration(milliseconds: 500));
+    expect(h.editorState().playingSentenceIndex, 1);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(sentenceText);
+    await h.settle();
+    expect(h.editorState().isPlaying, isFalse);
+
+    // 点「编辑文字」进入编辑，在光标处分句。
+    await tester.tap(
+      find.byKey(const ValueKey('subtitle-sentence-edit-text-1')),
+    );
+    await h.settle(const Duration(milliseconds: 500));
+    final text = original[1].text;
+    final cut = text.indexOf(' ', text.length ~/ 2);
+    tester
+        .widget<TextField>(
+          find.descendant(
+            of: find.byKey(const ValueKey('subtitle-sentence-text-field-1')),
+            matching: find.byType(TextField),
+          ),
+        )
+        .controller!
+        .selection = TextSelection.collapsed(
+      offset: cut,
+    );
+    await h.settle();
+    await h.capture('51-phone-sentence-editing');
+    await tester.tap(
+      find.byKey(const ValueKey('subtitle-sentence-split-button')),
+    );
+    await h.settle(const Duration(milliseconds: 500));
+    var sentences = h.editorState().sentences;
+    expect(sentences, hasLength(original.length + 1));
+    expect(sentences[1].text, text.substring(0, cut));
+    expect(sentences[2].text, text.substring(cut).trim());
+    expect(sentences[1].endTime, sentences[2].startTime);
+
+    // 在波形上按住整句区间拖动：句子整体平移，时长不变。
+    h.editorController().undo();
+    final last = original.length - 1;
+    h.editorController().selectSentence(last);
+    await h.settle(const Duration(milliseconds: 500));
+    final waveform = tester.getRect(find.byType(SubtitleWaveformView));
+    final gesture = await tester.startGesture(
+      waveform.center,
+      kind: ui.PointerDeviceKind.mouse,
+    );
+    for (var i = 0; i < 5; i++) {
+      await gesture.moveBy(const Offset(6, 0));
+      await h.settle(const Duration(milliseconds: 50));
+    }
+    await gesture.up();
+    await h.settle();
+    sentences = h.editorState().sentences;
+    expect(sentences[last].startTime, greaterThan(original[last].startTime));
+    expect(
+      sentences[last].endTime - sentences[last].startTime,
+      original[last].endTime - original[last].startTime,
+    );
+    await h.capture('52-phone-sentence-moved');
+
+    await tester.runAsync(h.editorController().save);
+    await h.settle();
+    expect(
+      await tester.runAsync(() => dao.getWordTimestamps(audioId)),
+      isNull,
+    );
+    await h.closeEditor();
+
+    await h.resize(const Size(1280, 800));
+    await h.openEditor(
+      id: audioId,
+      path: 'lesson.m4a',
+      themeMode: ThemeMode.dark,
+    );
+    await h.capture('53-desktop-dark-sentence-level');
+    await h.closeEditor();
+  });
+
   testWidgets('保存字幕：收藏句、收藏词改写为新字幕中的句子，学习进度按时间保留', (tester) async {
     final h = await createHarness(tester);
     const desktop = Size(1280, 800);

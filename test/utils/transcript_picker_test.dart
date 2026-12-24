@@ -2,8 +2,21 @@ import 'dart:convert';
 
 import 'package:echo_loop/services/subtitle_parser.dart';
 import 'package:echo_loop/utils/transcript_picker.dart';
+import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/models/audio_item.dart';
+import 'package:echo_loop/models/word_timestamp.dart';
+import 'package:echo_loop/providers/audio_library_provider.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/mock_providers.dart';
+
+final _importProvider = Provider(
+  (ref) =>
+      (AudioItem item, String text, String ext) =>
+          importLocalSubtitleWithRef(ref, item, text: text, ext: ext),
+);
 
 void main() {
   const charsetChannel = MethodChannel('charset_converter');
@@ -119,10 +132,71 @@ void main() {
     });
   });
 
-  group('normalizeSubtitleToSrt', () {
+  group('importLocalSubtitle 入库', () {
+    late TestAudioItemDao dao;
+    late ProviderContainer container;
+    late AudioItem item;
+
+    setUp(() {
+      item = createTestAudioItem();
+      dao = TestAudioItemDao();
+      // 模拟替换旧字幕：旧词级时间戳不能残留。
+      dao.wordTimestampsStore[item.id] = encodeWordTimestamps(const [
+        WordTimestamp(
+          word: 'old',
+          startTime: Duration.zero,
+          endTime: Duration(seconds: 1),
+        ),
+      ]);
+      container = ProviderContainer(
+        overrides: dedupeOverrides([
+          audioItemDaoProvider.overrideWithValue(dao),
+          audioLibraryProvider.overrideWith(
+            () => TestAudioLibrary(AudioLibraryState(audioItems: [item])),
+          ),
+        ]),
+      );
+      addTearDown(container.dispose);
+    });
+
+    for (final (ext, text) in [
+      ('srt', '1\n00:00:01,000 --> 00:00:02,000\nHello world\n'),
+      ('lrc', '[00:01.00]Hello world'),
+      ('vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello world\n'),
+    ]) {
+      test('句子级 $ext 只存句子，并清空旧词级时间戳', () async {
+        await container.read(_importProvider)(item, text, ext);
+
+        expect(dao.transcriptSrtStore[item.id], contains('Hello world'));
+        expect(dao.wordTimestampsStore[item.id], isNull);
+        final saved = container.read(audioLibraryProvider).audioItems.single;
+        expect(saved.transcriptSource, TranscriptSource.local);
+        expect((saved.sentenceCount, saved.wordCount), (1, 2));
+      });
+    }
+
+    test('词级 VTT 存入文件自带的词级时间戳', () async {
+      await container.read(_importProvider)(
+        item,
+        'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n'
+            'Hello <00:00:01.300>world\n',
+        'vtt',
+      );
+
+      final words = decodeWordTimestamps(dao.wordTimestampsStore[item.id]!)!;
+      expect(words.map((w) => (w.word, w.startTime.inMilliseconds)), [
+        ('Hello', 1000),
+        ('world', 1300),
+      ]);
+      expect(dao.transcriptSrtStore[item.id], contains('\nHello world\n'));
+    });
+  });
+
+  group('normalizeSubtitle', () {
     test('SRT 原样规范化并可往返解析', () async {
       const srt = '1\n00:00:01,000 --> 00:00:02,000\nHello\n';
-      final normalized = await normalizeSubtitleToSrt(srt, ext: 'srt');
+      final (srt: normalized, :words) = await normalizeSubtitle(srt, ext: 'srt');
+      expect(words, isNull);
 
       final sentences = await SubtitleParser.parseSubtitleStrictString(
         normalized,
@@ -136,7 +210,8 @@ void main() {
           'WEBVTT\n\n'
           '00:00:01.000 --> 00:00:02.000\nHello\n\n'
           '00:00:02.000 --> 00:00:03.000\nWorld\n';
-      final srt = await normalizeSubtitleToSrt(vtt, ext: 'vtt');
+      final (:srt, :words) = await normalizeSubtitle(vtt, ext: 'vtt');
+      expect(words, isNull);
 
       // 产物是标准 SRT（逗号毫秒分隔），且能被 SRT 解析器读回。
       expect(srt.contains('00:00:01,000 --> 00:00:02,000'), isTrue);
@@ -144,13 +219,40 @@ void main() {
       expect(sentences.map((s) => s.text).toList(), ['Hello', 'World']);
     });
 
+    test('词级 VTT 同时得到句子与词级时间戳，词与落库句子的文本逐词对应', () async {
+      const vtt =
+          'WEBVTT\n\n'
+          '00:00:01.000 --> 00:00:02.000\n'
+          '<00:00:01.000><c>Hello,</c> <00:00:01.400><c>world</c>\n';
+      final (:srt, :words) = await normalizeSubtitle(vtt, ext: 'VTT');
+
+      final sentences = await SubtitleParser.parseSubtitleStrictString(srt);
+      expect(sentences.single.text, 'Hello, world');
+      expect(words!.map((w) => w.word), sentences.single.text.split(' '));
+      expect(words.last.startTime, const Duration(milliseconds: 1400));
+    });
+
+    test('没有字幕条目的 VTT 抛 empty', () {
+      expect(
+        () => normalizeSubtitle('WEBVTT\n', ext: 'vtt'),
+        throwsA(
+          isA<SubtitleParseException>().having(
+            (e) => e.kind,
+            'kind',
+            SubtitleParseErrorKind.empty,
+          ),
+        ),
+      );
+    });
+
     test('LRC 转成合法 SRT，末句取音频时长', () async {
       const lrc = '[00:01.00]Hello\n[00:03.00]World';
-      final srt = await normalizeSubtitleToSrt(
+      final (:srt, :words) = await normalizeSubtitle(
         lrc,
         ext: 'lrc',
         audioDuration: const Duration(seconds: 10),
       );
+      expect(words, isNull);
 
       final sentences = await SubtitleParser.parseSubtitleStrictString(srt);
       expect(sentences.map((s) => s.text).toList(), ['Hello', 'World']);
@@ -160,14 +262,15 @@ void main() {
 
     test('非法内容抛 SubtitleParseException', () async {
       expect(
-        () => normalizeSubtitleToSrt('not a subtitle', ext: 'lrc'),
+        () => normalizeSubtitle('not a subtitle', ext: 'lrc'),
         throwsA(isA<SubtitleParseException>()),
       );
     });
 
     test('空扩展名按 SRT 处理（兼容注入型 picker 默认 ext）', () async {
       const srt = '1\n00:00:01,000 --> 00:00:02,000\nHi\n';
-      final normalized = await normalizeSubtitleToSrt(srt, ext: '');
+      final (srt: normalized, :words) = await normalizeSubtitle(srt, ext: '');
+      expect(words, isNull);
       final sentences = await SubtitleParser.parseSubtitleStrictString(
         normalized,
       );
@@ -176,7 +279,8 @@ void main() {
 
     test('大写扩展名不区分大小写', () async {
       const srt = '1\n00:00:01,000 --> 00:00:02,000\nHi\n';
-      final normalized = await normalizeSubtitleToSrt(srt, ext: 'SRT');
+      final (srt: normalized, :words) = await normalizeSubtitle(srt, ext: 'SRT');
+      expect(words, isNull);
       expect(normalized.contains('00:00:01,000 --> 00:00:02,000'), isTrue);
     });
   });

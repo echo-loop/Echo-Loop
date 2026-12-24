@@ -1603,6 +1603,151 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('没有词级时间戳：选中句显示整句文字，点卡片播放 / 停止整句，编辑时可在光标处分句', (tester) async {
+      final audioItem = createTestAudioItem();
+      final audioEngine = _ScreenTestAudioEngine(
+        duration: const Duration(seconds: 10),
+        sentences: _sentences(),
+        hasWordTimestamps: false,
+      );
+      await tester.pumpWidget(
+        createTestScreen(
+          SubtitleSimpleEditorScreen(audioItem: audioItem),
+          overrides: audioEngine.overrides,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const ValueKey('subtitle-word-label-0')), findsNothing);
+      final waveform = tester.widget<SubtitleWaveformView>(
+        find.byType(SubtitleWaveformView),
+      );
+      expect(waveform.onWordTap, isNull);
+      expect(waveform.highlightedWord, isNull);
+      expect(
+        waveform.wordBoundaries.where((b) => b.primary).single.word.word,
+        'First sentence.',
+      );
+      expect(waveform.showsWordLabels, isFalse);
+
+      final sentenceText = find.text('First sentence.');
+      final timeRange = find.text('00:00.000 - 00:04.000 · 4.0s');
+      SubtitleEditorState editorState() => ProviderScope.containerOf(
+        tester.element(find.byType(SubtitleSimpleEditorScreen)),
+      ).read(subtitleEditorControllerProvider(audioItem));
+      await tester.tap(sentenceText);
+      await tester.pump();
+      expect(audioEngine.backend.ranges, [
+        (Duration.zero, const Duration(seconds: 4)),
+      ]);
+      expect(editorState().playingSentenceIndex, 0);
+      expect(
+        find.byKey(const ValueKey('subtitle-sentence-text-field-0')),
+        findsNothing,
+      );
+      // 时间行与文字同属卡片，再点即停止；停止后也能从这里播放。
+      await tester.tap(timeRange);
+      await tester.pump();
+      expect(editorState().isPlaying, isFalse);
+      expect(audioEngine.backend.ranges, hasLength(1));
+      await tester.tap(timeRange);
+      await tester.pump();
+      expect(editorState().playingSentenceIndex, 0);
+      expect(audioEngine.backend.ranges, hasLength(2));
+      await tester.tap(timeRange);
+      await tester.pump();
+
+      // 点未选中的句子只选中，不播放。
+      await tester.tap(find.text('Second sentence.'));
+      await tester.pump();
+      expect(editorState().selectedSentenceIndex, 1);
+      expect(audioEngine.backend.ranges, hasLength(2));
+      await tester.tap(find.text('First sentence.'));
+      await tester.pump();
+
+      await tester.tap(
+        find.byKey(const ValueKey('subtitle-sentence-edit-text-0')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final field = find.descendant(
+        of: find.byKey(const ValueKey('subtitle-sentence-text-field-0')),
+        matching: find.byType(TextField),
+      );
+      final split = find.byKey(
+        const ValueKey('subtitle-sentence-split-button'),
+      );
+      List<String> texts() => tester
+          .widget<SubtitleWaveformView>(find.byType(SubtitleWaveformView))
+          .sentences
+          .map((s) => s.text)
+          .toList();
+
+      // 编辑中点卡片空白处只保存文字，不会顺带开始播放。
+      final gesture = await tester.startGesture(tester.getCenter(timeRange));
+      await tester.pump();
+      expect(field, findsNothing);
+      await gesture.up();
+      await tester.pump();
+      expect(audioEngine.backend.ranges, hasLength(2));
+      expect(editorState().isPlaying, isFalse);
+      await tester.tap(
+        find.byKey(const ValueKey('subtitle-sentence-edit-text-0')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // 光标在句尾：不能分句，点按钮也不会当作「点别处」提交。
+      tester.widget<TextField>(field).controller!.selection =
+          const TextSelection.collapsed(offset: 15);
+      await tester.pump();
+      await tester.tap(split);
+      await tester.pump();
+      expect(field, findsOneWidget);
+
+      tester.widget<TextField>(field).controller!.selection =
+          const TextSelection.collapsed(offset: 5);
+      await tester.pump();
+      await tester.tap(split);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(field, findsNothing);
+      expect(texts().take(2), ['First', 'sentence.']);
+    });
+
+    testWidgets('有词级时间戳：点卡片时间行不播放，整句编辑不提供光标分句', (tester) async {
+      final audioEngine = _ScreenTestAudioEngine(
+        duration: const Duration(seconds: 10),
+        sentences: _sentences(),
+      );
+      await tester.pumpWidget(
+        createTestScreen(
+          SubtitleSimpleEditorScreen(audioItem: createTestAudioItem()),
+          overrides: audioEngine.overrides,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(
+        find.byKey(const ValueKey('subtitle-word-label-0')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('00:00.000 - 00:04.000 · 4.0s'));
+      await tester.pump();
+      expect(audioEngine.backend.ranges, isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey('subtitle-sentence-edit-text-0')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.byKey(const ValueKey('subtitle-sentence-split-button')),
+        findsNothing,
+      );
+    });
+
     testWidgets('点击播放句子后切换下一句会更新行播放态', (tester) async {
       final audioEngine = _ScreenTestAudioEngine(
         duration: const Duration(seconds: 10),
@@ -1747,16 +1892,21 @@ WaveformPeaks _waveform({int length = 100}) {
 
 /// 编辑页界面测试的播放与字幕依赖：fake 播放器 + 按句子生成字幕的 DAO。
 class _ScreenTestAudioEngine {
-  _ScreenTestAudioEngine({required Duration duration, required this.sentences})
-    : backend = RangeRecordingBackend(duration);
+  _ScreenTestAudioEngine({
+    required Duration duration,
+    required this.sentences,
+    this.hasWordTimestamps = true,
+  }) : backend = RangeRecordingBackend(duration);
 
   final RangeRecordingBackend backend;
   final List<Sentence> sentences;
+  final bool hasWordTimestamps;
 
   List<Override> get overrides => [
     ...subtitleEditorPlaybackOverrides(backend),
     audioItemDaoProvider.overrideWithValue(
-      TranscriptAudioItemDao(() => sentences),
+      TranscriptAudioItemDao(() => sentences)
+        ..providesWordTimestamps = hasWordTimestamps,
     ),
   ];
 

@@ -29,6 +29,7 @@ import 'package:echo_loop/models/audio_item.dart';
 import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/services/app_logger.dart';
 import 'package:echo_loop/services/media_kit_player_backend.dart';
+import 'package:echo_loop/services/subtitle_parser.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
@@ -39,6 +40,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../test/features/subtitle_editor/subtitle_editor_test_support.dart';
 import '../test/helpers/mock_providers.dart';
 import '../test/helpers/test_app.dart';
 
@@ -121,6 +123,11 @@ void main() {
             name: fileName,
             audioPath: Value(fileName),
             transcriptSrt: const Value(_srt),
+            wordTimestampsJson: Value(
+              wordTimestampsJsonOf(
+                await SubtitleParser.parseSubtitleString(_srt),
+              ),
+            ),
             transcriptSource: Value(TranscriptSource.local.index),
             addedDate: now,
             updatedAt: now,
