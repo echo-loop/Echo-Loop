@@ -383,6 +383,11 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     _playbackGen++;
     _pauseAfterPosition = null;
     _pendingFullSentenceFocus = null;
+    if (state.audioItem?.id != item.id) {
+      // 控制器跨媒体复用；上一个媒体的续播位置和播完标记不能决定新媒体的起播点。
+      _sentenceResumePosition = null;
+      _awaitingReplayFromStart = false;
+    }
     await _positionSub?.cancel();
     await _playingSub?.cancel();
     await _landscapeVideoSub?.cancel();

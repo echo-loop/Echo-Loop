@@ -1237,6 +1237,44 @@ void main() {
     await controller.pause();
   });
 
+  for (final (description, stopFirstMedia) in [
+    ('中途暂停', (MediaPlayback controller) async => controller.pause()),
+    ('自然播完', (MediaPlayback controller) async => backend.emitCompleted()),
+  ]) {
+    test('上一个媒体$description后切换媒体，新媒体从自己的断点播放', () async {
+      await container
+          .read(appSettingsProvider.notifier)
+          .setResumeFromSentenceStartEnabled(true);
+      const checkpoint = Duration(seconds: 85);
+      when(() => playbackStateDao.getByAudioId('next-media')).thenAnswer(
+        (_) async => PlaybackState(
+          audioItemId: 'next-media',
+          positionMs: checkpoint.inMilliseconds,
+          playlistMode: PlaylistMode.full.index,
+          savedAt: DateTime(2026, 7, 27),
+        ),
+      );
+      final controller = await loadController();
+      unawaited(controller.play());
+      await waitUntil(() => backend.playCalls == 1);
+      const stoppedAt = Duration(seconds: 46);
+      backend.emitPosition(stoppedAt);
+      await waitUntil(() => backend.position == stoppedAt);
+      await stopFirstMedia(controller);
+      await waitUntil(() => !container.read(mediaPlaybackProvider).isPlaying);
+      await controller.releaseFromScreen();
+
+      await controller.load(item().copyWith(id: 'next-media'));
+      backend.seekCalls.clear();
+      unawaited(controller.play());
+      await waitUntil(() => backend.playCalls == 2);
+
+      expect(backend.openInitialPositions.last, checkpoint);
+      expect(backend.seekCalls, isEmpty);
+      await controller.pause();
+    });
+  }
+
   test('意群以独立速度试听后，整篇续播恢复会话速度', () async {
     final controller = await loadController();
     final sessionSpeed = container
