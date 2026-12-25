@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -22,6 +23,8 @@ import 'package:echo_loop/features/user_sync/providers/user_sync_settings_provid
 import 'package:echo_loop/providers/app_update_provider.dart';
 import 'package:echo_loop/providers/developer_options_provider.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
+import 'package:echo_loop/providers/notification_permission_provider.dart';
+import 'package:echo_loop/services/notification_permission_reporter.dart';
 import 'package:echo_loop/screens/settings_screen.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
@@ -72,6 +75,9 @@ class _FakeUrlLauncher extends UrlLauncherPlatform
     String? webOnlyWindowName,
   }) async => true;
 }
+
+class _MockNotificationPermissionReporter extends Mock
+    implements NotificationPermissionReporter {}
 
 void main() {
   final testPackageInfo = PackageInfo(
@@ -282,10 +288,18 @@ void main() {
       });
 
       testWidgets('普通设置项使用 SVG 图标替代 emoji', (tester) async {
+        // 提醒设置项仅在支持系统通知的平台显示；固定为支持，避免结果随 CI 宿主平台变化。
+        final reporter = _MockNotificationPermissionReporter();
+        when(() => reporter.isSupported).thenReturn(true);
         await tester.pumpWidget(
           createTestScreen(
             const SettingsScreen(),
-            overrides: buildOverrides(showDeveloperOptions: false),
+            overrides: [
+              ...buildOverrides(showDeveloperOptions: false),
+              notificationPermissionReporterProvider.overrideWithValue(
+                reporter,
+              ),
+            ],
           ),
         );
         await tester.pumpAndSettle();
