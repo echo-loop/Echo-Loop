@@ -5061,12 +5061,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pronunciationPlay => 'Play pronunciation';
 
   @override
-  String get collapseSidebar => 'Collapse sidebar';
-
-  @override
-  String get expandSidebar => 'Expand sidebar';
-
-  @override
   String get audioDetailTitle => 'File details';
 
   @override

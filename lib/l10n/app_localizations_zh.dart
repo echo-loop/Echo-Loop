@@ -4798,12 +4798,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pronunciationPlay => '播放发音';
 
   @override
-  String get collapseSidebar => '收起侧边栏';
-
-  @override
-  String get expandSidebar => '展开侧边栏';
-
-  @override
   String get audioDetailTitle => '文件详情';
 
   @override

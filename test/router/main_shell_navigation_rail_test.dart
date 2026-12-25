@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
-import 'package:echo_loop/providers/desktop_sidebar_provider.dart';
 import 'package:echo_loop/router/widgets/main_shell_navigation_rail.dart';
 import 'package:echo_loop/router/widgets/navigation_item_highlight.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -52,154 +51,30 @@ void main() {
     );
   }
 
-  testWidgets('wide rail toggles labels and remembers the collapsed state', (
-    tester,
-  ) async {
-    var selectedIndex = 0;
-    await tester.pumpWidget(
-      buildApp(onDestinationSelected: (index) => selectedIndex = index),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byTooltip('收起侧边栏'), findsOneWidget);
-    const railFinder = ValueKey('main-shell-navigation-rail');
-    final railRect = tester.getRect(find.byKey(railFinder));
-    expect(railRect.width, closeTo(172, 0.1));
-    final selectedIconCenterX = tester
-        .getCenter(svgIcon('assets/icon/library.svg'))
-        .dx;
-    final toggleRect = tester.getRect(
-      find.byKey(const ValueKey('main-shell-sidebar-toggle')),
-    );
-    final expandedToggleCenterX = toggleRect.center.dx;
-    expect(railRect.bottom - toggleRect.bottom, closeTo(16, 0.1));
-    expect(railRect.right - toggleRect.right, closeTo(8, 0.1));
-    expect(
-      tester.widget<Material>(find.byKey(railFinder)).color,
-      AppTheme.light().navigationRailTheme.backgroundColor,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('main-shell-sidebar-toggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    var transitioningWidth = tester.getRect(find.byKey(railFinder)).width;
-    expect(transitioningWidth, greaterThan(72));
-    expect(transitioningWidth, lessThan(172));
-    expect(
-      tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
-      closeTo(selectedIconCenterX, 0.1),
-    );
-    var transitioningRailRect = tester.getRect(find.byKey(railFinder));
-    var transitioningToggleRect = tester.getRect(
-      find.byKey(const ValueKey('main-shell-sidebar-toggle')),
-    );
-    expect(transitioningToggleRect.center.dx, greaterThan(selectedIconCenterX));
-    expect(transitioningToggleRect.center.dx, lessThan(expandedToggleCenterX));
-    expect(
-      transitioningRailRect.bottom - transitioningToggleRect.bottom,
-      closeTo(16, 0.1),
-    );
-
-    await tester.pumpAndSettle();
-
-    expect(tester.getRect(find.byKey(railFinder)).width, closeTo(72, 0.1));
-    expect(
-      tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
-      closeTo(selectedIconCenterX, 0.1),
-    );
-    final collapsedToggleRect = tester.getRect(
-      find.byKey(const ValueKey('main-shell-sidebar-toggle')),
-    );
-    expect(collapsedToggleRect.center.dx, closeTo(selectedIconCenterX, 0.1));
-    expect(
-      tester.getRect(find.byKey(railFinder)).bottom -
-          collapsedToggleRect.bottom,
-      closeTo(16, 0.1),
-    );
-    expect(find.byTooltip('展开侧边栏'), findsOneWidget);
-    expect(
-      preferences.getBool(DesktopSidebarExpandedNotifier.storageKey),
-      isFalse,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('main-shell-sidebar-toggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    transitioningWidth = tester.getRect(find.byKey(railFinder)).width;
-    expect(transitioningWidth, greaterThan(72));
-    expect(transitioningWidth, lessThan(172));
-    expect(
-      tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
-      closeTo(selectedIconCenterX, 0.1),
-    );
-    transitioningRailRect = tester.getRect(find.byKey(railFinder));
-    transitioningToggleRect = tester.getRect(
-      find.byKey(const ValueKey('main-shell-sidebar-toggle')),
-    );
-    expect(transitioningToggleRect.center.dx, greaterThan(selectedIconCenterX));
-    expect(transitioningToggleRect.center.dx, lessThan(expandedToggleCenterX));
-    expect(
-      transitioningRailRect.bottom - transitioningToggleRect.bottom,
-      closeTo(16, 0.1),
-    );
-
-    await tester.pumpAndSettle();
-    expect(tester.getRect(find.byKey(railFinder)).width, closeTo(172, 0.1));
-    expect(
-      tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
-      closeTo(selectedIconCenterX, 0.1),
-    );
-    expect(
-      preferences.getBool(DesktopSidebarExpandedNotifier.storageKey),
-      isTrue,
-    );
-
-    await tester.tap(svgIcon('assets/icon/book-open.svg'));
-    expect(selectedIndex, 1);
-  });
-
-  testWidgets('collapsed rail always offers a way to expand and view labels', (
-    tester,
-  ) async {
-    await preferences.setBool(DesktopSidebarExpandedNotifier.storageKey, false);
+  testWidgets('图标在上、文字在下并居中，侧栏占满高度', (tester) async {
     await tester.pumpWidget(buildApp(onDestinationSelected: (_) {}));
     await tester.pumpAndSettle();
 
-    expect(
-      tester
-          .getRect(find.byKey(const ValueKey('main-shell-navigation-rail')))
-          .width,
-      closeTo(72, 0.1),
+    final rail = tester.getRect(
+      find.byKey(const ValueKey('main-shell-navigation-rail')),
     );
-    final railIconCenterX = tester
-        .getCenter(svgIcon('assets/icon/library.svg'))
-        .dx;
-    final toggleRect = tester.getRect(
-      find.byKey(const ValueKey('main-shell-sidebar-toggle')),
-    );
-    expect(toggleRect.center.dx, closeTo(railIconCenterX, 0.1));
-    expect(
-      tester
-              .getRect(find.byKey(const ValueKey('main-shell-navigation-rail')))
-              .bottom -
-          toggleRect.bottom,
-      closeTo(16, 0.1),
-    );
-    expect(find.byTooltip('展开侧边栏'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('main-shell-sidebar-toggle')));
-    await tester.pumpAndSettle();
-
-    expect(find.byTooltip('收起侧边栏'), findsOneWidget);
-    expect(
-      preferences.getBool(DesktopSidebarExpandedNotifier.storageKey),
-      isTrue,
-    );
+    expect(rail.width, closeTo(80, 0.1));
+    expect(rail.height, tester.getSize(find.byType(Scaffold)).height);
+    for (final (asset, label) in [
+      ('library', '资源库'),
+      ('book-open', '学习'),
+      ('bookmark', '收藏'),
+      ('account-round', '我的'),
+    ]) {
+      final icon = tester.getRect(svgIcon('assets/icon/$asset.svg'));
+      final text = tester.getRect(find.text(label));
+      expect(text.top, greaterThanOrEqualTo(icon.bottom));
+      expect(icon.center.dx, closeTo(rail.center.dx, 0.1));
+      expect(text.center.dx, closeTo(rail.center.dx, 0.1));
+    }
   });
 
-  testWidgets('展开时悬停高亮覆盖图标和文字，点击文字可切换', (tester) async {
+  testWidgets('悬停高亮覆盖图标和文字，点击文字可切换', (tester) async {
     var selectedIndex = 0;
     await tester.pumpWidget(
       buildApp(onDestinationSelected: (index) => selectedIndex = index),
@@ -236,7 +111,10 @@ void main() {
     expect(selectedIndex, 1);
   });
 
-  testWidgets('系统字号较大时侧栏变宽，不溢出', (tester) async {
+  testWidgets('系统字号较大且窗口较矮时侧栏变宽并可滚动，不溢出', (tester) async {
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = 3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(buildApp(onDestinationSelected: (_) {}));
@@ -246,7 +124,7 @@ void main() {
       tester
           .getRect(find.byKey(const ValueKey('main-shell-navigation-rail')))
           .width,
-      greaterThan(172),
+      greaterThan(80),
     );
   });
 }

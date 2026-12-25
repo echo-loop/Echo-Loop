@@ -8984,18 +8984,6 @@ abstract class AppLocalizations {
   /// **'Play pronunciation'**
   String get pronunciationPlay;
 
-  /// No description provided for @collapseSidebar.
-  ///
-  /// In en, this message translates to:
-  /// **'Collapse sidebar'**
-  String get collapseSidebar;
-
-  /// No description provided for @expandSidebar.
-  ///
-  /// In en, this message translates to:
-  /// **'Expand sidebar'**
-  String get expandSidebar;
-
   /// No description provided for @audioDetailTitle.
   ///
   /// In en, this message translates to:
