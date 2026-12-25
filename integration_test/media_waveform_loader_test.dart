@@ -202,9 +202,12 @@ void main() {
 
   testWidgets('流式生成：解码期间收到递增的部分波形，前缀与最终结果一致', (tester) async {
     await tester.runAsync(() async {
-      // 30 分钟音频，解码耗时远超一个刷新间隔，保证解码期间能收到部分快照。
+      // 3 小时音频，解码耗时远超一个刷新间隔，保证解码期间能收到部分快照。
+      // 较快的电脑上 30 分钟音频在首次刷新前就已解码完。
+      const duration = Duration(hours: 3);
       final path = await synthesize('stream.flac', [
-        ...['-f', 'lavfi', '-i', 'sine=frequency=440:duration=1800'],
+        ...['-f', 'lavfi'],
+        ...['-i', 'sine=frequency=440:duration=${duration.inSeconds}'],
         ...['-c:a', 'flac'],
       ]);
       final partials = <WaveformPeaks>[];
@@ -212,7 +215,7 @@ void main() {
       final peaks = await _loader.load(
         source: createTestAudioItem(id: 'stream.flac', audioPath: path),
         mediaPath: path,
-        mediaDuration: const Duration(seconds: 1800),
+        mediaDuration: duration,
         cancellation: MediaTrimCancellation(),
         onProgress: (_) {},
         onPartial: partials.add,
