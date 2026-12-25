@@ -1285,6 +1285,7 @@
   "feedbackSuccess": "Thanks for your feedback!",
   "feedbackFailed": "Submission failed. Please try again.",
   "feedbackInvalid": "Check file access, count and size.",
+  "feedbackEmailHint": "You can also email us",
   "rateOnAppStore": "Rate on the App Store",
   "rateOnGooglePlay": "Rate on Google Play",
   "joinCommunity": "Join Community",
@@ -1726,6 +1727,7 @@
   "resetOnboardingDone": "Onboarding reset; please restart the app to retake the survey",
 
   "discoverCommunityCollections": "Discover Resources",
+  "discoverCategoryAll": "All",
   "discoverEmpty": "No curated collections yet",
   "discoverLoadFailed": "Failed to load, tap to retry",
   "discoverRetry": "Retry",
@@ -1942,6 +1944,7 @@
   "speechPermActionOpenSettings": "Open Settings",
   "speechPermUnsupportedToast": "Recording is not supported on this platform",
   "authSignInTitle": "Sign in to Echo Loop",
+  "authBrowserSignInPending": "Finish signing in with your browser",
   "authContinueWithEmail": "Continue with Email Code",
   "authContinueWithApple": "Continue with Apple",
   "authContinueWithGoogle": "Continue with Google",

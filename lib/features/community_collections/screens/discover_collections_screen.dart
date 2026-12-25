@@ -10,13 +10,16 @@ import '../../auth/sign_in_required_dialog.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/collection_provider.dart';
 import '../../../router/app_router.dart';
+import '../../../services/app_logger.dart';
 import '../models/community_collection_models.dart';
 import '../models/community_collection_paging.dart';
 import '../community_collection_routes.dart';
 import '../data/trigger_community_catalog_refresh.dart';
 import '../../user_region/user_region_providers.dart';
+import '../providers/community_collection_categories_provider.dart';
 import '../providers/community_enrollment_provider.dart';
 import '../providers/discover_community_collections_provider.dart';
+import '../widgets/community_category_filter_bar.dart';
 import '../widgets/community_collection_card.dart';
 
 /// 社区合集发现页；公开列表由 v2 cursor API 提供，页面只负责展示和动作分发。
@@ -31,9 +34,22 @@ class DiscoverCommunityCollectionsScreen extends ConsumerStatefulWidget {
 class _DiscoverCommunityCollectionsScreenState
     extends ConsumerState<DiscoverCommunityCollectionsScreen> {
   static const _loadMoreThreshold = 200.0;
+  static const _logTag = 'DiscoverCollections';
 
   final Set<String> _enrolling = <String>{};
   final ScrollController _scrollController = ScrollController();
+
+  /// 用户选中的类别；null 表示全部。读取时用 [_activeCategoryId]。
+  String? _selectedCategoryId;
+
+  /// 实际生效的类别；选中的类别已不在筛选项中时回到全部。
+  String? get _activeCategoryId {
+    final categories = ref.read(communityCollectionCategoriesProvider).value;
+    final isAvailable =
+        categories?.items.any((item) => item.id == _selectedCategoryId) ??
+        false;
+    return isAvailable ? _selectedCategoryId : null;
+  }
 
   @override
   void initState() {
@@ -42,12 +58,8 @@ class _DiscoverCommunityCollectionsScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Provider 保持存活，列表页再次入栈时主动更新缓存目录。
-      if (ref.read(discoverCommunityCollectionsProvider).value != null) {
-        unawaited(
-          ref
-              .read(discoverCommunityCollectionsProvider.notifier)
-              .refresh(force: true),
-        );
+      if (ref.read(discoverCommunityCollectionsProvider()).value != null) {
+        unawaited(_forceRefreshCatalog());
       }
     });
   }
@@ -64,25 +76,63 @@ class _DiscoverCommunityCollectionsScreenState
     if (!_scrollController.hasClients) return;
     if (_scrollController.position.extentAfter < _loadMoreThreshold) {
       unawaited(
-        ref.read(discoverCommunityCollectionsProvider.notifier).loadMore(),
+        ref
+            .read(
+              discoverCommunityCollectionsProvider(_activeCategoryId).notifier,
+            )
+            .loadMore(),
       );
+    }
+  }
+
+  void _selectCategory(String? categoryId) {
+    AppLogger.log(
+      _logTag,
+      'category selected from=${_activeCategoryId ?? 'all'} '
+      'to=${categoryId ?? 'all'}',
+    );
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    setState(() => _selectedCategoryId = categoryId);
+    // 浏览过的类别先显示已有内容，再在后台更新；首次打开由 Provider 自行加载。
+    final provider = discoverCommunityCollectionsProvider(categoryId);
+    if (ref.read(provider).value != null) {
+      unawaited(ref.read(provider.notifier).refresh(force: true));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(discoverCommunityCollectionsProvider);
+    ref.listen(communityCollectionCategoriesProvider, (_, _) {
+      final selected = _selectedCategoryId;
+      if (selected != null && _activeCategoryId == null) {
+        AppLogger.log(_logTag, 'category unavailable id=$selected fallback=all');
+      }
+    });
+    final categories = ref.watch(communityCollectionCategoriesProvider).value;
+    final categoryId = _activeCategoryId;
+    final state = ref.watch(discoverCommunityCollectionsProvider(categoryId));
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.discoverCommunityCollections),
       ),
-      body: state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => _ErrorState(
-          onRetry: () =>
-              unawaited(triggerCommunityCatalogRefresh(ref, force: true)),
-        ),
-        data: (page) => _buildList(context, page),
+      body: Column(
+        children: [
+          // 筛选项未加载成功或没有类别时不显示筛选栏，列表照常可用。
+          if (categories != null && categories.items.isNotEmpty)
+            CommunityCategoryFilterBar(
+              categories: categories,
+              selectedCategoryId: categoryId,
+              onSelected: _selectCategory,
+            ),
+          Expanded(
+            child: state.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) =>
+                  _ErrorState(onRetry: () => unawaited(_forceRefreshCatalog())),
+              data: (page) => _buildList(context, page, categoryId),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -90,6 +140,7 @@ class _DiscoverCommunityCollectionsScreenState
   Widget _buildList(
     BuildContext context,
     CommunityCollectionPagedState<PublicCollectionCatalogEntry> page,
+    String? categoryId,
   ) {
     final items = page.items;
     final collectionState = ref.watch(collectionListProvider);
@@ -101,7 +152,9 @@ class _DiscoverCommunityCollectionsScreenState
         enrolledRemoteIds.add(remoteId);
       }
     }
-    final contentCount = 1 + (items.isEmpty ? 1 : items.length);
+    // 播客入口不属于任何类别，只在「全部」中显示。
+    final headerCount = categoryId == null ? 1 : 0;
+    final contentCount = headerCount + (items.isEmpty ? 1 : items.length);
     return RefreshIndicator(
       onRefresh: _forceRefreshCatalog,
       child: ListView.builder(
@@ -116,12 +169,14 @@ class _DiscoverCommunityCollectionsScreenState
               isLoading: page.isLoadingMore,
               onRetry: () => unawaited(
                 ref
-                    .read(discoverCommunityCollectionsProvider.notifier)
+                    .read(
+                      discoverCommunityCollectionsProvider(categoryId).notifier,
+                    )
                     .loadMore(),
               ),
             );
           }
-          if (index == 0) {
+          if (index < headerCount) {
             return const _PodcastDiscoverEntry();
           }
           if (items.isEmpty) {
@@ -132,7 +187,7 @@ class _DiscoverCommunityCollectionsScreenState
               ),
             );
           }
-          final item = items[index - 1];
+          final item = items[index - headerCount];
           return CommunityCollectionCard(
             item: item,
             isChinaUser: isChinaUser,
@@ -148,9 +203,13 @@ class _DiscoverCommunityCollectionsScreenState
     );
   }
 
-  /// 强制刷新公开合集目录；发现页浏览不触发已订阅内容同步。
+  /// 强制刷新当前类别的公开合集目录；发现页浏览不触发已订阅内容同步。
   Future<void> _forceRefreshCatalog() {
-    return triggerCommunityCatalogRefresh(ref, force: true);
+    return triggerCommunityCatalogRefresh(
+      ref,
+      categoryId: _activeCategoryId,
+      force: true,
+    );
   }
 
   Future<void> _enroll(PublicCollectionCatalogEntry item) async {

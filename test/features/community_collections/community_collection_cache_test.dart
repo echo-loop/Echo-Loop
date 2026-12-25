@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_cache.dart';
+import 'package:echo_loop/features/community_collections/models/community_collection_category.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_paging.dart';
 import 'package:echo_loop/features/community_collections/providers/community_collection_detail_provider.dart';
@@ -25,15 +26,19 @@ class _FakeCommunityApi extends CommunityCollectionApi {
   var collectionsCalls = 0;
   var filesCalls = 0;
   final collectionCursors = <String?>[];
+  final collectionCategoryIds = <String?>[];
+  Object? categoriesError;
   final fileCursors = <String?>[];
 
   @override
   Future<PublicCollectionPage> getCollections({
+    String? categoryId,
     String? cursor,
     CancelToken? cancelToken,
   }) async {
     collectionsCalls++;
     collectionCursors.add(cursor);
+    collectionCategoryIds.add(categoryId);
     final response = collectionsResponse;
     if (response != null) return response(cursor);
     return PublicCollectionPage(
@@ -44,6 +49,23 @@ class _FakeCommunityApi extends CommunityCollectionApi {
         ),
       ],
       nextCursor: cursor == null ? 'collections-next' : null,
+    );
+  }
+
+  @override
+  Future<CommunityCollectionCategoryList> getCollectionCategories({
+    CancelToken? cancelToken,
+  }) async {
+    if (categoriesError case final error?) throw error;
+    return const CommunityCollectionCategoryList(
+      totalCollectionCount: 3,
+      items: [
+        CommunityCollectionCategory(
+          id: 'daily_life',
+          names: {'en': 'Daily Life', 'zh-CN': '日常生活'},
+          collectionCount: 2,
+        ),
+      ],
     );
   }
 
@@ -227,6 +249,56 @@ void main() {
     );
     expect(readerApi.collectionsCalls, 2);
     expect(readerApi.filesCalls, 2);
+  });
+
+  test('各类别与完整目录分别缓存，互不覆盖', () async {
+    final api = _FakeCommunityApi();
+    final writer = CommunityCollectionCatalogService(
+      api: api,
+      resolveDir: () async => directory,
+    );
+    await writer.refreshCollectionsPage(cursor: null, force: true);
+    await writer.refreshCollectionsPage(
+      categoryId: 'daily_life',
+      cursor: null,
+      force: true,
+    );
+    expect(api.collectionCategoryIds, [null, 'daily_life']);
+
+    final reader = CommunityCollectionCatalogService(
+      api: _FakeCommunityApi(),
+      resolveDir: () async => directory,
+    );
+    Future<String?> cachedName(String? categoryId) async =>
+        (await reader.loadCachedCollectionsPage(
+          categoryId: categoryId,
+          cursor: null,
+        ))?.items.single.name;
+    expect(await cachedName(null), 'Collection 1');
+    expect(await cachedName('daily_life'), 'Collection 2');
+    expect(await cachedName('news_knowledge'), isNull);
+  });
+
+  test('类别筛选项写入缓存，请求失败时仍可读取', () async {
+    final api = _FakeCommunityApi();
+    final service = CommunityCollectionCatalogService(
+      api: api,
+      resolveDir: () async => directory,
+    );
+    expect(await service.loadCachedCategories(), isNull);
+    await service.refreshCategories();
+
+    api.categoriesError = Exception('offline');
+    expect(
+      await service.refreshCategories(),
+      isA<CommunityCollectionRefreshFailed>(),
+    );
+    final cached = await service.loadCachedCategories();
+    expect(cached?.totalCollectionCount, 3);
+    expect(cached?.items.single.nameFor('zh-CN'), '日常生活');
+
+    await File('${directory.path}/categories.json').writeAsString('{broken');
+    expect(await service.loadCachedCategories(), isNull);
   });
 
   test('旧版 SharedPreferences 目录缓存迁移为 stale 首页面', () async {
@@ -524,7 +596,7 @@ void main() {
     final freshVisible = Completer<void>();
     final cachedSecondVisible = Completer<void>();
     final subscription = container.listen(
-      discoverCommunityCollectionsProvider,
+      discoverCommunityCollectionsProvider(),
       (previous, next) {
         if (!cachedSecondVisible.isCompleted &&
             next.value?.items.any(
@@ -547,7 +619,7 @@ void main() {
     expect(api.collectionCursors, [null]);
 
     final loadMore = container
-        .read(discoverCommunityCollectionsProvider.notifier)
+        .read(discoverCommunityCollectionsProvider().notifier)
         .loadMore();
     await cachedSecondVisible.future.timeout(const Duration(seconds: 1));
     await secondRequestStarted.future.timeout(const Duration(seconds: 1));
@@ -560,7 +632,7 @@ void main() {
     );
     await loadMore;
     expect(
-      container.read(discoverCommunityCollectionsProvider).value?.items.length,
+      container.read(discoverCommunityCollectionsProvider()).value?.items.length,
       2,
     );
   });

@@ -18,6 +18,7 @@ class _FakeCommunityApi extends CommunityCollectionApi {
 
   @override
   Future<PublicCollectionPage> getCollections({
+    String? categoryId,
     String? cursor,
     CancelToken? cancelToken,
   }) async {

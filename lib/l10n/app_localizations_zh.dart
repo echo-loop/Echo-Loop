@@ -2560,6 +2560,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedbackInvalid => '无法添加附件，请检查文件和大小限制';
 
   @override
+  String get feedbackEmailHint => '也可以发邮件联系我们';
+
+  @override
   String get rateOnAppStore => '去 App Store 评价';
 
   @override
@@ -3365,6 +3368,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discoverCommunityCollections => '发现资源';
 
   @override
+  String get discoverCategoryAll => '全部';
+
+  @override
   String get discoverEmpty => '暂无精选合集';
 
   @override
@@ -3895,6 +3901,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get authSignInTitle => '登录 Echo Loop';
+
+  @override
+  String get authBrowserSignInPending => '请在浏览器中完成登录';
 
   @override
   String get authContinueWithEmail => '使用邮箱验证码继续';

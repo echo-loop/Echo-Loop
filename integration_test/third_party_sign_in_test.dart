@@ -123,9 +123,15 @@ class _RedirectingBrowser implements OAuthBrowser {
   int openCount = 0;
 
   @override
+  bool get needsManualCancel => false;
+
+  @override
+  void cancel() {}
+
+  @override
   Future<Uri> authorize(
     Uri authorizationUri, {
-    required String callbackScheme,
+    required Uri redirectUri,
   }) async {
     openCount++;
     if (isClosedByUser) throw const OAuthCanceledException();
@@ -138,7 +144,8 @@ class _RedirectingBrowser implements OAuthBrowser {
       final callback = Uri.parse(
         response.headers.value(HttpHeaders.locationHeader)!,
       );
-      expect(callback.scheme, callbackScheme);
+      expect(callback.scheme, redirectUri.scheme);
+      expect(callback.host, redirectUri.host);
       return callback;
     } finally {
       client.close();

@@ -37,6 +37,19 @@ class _ApiAdapter implements HttpClientAdapter {
         ],
         'nextCursor': 'next-1',
       },
+      '/api/v2/collections/categories' => {
+        'totalCollectionCount': 3,
+        'items': [
+          {
+            'id': 'daily_life',
+            'translations': {
+              'en': {'name': 'Daily Life'},
+              'zh-CN': {'name': '日常生活'},
+            },
+            'collectionCount': 2,
+          },
+        ],
+      },
       '/api/v2/collections/collection-1' => {
         'collection': {
           'id': 'collection-1',
@@ -105,6 +118,26 @@ class _ApiAdapter implements HttpClientAdapter {
 }
 
 void main() {
+  test('类别列表与按类别筛选使用 v2 契约', () async {
+    final adapter = _ApiAdapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://www.example.com'))
+      ..httpClientAdapter = adapter;
+    final api = CommunityCollectionApi.withDio(dio);
+
+    final categories = await api.getCollectionCategories();
+    expect(categories.totalCollectionCount, 3);
+    expect(categories.items.single.id, 'daily_life');
+    expect(categories.items.single.collectionCount, 2);
+
+    await api.getCollections(categoryId: 'daily_life', cursor: 'next');
+    expect(adapter.requests.last.uri.queryParameters, {
+      'category': 'daily_life',
+      'cursor': 'next',
+    });
+    await api.getCollections();
+    expect(adapter.requests.last.uri.queryParameters, isEmpty);
+  });
+
   test(
     'v2 client uses cursor-only pagination and parses collection catalog entry',
     () async {

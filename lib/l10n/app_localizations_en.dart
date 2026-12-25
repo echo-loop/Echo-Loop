@@ -2695,6 +2695,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackInvalid => 'Check file access, count and size.';
 
   @override
+  String get feedbackEmailHint => 'You can also email us';
+
+  @override
   String get rateOnAppStore => 'Rate on the App Store';
 
   @override
@@ -3558,6 +3561,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discoverCommunityCollections => 'Discover Resources';
 
   @override
+  String get discoverCategoryAll => 'All';
+
+  @override
   String get discoverEmpty => 'No curated collections yet';
 
   @override
@@ -4127,6 +4133,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSignInTitle => 'Sign in to Echo Loop';
+
+  @override
+  String get authBrowserSignInPending => 'Finish signing in with your browser';
 
   @override
   String get authContinueWithEmail => 'Continue with Email Code';

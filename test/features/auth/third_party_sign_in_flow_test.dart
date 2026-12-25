@@ -88,10 +88,11 @@ void main() {
         (
           TargetPlatform.windows,
           ClientDistribution.direct,
-          true,
-          unavailable,
-          unavailable,
+          false,
+          browser,
+          browser,
         ),
+        (TargetPlatform.windows, null, false, unavailable, unavailable),
       ];
 
   for (final (platform, distribution, isCapable, apple, google) in cases) {

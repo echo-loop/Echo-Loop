@@ -62,8 +62,8 @@ void main() {
       createTestApp(
         screen,
         overrides: dedupeOverrides([
-          discoverCommunityCollectionsProvider.overrideWith(
-            () => _TestDiscoverCommunityCollections(
+          discoverCommunityCollectionsProvider.overrideWith2(
+            (_) => _TestDiscoverCommunityCollections(
               PublicCollectionCatalogEntry(
                 id: 'collection-1',
                 name: 'Community English',
@@ -364,8 +364,8 @@ void main() {
       createTestApp(
         const CommunityCollectionDetailScreen(remoteId: 'collection-1'),
         overrides: dedupeOverrides([
-          discoverCommunityCollectionsProvider.overrideWith(
-            () => _TestDiscoverCommunityCollections(
+          discoverCommunityCollectionsProvider.overrideWith2(
+            (_) => _TestDiscoverCommunityCollections(
               PublicCollectionCatalogEntry(
                 id: 'collection-1',
                 name: 'Stale collection name',
@@ -411,8 +411,8 @@ void main() {
       createTestApp(
         const CommunityCollectionDetailScreen(remoteId: 'collection-1'),
         overrides: dedupeOverrides([
-          discoverCommunityCollectionsProvider.overrideWith(
-            () => _TestDiscoverCommunityCollections(
+          discoverCommunityCollectionsProvider.overrideWith2(
+            (_) => _TestDiscoverCommunityCollections(
               PublicCollectionCatalogEntry(
                 id: 'collection-1',
                 name: 'Community English',
@@ -478,7 +478,7 @@ class _TestDiscoverCommunityCollections extends DiscoverCommunityCollections {
 
   @override
   Future<CommunityCollectionPagedState<PublicCollectionCatalogEntry>>
-  build() async {
+  build([String? categoryId]) async {
     return CommunityCollectionPagedState.fromFirstPage(
       CommunityCollectionCatalogPage(
         cursor: null,

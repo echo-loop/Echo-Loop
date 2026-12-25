@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include "app_links/app_links_plugin_c_api.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -13,13 +14,18 @@ constexpr const wchar_t kWindowTitle[] = L"Echo Loop";
 constexpr const wchar_t kSingleInstanceMutexName[] =
     L"Local\\top.echo-loop.single-instance";
 
-// 激活已运行实例的主窗口。
+// 把本次启动携带的链接（登录、支付回跳）转交给已运行的实例，并激活其主窗口。
 //
-// 首帧渲染前窗口尚未显示，此时不处理：先启动的实例会自行显示窗口，
+// 首帧渲染前窗口尚未显示，此时只转交链接、不激活：先启动的实例会自行显示窗口，
 // 提前显示只会看到空白窗口。
-void ActivateExistingWindow() {
+void ForwardToExistingWindow() {
   HWND window = ::FindWindowW(Win32Window::kWindowClassName, kWindowTitle);
-  if (window == nullptr || !::IsWindowVisible(window)) {
+  if (window == nullptr) {
+    return;
+  }
+  // 启动参数不是链接时，插件不会发送任何内容。
+  SendAppLink(window);
+  if (!::IsWindowVisible(window)) {
     return;
   }
   if (::IsIconic(window)) {
@@ -37,7 +43,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE instance_mutex =
       ::CreateMutexW(nullptr, FALSE, kSingleInstanceMutexName);
   if (instance_mutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    ActivateExistingWindow();
+    ForwardToExistingWindow();
     return EXIT_SUCCESS;
   }
 

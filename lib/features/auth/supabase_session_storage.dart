@@ -24,8 +24,12 @@ const supabaseSessionStorageVersionKey = 'supabase_session_storage_version';
 const currentSupabaseSessionStorageVersion = 1;
 
 /// 生成 Supabase 客户端选项，所有端点都使用同一个会话 key。
+///
+/// 网页登录回调统一由 `SupabaseAuthRepository` 换取会话。Windows 的回调经应用级
+/// Deep Link 到达，SDK 若同时监听会抢先消耗一次性授权码，因此关闭其自动处理。
 FlutterAuthClientOptions supabaseAuthClientOptions() {
   return FlutterAuthClientOptions(
+    detectSessionInUri: false,
     localStorage: SharedPreferencesLocalStorage(
       persistSessionKey: supabaseSessionStorageKey,
     ),

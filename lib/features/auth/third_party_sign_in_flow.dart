@@ -41,6 +41,7 @@ class ThirdPartySignInFlows {
 
 /// 按平台、分发渠道与设备能力决定授权方式，是登录入口展示与登录执行的唯一规则来源。
 ///
+/// - Windows 直装包没有系统登录能力，两种登录都走浏览器。
 /// - macOS 直装包使用 Developer ID 签名，拿不到 Sign in with Apple 权限，
 ///   两种登录都走浏览器。
 /// - App Store 包保留 Apple 系统登录，Google 走浏览器。
@@ -60,7 +61,10 @@ ThirdPartySignInFlows thirdPartySignInFlowsFor(
   final nativeApple = isNativeAppleSignInAvailable ? native : unavailable;
   final nativeGoogle = isGooglePlayServicesAvailable ? native : unavailable;
   return switch ((platform, distribution)) {
-    (TargetPlatform.macOS, ClientDistribution.direct) =>
+    (
+      TargetPlatform.macOS || TargetPlatform.windows,
+      ClientDistribution.direct,
+    ) =>
       const ThirdPartySignInFlows(apple: browser, google: browser),
     // Mac App Store 包走原生 Apple 登录，签名须带 Sign in with Apple 权限；
     // 直装包的 Release.entitlements 不含该权限，上架打包需单独的 entitlements。

@@ -1,5 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../services/app_logger.dart';
 import '../data/community_collection_cache.dart';
 import '../models/community_collection_models.dart';
 import '../models/community_collection_paging.dart';
@@ -7,12 +8,16 @@ import '../models/community_collection_paging.dart';
 part 'discover_community_collections_provider.g.dart';
 
 /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+///
+/// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
 @Riverpod(keepAlive: true)
 class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
   int _operationToken = 0;
 
   @override
-  Future<CommunityCollectionPagedState<PublicCollectionCatalogEntry>> build() {
+  Future<CommunityCollectionPagedState<PublicCollectionCatalogEntry>> build([
+    String? categoryId,
+  ]) {
     ref.onDispose(() => _operationToken++);
     return _loadFirstPage();
   }
@@ -22,10 +27,14 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
     final token = ++_operationToken;
     final service = ref.read(communityCollectionCatalogServiceProvider);
     final outcome = await service.refreshCollectionsPage(
+      categoryId: categoryId,
       cursor: null,
       force: force,
     );
-    if (token != _operationToken) return;
+    if (token != _operationToken) {
+      _logStaleResult('refresh');
+      return;
+    }
 
     switch (outcome) {
       case CommunityCollectionRefreshUpdated<
@@ -63,7 +72,10 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
       current.copyWith(isLoadingMore: true, clearLoadMoreError: true),
     );
 
-    final cached = await service.loadCachedCollectionsPage(cursor: cursor);
+    final cached = await service.loadCachedCollectionsPage(
+      categoryId: categoryId,
+      cursor: cursor,
+    );
     if (token != _operationToken) return;
     var hasCachedPage = cached != null;
     var latest = state.value ?? current;
@@ -73,10 +85,14 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
     }
 
     final outcome = await service.refreshCollectionsPage(
+      categoryId: categoryId,
       cursor: cursor,
       force: true,
     );
-    if (token != _operationToken) return;
+    if (token != _operationToken) {
+      _logStaleResult('loadMore');
+      return;
+    }
     latest = state.value ?? latest;
     switch (outcome) {
       case CommunityCollectionRefreshUpdated<
@@ -113,7 +129,10 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
   _loadFirstPage() async {
     final token = ++_operationToken;
     final service = ref.read(communityCollectionCatalogServiceProvider);
-    final cached = await service.loadCachedCollectionsPage(cursor: null);
+    final cached = await service.loadCachedCollectionsPage(
+      categoryId: categoryId,
+      cursor: null,
+    );
     if (token != _operationToken) {
       return state.value ??
           const CommunityCollectionPagedState(pages: []);
@@ -127,10 +146,12 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
 
     // 缓存先展示；每次进入发现页都后台校验第一页，及时反映目录变更。
     final outcome = await service.refreshCollectionsPage(
+      categoryId: categoryId,
       cursor: null,
       force: true,
     );
     if (token != _operationToken) {
+      _logStaleResult('firstPage');
       return state.value ??
           cachedState ??
           const CommunityCollectionPagedState(pages: []);
@@ -155,5 +176,14 @@ class DiscoverCommunityCollections extends _$DiscoverCommunityCollections {
         if (cachedState != null) return cachedState;
         Error.throwWithStackTrace(error, stackTrace);
     }
+  }
+
+  /// 请求期间已有更新的操作，返回结果被丢弃。
+  void _logStaleResult(String operation) {
+    AppLogger.log(
+      'CommunityCollectionCatalog',
+      'stale result discarded category=${categoryId ?? 'all'} '
+          'operation=$operation',
+    );
   }
 }

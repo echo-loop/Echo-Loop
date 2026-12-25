@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -20,6 +21,7 @@ import '../../local_account/domain/last_signed_in_account.dart';
 import '../../local_account/providers/local_account_providers.dart';
 import '../../local_account/widgets/local_data_reset_dialog.dart';
 import '../../profile/widgets/user_avatar.dart';
+import '../../user_region/user_region_providers.dart';
 import '../auth_display_provider.dart';
 import '../auth_form_utils.dart';
 import '../oauth_browser.dart';
@@ -71,9 +73,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       widget.isGoogleSignInSupportedOverride ??
       _isFlowAvailable(_signInFlows?.google);
 
+  /// 桌面端 Google 登录需经浏览器访问 Google，中国用户通常无法打开，因此不展示入口。
+  /// 上次用 Google 登录的用户仍可通过「继续登录」使用。
+  bool _shouldShowGoogleEntry({required bool isChinaUser}) {
+    final isDesktop = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.windows => true,
+      _ => false,
+    };
+    return _isGoogleSignInSupported && !(isDesktop && isChinaUser);
+  }
+
   /// 设备能力尚在检测时不展示入口，避免先出现再消失。
   bool _isFlowAvailable(ThirdPartySignInFlow? flow) =>
       flow != null && flow != ThirdPartySignInFlow.unavailable;
+
+  /// 正在外部浏览器中授权，且系统不会告知页面被关闭，需由用户手动取消。
+  bool get _canCancelBrowserSignIn {
+    final flow = switch (_activeMethod) {
+      AuthDisplayProvider.apple => _signInFlows?.apple,
+      AuthDisplayProvider.google => _signInFlows?.google,
+      _ => null,
+    };
+    return flow == ThirdPartySignInFlow.browser &&
+        ref.read(oauthBrowserProvider).needsManualCancel;
+  }
 
   String _authErrorMessage(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context)!;
@@ -323,6 +346,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     // 设备能力检测完成后重建，展示可用的登录入口。
     ref.watch(thirdPartySignInFlowsProvider);
+    final isChinaUser = ref.watch(isChinaUserProvider);
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final lastAccount = ref.watch(
@@ -342,6 +366,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           isBusy: _isBusy,
           onContinue: () => _continueWithLastAccount(lastAccount),
           onUseAnotherAccount: _useAnotherAccount,
+          onCancelBrowserSignIn: _canCancelBrowserSignIn
+              ? ref.read(oauthBrowserProvider).cancel
+              : null,
         ),
       );
     }
@@ -375,7 +402,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: AppSpacing.m),
           ],
-          if (_isGoogleSignInSupported) ...[
+          if (_shouldShowGoogleEntry(isChinaUser: isChinaUser)) ...[
             _AuthMethodButton(
               icon: _activeMethod == AuthDisplayProvider.google
                   ? SizedBox(
@@ -405,6 +432,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             label: l10n.authContinueWithEmail,
             onPressed: _isBusy ? null : _openEmailSignIn,
           ),
+          if (_canCancelBrowserSignIn)
+            _BrowserSignInPending(
+              onCancel: ref.read(oauthBrowserProvider).cancel,
+            ),
         ],
       ),
     );
@@ -418,12 +449,16 @@ class _LastAccountSignIn extends StatelessWidget {
     required this.isBusy,
     required this.onContinue,
     required this.onUseAnotherAccount,
+    required this.onCancelBrowserSignIn,
   });
 
   final LastSignedInAccount account;
   final bool isBusy;
   final VoidCallback onContinue;
   final VoidCallback onUseAnotherAccount;
+
+  /// 非空时表示正在等待外部浏览器授权，可由用户取消。
+  final VoidCallback? onCancelBrowserSignIn;
 
   String _accountLabel(AppLocalizations l10n) {
     final email = account.email;
@@ -516,7 +551,37 @@ class _LastAccountSignIn extends StatelessWidget {
           onPressed: isBusy ? null : onUseAnotherAccount,
           child: Text(l10n.authUseAnotherAccount),
         ),
+        if (onCancelBrowserSignIn case final onCancel?)
+          _BrowserSignInPending(onCancel: onCancel),
       ],
+    );
+  }
+}
+
+/// 等待外部浏览器授权时的提示与取消入口。
+class _BrowserSignInPending extends StatelessWidget {
+  const _BrowserSignInPending({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.m),
+      child: Column(
+        children: [
+          Text(
+            l10n.authBrowserSignInPending,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          TextButton(onPressed: onCancel, child: Text(l10n.cancel)),
+        ],
+      ),
     );
   }
 }

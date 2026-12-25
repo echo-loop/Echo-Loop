@@ -47,7 +47,7 @@ class _CommunityCollectionDetailScreenState
   @override
   Widget build(BuildContext context) {
     final listedCatalogEntry = ref
-        .watch(discoverCommunityCollectionsProvider)
+        .watch(discoverCommunityCollectionsProvider())
         .whenOrNull(
           data: (page) => page.items
               .where((item) => item.id == widget.remoteId)
@@ -138,7 +138,7 @@ class _CommunityCollectionDetailScreenState
               .value
               ?.collection ??
           ref
-              .read(discoverCommunityCollectionsProvider)
+              .read(discoverCommunityCollectionsProvider())
               .value
               ?.items
               .where((item) => item.id == widget.remoteId)

@@ -4802,6 +4802,12 @@ abstract class AppLocalizations {
   /// **'Check file access, count and size.'**
   String get feedbackInvalid;
 
+  /// No description provided for @feedbackEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You can also email us'**
+  String get feedbackEmailHint;
+
   /// No description provided for @rateOnAppStore.
   ///
   /// In en, this message translates to:
@@ -6260,6 +6266,12 @@ abstract class AppLocalizations {
   /// **'Discover Resources'**
   String get discoverCommunityCollections;
 
+  /// No description provided for @discoverCategoryAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get discoverCategoryAll;
+
   /// No description provided for @discoverEmpty.
   ///
   /// In en, this message translates to:
@@ -7273,6 +7285,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in to Echo Loop'**
   String get authSignInTitle;
+
+  /// No description provided for @authBrowserSignInPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish signing in with your browser'**
+  String get authBrowserSignInPending;
 
   /// No description provided for @authContinueWithEmail.
   ///

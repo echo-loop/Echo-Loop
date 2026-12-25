@@ -31,6 +31,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Registry]
+; 注册 echo-loop:// 协议，供网页登录与支付完成后跳回应用；卸载时一并移除
+Root: HKA; Subkey: "Software\Classes\echo-loop"; ValueType: string; ValueData: "URL:Echo Loop"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\echo-loop"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\echo-loop\DefaultIcon"; ValueType: string; ValueData: "{app}\echo_loop.exe,0"
+Root: HKA; Subkey: "Software\Classes\echo-loop\shell\open\command"; ValueType: string; ValueData: """{app}\echo_loop.exe"" ""%1"""
+
 [Icons]
 Name: "{autoprograms}\Echo Loop"; Filename: "{app}\echo_loop.exe"
 Name: "{autodesktop}\Echo Loop"; Filename: "{app}\echo_loop.exe"; Tasks: desktopicon

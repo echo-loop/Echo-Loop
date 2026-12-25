@@ -1078,6 +1078,7 @@
   "feedbackSuccess": "反馈已提交，感谢你的帮助！",
   "feedbackFailed": "提交失败，请重试",
   "feedbackInvalid": "无法添加附件，请检查文件和大小限制",
+  "feedbackEmailHint": "也可以发邮件联系我们",
   "rateOnAppStore": "去 App Store 评价",
   "rateOnGooglePlay": "去 Google Play 评价",
   "joinCommunity": "加入学习社群",
@@ -1411,6 +1412,7 @@
   "resetOnboardingDone": "Onboarding 已重置，请重启 App 以重新进入问卷",
 
   "discoverCommunityCollections": "发现资源",
+  "discoverCategoryAll": "全部",
   "discoverEmpty": "暂无精选合集",
   "discoverLoadFailed": "加载失败，点击重试",
   "discoverRetry": "重试",
@@ -1627,6 +1629,7 @@
   "speechPermActionOpenSettings": "前往设置",
   "speechPermUnsupportedToast": "当前平台不支持录音",
   "authSignInTitle": "登录 Echo Loop",
+  "authBrowserSignInPending": "请在浏览器中完成登录",
   "authContinueWithEmail": "使用邮箱验证码继续",
   "authContinueWithApple": "使用 Apple 继续",
   "authContinueWithGoogle": "使用 Google 继续",

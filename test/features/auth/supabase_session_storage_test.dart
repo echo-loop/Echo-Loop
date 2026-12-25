@@ -24,6 +24,10 @@ void main() {
   });
 
   group('supabaseAuthClientOptions', () {
+    test('SDK 不自动处理登录回调，避免重复消耗授权码', () {
+      expect(supabaseAuthClientOptions().detectSessionInUri, isFalse);
+    });
+
     test('会话使用与端点无关的固定 key', () async {
       final options = supabaseAuthClientOptions();
       final storage = options.localStorage;

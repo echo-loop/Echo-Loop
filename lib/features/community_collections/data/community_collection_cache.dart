@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/refresh_coordinator.dart';
 import '../../../utils/app_data_dir.dart';
+import '../models/community_collection_category.dart';
 import '../models/community_collection_models.dart';
 import '../models/community_collection_paging.dart';
 import 'community_collection_api.dart';
@@ -73,16 +74,21 @@ class CommunityCollectionCatalogService {
   >
   _filesRefresh;
 
-  _PageCacheDocument<PublicCollectionCatalogEntry>? _collectionsDocument;
+  final _categoriesRefresh =
+      RefreshCoordinator<String, CommunityCollectionCategoryList>();
+
+  /// 以类别 id 为键；null 表示不筛选的完整目录，各类别的分页链互不影响。
+  final _collectionsDocuments =
+      <String?, _PageCacheDocument<PublicCollectionCatalogEntry>>{};
   final _filesDocuments =
       <String, _PageCacheDocument<CommunityCollectionFile>>{};
-  bool _collectionsLoaded = false;
+  final _collectionsLoaded = <String?>{};
   final _filesLoaded = <String>{};
-  Future<void> _collectionsWriteTail = Future<void>.value();
+  final _collectionsWriteTails = <String?, Future<void>>{};
   final _filesWriteTails = <String, Future<void>>{};
 
   CommunityCollectionCatalogService({
-    required CommunityCollectionApi api,
+    required this._api,
     Future<Directory> Function()? resolveDir,
     DateTime Function()? now,
     RefreshCoordinator<
@@ -95,8 +101,7 @@ class CommunityCollectionCatalogService {
       CommunityCollectionCatalogPage<CommunityCollectionFile>
     >?
     filesRefresh,
-  }) : _api = api,
-       _resolveDir = resolveDir ?? _defaultDir,
+  }) : _resolveDir = resolveDir ?? _defaultDir,
        _now = now ?? DateTime.now {
     _collectionsRefresh =
         collectionsRefresh ??
@@ -114,9 +119,77 @@ class CommunityCollectionCatalogService {
 
   /// 读取公开合集指定页面的缓存；不存在或损坏时返回 null。
   Future<CommunityCollectionCatalogPage<PublicCollectionCatalogEntry>?>
-  loadCachedCollectionsPage({required String? cursor}) async {
-    await _ensureCollectionsDocument();
-    return _collectionsDocument?.pages[_pageKey(cursor)];
+  loadCachedCollectionsPage({
+    String? categoryId,
+    required String? cursor,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    await _ensureCollectionsDocument(categoryId);
+    final page = _collectionsDocuments[categoryId]?.pages[_pageKey(cursor)];
+    AppLogger.log(
+      _logTag,
+      'collections cache read category=${categoryId ?? 'all'} '
+      'page=${_pageLabel(cursor)} hit=${page != null} '
+      'items=${page?.items.length ?? 0} '
+      'elapsedMs=${stopwatch.elapsedMilliseconds}',
+    );
+    return page;
+  }
+
+  /// 读取类别筛选项的缓存；不存在或损坏时返回 null。
+  Future<CommunityCollectionCategoryList?> loadCachedCategories() async {
+    try {
+      final file = await _categoriesFile();
+      if (!await file.exists()) return null;
+      return CommunityCollectionCategoryList.fromJson(
+        _decodeObject(await file.readAsString()),
+      );
+    } catch (error, stackTrace) {
+      AppLogger.log(_logTag, 'categories cache load failed: $error');
+      AppLogger.log(_logTag, stackTrace.toString());
+      return null;
+    }
+  }
+
+  /// 从服务端获取类别筛选项并写入缓存；同时发起的请求会合并。
+  Future<CommunityCollectionRefreshOutcome<CommunityCollectionCategoryList>>
+  refreshCategories() async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      final run = await _categoriesRefresh.run(
+        key: 'categories',
+        force: true,
+        lastRefreshedAt: null,
+        throttleWindow: Duration.zero,
+        refresh: () async {
+          final categories = await _api.getCollectionCategories();
+          final file = await _categoriesFile();
+          await file.parent.create(recursive: true);
+          await file.writeAsString(jsonEncode(categories.toJson()));
+          AppLogger.log(
+            _logTag,
+            'categories refreshed count=${categories.items.length} '
+            'total=${categories.totalCollectionCount} '
+            'elapsedMs=${stopwatch.elapsedMilliseconds}',
+          );
+          return categories;
+        },
+      );
+      return switch (run) {
+        RefreshThrottled<CommunityCollectionCategoryList>() =>
+          const CommunityCollectionRefreshThrottled(),
+        RefreshCompleted<CommunityCollectionCategoryList>(:final result) =>
+          CommunityCollectionRefreshUpdated(result),
+      };
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        _logTag,
+        'categories refresh failed '
+        'elapsedMs=${stopwatch.elapsedMilliseconds} error=$error',
+      );
+      AppLogger.log(_logTag, stackTrace.toString());
+      return CommunityCollectionRefreshFailed(error, stackTrace);
+    }
   }
 
   /// 读取指定合集文件指定页面的缓存；空页面仍返回非 null 页面。
@@ -132,25 +205,41 @@ class CommunityCollectionCatalogService {
       CommunityCollectionCatalogPage<PublicCollectionCatalogEntry>
     >
   >
-  refreshCollectionsPage({required String? cursor, bool force = false}) async {
-    await _ensureCollectionsDocument();
+  refreshCollectionsPage({
+    String? categoryId,
+    required String? cursor,
+    bool force = false,
+  }) async {
+    await _ensureCollectionsDocument(categoryId);
     final normalizedCursor = _normalizeCursor(cursor);
     final pageKey = _pageKey(normalizedCursor);
+    final stopwatch = Stopwatch()..start();
     try {
       final result = await _collectionsRefresh.run(
-        key: 'collections:$pageKey',
+        key: 'collections:${categoryId ?? ''}:$pageKey',
         force: force,
         lastRefreshedAt: null,
         throttleWindow: Duration.zero,
         refresh: () async {
-          final response = await _api.getCollections(cursor: normalizedCursor);
+          final response = await _api.getCollections(
+            categoryId: categoryId,
+            cursor: normalizedCursor,
+          );
+          final requestMs = stopwatch.elapsedMilliseconds;
           final page =
               CommunityCollectionCatalogPage<PublicCollectionCatalogEntry>(
                 cursor: normalizedCursor,
                 items: response.items,
                 nextCursor: _normalizeCursor(response.nextCursor),
               );
-          await _writeCollectionsPage(page, fetchedAt: _now());
+          await _writeCollectionsPage(categoryId, page, fetchedAt: _now());
+          AppLogger.log(
+            _logTag,
+            'collections page refreshed category=${categoryId ?? 'all'} '
+            'page=${_pageLabel(normalizedCursor)} items=${page.items.length} '
+            'hasMore=${page.nextCursor != null} requestMs=$requestMs '
+            'cacheWriteMs=${stopwatch.elapsedMilliseconds - requestMs}',
+          );
           return page;
         },
       );
@@ -169,7 +258,9 @@ class CommunityCollectionCatalogService {
     } catch (error, stackTrace) {
       AppLogger.log(
         _logTag,
-        'collections page refresh failed cursor=$normalizedCursor error=$error',
+        'collections page refresh failed category=${categoryId ?? 'all'} '
+        'page=${_pageLabel(normalizedCursor)} '
+        'elapsedMs=${stopwatch.elapsedMilliseconds} error=$error',
       );
       AppLogger.log(_logTag, stackTrace.toString());
       return CommunityCollectionRefreshFailed<
@@ -247,11 +338,27 @@ class CommunityCollectionCatalogService {
     return directory;
   }
 
-  Future<File> _collectionsFile() async =>
-      File(p.join((await _resolveDir()).path, 'catalog.json'));
+  /// 完整目录沿用原有文件名；类别 id 来自服务端，取哈希后再用作文件名。
+  Future<File> _collectionsFile(String? categoryId) async => File(
+    p.join(
+      (await _resolveDir()).path,
+      '${_collectionsCacheStem(categoryId)}.json',
+    ),
+  );
 
-  Future<File> _collectionsMetaFile() async =>
-      File(p.join((await _resolveDir()).path, 'catalog.meta.json'));
+  Future<File> _collectionsMetaFile(String? categoryId) async => File(
+    p.join(
+      (await _resolveDir()).path,
+      '${_collectionsCacheStem(categoryId)}.meta.json',
+    ),
+  );
+
+  String _collectionsCacheStem(String? categoryId) => categoryId == null
+      ? 'catalog'
+      : 'catalog-${sha256.convert(utf8.encode(categoryId))}';
+
+  Future<File> _categoriesFile() async =>
+      File(p.join((await _resolveDir()).path, 'categories.json'));
 
   Future<Directory> _filesDirectory() async {
     final directory = Directory(p.join((await _resolveDir()).path, 'files'));
@@ -271,32 +378,36 @@ class CommunityCollectionCatalogService {
     );
   }
 
-  Future<void> _ensureCollectionsDocument() async {
-    if (_collectionsLoaded) return;
+  Future<void> _ensureCollectionsDocument(String? categoryId) async {
+    if (_collectionsLoaded.contains(categoryId)) return;
     try {
-      _collectionsDocument = await _readCollectionsDocument();
-      if (_collectionsDocument == null) {
+      final document = await _readCollectionsDocument(categoryId);
+      if (document != null) {
+        _collectionsDocuments[categoryId] = document;
+      } else if (categoryId == null) {
+        // 旧版缓存只有完整目录，没有按类别的缓存。
         final legacy = await _readLegacyCollectionsPage();
         if (legacy != null) {
-          _collectionsDocument = _PageCacheDocument(
+          final migrated = _PageCacheDocument(
             pages: {_firstPageKey: legacy},
             fetchedAt: {_firstPageKey: DateTime.fromMillisecondsSinceEpoch(0)},
           );
-          final document = _collectionsDocument;
-          if (document != null) {
-            await _writeCollectionsDocument(document);
-          }
+          _collectionsDocuments[null] = migrated;
+          await _writeCollectionsDocument(null, migrated);
           await (await SharedPreferences.getInstance()).remove(
             _legacyDiscoveryCacheKey,
           );
         }
       }
     } catch (error, stackTrace) {
-      AppLogger.log(_logTag, 'collections cache load failed: $error');
+      AppLogger.log(
+        _logTag,
+        'collections cache load failed category=$categoryId error=$error',
+      );
       AppLogger.log(_logTag, stackTrace.toString());
-      _collectionsDocument = null;
+      _collectionsDocuments.remove(categoryId);
     }
-    _collectionsLoaded = true;
+    _collectionsLoaded.add(categoryId);
   }
 
   Future<void> _ensureFilesDocument(String remoteId) async {
@@ -316,9 +427,9 @@ class CommunityCollectionCatalogService {
   }
 
   Future<_PageCacheDocument<PublicCollectionCatalogEntry>?>
-  _readCollectionsDocument() async {
-    final file = await _collectionsFile();
-    final metaFile = await _collectionsMetaFile();
+  _readCollectionsDocument(String? categoryId) async {
+    final file = await _collectionsFile(categoryId);
+    final metaFile = await _collectionsMetaFile(categoryId);
     if (!await file.exists() || !await metaFile.exists()) return null;
     return _readDocument(
       file: file,
@@ -396,7 +507,7 @@ class CommunityCollectionCatalogService {
 
   Future<CommunityCollectionCatalogPage<PublicCollectionCatalogEntry>?>
   _readLegacyCollectionsPage() async {
-    final file = await _collectionsFile();
+    final file = await _collectionsFile(null);
     if (await file.exists()) {
       final body = _decodeObject(await file.readAsString());
       final rawItems = body['collections'];
@@ -441,19 +552,20 @@ class CommunityCollectionCatalogService {
   }
 
   Future<void> _writeCollectionsPage(
+    String? categoryId,
     CommunityCollectionCatalogPage<PublicCollectionCatalogEntry> page, {
     required DateTime fetchedAt,
   }) async {
-    await _ensureCollectionsDocument();
+    await _ensureCollectionsDocument(categoryId);
     final document =
-        _collectionsDocument ??
+        _collectionsDocuments[categoryId] ??
         _PageCacheDocument<PublicCollectionCatalogEntry>(
           pages: {},
           fetchedAt: {},
         );
     _setPage(document, page, fetchedAt: fetchedAt);
-    _collectionsDocument = document;
-    await _writeCollectionsDocument(document);
+    _collectionsDocuments[categoryId] = document;
+    await _writeCollectionsDocument(categoryId, document);
   }
 
   Future<void> _writeFilesPage(
@@ -500,21 +612,24 @@ class CommunityCollectionCatalogService {
   }
 
   Future<void> _writeCollectionsDocument(
+    String? categoryId,
     _PageCacheDocument<PublicCollectionCatalogEntry> document,
   ) async {
-    final previous = _collectionsWriteTail;
+    final previous =
+        _collectionsWriteTails[categoryId] ?? Future<void>.value();
     final write = previous.then<void>(
-      (_) => _writeCollectionsDocumentNow(document),
+      (_) => _writeCollectionsDocumentNow(categoryId, document),
     );
-    _collectionsWriteTail = write.catchError((_) {});
+    _collectionsWriteTails[categoryId] = write.catchError((_) {});
     await write;
   }
 
   Future<void> _writeCollectionsDocumentNow(
+    String? categoryId,
     _PageCacheDocument<PublicCollectionCatalogEntry> document,
   ) async {
-    final file = await _collectionsFile();
-    final metaFile = await _collectionsMetaFile();
+    final file = await _collectionsFile(categoryId);
+    final metaFile = await _collectionsMetaFile(categoryId);
     await file.parent.create(recursive: true);
     final body = jsonEncode({
       'version': _cacheVersion,
@@ -587,6 +702,12 @@ class CommunityCollectionCatalogService {
     return fetchedAt.map(
       (key, value) => MapEntry(key, {'lastFetchedAt': value.toIso8601String()}),
     );
+  }
+
+  /// 日志中的页面标识：首页或游标哈希的前 8 位，不输出完整游标。
+  String _pageLabel(String? cursor) {
+    final key = _pageKey(cursor);
+    return key == _firstPageKey ? key : key.substring(0, 8);
   }
 
   String _pageKey(String? cursor) {

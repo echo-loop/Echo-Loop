@@ -4,6 +4,7 @@ import '../../../config/api_config.dart';
 import '../../../providers/package_info_provider.dart';
 import '../../../services/backend_dio.dart';
 import '../../../services/runtime_endpoint_router.dart';
+import '../models/community_collection_category.dart';
 import '../models/community_collection_models.dart';
 
 part 'community_collection_api.g.dart';
@@ -55,17 +56,31 @@ class CommunityCollectionApi {
   /// 测试用构造，允许注入 Dio。
   CommunityCollectionApi.withDio(this._dio);
 
-  /// 获取公开社区合集，固定由服务端按 20 条分页。
+  /// 获取公开社区合集，固定由服务端按 20 条分页；[categoryId] 为空时不筛选。
   Future<PublicCollectionPage> getCollections({
+    String? categoryId,
     String? cursor,
     CancelToken? cancelToken,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v2/collections',
-      queryParameters: _cursorParameters(cursor),
+      queryParameters: {'category': ?categoryId, ...?_cursorParameters(cursor)},
       cancelToken: cancelToken,
     );
     return _parsePage(response.data);
+  }
+
+  /// 获取有公开合集的类别及其合集数量。
+  Future<CommunityCollectionCategoryList> getCollectionCategories({
+    CancelToken? cancelToken,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v2/collections/categories',
+      cancelToken: cancelToken,
+    );
+    return CommunityCollectionCategoryList.fromJson(
+      _responseObject(response.data),
+    );
   }
 
   /// 获取指定社区合集元信息和一页文件元数据。

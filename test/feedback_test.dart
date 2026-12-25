@@ -13,9 +13,13 @@ import 'package:echo_loop/services/feedback.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 class _Picker extends FilePicker {
   _Picker(this.file);
@@ -66,6 +70,19 @@ class _UploadAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _UrlLauncher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
+  _UrlLauncher({required this.opens});
+  final bool opens;
+  final launched = <String>[];
+  @override
+  LinkDelegate? get linkDelegate => null;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add(url);
+    return opens;
+  }
 }
 
 void main() {
@@ -260,4 +277,41 @@ void main() {
       isNotNull,
     );
   });
+
+  for (final opens in [true, false]) {
+    testWidgets(opens ? '点击邮箱打开邮件应用' : '没有邮件应用时复制邮箱并提示', (tester) async {
+      final previous = UrlLauncherPlatform.instance;
+      final launcher = _UrlLauncher(opens: opens);
+      UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = previous);
+      final copied = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await openReport(tester);
+      await tester.tap(find.text('support@echo-loop.top'));
+      // toast 在后续帧才插入 Overlay，逐帧推进到显示。
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(launcher.launched, ['mailto:support@echo-loop.top']);
+      expect(
+        copied,
+        opens
+            ? isEmpty
+            : [
+                {'text': 'support@echo-loop.top'},
+              ],
+      );
+      expect(find.text('已复制到剪贴板'), opens ? findsNothing : findsOneWidget);
+      // 等待 toast 自动消失，避免遗留定时器。
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+  }
 }

@@ -143,7 +143,7 @@ class SupabaseAuthRepository implements AuthRepository {
       );
       final callback = await _oauthBrowser.authorize(
         Uri.parse(authorization.url),
-        callbackScheme: redirectUri.scheme,
+        redirectUri: redirectUri,
       );
       // 只记录回调形态，不记录授权码。
       AppLogger.log(

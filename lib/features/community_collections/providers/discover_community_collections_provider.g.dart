@@ -9,12 +9,16 @@ part of 'discover_community_collections_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+///
+/// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
 
 @ProviderFor(DiscoverCommunityCollections)
 final discoverCommunityCollectionsProvider =
-    DiscoverCommunityCollectionsProvider._();
+    DiscoverCommunityCollectionsFamily._();
 
 /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+///
+/// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
 final class DiscoverCommunityCollectionsProvider
     extends
         $AsyncNotifierProvider<
@@ -22,36 +26,98 @@ final class DiscoverCommunityCollectionsProvider
           CommunityCollectionPagedState<PublicCollectionCatalogEntry>
         > {
   /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
-  DiscoverCommunityCollectionsProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'discoverCommunityCollectionsProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
+  ///
+  /// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
+  DiscoverCommunityCollectionsProvider._({
+    required DiscoverCommunityCollectionsFamily super.from,
+    required String? super.argument,
+  }) : super(
+         retry: null,
+         name: r'discoverCommunityCollectionsProvider',
+         isAutoDispose: false,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
 
   @override
   String debugGetCreateSourceHash() => _$discoverCommunityCollectionsHash();
 
+  @override
+  String toString() {
+    return r'discoverCommunityCollectionsProvider'
+        ''
+        '($argument)';
+  }
+
   @$internal
   @override
   DiscoverCommunityCollections create() => DiscoverCommunityCollections();
+
+  @override
+  bool operator ==(Object other) {
+    return other is DiscoverCommunityCollectionsProvider &&
+        other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
 }
 
 String _$discoverCommunityCollectionsHash() =>
-    r'f985247ed1381de5e592007c0eb686b02a36784d';
+    r'a237cbb33b0fe1dc4239e5331b3fa469e6a532c3';
 
 /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+///
+/// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
+
+final class DiscoverCommunityCollectionsFamily extends $Family
+    with
+        $ClassFamilyOverride<
+          DiscoverCommunityCollections,
+          AsyncValue<
+            CommunityCollectionPagedState<PublicCollectionCatalogEntry>
+          >,
+          CommunityCollectionPagedState<PublicCollectionCatalogEntry>,
+          FutureOr<CommunityCollectionPagedState<PublicCollectionCatalogEntry>>,
+          String?
+        > {
+  DiscoverCommunityCollectionsFamily._()
+    : super(
+        retry: null,
+        name: r'discoverCommunityCollectionsProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: false,
+      );
+
+  /// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+  ///
+  /// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
+
+  DiscoverCommunityCollectionsProvider call([String? categoryId]) =>
+      DiscoverCommunityCollectionsProvider._(argument: categoryId, from: this);
+
+  @override
+  String toString() => r'discoverCommunityCollectionsProvider';
+}
+
+/// 获取公开社区合集的分页状态；页面只在滚动接近底部时加载下一页。
+///
+/// 每个类别各自保持分页状态，切换类别时互不覆盖；[categoryId] 为空表示全部合集。
 
 abstract class _$DiscoverCommunityCollections
     extends
         $AsyncNotifier<
           CommunityCollectionPagedState<PublicCollectionCatalogEntry>
         > {
-  FutureOr<CommunityCollectionPagedState<PublicCollectionCatalogEntry>> build();
+  late final _$args = ref.$arg as String?;
+  String? get categoryId => _$args;
+
+  FutureOr<CommunityCollectionPagedState<PublicCollectionCatalogEntry>> build([
+    String? categoryId,
+  ]);
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
@@ -78,6 +144,6 @@ abstract class _$DiscoverCommunityCollections
               Object?,
               Object?
             >;
-    return element.handleCreate(ref, build);
+    return element.handleCreate(ref, () => build(_$args));
   }
 }
