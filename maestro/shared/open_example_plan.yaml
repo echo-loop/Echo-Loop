@@ -1,0 +1,21 @@
+# 共享前置：启动应用并进入内置 A1 示例的学习计划页。不清除应用数据。
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: '.*(资源库|Library).*|[\s\S]*(主要目标是什么|main goal for improving)[\s\S]*'
+    timeout: 40000
+- runFlow:
+    when:
+      visible: '[\s\S]*(主要目标是什么|main goal for improving)[\s\S]*'
+    file: complete_onboarding.yaml
+- tapOn: '(资源库|Library)[\s\S]*'
+- runFlow: skip_guide.yaml
+- tapOn: '[\s\S]*Examples[\s\S]*'
+- runFlow: skip_guide.yaml
+- tapOn: '[\s\S]*A1 - Class Information[\s\S]*'
+- runFlow: skip_guide.yaml
+- assertVisible: '(难句跟读|Listen & Repeat)[\s\S]*'

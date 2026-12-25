@@ -1,0 +1,12 @@
+# 共享步骤：录音中手动停止，确认录音保留，且页面不出现底层异常原文。
+# 需已登录，否则登录引导弹窗会挡住页面。不要求评分成功：无网络或没有人声时同样应保留录音。
+appId: ${APP_ID}
+---
+- tapOn:
+    id: 'recording-button'
+# 自动模式下回放按钮只停留几秒便进入下一遍，中间不能插入其他等待。
+- extendedWaitUntil:
+    visible:
+      id: 'recording-badge'
+    timeout: 60000
+- assertNotVisible: '[\s\S]*(Exception|exception|RequestOptions|status code|took longer than)[\s\S]*'

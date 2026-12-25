@@ -1,0 +1,32 @@
+# 难句跟读：录音、手动停止、保留录音，以及录音中切到后台后停止录音。
+# 不清除应用数据，不完成任务；会产生少量学习时长。
+appId: ${APP_ID}
+---
+- runFlow: ../shared/open_example_plan.yaml
+- tapOn: '(难句跟读|Listen & Repeat)[\s\S]*'
+# 新账号没有收藏句，默认范围下无法开始，此时改为跟读全文。
+- runFlow:
+    when:
+      visible: '没有收藏句|No saved sentences'
+    commands:
+      - tapOn: '仅收藏|Saved Only'
+      - tapOn: '全文|Full Text'
+- tapOn: '开始练习|Start Practicing'
+- extendedWaitUntil:
+    visible: '[\s\S]*(录音中|Recording)\.\.\.[\s\S]*'
+    timeout: 40000
+- runFlow: ../shared/stop_and_check_recording.yaml
+# 重新录音后切到后台：回来时不能仍在录音。
+- tapOn:
+    id: 'recording-button'
+- extendedWaitUntil:
+    visible: '[\s\S]*(录音中|Recording)\.\.\.[\s\S]*'
+    timeout: 15000
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: 'recording-button'
+    timeout: 10000
+- assertNotVisible: '[\s\S]*(录音中|Recording)\.\.\.[\s\S]*'

@@ -1,0 +1,14 @@
+# 段落复述：听完一段后录音、手动停止并保留录音。
+# 不清除应用数据，不完成任务；会产生少量学习时长。
+appId: ${APP_ID}
+---
+- runFlow: ../shared/open_example_plan.yaml
+- scrollUntilVisible:
+    element: '(段落复述|Listen & Retell)[\s\S]*'
+    direction: DOWN
+- tapOn: '(段落复述|Listen & Retell)[\s\S]*'
+- tapOn: '开始练习|Start Practicing'
+- extendedWaitUntil:
+    visible: '[\s\S]*(录音中|Recording)\.\.\.[\s\S]*'
+    timeout: 90000
+- runFlow: ../shared/stop_and_check_recording.yaml

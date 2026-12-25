@@ -1,0 +1,6 @@
+# 新用户首次进入页面时会出现引导气泡并遮挡操作；出现时跳过，未出现时直接继续。
+appId: ${APP_ID}
+---
+- tapOn:
+    text: '跳过|Skip'
+    optional: true

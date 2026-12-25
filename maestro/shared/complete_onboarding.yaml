@@ -1,7 +1,7 @@
 # 共享前置条件：仅在已显示首启问卷时完成它；由业务 flow 负责启动并清空状态。
 appId: ${APP_ID}
 ---
-- assertVisible: '你练习英语听说的主要目标是什么？|What''s your main goal for improving your English listening & speaking\?'
+- assertVisible: '[\s\S]*(主要目标是什么|main goal for improving)[\s\S]*'
 - tapOn: ".*(日常交流|Daily conversation).*"
 - assertVisible: '你计划每天练习多久？|How long do you plan to practice each day\?'
 - tapOn: ".*(约 5 分钟|About 5 min).*"
@@ -10,5 +10,7 @@ appId: ${APP_ID}
     element: ".*(其他|Other).*"
     direction: DOWN
 - tapOn: ".*(其他|Other).*"
+# 选「其他」会出现可选的来源输入框，需手动继续。
+- tapOn: "继续|Continue"
 - assertVisible: '.*(你知道么？|Did you know\?).*'
 - tapOn: ".*(开始学习|Start Practicing).*"

@@ -15,7 +15,7 @@ cd "$ROOT_DIR"
 
 # 可通过环境变量固定常用设备；命令行 --device 的优先级更高。
 DEVICE="${MAESTRO_ANDROID_DEVICE:-}"
-FLOW_TARGET="maestro/study"
+FLOW_TARGET="maestro/practice"
 NO_BUILD=false
 ENV_FILE=".dev.env"
 APK_PATH="build/app/outputs/flutter-apk/app-dev-debug.apk"
@@ -28,7 +28,8 @@ Build, install, and test the Android dev flavor with Maestro.
 
 Options:
   --device <serial>  ADB serial; overrides MAESTRO_ANDROID_DEVICE
-  --flow <path>      Maestro flow file or directory (default: maestro/study)
+  --flow <path>      Maestro flow file or directory (default: maestro/practice)
+  --allow-clear-data Also run flows that erase the app's data on the device
   --no-build         Install the existing debug APK without rebuilding
   -h, --help         Show this help
 EOF
@@ -46,6 +47,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || { echo "[maestro-android] --flow requires a path" >&2; exit 2; }
       FLOW_TARGET="$2"
       shift 2
+      ;;
+    --allow-clear-data)
+      export MAESTRO_ALLOW_CLEAR_DATA=1
+      shift
       ;;
     --no-build)
       NO_BUILD=true
@@ -110,7 +115,9 @@ if ! $NO_BUILD; then
     exit 1
   }
   echo "[maestro-android] Building Android dev APK..."
-  flutter build apk --debug --flavor dev --dart-define-from-file="$ENV_FILE"
+  # 缺少分发渠道时后端无法识别客户端，云端评分等请求会被拒绝。
+  flutter build apk --debug --flavor dev --dart-define-from-file="$ENV_FILE" \
+    --dart-define=DISTRIBUTION_CHANNEL=direct
 fi
 
 [[ -f "$APK_PATH" ]] || {
@@ -120,6 +127,9 @@ fi
 
 echo "[maestro-android] Installing dev APK on $DEVICE..."
 adb -s "$DEVICE" install -r -t "$APK_PATH"
+
+# 熄屏或通知栏展开时界面不可操作；有锁屏密码的设备仍需人工解锁。
+adb -s "$DEVICE" shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; cmd statusbar collapse'
 
 MAESTRO_APP_ID=app.echoloop.dev \
   MAESTRO_BIN="$MAESTRO_BIN" \
