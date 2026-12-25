@@ -7,7 +7,6 @@ library;
 
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -22,6 +21,7 @@ import '../services/audio_export_service.dart';
 import '../widgets/dialogs/export_audio_dialog.dart';
 import '../widgets/manage_subtitles_sheet.dart';
 import 'app_data_dir.dart';
+import 'save_file_dialog.dart';
 
 /// 懒检测音频内容有效性。
 ///
@@ -128,17 +128,14 @@ Future<void> exportAudioItem(
             : Rect.zero,
       );
     } else {
-      final ext = p.extension(exportPath).replaceFirst('.', '');
       final fileName = p.basename(exportPath);
       final home = Platform.environment['HOME'];
       final downloadsDir = home != null ? '$home/Downloads' : null;
 
-      final savePath = await FilePicker.platform.saveFile(
+      final savePath = await pickSavePath(
         dialogTitle: l10n.exportAudio,
         fileName: fileName,
         initialDirectory: downloadsDir,
-        type: FileType.custom,
-        allowedExtensions: [ext],
       );
       if (savePath != null) {
         await File(exportPath).copy(savePath);

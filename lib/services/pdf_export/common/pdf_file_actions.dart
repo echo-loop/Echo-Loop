@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:universal_io/io.dart';
 
+import '../../../utils/save_file_dialog.dart';
 import '../../audio_export_service.dart';
 
 /// 临时导出目录前缀（已登记 temp_cleanup_service 白名单，清缓存时统一回收）
@@ -46,20 +47,25 @@ Future<bool> savePdfBytes({
   required String title,
   required String dialogTitle,
 }) async {
-  final isMobile = Platform.isIOS || Platform.isAndroid;
+  final fileName = pdfFileNameFor(title);
+  if (Platform.isIOS || Platform.isAndroid) {
+    final savePath = await FilePicker.platform.saveFile(
+      dialogTitle: dialogTitle,
+      fileName: fileName,
+      bytes: bytes,
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    return savePath != null;
+  }
   final home = Platform.environment['HOME'];
-  final savePath = await FilePicker.platform.saveFile(
+  final savePath = await pickSavePath(
     dialogTitle: dialogTitle,
-    fileName: pdfFileNameFor(title),
-    bytes: bytes,
-    initialDirectory: !isMobile && home != null ? '$home/Downloads' : null,
-    type: FileType.custom,
-    allowedExtensions: const ['pdf'],
+    fileName: fileName,
+    initialDirectory: home != null ? '$home/Downloads' : null,
   );
   if (savePath == null) return false;
-  if (!isMobile) {
-    await File(savePath).writeAsBytes(bytes);
-  }
+  await File(savePath).writeAsBytes(bytes);
   return true;
 }
 

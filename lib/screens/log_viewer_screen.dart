@@ -9,7 +9,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -21,6 +20,7 @@ import '../services/app_logger.dart';
 import '../services/device_diagnostics_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_data_dir.dart';
+import '../utils/save_file_dialog.dart';
 import '../widgets/app_toast.dart';
 
 /// 日志分享启动函数，供 widget 测试替换系统分享面板。
@@ -223,12 +223,7 @@ class _LogViewerScreenState extends State<LogViewerScreen> {
       };
 
   Future<String?> _pickSaveLocation(String fileName) =>
-      FilePicker.platform.saveFile(
-        dialogTitle: '保存日志',
-        fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: const ['zip'],
-      );
+      pickSavePath(dialogTitle: '保存日志', fileName: fileName);
 
   /// 把支持包复制到用户选择的位置。
   Future<void> _saveArchiveAs(

@@ -108,6 +108,18 @@ void main() {
     ).called(1);
   });
 
+  testWidgets(
+    'Windows 只提供下载，不显示系统分享',
+    (tester) async {
+      await tester.pumpWidget(buildScreen());
+      await tester.pumpAndSettle();
+
+      expect(svgIcon('assets/icon/download.svg'), findsOneWidget);
+      expect(svgIcon('assets/icon/share.svg'), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   testWidgets('菜单三个选项默认全选', (tester) async {
     await tester.pumpWidget(buildScreen());
     await tester.pumpAndSettle();

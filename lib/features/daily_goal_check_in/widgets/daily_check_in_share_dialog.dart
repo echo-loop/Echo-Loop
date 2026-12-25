@@ -9,6 +9,7 @@ import 'package:gal/gal.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../services/app_logger.dart';
 import '../../../providers/learning_settings_provider.dart';
+import '../../../utils/system_share.dart';
 import '../../../widgets/app_toast.dart';
 import '../data/daily_check_in_share_actions.dart';
 import '../providers/daily_check_in_share_provider.dart';
@@ -377,20 +378,22 @@ class _DailyCheckInShareDialogState
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
+                  if (isSystemFileShareSupported) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        onPressed: _busy ? null : () => _export(share: true),
+                        icon: DailyCheckInShareIcon(
+                          color: theme.colorScheme.onPrimary,
+                          size: 18,
+                        ),
+                        label: Text(l10n.shareCardShare),
                       ),
-                      onPressed: _busy ? null : () => _export(share: true),
-                      icon: DailyCheckInShareIcon(
-                        color: theme.colorScheme.onPrimary,
-                        size: 18,
-                      ),
-                      label: Text(l10n.shareCardShare),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],

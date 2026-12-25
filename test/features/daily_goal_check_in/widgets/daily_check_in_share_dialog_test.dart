@@ -262,6 +262,22 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets(
+    'Windows 只提供保存图片，不显示系统分享',
+    (tester) async {
+      await mount(tester, ready: await card(tester));
+      await tester.tap(find.text('manual'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('保存图片'), findsOneWidget);
+      expect(find.text('分享'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await drain(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   testWidgets('云端已展示当天不自动弹出，手动仍可打开', (tester) async {
     await prefs.setString(
       LocalUserPreferencesStore.dailyShareDateKey,

@@ -2,13 +2,13 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../services/temp_cleanup_service.dart';
+import '../../../utils/save_file_dialog.dart';
 import '../providers/daily_check_in_share_provider.dart';
 
 abstract interface class DailyShareActions {
@@ -40,11 +40,7 @@ class PlatformDailyShareActions implements DailyShareActions {
       await Gal.putImageBytes(card.image.pngBytes, name: _name(card));
       return true;
     }
-    final path = await FilePicker.platform.saveFile(
-      fileName: '${_name(card)}.png',
-      type: FileType.custom,
-      allowedExtensions: const ['png'],
-    );
+    final path = await pickSavePath(fileName: '${_name(card)}.png');
     if (path == null) return false;
     await File(path).writeAsBytes(card.image.pngBytes, flush: true);
     return true;
