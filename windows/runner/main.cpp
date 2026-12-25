@@ -38,6 +38,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  // 此时窗口已销毁、Flutter 引擎和各插件已正常关闭。flutter_inappwebview 的全局图形对象
+  // 会在进程退出阶段释放并触发系统快速失败，使每次关闭都留下一条崩溃记录，因此跳过 DLL 收尾。
+  ::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);
   return EXIT_SUCCESS;
 }

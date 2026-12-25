@@ -35,6 +35,8 @@ add_definitions(-DUNICODE -D_UNICODE)
 # flutter_inappwebview、permission_handler、flutter_local_notifications 的 Windows 插件
 # 仍使用旧版协程头文件，VS 2026 起默认报错（STL1011）。插件都改用标准协程后可移除。
 add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+# 插件源码是无 BOM 的 UTF-8；中文 Windows 默认按 GBK 解析，会触发 C4819 并被 /WX 当成错误。
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>")
 
 # Compilation settings that should be applied to most targets.
 #
