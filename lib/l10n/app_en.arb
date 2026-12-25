@@ -783,6 +783,8 @@
   "listenAndRepeatRecognitionPermissionDenied": "Microphone or speech recognition permission is required.",
   "listenAndRepeatRecognitionUnavailable": "Speech recognition is unavailable on this device.",
   "listenAndRepeatRecognitionError": "Recognition error",
+  "recordingRatingFailed": "Couldn't score this. Your recording is saved.",
+  "recordingFailedRetry": "Recording failed. Please try again.",
   "listenAndRepeatRecordingOnly": "Recording",
   "listenAndRepeatCompleteTitle": "Listen & Repeat Complete",
   "exitListenAndRepeatTitle": "Exit Listen & Repeat?",

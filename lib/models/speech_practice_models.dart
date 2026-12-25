@@ -246,7 +246,7 @@ class SpeechPracticeAttempt {
   /// 原文高亮片段。
   final List<SpeechTranscriptSegment> referenceSegments;
 
-  /// 当前尝试的错误文案。
+  /// 当前尝试的底层错误原文，仅供诊断；界面按 [status] 显示本地化文案。
   final String? errorMessage;
   final AiQuotaRejection? quotaRejection;
 

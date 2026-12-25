@@ -11,7 +11,7 @@ import 'package:echo_loop/widgets/common/repeat_practice_panel.dart';
 ///
 /// 关键回归：
 /// - `permissionDenied` 状态下不再显示「前往设置」按钮（按钮槽位仍展示录音按钮）
-/// - 兜底场景：若上层仍把 `errorMessage` 传进来，文案以通用错误形式显示
+/// - 失败时按状态显示本地化文案，不把底层异常原文展示给用户
 void main() {
   Future<Widget> wrap(Widget child) async {
     return MaterialApp(
@@ -56,31 +56,71 @@ void main() {
     expect(find.byType(RecordingButton), findsOneWidget);
   });
 
-  testWidgets('errorMessage 兜底走通用错误状态文字', (tester) async {
-    const message = 'Microphone permission was denied';
-    await tester.pumpWidget(
-      await wrap(
-        Builder(
-          builder: (context) => RepeatPracticePanel(
-            l10n: AppLocalizations.of(context)!,
-            theme: Theme.of(context),
-            isInPause: true,
-            recordingMode: RecordingButtonMode.idle,
-            currentAttempt: const SpeechPracticeAttempt(
-              promptId: 'attempt-1',
-              status: SpeechPracticeAttemptStatus.permissionDenied,
-              errorMessage: message,
-            ),
-            onRecordTap: () {},
+  const rawError = 'The request connection took longer than 0:00:15.000000';
+  final failureCases =
+      <String, (SpeechPracticeAttempt, String Function(AppLocalizations))>{
+        '评分请求失败': (
+          const SpeechPracticeAttempt(
+            promptId: 'attempt-1',
+            filePath: '/tmp/repeat.wav',
+            status: SpeechPracticeAttemptStatus.error,
+            errorMessage: rawError,
+          ),
+          (l10n) => l10n.recordingRatingFailed,
+        ),
+        '录音失败': (
+          const SpeechPracticeAttempt(
+            promptId: 'attempt-1',
+            status: SpeechPracticeAttemptStatus.error,
+            errorMessage: rawError,
+          ),
+          (l10n) => l10n.recordingFailedRetry,
+        ),
+        '未检测到英语': (
+          const SpeechPracticeAttempt(
+            promptId: 'attempt-1',
+            filePath: '/tmp/repeat.wav',
+            status: SpeechPracticeAttemptStatus.noEnglishDetected,
+            errorMessage: rawError,
+          ),
+          (l10n) => l10n.listenAndRepeatRecognitionNoEnglish,
+        ),
+        '权限被拒绝': (
+          const SpeechPracticeAttempt(
+            promptId: 'attempt-1',
+            status: SpeechPracticeAttemptStatus.permissionDenied,
+            errorMessage: rawError,
+          ),
+          (l10n) => l10n.recordingFailedRetry,
+        ),
+      };
+  for (final MapEntry(key: name, value: (attempt, expectedText))
+      in failureCases.entries) {
+    testWidgets('$name时显示本地化文案，不显示异常原文', (tester) async {
+      late AppLocalizations l10n;
+      await tester.pumpWidget(
+        await wrap(
+          Builder(
+            builder: (context) {
+              l10n = AppLocalizations.of(context)!;
+              return RepeatPracticePanel(
+                l10n: l10n,
+                theme: Theme.of(context),
+                isInPause: true,
+                recordingMode: RecordingButtonMode.idle,
+                currentAttempt: attempt,
+                onRecordTap: () {},
+              );
+            },
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text(message), findsOneWidget);
-    expect(find.text('Go to Settings'), findsNothing);
-  });
+      expect(find.text(rawError), findsNothing);
+      expect(find.text(expectedText(l10n)), findsOneWidget);
+    });
+  }
 
   testWidgets('仅显式启用时在录音 badge 生命周期内显示 AI 评估按钮', (tester) async {
     const attempt = SpeechPracticeAttempt(

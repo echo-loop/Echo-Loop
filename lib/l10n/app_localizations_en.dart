@@ -1615,6 +1615,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listenAndRepeatRecognitionError => 'Recognition error';
 
   @override
+  String get recordingRatingFailed =>
+      'Couldn\'t score this. Your recording is saved.';
+
+  @override
+  String get recordingFailedRetry => 'Recording failed. Please try again.';
+
+  @override
   String get listenAndRepeatRecordingOnly => 'Recording';
 
   @override

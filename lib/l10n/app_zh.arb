@@ -643,6 +643,8 @@
   "listenAndRepeatRecognitionPermissionDenied": "需要麦克风和语音识别权限。",
   "listenAndRepeatRecognitionUnavailable": "当前设备暂不支持语音识别。",
   "listenAndRepeatRecognitionError": "识别错误",
+  "recordingRatingFailed": "评分失败，录音已保存",
+  "recordingFailedRetry": "录音失败，请重试",
   "listenAndRepeatRecordingOnly": "录音",
   "listenAndRepeatCompleteTitle": "跟读完成",
   "exitListenAndRepeatTitle": "退出跟读？",
