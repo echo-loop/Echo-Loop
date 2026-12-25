@@ -85,6 +85,22 @@ void main() {
     await service.dispose();
   });
 
+  test('Windows 视频全屏切换整个窗口', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final window = _FakeWindowFullscreenController();
+    final service = MediaFullscreenService(windowService: window);
+    final states = <bool>[];
+    final subscription = service.changes.listen(states.add);
+
+    await service.enter(isLandscapeVideo: true);
+    await service.exit();
+
+    expect(window.requests, [true, false]);
+    expect(states, [true, false]);
+    await subscription.cancel();
+    await service.dispose();
+  });
+
   test('macOS 窗口绿色按钮全屏不展开视频，视频按钮仍可展开', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final window = _FakeWindowFullscreenController();

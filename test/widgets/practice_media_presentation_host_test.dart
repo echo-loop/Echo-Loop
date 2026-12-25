@@ -2,6 +2,7 @@ import 'package:echo_loop/providers/media_engine/media_engine_provider.dart';
 import 'package:echo_loop/widgets/common/practice_media_presentation_host.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_app.dart';
@@ -17,6 +18,17 @@ class _VideoViewMediaEngine extends MediaEngine {
 void main() {
   testWidgets('按目标状态进入和退出全屏', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    const windowManagerChannel = MethodChannel('window_manager');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      windowManagerChannel,
+      (_) async => true,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        windowManagerChannel,
+        null,
+      ),
+    );
 
     await tester.pumpWidget(
       createTestApp(
