@@ -248,6 +248,17 @@ class AppTheme {
   static ThemeData _buildTheme(ColorScheme colorScheme, Brightness brightness) {
     final isLight = brightness == Brightness.light;
 
+    // 底部导航栏和宽屏侧栏共用的标签文字样式。
+    const navSelectedLabelStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: navActiveColor,
+    );
+    final navUnselectedLabelStyle = TextStyle(
+      fontSize: 12,
+      color: colorScheme.onSurfaceVariant,
+    );
+
     return ThemeData(
       useMaterial3: true,
       // Flutter #188018：被全屏页覆盖的分支仍可能接收预测式返回，
@@ -319,13 +330,9 @@ class AppTheme {
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: navActiveColor,
-            );
+            return navSelectedLabelStyle;
           }
-          return TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant);
+          return navUnselectedLabelStyle;
         }),
       ),
 
@@ -335,15 +342,8 @@ class AppTheme {
         backgroundColor: isLight ? Colors.white : _pureBlack,
         selectedIconTheme: const IconThemeData(color: navActiveColor),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
-        selectedLabelTextStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: navActiveColor,
-        ),
-        unselectedLabelTextStyle: TextStyle(
-          fontSize: 12,
-          color: colorScheme.onSurfaceVariant,
-        ),
+        selectedLabelTextStyle: navSelectedLabelStyle,
+        unselectedLabelTextStyle: navUnselectedLabelStyle,
       ),
 
       // 输入框主题：圆角 12

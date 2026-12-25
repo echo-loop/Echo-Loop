@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/providers/desktop_sidebar_provider.dart';
 import 'package:echo_loop/router/widgets/main_shell_navigation_rail.dart';
+import 'package:echo_loop/router/widgets/navigation_item_highlight.dart';
 import 'package:echo_loop/theme/app_theme.dart';
 
 import '../helpers/svg_icon_finder.dart';
@@ -59,8 +61,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    var rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isTrue);
     expect(find.byTooltip('收起侧边栏'), findsOneWidget);
     const railFinder = ValueKey('main-shell-navigation-rail');
     final railRect = tester.getRect(find.byKey(railFinder));
@@ -74,13 +74,9 @@ void main() {
     final expandedToggleCenterX = toggleRect.center.dx;
     expect(railRect.bottom - toggleRect.bottom, closeTo(16, 0.1));
     expect(railRect.right - toggleRect.right, closeTo(8, 0.1));
-    final railBackground = tester.widget<NavigationRail>(
-      find.byKey(railFinder),
-    );
-    final railTheme = Theme.of(tester.element(find.byType(NavigationRail)));
     expect(
-      railBackground.backgroundColor,
-      railTheme.navigationRailTheme.backgroundColor,
+      tester.widget<Material>(find.byKey(railFinder)).color,
+      AppTheme.light().navigationRailTheme.backgroundColor,
     );
 
     await tester.tap(find.byKey(const ValueKey('main-shell-sidebar-toggle')));
@@ -107,9 +103,6 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isFalse);
-    expect(rail.labelType, NavigationRailLabelType.none);
     expect(tester.getRect(find.byKey(railFinder)).width, closeTo(72, 0.1));
     expect(
       tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
@@ -153,8 +146,6 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isTrue);
     expect(tester.getRect(find.byKey(railFinder)).width, closeTo(172, 0.1));
     expect(
       tester.getCenter(svgIcon('assets/icon/library.svg')).dx,
@@ -176,8 +167,6 @@ void main() {
     await tester.pumpWidget(buildApp(onDestinationSelected: (_) {}));
     await tester.pumpAndSettle();
 
-    var rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isFalse);
     expect(
       tester
           .getRect(find.byKey(const ValueKey('main-shell-navigation-rail')))
@@ -203,12 +192,61 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('main-shell-sidebar-toggle')));
     await tester.pumpAndSettle();
 
-    rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isTrue);
     expect(find.byTooltip('收起侧边栏'), findsOneWidget);
     expect(
       preferences.getBool(DesktopSidebarExpandedNotifier.storageKey),
       isTrue,
+    );
+  });
+
+  testWidgets('展开时悬停高亮覆盖图标和文字，点击文字可切换', (tester) async {
+    var selectedIndex = 0;
+    await tester.pumpWidget(
+      buildApp(onDestinationSelected: (index) => selectedIndex = index),
+    );
+    await tester.pumpAndSettle();
+    final label = find.text('学习');
+    final highlight = find.descendant(
+      of: find.ancestor(
+        of: label,
+        matching: find.byType(NavigationItemHighlight),
+      ),
+      matching: find.byType(AnimatedContainer),
+    );
+    double opacity() {
+      final container = tester.widget<AnimatedContainer>(highlight);
+      return (container.decoration! as BoxDecoration).color!.a;
+    }
+
+    final area = tester.getRect(highlight);
+    for (final content in [svgIcon('assets/icon/book-open.svg'), label]) {
+      final rect = tester.getRect(content);
+      expect(area.contains(rect.topLeft), isTrue);
+      expect(area.contains(rect.bottomRight), isTrue);
+    }
+    expect(opacity(), 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(label));
+    await tester.pump();
+    expect(opacity(), greaterThan(0));
+
+    await tester.tap(label);
+    expect(selectedIndex, 1);
+  });
+
+  testWidgets('系统字号较大时侧栏变宽，不溢出', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(buildApp(onDestinationSelected: (_) {}));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('main-shell-navigation-rail')))
+          .width,
+      greaterThan(172),
     );
   });
 }

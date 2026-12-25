@@ -51,16 +51,16 @@ import '../services/review_reminder_service.dart';
 import '../services/review_reminder_time_calculator.dart';
 import '../screens/log_viewer_screen.dart';
 import '../providers/new_user_guide_provider.dart';
-import '../features/subscription/widgets/member_tab_badge.dart';
 import '../features/rating_prompt/rating_prompt_presentation_guard.dart';
 import '../features/rating_prompt/rating_prompt_request.dart';
-import '../theme/app_theme.dart';
 import '../widgets/app_update_dialog.dart';
 import '../widgets/notification_permission_dialog.dart';
 import '../widgets/common/prewarm_visibility.dart';
 import '../widgets/startup_splash_screen.dart';
 import 'app_router.dart' show AppRoutes, rootNavigatorKey, rootRouteObserver;
+import 'widgets/main_shell_destination.dart';
 import 'widgets/main_shell_navigation_rail.dart';
+import 'widgets/navigation_item_highlight.dart';
 import '../features/local_account/widgets/account_switch_gate.dart';
 import '../features/user_sync/widgets/user_sync_prompts.dart';
 
@@ -891,56 +891,36 @@ class _MainShellState extends ConsumerState<MainShell>
           ),
           bottomNavigationBar: isWideScreen
               ? null
-              : NavigationBar(
-                  selectedIndex: widget.navigationShell.currentIndex,
-                  onDestinationSelected: _onTabSelected,
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  destinations: [
-                    NavigationDestination(
-                      icon: const SvgActionIcon(
-                        assetName: 'assets/icon/library.svg',
-                      ),
-                      selectedIcon: const SvgActionIcon(
-                        assetName: 'assets/icon/library.svg',
-                        color: AppTheme.navActiveColor,
-                      ),
-                      label: l10n.library,
+              : Theme(
+                  // 自带的水波纹和高亮只覆盖图标，全部关闭，
+                  // 由 NavigationItemHighlight 统一覆盖图标和文字。
+                  data: Theme.of(context)
+                      .copyWith(splashFactory: NoSplash.splashFactory),
+                  child: NavigationBar(
+                    selectedIndex: widget.navigationShell.currentIndex,
+                    onDestinationSelected: _onTabSelected,
+                    overlayColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
                     ),
-                    NavigationDestination(
-                      icon: const SvgActionIcon(
-                        assetName: 'assets/icon/book-open.svg',
-                      ),
-                      selectedIcon: const SvgActionIcon(
-                        assetName: 'assets/icon/book-open.svg',
-                        color: AppTheme.navActiveColor,
-                      ),
-                      label: l10n.study,
-                    ),
-                    NavigationDestination(
-                      icon: const SvgActionIcon(
-                        assetName: 'assets/icon/bookmark.svg',
-                      ),
-                      selectedIcon: const SvgActionIcon(
-                        assetName: 'assets/icon/bookmark.svg',
-                        color: AppTheme.navActiveColor,
-                      ),
-                      label: l10n.favorites,
-                    ),
-                    NavigationDestination(
-                      icon: const MemberTabBadge(
-                        child: SvgActionIcon(
-                          assetName: 'assets/icon/account-round.svg',
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: [
+                      for (final destination in mainShellDestinations(l10n))
+                        NavigationItemHighlight(
+                          child: NavigationDestination(
+                            icon: MainShellDestinationIcon(
+                              destination: destination,
+                              isSelected: false,
+                            ),
+                            selectedIcon: MainShellDestinationIcon(
+                              destination: destination,
+                              isSelected: true,
+                            ),
+                            label: destination.label,
+                          ),
                         ),
-                      ),
-                      selectedIcon: const MemberTabBadge(
-                        child: SvgActionIcon(
-                          assetName: 'assets/icon/account-round.svg',
-                          color: AppTheme.navActiveColor,
-                        ),
-                      ),
-                      label: l10n.profile,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
         );
       },
