@@ -138,6 +138,19 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // 输入框与附件按钮共用浅描边，避免默认 outline 色过重。
+    final softBorder = BorderSide(
+      color: colors.outlineVariant.withValues(alpha: 0.6),
+    );
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: softBorder,
+    );
+    final secondaryTextStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
     final loggedIn = ref.watch(isAuthenticatedProvider);
     final report = ref.watch(feedbackProvider);
     ref.listen(feedbackProvider, (previous, next) {
@@ -168,9 +181,20 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: l.feedbackHint,
-                border: const OutlineInputBorder(),
+                hintStyle: TextStyle(
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                ),
+                filled: true,
+                fillColor: colors.surface,
+                contentPadding: const EdgeInsets.all(16),
+                enabledBorder: inputBorder,
+                disabledBorder: inputBorder,
+                focusedBorder: inputBorder.copyWith(
+                  borderSide: BorderSide(color: colors.primary, width: 1.5),
+                ),
               ),
             ),
+            const SizedBox(height: 8),
             for (final file in _files)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -190,6 +214,10 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: enabled ? () => _pick(FileType.any) : null,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: colors.surface,
+                      side: softBorder,
+                    ),
                     icon: const Icon(Icons.attach_file),
                     label: Text(l.feedbackAdd),
                   ),
@@ -203,10 +231,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              l.feedbackPrivacy,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text(l.feedbackPrivacy, style: secondaryTextStyle),
             const SizedBox(height: 24),
             if (status != null) ...[
               Text(status),
@@ -217,11 +242,10 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                     : null,
               ),
             ] else ...[
-              if (report.phase == FeedbackPhase.failed)
-                Text(
-                  l.feedbackFailed,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+              if (report.phase == FeedbackPhase.failed) ...[
+                Text(l.feedbackFailed, style: TextStyle(color: colors.error)),
+                const SizedBox(height: 8),
+              ],
               FilledButton(
                 onPressed: enabled && loggedIn && _text.text.trim().isNotEmpty
                     ? _submit
@@ -233,7 +257,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
             Text(
               l.feedbackEmailHint,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: secondaryTextStyle,
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
