@@ -8,7 +8,10 @@ import '../../../database/providers.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
 import '../../../providers/learning_progress_provider.dart';
+import '../../../providers/media_engine/media_engine_provider.dart';
+import '../../../providers/media_playback/media_playback_provider.dart';
 import '../../../providers/settings_provider.dart';
+import '../../../providers/short_audio_player_provider.dart';
 import '../../../providers/tag_provider.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/bundled_example_installer.dart';
@@ -44,6 +47,33 @@ const localUserPreferenceKeys = [
   BundledExampleInstaller.installedPreferenceKey,
 ];
 
+/// 文件被占用时的重试次数与间隔，合计最多等待约 3 秒。
+const _maxDeleteAttempts = 16;
+const _deleteRetryDelay = Duration(milliseconds: 200);
+
+/// 删除文件或目录，被占用时短暂重试。
+///
+/// 数据库连接关闭返回后，后台 isolate 仍可能在释放文件句柄；Windows 不允许删除仍被
+/// 打开的文件。重试后仍失败则抛出最后一次的异常。
+Future<void> _deleteWithRetry(FileSystemEntity entity) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      await entity.delete(recursive: entity is Directory);
+      return;
+    } on FileSystemException catch (error) {
+      if (attempt >= _maxDeleteAttempts) rethrow;
+      if (attempt == 1) {
+        AppLogger.log(
+          _logTag,
+          '文件暂时无法删除，稍后重试 event=delete_retry '
+          'name=${p.basename(entity.path)} osError=${error.osError?.errorCode}',
+        );
+      }
+      await Future<void>.delayed(_deleteRetryDelay);
+    }
+  }
+}
+
 /// 删除数据库文件与用户内容目录，返回删除的条目数。单项失败直接抛出，
 /// 由调用方决定是否继续，避免把残留的旧账号数据当作已清空。
 Future<int> deleteLocalUserFiles(Directory dataDirectory) async {
@@ -52,7 +82,7 @@ Future<int> deleteLocalUserFiles(Directory dataDirectory) async {
     for (final suffix in _databaseFileSuffixes) {
       final file = File(p.join(dataDirectory.path, '$name$suffix'));
       if (await file.exists()) {
-        await file.delete();
+        await _deleteWithRetry(file);
         deleted++;
       }
     }
@@ -60,7 +90,7 @@ Future<int> deleteLocalUserFiles(Directory dataDirectory) async {
   for (final name in localUserContentDirectories) {
     final directory = Directory(p.join(dataDirectory.path, name));
     if (await directory.exists()) {
-      await directory.delete(recursive: true);
+      await _deleteWithRetry(directory);
       deleted++;
     }
   }
@@ -69,17 +99,24 @@ Future<int> deleteLocalUserFiles(Directory dataDirectory) async {
 
 /// 清空本机数据，恢复到刚安装的状态。
 ///
-/// 依次停止同步、关闭数据库、删除数据库与用户内容文件、重置相关偏好，再打开新的
-/// 空数据库并重新安装内置示例。删除失败时仍会重新打开数据库，避免应用处于无库状态，
-/// 失败向上抛出由界面提示。调用方随后负责为新账号启动同步。
-Future<void> resetLocalData(WidgetRef ref) async {
+/// 依次释放播放器占用的素材文件、停止同步、关闭数据库、删除数据库与用户内容文件、
+/// 重置相关偏好，再打开新的空数据库并重新安装内置示例。删除失败时仍会重新打开数据库，避免应用处于无库状态，
+/// 失败向上抛出由界面提示。调用方随后负责更新本机数据的归属账号。
+///
+/// 使用容器而不是页面的 `ref`：清空期间页面可能被移除，流程仍须完整执行。
+Future<void> resetLocalData(ProviderContainer container) async {
   final stopwatch = Stopwatch()..start();
   AppLogger.log(_logTag, '开始清空本机数据 event=reset_started');
-  await ref.read(userSyncServiceProvider).suspendForDatabaseReplacement();
+  await container.read(mediaPlaybackProvider.notifier).releaseFromScreen();
+  await container.read(mediaEngineProvider.notifier).unloadMedia();
+  await container.read(shortAudioPlayerProvider).stop();
+  AppLogger.log(_logTag, '播放器已释放素材文件 event=reset_media_released');
+  await container.read(userSyncServiceProvider).suspendForDatabaseReplacement();
   await closeCurrentDatabase(
-    studyTimeService: ref.read(studyTimeServiceProvider),
+    studyTimeService: container.read(studyTimeServiceProvider),
   );
-  final preferences = ref.read(sharedPreferencesProvider);
+  AppLogger.log(_logTag, '旧数据库已关闭 event=reset_database_closed');
+  final preferences = container.read(sharedPreferencesProvider);
   late final AppDatabase database;
   try {
     final deleted = await deleteLocalUserFiles(await getAppDataDirectory());
@@ -93,17 +130,17 @@ Future<void> resetLocalData(WidgetRef ref) async {
   } finally {
     // 无论删除是否完整都重新打开正式库，保证应用可继续使用。
     database = AppDatabase(openConnectionWithName(_databaseFileNames.first));
-    switchAppDatabase(database, (provider) => ref.invalidate(provider));
-    ref.invalidate(userSyncSettingsProvider);
+    switchAppDatabase(database, container.invalidate);
+    container.invalidate(userSyncSettingsProvider);
   }
-  if (ref.read(appSettingsProvider).isDemoMode) {
-    await ref.read(appSettingsProvider.notifier).setDemoMode(false);
+  if (container.read(appSettingsProvider).isDemoMode) {
+    await container.read(appSettingsProvider.notifier).setDemoMode(false);
   }
   await BundledExampleInstaller(database, preferences).installOnFirstLaunch();
-  await ref.read(audioLibraryProvider.notifier).loadLibrary();
-  await ref.read(collectionListProvider.notifier).loadCollections();
-  await ref.read(tagListProvider.notifier).loadTags();
-  await ref.read(learningProgressProvider.notifier).loadAll();
+  await container.read(audioLibraryProvider.notifier).loadLibrary();
+  await container.read(collectionListProvider.notifier).loadCollections();
+  await container.read(tagListProvider.notifier).loadTags();
+  await container.read(learningProgressProvider.notifier).loadAll();
   AppLogger.log(
     _logTag,
     '本机数据已清空 event=reset_completed elapsedMs=${stopwatch.elapsedMilliseconds}',

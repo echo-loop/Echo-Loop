@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
+import 'package:echo_loop/features/local_account/providers/local_account_providers.dart';
 import 'package:echo_loop/features/profile/data/user_profile_api.dart';
 import 'package:echo_loop/features/profile/domain/user_profile.dart';
 import 'package:echo_loop/features/profile/providers/user_profile_provider.dart';
@@ -82,6 +83,25 @@ void main() {
     await signInAs('user-1');
 
     expect(container.read(userProfileProvider).value?.nickname, 'Quiet Otter');
+  });
+
+  test('资料加载与更换头像后，保存到上次登录账号，退出后保留', () async {
+    container
+        .read(localAccountProvider.notifier)
+        .resolveSession(_sessionFor('user-1'));
+    when(() => api.getProfile())
+        .thenAnswer((_) async => _profile('user-1', avatarUrl: 'https://x/1'));
+    await signInAs('user-1');
+    String? saved() => container.read(localAccountProvider).owner?.avatarUrl;
+    expect(saved(), 'https://x/1');
+
+    when(() => api.uploadAvatar(any()))
+        .thenAnswer((_) async => _profile('user-1', avatarUrl: 'https://x/2'));
+    await container
+        .read(userProfileProvider.notifier)
+        .uploadAvatar(Uint8List.fromList([1]));
+    await signInAs(null);
+    expect(saved(), 'https://x/2');
   });
 
   test('换号后重新拉取新账号的资料', () async {

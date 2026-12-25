@@ -27,6 +27,8 @@ class LastAccountStore {
     }
   }
 
+  Future<void> clear() => _preferences.remove(lastSignedInAccountPreferenceKey);
+
   Future<void> write(LastSignedInAccount account) => _preferences.setString(
     lastSignedInAccountPreferenceKey,
     account.encode(),

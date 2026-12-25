@@ -71,7 +71,22 @@ Future<void> closeCurrentDatabase({StudyTimeService? studyTimeService}) async {
   } catch (error, stackTrace) {
     AppLogger.log('Database', '关闭前统计 flush 失败，继续切库: $error\n$stackTrace');
   }
-  await _appDatabase.close();
+  final database = _appDatabase;
+  // Drift 的 close() 会先等所有查询流结束，再关闭连接；Riverpod 会暂停没有监听者的
+  // StreamProvider，被暂停的订阅收不到结束事件，等待会永久挂起。因此直接等连接关闭，
+  // 流的收尾在切库 invalidate 取消这些订阅后自行完成。连接重复关闭是安全的。
+  unawaited(
+    database.close().then(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        AppLogger.log(
+          'Database',
+          '旧数据库查询流收尾失败 event=database_close_failed errorType=${error.runtimeType}\n$stackTrace',
+        );
+      },
+    ),
+  );
+  await database.executor.close();
 }
 
 /// 运行时切换数据库（如演示模式切换）。

@@ -5690,10 +5690,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSwitchAccountMessage =>
-      'Signing in with another account erases all learning data on this device (collections, audio, favorites, and study records) and restores it to a fresh install. This cannot be undone, and data not yet synced to the cloud will be lost.';
+      'Continuing will clear all learning data on this device. Any data not synced to the cloud will be permanently lost. This action cannot be undone. You can then sign in with another account.';
 
   @override
-  String get authSwitchAccountConfirm => 'Continue';
+  String get authSwitchAccountConfirm => 'Erase and continue';
+
+  @override
+  String get authEraseLocalDataFailed =>
+      'Couldn\'t erase data on this device. Please try again.';
 
   @override
   String get authAccountMismatchTitle => 'Switch account';

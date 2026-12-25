@@ -500,6 +500,16 @@ class MediaEngine extends _$MediaEngine {
     () => _detachFromScreen(reason: 'screen-release'),
   );
 
+  /// 卸载当前媒体并关闭其文件，保留 native Player 供后续复用。
+  ///
+  /// 页面退出只暂停播放，文件仍被占用；批量删除素材文件前调用，否则 Windows 上无法删除。
+  Future<void> unloadMedia() async {
+    await releaseFromScreen();
+    await _enqueueLifecycle('unload-media', () async {
+      await _backend?.stop();
+    });
+  }
+
   /// 释放页面所有权，但不销毁全局共享的 native Player。
   Future<void> _detachFromScreen({required String reason}) async {
     // 引擎已销毁（容器释放）时排队中的解绑没有可操作的状态，直接结束。

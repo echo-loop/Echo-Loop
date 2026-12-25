@@ -5383,10 +5383,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get authSwitchAccountMessage =>
-      '登录其他账号会清空本机的所有学习数据（合集、音频、收藏和学习记录等），恢复到刚安装时的状态，且无法撤销。尚未同步到云端的数据将会丢失。';
+      '继续后将清空本机所有学习数据。未同步至云端的数据将永久丢失，此操作无法撤销。清空后即可登录其他账号。';
 
   @override
-  String get authSwitchAccountConfirm => '继续';
+  String get authSwitchAccountConfirm => '清空并继续';
+
+  @override
+  String get authEraseLocalDataFailed => '清空本机数据失败，请重试';
 
   @override
   String get authAccountMismatchTitle => '切换账号';

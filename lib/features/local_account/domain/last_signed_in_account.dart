@@ -11,6 +11,7 @@ class LastSignedInAccount {
     required this.userId,
     this.email,
     this.method = AuthDisplayProvider.unknown,
+    this.avatarUrl,
   });
 
   final String userId;
@@ -19,8 +20,22 @@ class LastSignedInAccount {
   /// 上次登录使用的方式，快捷登录据此直接发起同一种登录。
   final AuthDisplayProvider method;
 
-  String encode() =>
-      jsonEncode({'userId': userId, 'email': email, 'method': method.name});
+  /// 上次登录期间获取到的头像地址，退出后用于快捷登录展示；未设置或未获取时为 null。
+  final String? avatarUrl;
+
+  LastSignedInAccount withAvatarUrl(String? avatarUrl) => LastSignedInAccount(
+    userId: userId,
+    email: email,
+    method: method,
+    avatarUrl: avatarUrl,
+  );
+
+  String encode() => jsonEncode({
+    'userId': userId,
+    'email': email,
+    'method': method.name,
+    'avatarUrl': avatarUrl,
+  });
 
   factory LastSignedInAccount.decode(String value) {
     final json = jsonDecode(value);
@@ -30,7 +45,11 @@ class LastSignedInAccount {
     final userId = json['userId'];
     final email = json['email'];
     final method = json['method'];
-    if (userId is! String || userId.isEmpty || email is! String?) {
+    final avatarUrl = json['avatarUrl'];
+    if (userId is! String ||
+        userId.isEmpty ||
+        email is! String? ||
+        avatarUrl is! String?) {
       throw const FormatException('上次登录账号字段无效');
     }
     return LastSignedInAccount(
@@ -41,6 +60,7 @@ class LastSignedInAccount {
               .where((value) => value.name == method)
               .firstOrNull ??
           AuthDisplayProvider.unknown,
+      avatarUrl: avatarUrl,
     );
   }
 
@@ -49,10 +69,11 @@ class LastSignedInAccount {
       other is LastSignedInAccount &&
       other.userId == userId &&
       other.email == email &&
-      other.method == method;
+      other.method == method &&
+      other.avatarUrl == avatarUrl;
 
   @override
-  int get hashCode => Object.hash(userId, email, method);
+  int get hashCode => Object.hash(userId, email, method, avatarUrl);
 }
 
 /// 登录页展示的脱敏邮箱：保留用户名前两位与完整域名，例如 `th***@gmail.com`。

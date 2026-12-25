@@ -275,15 +275,15 @@
 ### 7.4 上次登录的账号与切换账号
 
 - 本机记录上次登录的账号（用户 ID、邮箱、登录方式），即本机数据的归属账号。全新安装或升级后首次登录的账号直接成为归属账号。
-- 登录页在有归属账号时显示「欢迎回来」：脱敏邮箱（或 Apple/Google 账号）、「继续登录」按上次的登录方式直接发起（邮箱预填），「使用其他账号登录」需确认会清空本机数据。
-- 登录账号与归属账号不同时，不为它启动同步，并由导航壳弹窗确认：「清空并继续」清空本机数据后新账号成为归属账号并启动同步；「取消登录」退出新账号，本机数据不变。已在登录页确认过的不再二次确认。
-- 清空本机数据：停止同步、关闭数据库，删除数据库文件与用户内容目录（素材、字幕、波形、封面、临时与演示数据），移除同步设置与内置示例安装标记，重新打开空数据库并重新安装内置示例。日志、缓存与已下载的离线资源（词典、发音、TTS 模型）以及界面等设备偏好保留。删除失败时仍重新打开数据库，并提示后退出新账号。
+- 登录页在有归属账号时显示「欢迎回来」：脱敏邮箱（或 Apple/Google 账号）、「继续登录」按上次的登录方式直接发起（邮箱预填），「使用其他账号登录」需确认会清空本机数据，确认后立即清空并清除归属账号，再进入全新的登录页，之后登录的账号按全新安装处理。清空失败时提示并留在快捷登录。
+- 兜底：点「继续登录」却选到另一个账号，使登录账号与归属账号不同时，不为它启动同步，并由导航壳弹窗确认：「清空并继续」清空本机数据后新账号成为归属账号并启动同步；「取消登录」退出新账号，本机数据不变。
+- 清空本机数据：释放播放器占用的素材文件、停止同步、关闭数据库（不等待被暂停的查询流，否则会永久挂起），删除数据库文件与用户内容目录（素材、字幕、波形、封面、临时与演示数据），移除同步设置与内置示例安装标记，重新打开空数据库并重新安装内置示例。日志、缓存与已下载的离线资源（词典、发音、TTS 模型）以及界面等设备偏好保留。文件被占用时短暂重试；删除失败时仍重新打开数据库并提示，登录后触发的清空还会退出新账号。
 
 ### 7.5 关键日志
 
 - 设置：`settings_changed`、`sync_categories_changed`、`entities_excluded`、`session_categories`、`subscribe_local_only`、`unsubscribe_local_only`、`enable_blocked reason=`。
 - 退出：`sign_out syncFirst= pending=`、`sign_out_sync_incomplete`、`signed_out`、`sign_out_unbound`。
-- 账号：`owner_adopted`、`account_switch_detected`、`account_switch_confirmed`、`account_switch_canceled`、`account_switch_completed`、`account_switch_dismissed`、`quick_login method=`、`reset_started`、`reset_files_deleted entries=`、`reset_completed elapsedMs=`、`reset_failed`。
+- 账号：`owner_adopted`、`account_switch_detected`、`account_switch_confirmed`、`account_switch_canceled`、`account_switch_completed`、`account_switch_dismissed`、`owner_cleared`、`quick_login method=`、`reset_started`、`reset_media_released`、`reset_database_closed`、`delete_retry`、`reset_files_deleted entries=`、`reset_completed elapsedMs=`、`reset_failed`。
 
 ### 7.6 测试
 

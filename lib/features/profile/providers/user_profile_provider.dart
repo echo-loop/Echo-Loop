@@ -6,6 +6,7 @@ import '../../../services/app_logger.dart';
 import '../../../services/backend_dio.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../../local_account/providers/local_account_providers.dart';
 import '../data/user_profile_api.dart';
 import '../domain/user_profile.dart';
 
@@ -40,7 +41,16 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile?> {
       supabaseSessionProvider.select((session) => session.value?.user.id),
     );
     if (userId == null) return null;
-    return ref.read(userProfileApiProvider).getProfile();
+    final profile = await ref.read(userProfileApiProvider).getProfile();
+    if (_isStillCurrent(userId)) _rememberAvatar(profile);
+    return profile;
+  }
+
+  /// 头像随上次登录账号保存在本机，退出后登录页仍可展示。
+  void _rememberAvatar(UserProfile profile) {
+    ref
+        .read(localAccountProvider.notifier)
+        .rememberAvatar(userId: profile.userId, avatarUrl: profile.avatarUrl);
   }
 
   /// 回前台等场景的静默刷新。失败时保留旧资料，不影响已展示的内容。
@@ -51,6 +61,7 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile?> {
       final profile = await ref.read(userProfileApiProvider).getProfile();
       if (!_isStillCurrent(userId)) return;
       state = AsyncData(profile);
+      _rememberAvatar(profile);
     } on Object catch (error, stackTrace) {
       // 后台刷新是 fire-and-forget 的边界，任何失败都只记日志，不能抛到生命周期回调里。
       AppLogger.log('UserProfile', '刷新资料失败，保留当前资料: $error\n$stackTrace');
@@ -81,6 +92,7 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile?> {
     // 请求期间若切换了账号或已登出，丢弃这份过期响应，避免串号。
     if (!_isStillCurrent(userId)) return;
     state = AsyncData(profile);
+    _rememberAvatar(profile);
   }
 
   String? _currentUserId() {

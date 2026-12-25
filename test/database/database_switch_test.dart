@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
@@ -89,6 +92,27 @@ void main() {
       expect(container.read(appDatabaseProvider), isNot(same(db1)));
       expect(container.read(appDatabaseProvider), same(db2));
     });
+
+    for (final isPaused in [true, false]) {
+      test('查询流${isPaused ? '被暂停' : '仍在监听'}时可以关闭数据库并删除文件', () async {
+        final root = await Directory.systemTemp.createTemp('db-close-');
+        addTearDown(() => root.delete(recursive: true));
+        final file = File(p.join(root.path, 'test.db'));
+        initAppDatabase(AppDatabase(NativeDatabase.createInBackground(file)));
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        final subscription = container.listen(bookmarkListProvider, (_, _) {});
+        await container.read(bookmarkListProvider.future);
+        if (isPaused) subscription.pause();
+
+        await closeCurrentDatabase().timeout(const Duration(seconds: 5));
+        await file.delete();
+        switchAppDatabase(db2, container.invalidate);
+
+        if (isPaused) subscription.resume();
+        expect(await container.read(bookmarkListProvider.future), isEmpty);
+      });
+    }
 
     test('切换后 DAO 提供者返回新数据库的 DAO', () async {
       initAppDatabase(db1);

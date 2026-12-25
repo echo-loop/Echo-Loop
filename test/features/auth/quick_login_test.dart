@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:echo_loop/features/auth/auth_display_provider.dart';
 import 'package:echo_loop/features/auth/screens/email_sign_in_screen.dart';
 import 'package:echo_loop/features/auth/screens/login_screen.dart';
@@ -6,6 +8,7 @@ import 'package:echo_loop/features/local_account/domain/last_signed_in_account.d
 import 'package:echo_loop/features/local_account/providers/local_account_providers.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
+import 'package:echo_loop/features/profile/widgets/user_avatar.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/router/app_router.dart';
 import 'package:echo_loop/theme/app_theme.dart';
@@ -20,12 +23,16 @@ import '../../helpers/mock_providers.dart';
 void main() {
   late ProviderContainer container;
   late int appleSignIns;
+  late int resets;
+  late GoRouter router;
 
   Future<void> pumpLogin(
     WidgetTester tester, {
     LastSignedInAccount? lastAccount,
+    Object? resetFailure,
   }) async {
     appleSignIns = 0;
+    resets = 0;
     SharedPreferences.setMockInitialValues({
       if (lastAccount != null)
         lastSignedInAccountPreferenceKey: lastAccount.encode(),
@@ -38,8 +45,8 @@ void main() {
       ]),
     );
     addTearDown(container.dispose);
-    final router = GoRouter(
-      initialLocation: AppRoutes.login,
+    router = GoRouter(
+      initialLocation: AppRoutes.settings,
       routes: [
         GoRoute(
           path: AppRoutes.login,
@@ -47,6 +54,10 @@ void main() {
             onAppleSignIn: () async => appleSignIns++,
             isAppleSignInSupportedOverride: true,
             isGoogleSignInSupportedOverride: false,
+            resetData: (_) async {
+              resets++;
+              if (resetFailure != null) throw resetFailure;
+            },
           ),
         ),
         GoRoute(
@@ -76,6 +87,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    unawaited(router.push(AppRoutes.login));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('没有上次登录账号时显示全部登录方式', (tester) async {
@@ -91,12 +104,17 @@ void main() {
         userId: 'user-a',
         email: 'thomas@gmail.com',
         method: AuthDisplayProvider.email,
+        avatarUrl: 'https://example.test/avatar.jpg',
       ),
     );
     expect(find.text('欢迎回来'), findsOneWidget);
     expect(find.text('th***@gmail.com'), findsOneWidget);
     expect(find.text('thomas@gmail.com'), findsNothing);
     expect(find.text('上次登录的账号'), findsOneWidget);
+    expect(
+      tester.widget<UserAvatar>(find.byType(UserAvatar)).avatarUrl,
+      'https://example.test/avatar.jpg',
+    );
 
     await tester.tap(find.widgetWithText(FilledButton, '继续登录'));
     await tester.pumpAndSettle();
@@ -123,29 +141,53 @@ void main() {
     expect(appleSignIns, 1);
   });
 
-  testWidgets('使用其他账号登录需确认清空本机数据；取消保持快捷登录', (tester) async {
-    await pumpLogin(
-      tester,
-      lastAccount: const LastSignedInAccount(
-        userId: 'user-a',
-        email: 'thomas@gmail.com',
-        method: AuthDisplayProvider.email,
-      ),
-    );
+  const emailAccount = LastSignedInAccount(
+    userId: 'user-a',
+    email: 'thomas@gmail.com',
+    method: AuthDisplayProvider.email,
+  );
+
+  testWidgets('使用其他账号登录：取消不清空，确认后立即清空并进入全新登录页', (tester) async {
+    await pumpLogin(tester, lastAccount: emailAccount);
     await tester.tap(find.widgetWithText(TextButton, '使用其他账号登录'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('清空本机的所有学习数据'), findsOneWidget);
+    expect(find.textContaining('清空本机所有学习数据'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('欢迎回来'), findsOneWidget);
-    expect(container.read(localAccountProvider).isSwitchConfirmed, isFalse);
+    expect(resets, 0);
+    expect(container.read(localAccountProvider).owner, emailAccount);
 
     await tester.tap(find.widgetWithText(TextButton, '使用其他账号登录'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继续'));
+    await tester.tap(find.text('清空并继续'));
     await tester.pumpAndSettle();
+    expect(resets, 1);
+    expect(container.read(localAccountProvider).owner, isNull);
+    expect(find.text('正在清空本机数据…'), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('欢迎回来'), findsNothing);
-    expect(find.text('继续登录'), findsNothing);
-    expect(container.read(localAccountProvider).isSwitchConfirmed, isTrue);
+    // 之前打开的页面仍显示旧数据，必须从导航栈移除。
+    expect(router.canPop(), isFalse);
+  });
+
+  testWidgets('登录前清空失败时提示并留在快捷登录，归属账号不变', (tester) async {
+    await pumpLogin(
+      tester,
+      lastAccount: emailAccount,
+      resetFailure: StateError('模拟删除失败'),
+    );
+    await tester.tap(find.widgetWithText(TextButton, '使用其他账号登录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空并继续'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('清空本机数据失败，请重试'), findsOneWidget);
+    expect(find.text('正在清空本机数据…'), findsNothing);
+    expect(find.text('欢迎回来'), findsOneWidget);
+    expect(container.read(localAccountProvider).owner, emailAccount);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }

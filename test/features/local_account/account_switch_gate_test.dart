@@ -123,24 +123,11 @@ void main() {
     await drainToast(tester);
   });
 
-  testWidgets('登录页已确认使用其它账号时不再二次确认', (tester) async {
-    await pumpGate(tester);
-    controller().confirmSwitch();
-    controller().resolveSession(_newSession);
-    await tester.pump();
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('切换账号'), findsNothing);
-    expect(resets, 1);
-    expect(state().owner?.userId, 'user-b');
-    await drainToast(tester);
-  });
-
   testWidgets('清空失败时提示并退出新账号，归属不变', (tester) async {
     await pumpGate(tester, resetFailure: StateError('模拟删除失败'));
-    controller().confirmSwitch();
     controller().resolveSession(_newSession);
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空并继续'));
     await tester.pump();
     await tester.pump();
     expect(resets, 1);

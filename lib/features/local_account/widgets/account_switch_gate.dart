@@ -13,13 +13,15 @@ import '../../user_sync/providers/user_sync_providers.dart';
 import '../application/local_data_reset.dart';
 import '../domain/last_signed_in_account.dart';
 import '../providers/local_account_providers.dart';
+import 'local_data_reset_dialog.dart';
 
 const _logTag = 'LocalAccount';
 
 /// 账号切换的界面入口：登录了与本机数据归属不同的账号时，确认后清空本机数据并为新账号
 /// 启动同步；取消则退出新账号，本机数据仍归原账号。
 ///
-/// 用户已在登录页确认「使用其他账号登录」时不再二次确认。导航壳持有本组件，
+/// 登录页「使用其他账号登录」在登录前就已清空数据，不会走到这里；只有「继续登录」时
+/// 选到了另一个账号，或启动时恢复了未完成切换的登录态才需要确认。导航壳持有本组件，
 /// [enabled] 为假（根路由被覆盖）时延后处理，避免与路由切换同时弹窗。
 class AccountSwitchGate extends ConsumerStatefulWidget {
   const AccountSwitchGate({
@@ -31,7 +33,7 @@ class AccountSwitchGate extends ConsumerStatefulWidget {
   final bool enabled;
 
   /// 清空本机数据的实现；测试替换为不触碰真实文件与数据库的版本。
-  final Future<void> Function(WidgetRef ref) resetData;
+  final LocalDataResetter resetData;
 
   @override
   ConsumerState<AccountSwitchGate> createState() => _AccountSwitchGateState();
@@ -74,18 +76,17 @@ class _AccountSwitchGateState extends ConsumerState<AccountSwitchGate> {
     final l10n = AppLocalizations.of(context)!;
     final controller = ref.read(localAccountProvider.notifier);
     final confirmed =
-        state.isSwitchConfirmed ||
         await showConfirmDialog(
-              context: context,
-              title: l10n.authAccountMismatchTitle,
-              message: l10n.authAccountMismatchMessage(
-                _ownerLabel(l10n, state.owner),
-              ),
-              isDestructive: true,
-              confirmLabel: l10n.authAccountMismatchConfirm,
-              cancelLabel: l10n.authAccountMismatchCancel,
-            ) ==
-            true;
+          context: context,
+          title: l10n.authAccountMismatchTitle,
+          message: l10n.authAccountMismatchMessage(
+            _ownerLabel(l10n, state.owner),
+          ),
+          isDestructive: true,
+          confirmLabel: l10n.authAccountMismatchConfirm,
+          cancelLabel: l10n.authAccountMismatchCancel,
+        ) ==
+        true;
     if (!mounted) return;
     if (!confirmed) {
       AppLogger.log(_logTag, '用户取消切换，退出新账号 event=account_switch_canceled');
@@ -94,27 +95,17 @@ class _AccountSwitchGateState extends ConsumerState<AccountSwitchGate> {
       return;
     }
     final overlay = Overlay.of(context, rootOverlay: true);
-    final navigator = Navigator.of(context, rootNavigator: true);
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _ResettingDialog(message: l10n.authResettingLocalData),
-      ),
-    );
     try {
-      await widget.resetData(ref);
+      await resetLocalDataWithProgress(context, widget.resetData);
       controller.completeSwitch(session);
       final sync = ref.read(userSyncServiceProvider);
       unawaited(sync.onSessionChanged(session.user.id));
-      navigator.pop();
       showAppToast(overlayState: overlay, message: l10n.authResetLocalDataDone);
     } catch (error, stackTrace) {
       AppLogger.log(
         _logTag,
         '清空本机数据失败 event=reset_failed errorType=${error.runtimeType}\n$stackTrace',
       );
-      navigator.pop();
       controller.dismissSwitch();
       showAppToast(
         overlayState: overlay,
@@ -141,32 +132,5 @@ class _AccountSwitchGateState extends ConsumerState<AccountSwitchGate> {
       (_, _) => _check(),
     );
     return const SizedBox.shrink();
-  }
-}
-
-/// 清空期间的阻塞提示，不可返回或点击关闭。
-class _ResettingDialog extends StatelessWidget {
-  const _ResettingDialog({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            const SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      ),
-    );
   }
 }

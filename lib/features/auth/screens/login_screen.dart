@@ -13,9 +13,13 @@ import '../../../l10n/app_localizations.dart';
 import '../../../router/app_router.dart';
 import '../../../services/app_logger.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../widgets/dialogs/confirm_dialog.dart';
+import '../../local_account/application/local_data_reset.dart';
 import '../../local_account/domain/last_signed_in_account.dart';
 import '../../local_account/providers/local_account_providers.dart';
+import '../../local_account/widgets/local_data_reset_dialog.dart';
+import '../../profile/widgets/user_avatar.dart';
 import '../auth_display_provider.dart';
 import '../auth_form_utils.dart';
 import '../oauth_browser.dart';
@@ -29,12 +33,14 @@ class LoginScreen extends ConsumerStatefulWidget {
     this.onGoogleSignIn,
     this.isAppleSignInSupportedOverride,
     this.isGoogleSignInSupportedOverride,
+    this.resetData = resetLocalData,
   });
 
   final Future<void> Function()? onAppleSignIn;
   final Future<void> Function()? onGoogleSignIn;
   final bool? isAppleSignInSupportedOverride;
   final bool? isGoogleSignInSupportedOverride;
+  final LocalDataResetter resetData;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -261,7 +267,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  /// 使用其它账号登录会清空本机数据，先确认；确认后登录成功即清空，不再二次确认。
+  /// 确认后立即清空本机数据，再以全新用户的状态进入登录页；清空失败时留在快捷登录。
   Future<void> _useAnotherAccount() async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showConfirmDialog(
@@ -273,8 +279,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       cancelLabel: l10n.cancel,
     );
     if (confirmed != true || !mounted) return;
-    ref.read(localAccountProvider.notifier).confirmSwitch();
-    setState(() => _showAllMethods = true);
+    AppLogger.log(
+      'LocalAccount',
+      '用户确认清空本机数据并使用其它账号登录 event=account_switch_confirmed',
+    );
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final localAccount = ref.read(localAccountProvider.notifier);
+    try {
+      await resetLocalDataWithProgress(context, widget.resetData);
+      await localAccount.clearOwner();
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        'LocalAccount',
+        '登录前清空本机数据失败 event=reset_failed errorType=${error.runtimeType} error=$error\n$stackTrace',
+      );
+      showAppToast(
+        overlayState: overlay,
+        message: l10n.authEraseLocalDataFailed,
+      );
+      return;
+    }
+    if (!mounted) return;
+    // 登录页可能从学习页、合集页等打开，重建导航栈以移除仍显示旧数据的页面。
+    context.go(AppRoutes.login);
   }
 
   /// 仅记录用户选择的认证入口，不采集认证结果或表单操作。
@@ -428,14 +455,7 @@ class _LastAccountSignIn extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
+                  UserAvatar(size: 56, avatarUrl: account.avatarUrl),
                   const SizedBox(width: AppSpacing.m),
                   Expanded(
                     child: Column(

@@ -102,23 +102,20 @@ void main() {
       });
       expect(controller().resolveSession(_session('user-b')), isNull);
       expect(state().switchCandidateUserId, 'user-b');
-      expect(state().isSwitchConfirmed, isFalse);
       controller().dismissSwitch();
       expect(controller().resolveSession(null), isNull);
       expect(state().switchCandidateUserId, isNull);
       expect(state().owner?.userId, 'user-a');
     });
 
-    test('登录页已确认使用其它账号：完成清空后新账号成为归属账号', () async {
+    test('登录后确认切换：完成清空后新账号成为归属账号', () async {
       await open({
         lastSignedInAccountPreferenceKey: const LastSignedInAccount(
           userId: 'user-a',
         ).encode(),
       });
-      controller().confirmSwitch();
       final session = _session('user-b', email: 'b@x.test');
       expect(controller().resolveSession(session), isNull);
-      expect(state().isSwitchConfirmed, isTrue);
       expect(
         () => controller().completeSwitch(_session('user-c')),
         throwsStateError,
@@ -126,19 +123,36 @@ void main() {
       controller().completeSwitch(session);
       expect(state().owner?.userId, 'user-b');
       expect(state().switchCandidateUserId, isNull);
-      expect(state().isSwitchConfirmed, isFalse);
       expect(controller().resolveSession(session), 'user-b');
     });
 
-    test('确认使用其它账号后仍登录原账号时撤销确认', () async {
+    test('登录前已清空数据：归属账号被清除，任意账号登录都直接使用本机数据', () async {
       await open({
         lastSignedInAccountPreferenceKey: const LastSignedInAccount(
           userId: 'user-a',
         ).encode(),
       });
-      controller().confirmSwitch();
-      expect(controller().resolveSession(_session('user-a')), 'user-a');
-      expect(state().isSwitchConfirmed, isFalse);
+      await controller().clearOwner();
+      expect(state().owner, isNull);
+      expect(LastAccountStore(preferences).read(), isNull);
+      expect(controller().resolveSession(_session('user-b')), 'user-b');
+      expect(state().switchCandidateUserId, isNull);
+      expect(state().owner?.userId, 'user-b');
+    });
+
+    test('保存归属账号头像，登录态刷新后保留，忽略其它账号的头像', () async {
+      await open();
+      controller().resolveSession(_session('user-a'));
+      controller().rememberAvatar(userId: 'user-a', avatarUrl: 'https://x/a');
+      controller().rememberAvatar(userId: 'user-b', avatarUrl: 'https://x/b');
+      controller().resolveSession(_session('user-a', email: 'new@x.test'));
+      await pumpEventQueue();
+      final saved = LastAccountStore(preferences).read();
+      expect(saved?.avatarUrl, 'https://x/a');
+      expect(saved?.email, 'new@x.test');
+
+      controller().rememberAvatar(userId: 'user-a', avatarUrl: null);
+      expect(state().owner?.avatarUrl, isNull);
     });
 
     test('持久化内容损坏时视为没有上次登录账号', () async {

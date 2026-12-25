@@ -10085,14 +10085,20 @@ abstract class AppLocalizations {
   /// No description provided for @authSwitchAccountMessage.
   ///
   /// In en, this message translates to:
-  /// **'Signing in with another account erases all learning data on this device (collections, audio, favorites, and study records) and restores it to a fresh install. This cannot be undone, and data not yet synced to the cloud will be lost.'**
+  /// **'Continuing will clear all learning data on this device. Any data not synced to the cloud will be permanently lost. This action cannot be undone. You can then sign in with another account.'**
   String get authSwitchAccountMessage;
 
   /// No description provided for @authSwitchAccountConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Continue'**
+  /// **'Erase and continue'**
   String get authSwitchAccountConfirm;
+
+  /// No description provided for @authEraseLocalDataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t erase data on this device. Please try again.'**
+  String get authEraseLocalDataFailed;
 
   /// No description provided for @authAccountMismatchTitle.
   ///
