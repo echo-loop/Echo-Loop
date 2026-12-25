@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -218,14 +219,11 @@ class AuthBrandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    Widget logo = Image.asset(
-      'assets/icon/app-icon-1024.png',
+    Widget logo = SvgPicture.asset(
+      'assets/icon/app-icon.svg',
       width: authBrandLogoSize,
       height: authBrandLogoSize,
-      semanticLabel: 'Echo Loop',
-      filterQuality: FilterQuality.high,
-      errorBuilder: (context, error, stackTrace) =>
-          Icon(Icons.graphic_eq_rounded, size: 48, color: colorScheme.primary),
+      semanticsLabel: 'Echo Loop',
     );
     if (onLogoTap != null) {
       logo = GestureDetector(
