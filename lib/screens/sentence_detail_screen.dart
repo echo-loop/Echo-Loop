@@ -672,6 +672,9 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
                     sentenceStartMs: current.startTime.inMilliseconds,
                     sentenceEndMs: current.endTime.inMilliseconds,
                   ),
+                  // 结束查词，避免选区操作条和词典面板留在 AI 助教弹窗后面。
+                  onBeforeOpen: () =>
+                      _dictPanelHostKey.currentState?.closeIfOpen(),
                 ),
               ],
             ),

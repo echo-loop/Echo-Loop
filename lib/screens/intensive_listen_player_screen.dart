@@ -747,6 +747,8 @@ class _IntensiveListenPlayerScreenState
                                 sentenceIndex: currentSentence?.index,
                               ),
                               onBeforeOpen: () {
+                                // 结束查词，避免选区操作条和词典面板留在 AI 助教弹窗后面。
+                                _dictPanelHostKey.currentState?.closeIfOpen();
                                 if (playerState.annotationState != null) {
                                   player.onAnnotationUserInteraction();
                                 } else {

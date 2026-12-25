@@ -205,6 +205,8 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
                     sentenceEndMs: card?.sentence.endTime.inMilliseconds,
                   ),
                   onBeforeOpen: () {
+                    // 结束查词，避免选区操作条和词典面板留在 AI 助教弹窗后面。
+                    _dictionaryHostKey.currentState?.closeIfOpen();
                     player.takeOverAutoAdvance('ai-chat');
                     unawaited(player.interruptPlayback());
                   },

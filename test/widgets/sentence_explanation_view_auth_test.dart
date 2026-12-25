@@ -1209,6 +1209,104 @@ void main() {
     );
   });
 
+  testWidgets('点击讲解区外的按钮打开弹窗时，意群操作栏自动关闭', (tester) async {
+    final cacheDao = _MockCacheDao();
+    final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
+    when(savedSenseGroupDao.watchSavedPhraseTexts)
+        .thenAnswer((_) => Stream<Set<String>>.value(const {}));
+
+    await pumpAuthTestApp(
+      tester,
+      cacheDao: cacheDao,
+      savedSenseGroupDao: savedSenseGroupDao,
+      signedIn: true,
+      autoShowAiExplanation: false,
+      content: Column(
+        children: [
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => const Text('Sheet content'),
+              ),
+              child: const Text('Open sheet'),
+            ),
+          ),
+          Expanded(
+            child: SentenceExplanationView(
+              text: 'Hello world.',
+              enableGuide: false,
+              audioItemId: 'audio-1',
+              senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
+              aiNotifier: _TwoGroupSentenceAiNotifier(
+                cacheDao: cacheDao,
+                apiClient: _NoopSentenceAiApiClient(),
+              ),
+            ),
+          ),
+        ],
+      ),
+      extraOverrides: [
+        audioItemDaoProvider.overrideWithValue(_emptyAudioItemDao()),
+        remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
+            .overrideWithValue(false),
+      ],
+    );
+
+    final surface = find.byKey(const ValueKey('selection_toolbar_surface'));
+    await tester.tap(find.byKey(const ValueKey('senseGroup')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hello'));
+    await tester.pumpAndSettle();
+    expect(surface, findsOneWidget);
+
+    await tester.tap(find.text('Open sheet'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sheet content'), findsOneWidget);
+    expect(surface, findsNothing);
+  });
+
+  testWidgets('未登录收藏意群时，操作栏关闭并显示登录提示', (tester) async {
+    final cacheDao = _MockCacheDao();
+    final savedSenseGroupDao = _MockSavedSenseGroupDao();
+    when(() => cacheDao.getByHash(any(), any())).thenAnswer((_) async => null);
+    when(savedSenseGroupDao.watchSavedPhraseTexts)
+        .thenAnswer((_) => Stream<Set<String>>.value(const {}));
+
+    await pumpAuthTestApp(
+      tester,
+      cacheDao: cacheDao,
+      savedSenseGroupDao: savedSenseGroupDao,
+      audioItemId: 'audio-1',
+      autoShowAiExplanation: false,
+      aiNotifier: _TwoGroupSentenceAiNotifier(
+        cacheDao: cacheDao,
+        apiClient: _NoopSentenceAiApiClient(),
+      ),
+      senseGroupRangePlayback: _NoopSenseGroupRangePlayback(),
+      extraOverrides: [
+        audioItemDaoProvider.overrideWithValue(_emptyAudioItemDao()),
+        remoteFeatureEnabledProvider(RemoteFeature.aiChatAssistant)
+            .overrideWithValue(false),
+      ],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('senseGroup')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hello'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('selection_toolbar_button_Save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('selection_toolbar_surface')),
+      findsNothing,
+    );
+  });
+
   testWidgets('点击意群时操作栏不闪烁，播完后高亮保持到操作栏关闭', (tester) async {
     final cacheDao = _MockCacheDao();
     final savedSenseGroupDao = _MockSavedSenseGroupDao();

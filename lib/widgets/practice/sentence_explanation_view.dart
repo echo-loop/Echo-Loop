@@ -1001,9 +1001,16 @@ class _SentenceExplanationViewState
                           primaryAnchor: topCenter,
                           secondaryAnchor: bottomCenter,
                         );
-                  return SenseGroupActionBar(
-                    anchors: anchors,
-                    actions: actions,
+                  // 菜单浮层位于后续弹窗之上，点击页面任意其它位置（含讲解区外的
+                  // AI 助教等按钮）都要关闭，否则会遮挡弹窗。
+                  // 松手时才关闭：点击意群的 onTap 在同一次事件分发中随后触发并显示
+                  // 新菜单，中间不会出帧；若在按下时关闭，按住期间菜单消失会造成闪烁。
+                  return TapRegion(
+                    onTapUpOutside: (_) => _dismissActionBar(),
+                    child: SenseGroupActionBar(
+                      anchors: anchors,
+                      actions: actions,
+                    ),
                   );
                 },
               ),
@@ -1141,6 +1148,10 @@ class _SentenceExplanationViewState
     String normalizedText,
     bool currentlySaved,
   ) async {
+    // 未登录时会弹出登录提示，先关闭菜单，避免遮挡弹窗。
+    if (!currentlySaved && !ref.read(isAuthenticatedProvider)) {
+      _dismissActionBar();
+    }
     if (!currentlySaved &&
         !await ensureSignedInForFavorite(context: context, ref: ref)) {
       return;
@@ -1322,9 +1333,6 @@ class _SentenceExplanationViewState
           behavior: HitTestBehavior.translucent,
           onPointerDown: (event) => _pointerDownPosition = event.position,
           onPointerMove: _dismissActionBarOnDrag,
-          // 松手时才关闭：点击意群的 onTap 在同一次事件分发中随后触发并显示新菜单，
-          // 中间不会出帧；若在按下时关闭，按住期间菜单消失会造成闪烁。
-          onPointerUp: (_) => _dismissActionBar(),
           child: _TranscriptVisibilityMask(
             showTranscript: widget.showTranscript,
             child: _AnnotationContentLayout(
