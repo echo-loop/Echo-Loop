@@ -4,6 +4,7 @@
 /// 直接看到机型、系统版本、App 版本等排障关键信息。
 library;
 
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -53,6 +54,15 @@ class DeviceDiagnosticsService {
     final dartInfo = await _dartInfo(context);
     final nativeInfo = <String, String>{};
     String? nativeError;
+
+    // Windows 没有实现原生通道，系统版本直接取自 Dart 运行时。
+    if (Platform.isWindows) {
+      return {
+        ...dartInfo,
+        'systemVersion': Platform.operatingSystemVersion,
+        'activeProcessorCount': '${Platform.numberOfProcessors}',
+      };
+    }
 
     try {
       final result = await _channel.invokeMapMethod<String, Object?>(

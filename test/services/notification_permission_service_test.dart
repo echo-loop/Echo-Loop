@@ -54,6 +54,9 @@ void main() {
       () => reporter.requestAuthorization(),
     ).thenAnswer((_) async => requestResult);
     when(() => reporter.openSettings()).thenAnswer((_) async {});
+    when(
+      () => reporter.isSupported,
+    ).thenReturn(authStatus != NotificationAuthorization.unsupported);
 
     final service = NotificationPermissionService(
       prefs: prefs,
@@ -93,6 +96,17 @@ void main() {
           EventParams.reason: 'already_decided',
         }),
       ).called(1);
+    });
+
+    test('平台不支持系统通知（如 Windows）→ 不弹', () async {
+      final service = await buildService(
+        authStatus: NotificationAuthorization.unsupported,
+      );
+
+      await service.maybeTriggerPrompt();
+
+      expect(trigger.triggerCount, 0);
+      expect(await service.canShowPrompt(), isFalse);
     });
 
     test('SP 不存在 + 无冷却 → trigger fired', () async {

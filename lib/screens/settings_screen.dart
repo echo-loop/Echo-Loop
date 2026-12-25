@@ -29,6 +29,7 @@ import '../providers/audio_library_provider.dart';
 import '../providers/collection_provider.dart';
 import '../providers/learning_progress_provider.dart';
 import '../providers/new_user_guide_provider.dart';
+import '../providers/notification_permission_provider.dart';
 import '../providers/tag_provider.dart';
 import '../analytics/analytics_providers.dart';
 import '../analytics/models/event_names.dart';
@@ -408,27 +409,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ),
-        ListTile(
-          leading: _settingsSvgIcon('assets/icon/bell.svg'),
-          title: Text(l10n.reminderSettings),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (reminderSettings.savedReviewReminderEnabled)
-                Text(
-                  reminderSettings.formattedTime,
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
-              const SizedBox(width: AppSpacing.xs),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const ReminderSettingsScreen(),
+        // 平台没有系统通知能力（如 Windows）时，提醒不会送达，不提供设置入口。
+        if (ref.watch(notificationPermissionReporterProvider).isSupported)
+          ListTile(
+            leading: _settingsSvgIcon('assets/icon/bell.svg'),
+            title: Text(l10n.reminderSettings),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (reminderSettings.savedReviewReminderEnabled)
+                  Text(
+                    reminderSettings.formattedTime,
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                const SizedBox(width: AppSpacing.xs),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ReminderSettingsScreen(),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

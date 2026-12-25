@@ -264,6 +264,9 @@ class NotificationPermissionService {
   }
 
   bool _canPromptDespiteAuthorizationStatus() {
+    // 平台没有系统通知能力（如 Windows）时，点“开启”也不会生效。
+    if (!_reporter.isSupported) return false;
+
     final authorizationGranted =
         _prefs.getBool(_spKeyAuthorizationStatus) == true;
     if (authorizationGranted) return false;
