@@ -2095,6 +2095,8 @@
   "baiduDisconnectActiveMessage": "{count} file(s) are downloading or queued. Disconnecting will cancel them.",
   "@baiduDisconnectActiveMessage": {"placeholders": {"count": {"type": "int"}}},
   "mediaQueued": "Queued...",
+  "mediaNotDownloadedTapToDownload": "Not downloaded yet. Tap here to download.",
+  "mediaFailedTapToRetry": "Download failed. Tap here to retry.",
   "audioImportComplete": "Import complete",
   "audioImportCanceled": "Audio import canceled",
   "cancelDownload": "Cancel Download",

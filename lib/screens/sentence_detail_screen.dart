@@ -49,6 +49,7 @@ import '../widgets/common/playback_controls.dart';
 import '../widgets/common/practice_media_presentation_host.dart';
 import '../widgets/common/practice_media_split_layout.dart';
 import '../widgets/dictionary/dictionary_panel_host.dart';
+import '../widgets/media_readiness_toast.dart';
 import '../widgets/player_hotkey_scope.dart';
 import '../widgets/practice/practice_progress_section.dart';
 import '../widgets/practice/practice_sentence_pager.dart';
@@ -510,6 +511,9 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
         'SentenceDetailMedia',
         '✗ range failed audio=$audioItemId sentence=${sentence.index}: $error',
       );
+      if (mounted && generation == _playbackGeneration) {
+        showMediaReadinessToast(context, ref, audioItemId);
+      }
     } finally {
       _setPlaybackStoppedIfCurrent(generation);
     }

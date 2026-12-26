@@ -1374,6 +1374,23 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     final checkpointPosition =
         engine?.currentPosition ??
         (ref.mounted ? state.position : Duration.zero);
+    // 自然完成后 UI 可继续停在终点展示完成态，但持久化断点必须保持为开头；
+    // 否则退出页面会用 state.position 的终点值覆盖刚写入的 0:00。持久化失败
+    // 不能阻止 engine detach，否则页面 owner 已销毁而 native Player 仍在工作。
+    // 必须先于学习会话结束保存：会话结束会触发多端同步，晚保存会上传旧断点。
+    if (saveProgress) {
+      try {
+        await saveCurrentPlaybackState(
+          silent: true,
+          position: preserveStartCheckpoint
+              ? Duration.zero
+              : checkpointPosition,
+        );
+      } catch (error) {
+        releaseError ??= error;
+        AppLogger.log('MediaPlayback', 'release progress save failed: $error');
+      }
+    }
     if (shouldEndStudyPage) {
       if (studyPageGeneration != null) {
         await endStudyPage(studyPageGeneration);
@@ -1391,22 +1408,6 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     } catch (error) {
       releaseError ??= error;
       AppLogger.log('MediaPlayback', 'release subscriptions failed: $error');
-    }
-    // 自然完成后 UI 可继续停在终点展示完成态，但持久化断点必须保持为开头；
-    // 否则退出页面会用 state.position 的终点值覆盖刚写入的 0:00。持久化失败
-    // 不能阻止 engine detach，否则页面 owner 已销毁而 native Player 仍在工作。
-    if (saveProgress) {
-      try {
-        await saveCurrentPlaybackState(
-          silent: true,
-          position: preserveStartCheckpoint
-              ? Duration.zero
-              : checkpointPosition,
-        );
-      } catch (error) {
-        releaseError ??= error;
-        AppLogger.log('MediaPlayback', 'release progress save failed: $error');
-      }
     }
     try {
       await engine?.releaseFromScreen();

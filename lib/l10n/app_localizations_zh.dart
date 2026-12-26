@@ -4325,6 +4325,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mediaQueued => '排队中...';
 
   @override
+  String get mediaNotDownloadedTapToDownload => '素材未下载，点击此处下载';
+
+  @override
+  String get mediaFailedTapToRetry => '素材下载失败，点击此处重试';
+
+  @override
   String get audioImportComplete => '导入完成';
 
   @override

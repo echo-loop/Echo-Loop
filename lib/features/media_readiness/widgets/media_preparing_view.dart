@@ -89,16 +89,13 @@ class MediaPreparingView extends ConsumerWidget {
     double? progress,
     double? speedBytesPerSecond,
   ) {
-    final percent = progress == null
-        ? ''
-        : ' ${(progress * 100).clamp(0, 100).round()}%';
     final speed = speedBytesPerSecond == null
         ? ''
         : ' · ${formatBytes(speedBytesPerSecond.round())}/s';
     return _statusColumn(
       DownloadProgressRing(progress: progress, size: 36, strokeWidth: 4),
       Text(
-        '${l10n.audioDownloadInProgress}$percent$speed',
+        '${mediaDownloadingText(l10n, progress)}$speed',
         key: const Key('media_preparing_progress_text'),
       ),
     );

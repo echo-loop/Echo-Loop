@@ -304,6 +304,24 @@ void main() {
     });
   });
 
+  test('退出时先保存断点再结束学习会话，多端同步不会上传旧断点', () {
+    return runWithSkewedClock((advance) async {
+      final controller = await loadController();
+      final generation = controller.beginStudyPage();
+      await controller.seekAbsolute(const Duration(seconds: 65));
+      playbackStateDao.savedPositions.clear();
+      List<Duration>? savedBeforeSessionEnd;
+      studyTimeService.onRecordSessionDuration = () =>
+          savedBeforeSessionEnd ??= [...playbackStateDao.savedPositions];
+      advance(const Duration(seconds: 5));
+
+      await controller.finishStudyPage(generation: generation);
+
+      expect(savedBeforeSessionEnd, [const Duration(seconds: 65)]);
+      expect(playbackStateDao.savedPositions, hasLength(1));
+    });
+  });
+
   test('媒体锁屏控制统一为上一首、播放暂停、下一首并保留对应行为', () async {
     final controller = await loadController();
 

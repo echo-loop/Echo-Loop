@@ -4578,6 +4578,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaQueued => 'Queued...';
 
   @override
+  String get mediaNotDownloadedTapToDownload =>
+      'Not downloaded yet. Tap here to download.';
+
+  @override
+  String get mediaFailedTapToRetry => 'Download failed. Tap here to retry.';
+
+  @override
   String get audioImportComplete => 'Import complete';
 
   @override

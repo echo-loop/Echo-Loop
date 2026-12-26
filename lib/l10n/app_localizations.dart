@@ -8084,6 +8084,18 @@ abstract class AppLocalizations {
   /// **'Queued...'**
   String get mediaQueued;
 
+  /// No description provided for @mediaNotDownloadedTapToDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded yet. Tap here to download.'**
+  String get mediaNotDownloadedTapToDownload;
+
+  /// No description provided for @mediaFailedTapToRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed. Tap here to retry.'**
+  String get mediaFailedTapToRetry;
+
   /// No description provided for @audioImportComplete.
   ///
   /// In en, this message translates to:

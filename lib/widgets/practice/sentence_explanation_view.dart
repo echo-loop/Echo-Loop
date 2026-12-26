@@ -55,6 +55,7 @@ import '../../utils/sense_group_timing.dart';
 import '../dictionary/dictionary_panel_host.dart';
 import '../../providers/new_user_guide_provider.dart';
 import '../guide_flow.dart';
+import '../media_readiness_toast.dart';
 import 'sentence_annotation_card.dart';
 import 'sense_group_action_bar.dart';
 import '../selection/selection_toolbar.dart';
@@ -839,10 +840,14 @@ class _SentenceExplanationViewState
         'sense group playback unavailable audio=$audioItemId: $error',
       );
       if (mounted) {
-        showAppToast(
-          overlayState: Overlay.of(context),
-          message: AppLocalizations.of(context)!.sentenceAudioUnavailable,
-        );
+        if (audioItemId != null) {
+          showMediaReadinessToast(context, ref, audioItemId);
+        } else {
+          showAppToast(
+            overlayState: Overlay.of(context),
+            message: AppLocalizations.of(context)!.sentenceAudioUnavailable,
+          );
+        }
       }
     }
 

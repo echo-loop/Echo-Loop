@@ -18,6 +18,8 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:echo_loop/features/cloud_drive/cloud_failure.dart';
 import 'package:echo_loop/features/cloud_drive/cloud_source.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/favorite_review_settings.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -300,6 +302,7 @@ void main() {
     List<DictionarySource> visibleDictionarySources = const [],
     Override? mediaEngineOverride,
     Override? cloudSourceOverride,
+    MediaReadiness? sourceReadiness,
     FavoriteVocabularyLifecycle? vocabularyLifecycle,
   }) {
     final router = GoRouter(
@@ -359,6 +362,8 @@ void main() {
         ),
         if (mediaEngineOverride != null) mediaEngineOverride,
         if (cloudSourceOverride != null) cloudSourceOverride,
+        if (sourceReadiness != null)
+          mediaReadinessProvider('audio-1').overrideWithValue(sourceReadiness),
         if (vocabularyLifecycle != null)
           favoriteVocabularyLifecycleProvider.overrideWithValue(
             vocabularyLifecycle,
@@ -1491,6 +1496,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sentence detail destination'), findsNothing);
       expect(openedSentenceDetailArgs, isNull);
+    });
+
+    testWidgets('素材正在下载时点击收藏句提示下载进度', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(sourceReadiness: const MediaDownloading(progress: 0.3)),
+      );
+      bookmarkController.add([
+        BookmarkWithAudio(
+          bookmark: _createBookmark(
+            id: 1,
+            audioItemId: 'audio-1',
+            sentenceText: 'Test.',
+          ),
+          audioName: 'Audio One',
+        ),
+      ]);
+      wordController.add([]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Audio One'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Test.'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('30%'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('单词来源句缺少时间时不按文字去字幕里找句子，不进入讲解页', (tester) async {

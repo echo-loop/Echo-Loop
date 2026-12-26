@@ -62,6 +62,7 @@ import '../widgets/common/sentence_context_menu.dart';
 import '../widgets/dictionary/source_switcher.dart';
 import '../widgets/dictionary/dictionary_panel_host.dart';
 import '../widgets/guide_flow.dart';
+import '../widgets/media_readiness_toast.dart';
 
 /// 判断 tile 是否真实位于最近滚动视口内；`cacheExtent` 保留的离屏 widget 不预热。
 bool _isInScrollableViewport(BuildContext context) {
@@ -276,6 +277,10 @@ Future<AudioPlaybackResult> _playSourceSentence(
     'FavoritesPlayback',
     'source request key=$key text="$sentenceText" audio=$audioItemId',
   );
+  // 原声还没下载时会改用语音朗读，提示用户听到的不是原声以及下载进度。
+  if (audioItemId != null && isMediaAwaitingDownload(ref, audioItemId)) {
+    showMediaReadinessToast(context, ref, audioItemId);
+  }
   final player = SourceSentencePlayer(
     audioItemDao: ref.read(audioItemDaoProvider),
     audioClipPlayer: ref.read(shortAudioPlayerProvider),
@@ -947,7 +952,7 @@ class _BookmarkSentenceTileState extends ConsumerState<_BookmarkSentenceTile> {
       final end = Duration(
         milliseconds: (widget.bookmark.endTime * 1000).round(),
       );
-      await LocalAudioRangePlayer(
+      final result = await LocalAudioRangePlayer(
         audioItemDao: ref.read(audioItemDaoProvider),
         audioClipPlayer: player,
       ).play(
@@ -956,9 +961,14 @@ class _BookmarkSentenceTileState extends ConsumerState<_BookmarkSentenceTile> {
         end: end,
         playbackKey: key,
       );
-    } catch (_) {
-      // 忽略播放错误（音频文件不存在等）
+      if (result != AudioPlaybackResult.failed) return;
+    } catch (error) {
+      AppLogger.log(
+        'FavoritesPlayback',
+        'sentence playback failed audio=${widget.audioId}: $error',
+      );
     }
+    if (mounted) showMediaReadinessToast(context, ref, widget.audioId);
   }
 
   /// 跳转到句子详情页（单句精听）；视频材料会先加载画面再进入讲解页。
