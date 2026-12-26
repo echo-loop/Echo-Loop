@@ -117,6 +117,8 @@ class _DiscoverCommunityCollectionsScreenState
       ),
       body: Column(
         children: [
+          // 播客不属于社区合集，固定在筛选栏上方，不受类别和列表加载状态影响。
+          const _PodcastDiscoverEntry(),
           // 筛选项未加载成功或没有类别时不显示筛选栏，列表照常可用。
           if (categories != null && categories.items.isNotEmpty)
             CommunityCategoryFilterBar(
@@ -152,9 +154,7 @@ class _DiscoverCommunityCollectionsScreenState
         enrolledRemoteIds.add(remoteId);
       }
     }
-    // 播客入口不属于任何类别，只在「全部」中显示。
-    final headerCount = categoryId == null ? 1 : 0;
-    final contentCount = headerCount + (items.isEmpty ? 1 : items.length);
+    final contentCount = items.isEmpty ? 1 : items.length;
     return RefreshIndicator(
       onRefresh: _forceRefreshCatalog,
       child: ListView.builder(
@@ -176,9 +176,6 @@ class _DiscoverCommunityCollectionsScreenState
               ),
             );
           }
-          if (index < headerCount) {
-            return const _PodcastDiscoverEntry();
-          }
           if (items.isEmpty) {
             return SizedBox(
               height: MediaQuery.sizeOf(context).height * .6,
@@ -187,7 +184,7 @@ class _DiscoverCommunityCollectionsScreenState
               ),
             );
           }
-          final item = items[index - headerCount];
+          final item = items[index];
           return CommunityCollectionCard(
             item: item,
             isChinaUser: isChinaUser,
