@@ -30,6 +30,10 @@ class SourceSentencePlayer {
 
   static bool _alwaysCurrent() => true;
 
+  /// 收藏时是否记录了可播放的原声区间；没有时即使素材已下载也只能朗读。
+  static bool hasOriginalRange(int? startMs, int? endMs) =>
+      _resolveStoredRange(startMs, endMs) != null;
+
   /// 播放来源句并返回整个播放链路的真实终态。
   ///
   /// 只播收藏时记录的音频区间（收藏的就是这段音频），不按句子编号或文本去
@@ -45,6 +49,7 @@ class SourceSentencePlayer {
     final text = sentenceText?.trim();
     if (!_isPlaybackCurrent()) return AudioPlaybackResult.cancelled;
     final range = _resolveStoredRange(sentenceStartMs, sentenceEndMs);
+    var fallbackReason = range == null ? 'no-range' : 'item-missing';
     try {
       final row = audioItemId == null || range == null
           ? null
@@ -53,6 +58,7 @@ class SourceSentencePlayer {
       if (row != null && range != null) {
         final filePath = await audioItemFromDatabaseRow(row).getFullAudioPath();
         if (!_isPlaybackCurrent()) return AudioPlaybackResult.cancelled;
+        fallbackReason = 'no-local-file';
         if (filePath != null) {
           final result = await _audioClipPlayer.playRangeFile(
             filePath,
@@ -67,11 +73,12 @@ class SourceSentencePlayer {
             case AudioPlaybackResult.cancelled:
               return AudioPlaybackResult.cancelled;
             case AudioPlaybackResult.failed:
-              break;
+              fallbackReason = 'playback-failed';
           }
         }
       }
     } catch (error, stackTrace) {
+      fallbackReason = 'error';
       AppLogger.log(
         'SourceSentencePlayer',
         'local source playback failed error=$error\n$stackTrace',
@@ -80,7 +87,11 @@ class SourceSentencePlayer {
     if (!_isPlaybackCurrent()) return AudioPlaybackResult.cancelled;
     if (text != null && text.isNotEmpty) {
       try {
-        if (!_isPlaybackCurrent()) return AudioPlaybackResult.cancelled;
+        AppLogger.log(
+          'SourceSentencePlayer',
+          'TTS fallback reason=$fallbackReason item=$audioItemId '
+              'range=$sentenceStartMs-$sentenceEndMs key=$playbackKey',
+        );
         return await _speak(text, playbackKey);
       } catch (error, stackTrace) {
         AppLogger.log(
@@ -92,7 +103,7 @@ class SourceSentencePlayer {
     return AudioPlaybackResult.failed;
   }
 
-  (Duration, Duration)? _resolveStoredRange(int? startMs, int? endMs) {
+  static (Duration, Duration)? _resolveStoredRange(int? startMs, int? endMs) {
     if (startMs == null || endMs == null || endMs - startMs < 200) {
       return null;
     }

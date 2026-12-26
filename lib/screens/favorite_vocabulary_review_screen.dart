@@ -47,6 +47,7 @@ import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/media_readiness_toast.dart';
 
 class FavoriteVocabularyReviewScreen extends ConsumerStatefulWidget {
   const FavoriteVocabularyReviewScreen({super.key});
@@ -97,6 +98,15 @@ class _FavoriteVocabularyReviewScreenState
             () => ref.read(ratingPromptTaskCompletionStoreProvider),
           ),
         );
+      },
+    );
+    ref.listenManual(
+      favoriteVocabularyReviewProvider.select(
+        (state) => state.sourceDownloadNotice,
+      ),
+      (_, notice) {
+        if (notice == null || !mounted || _isExiting) return;
+        showMediaReadinessToast(context, ref, notice.audioItemId);
       },
     );
     ref.listenManual(

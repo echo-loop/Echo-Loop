@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 
 import '../analytics/models/event_names.dart';
+import '../features/media_readiness/media_readiness_provider.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
 import '../features/user_sync/domain/favorite_sync_model.dart';
@@ -280,9 +281,13 @@ Future<AudioPlaybackResult> _playSourceSentence(
     'FavoritesPlayback',
     'source request key=$key text="$sentenceText" audio=$audioItemId',
   );
-  // 原声还没下载时会改用语音朗读，提示用户听到的不是原声以及下载进度。
-  if (audioItemId != null && isMediaAwaitingDownload(ref, audioItemId)) {
+  // 原声下载后就能播放，此时只提示下载，不用语音朗读代替；
+  // 没有记录原声区间，或素材已删除、下架等无法取得原声时才由播放器回退朗读。
+  if (audioItemId != null &&
+      SourceSentencePlayer.hasOriginalRange(sentenceStartMs, sentenceEndMs) &&
+      ref.read(mediaReadinessProvider(audioItemId)).isAwaitingDownload) {
     showMediaReadinessToast(context, ref, audioItemId);
+    return AudioPlaybackResult.cancelled;
   }
   final player = SourceSentencePlayer(
     audioItemDao: ref.read(audioItemDaoProvider),

@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 
+import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/daos/audio_item_dao.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
@@ -34,6 +36,7 @@ import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:echo_loop/widgets/common/prewarm_visibility.dart';
 
 import '../helpers/mock_providers.dart';
+import '../helpers/toast_helpers.dart';
 
 class _MockCacheDao extends Mock implements SentenceAiCacheDao {}
 
@@ -317,7 +320,10 @@ void main() {
     rootRouteVisible.dispose();
   });
 
-  Widget createWidget({Set<String> cdnWords = const {}}) {
+  Widget createWidget({
+    Set<String> cdnWords = const {},
+    MediaReadiness? sourceReadiness,
+  }) {
     pronunciationPlayback.cdnWords
       ..clear()
       ..addAll(cdnWords);
@@ -360,6 +366,8 @@ void main() {
         ),
         audioItemDaoProvider.overrideWithValue(audioItemDao),
         shortAudioPlayerProvider.overrideWithValue(shortAudioPlayer),
+        if (sourceReadiness != null)
+          mediaReadinessProvider('audio-1').overrideWithValue(sourceReadiness),
         sentenceAiNotifierProvider.overrideWithValue(
           SentenceAiNotifier(
             cacheDao: _MockCacheDao(),
@@ -774,6 +782,74 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(pronunciationPlayback.spokenTexts, ['When our team scores a try.']);
+  });
+
+  for (final (description, readiness, message) in [
+    (
+      '未下载',
+      const MediaNotDownloaded(),
+      'Not downloaded yet. Tap here to download.',
+    ),
+    ('正在下载', const MediaDownloading(progress: 0.3), '30%'),
+  ]) {
+    testWidgets('素材$description时点击单词来源句只提示状态，不用语音朗读', (tester) async {
+      const sentence = 'We finished the work before dinner.';
+      await tester.pumpWidget(createWidget(sourceReadiness: readiness));
+      bookmarkC.add([]);
+      wordC.add([
+        _word(
+          1,
+          'finished',
+          audioItemId: 'audio-1',
+          sentenceText: sentence,
+          sentenceStartMs: 1200,
+          sentenceEndMs: 3600,
+        ),
+      ]);
+      phraseC.add([]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Vocabulary'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('finished'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(sentence));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: appToastFinder,
+          matching: find.textContaining(message),
+        ),
+        findsOneWidget,
+      );
+      expect(pronunciationPlayback.spokenTexts, isEmpty);
+      expect(shortAudioPlayer.openedPaths, isEmpty);
+      await dismissToasts(tester);
+    });
+  }
+
+  testWidgets('来源句没有记录原声区间时，素材未下载也直接朗读', (tester) async {
+    const sentence = 'We finished the work before dinner.';
+    await tester.pumpWidget(
+      createWidget(sourceReadiness: const MediaNotDownloaded()),
+    );
+    bookmarkC.add([]);
+    wordC.add([
+      _word(1, 'finished', audioItemId: 'audio-1', sentenceText: sentence),
+    ]);
+    phraseC.add([]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Vocabulary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('finished'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(sentence));
+    await tester.pumpAndSettle();
+
+    expect(pronunciationPlayback.spokenTexts, [sentence]);
+    expect(appToastFinder, findsNothing);
   });
 
   testWidgets('收藏意群原声被抢占时不回退句子发音 API', (tester) async {

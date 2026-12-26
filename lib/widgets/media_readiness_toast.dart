@@ -1,6 +1,6 @@
 /// 原声无法播放时的统一提示：告诉用户素材当前的状态或下载进度。
 ///
-/// 收藏列表、句子讲解页与意群试听都走这里，各页面不自行判断素材状态。
+/// 收藏列表、词汇复习、句子讲解页与意群试听都走这里，各页面不自行判断素材状态。
 library;
 
 import 'dart:async';
@@ -18,20 +18,6 @@ import '../providers/audio_library_provider.dart';
 import '../services/app_logger.dart';
 import 'app_toast.dart';
 import 'cloud_access_gate.dart';
-
-/// 素材 [audioItemId] 还在等待下载、正在下载或可以重新下载。
-bool isMediaAwaitingDownload(WidgetRef ref, String audioItemId) =>
-    switch (ref.read(mediaReadinessProvider(audioItemId))) {
-      MediaNotDownloaded() ||
-      MediaQueued() ||
-      MediaDownloading() ||
-      MediaFailed() => true,
-      MediaChecking() ||
-      MediaReady() ||
-      MediaUnavailable() ||
-      MediaFileMissing() ||
-      MediaItemMissing() => false,
-    };
 
 /// 提示素材 [audioItemId] 不能播放的原因；未下载或下载失败时，点击提示即可下载。
 void showMediaReadinessToast(
@@ -77,10 +63,23 @@ Future<void> _download(
   WidgetRef ref,
   String audioItemId,
 ) async {
-  if (!context.mounted) return;
+  void logDownload(String event) =>
+      AppLogger.log('MediaReadiness', '点击提示下载 event=$event item=$audioItemId');
+  if (!context.mounted) {
+    logDownload('page_closed');
+    return;
+  }
   final item = ref.read(audioLibraryProvider.notifier).getItemById(audioItemId);
-  if (item == null) return;
-  if (!await ensureCloudAccess(context, ref, item) || !context.mounted) return;
+  if (item == null) {
+    logDownload('item_missing');
+    return;
+  }
+  logDownload('download_requested');
+  if (!await ensureCloudAccess(context, ref, item)) {
+    logDownload('access_not_granted');
+    return;
+  }
+  if (!context.mounted) return;
   // 网盘素材放行时已由门禁发起下载。
   if (CloudItemRef.tryParse(item.podcastEnclosureUrl) == null) {
     unawaited(ref.read(mediaEnsurerProvider).ensure(audioItemId));

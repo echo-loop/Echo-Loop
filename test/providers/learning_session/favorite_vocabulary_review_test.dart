@@ -5,6 +5,8 @@ import 'package:drift/drift.dart' show Value;
 import 'package:echo_loop/database/app_database.dart' as db;
 import 'package:echo_loop/database/daos/saved_word_dao.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/config/memory_profiles.dart';
 import 'package:echo_loop/providers/learning_session/favorite_vocabulary_review_provider.dart';
@@ -100,7 +102,14 @@ class _FailingSavedWordDao extends SavedWordDao {
   Future<void> removeWord(String word) => throw StateError('remove failed');
 }
 
-db.SavedWord _word(String subjectId, String text, {String? sentenceText}) =>
+db.SavedWord _word(
+  String subjectId,
+  String text, {
+  String? sentenceText,
+  String? audioItemId,
+  int? sentenceStartMs,
+  int? sentenceEndMs,
+}) =>
     db.SavedWord(
       id: subjectId.hashCode,
       word: text,
@@ -112,6 +121,9 @@ db.SavedWord _word(String subjectId, String text, {String? sentenceText}) =>
       updatedAt: DateTime.utc(2026, 1, 1),
       syncStatus: 0,
       sentenceText: sentenceText,
+      audioItemId: audioItemId,
+      sentenceStartMs: sentenceStartMs,
+      sentenceEndMs: sentenceEndMs,
     );
 
 Future<void> _initializeFavoriteVocabularyReview(
@@ -135,6 +147,9 @@ Future<void> _initializeFavoriteVocabularyReview(
               word: word.word,
               memorySubjectId: Value(word.memorySubjectId),
               sentenceText: Value(word.sentenceText),
+              audioItemId: Value(word.audioItemId),
+              sentenceStartMs: Value(word.sentenceStartMs),
+              sentenceEndMs: Value(word.sentenceEndMs),
               createdAt: word.createdAt,
               updatedAt: word.updatedAt,
               deletedAt: Value(word.deletedAt),
@@ -457,6 +472,14 @@ void main() {
         FavoriteVocabularyReviewPlaybackState.idle,
       );
       expect(state.mediaError, 'audio_unavailable');
+
+      // 再次播放时不能残留上次的失败，否则页面会误报播放失败。
+      fakePlayback.result = AudioPlaybackResult.cancelled;
+      await notifier.playSourceSentence();
+      expect(
+        container.read(favoriteVocabularyReviewProvider).mediaError,
+        isNull,
+      );
       await notifier.disposeSession();
       final record = await database.dailyStudyRecordDao.getByDate(
         DateTime.now(),
@@ -721,6 +744,68 @@ void main() {
         expect(review().autoAdvance.isUserTakeover, isFalse);
       }
     });
+  });
+
+  test('素材未下载时来源句不朗读，每次都通知页面，自动模式照常倒计时', () async {
+    await database
+        .into(database.audioItems)
+        .insert(
+          db.AudioItemsCompanion.insert(
+            id: 'audio-1',
+            name: 'Lesson',
+            addedDate: DateTime.utc(2026),
+            updatedAt: DateTime.utc(2026),
+          ),
+        );
+    final scope = ProviderContainer(
+      overrides: dedupeOverrides([
+        appDatabaseProvider.overrideWithValue(database),
+        isAuthenticatedProvider.overrideWithValue(true),
+        favoriteReviewSettingsProvider.overrideWith(
+          () => _TestFavoriteReviewSettings(
+            false,
+            advanceMode: FavoriteReviewAdvanceMode.auto,
+          ),
+        ),
+        textPlaybackProvider.overrideWith(() => fakePlayback),
+        mediaReadinessProvider(
+          'audio-1',
+        ).overrideWithValue(const MediaNotDownloaded()),
+      ]),
+    );
+    addTearDown(scope.dispose);
+    final notifier = scope.read(favoriteVocabularyReviewProvider.notifier);
+    FavoriteVocabularyReviewState review() =>
+        scope.read(favoriteVocabularyReviewProvider);
+    await _initializeFavoriteVocabularyReview(scope, [
+      _word(
+        'w1',
+        'apple',
+        sentenceText: 'I ate an apple.',
+        audioItemId: 'audio-1',
+        sentenceStartMs: 1200,
+        sentenceEndMs: 3600,
+      ),
+    ], []);
+
+    // 翻面默认自动播放来源句。
+    await notifier.revealBack();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final autoPlayNotice = review().sourceDownloadNotice;
+    expect(autoPlayNotice?.audioItemId, 'audio-1');
+    expect(review().autoAdvance.countdown, isNotNull);
+
+    await notifier.toggleSourcePlayback();
+
+    expect(review().sourceDownloadNotice, isNot(same(autoPlayNotice)));
+    expect(review().autoAdvance.countdown, isNotNull);
+    expect(
+      review().sourcePlaybackState,
+      FavoriteVocabularyReviewPlaybackState.idle,
+    );
+    expect(review().mediaError, isNull);
+    expect(fakePlayback.spoken, isEmpty);
+    await notifier.disposeSession();
   });
 
   test('empty deck creates a zero-stat completion summary', () async {

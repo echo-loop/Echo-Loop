@@ -4,6 +4,19 @@
 /// 使用 sealed class，便于 `switch` 穷举。
 sealed class MediaReadiness {
   const MediaReadiness();
+
+  /// 素材还在等待下载、正在下载或可以重新下载：下载完成后即可播放原声。
+  bool get isAwaitingDownload => switch (this) {
+    MediaNotDownloaded() ||
+    MediaQueued() ||
+    MediaDownloading() ||
+    MediaFailed() => true,
+    MediaChecking() ||
+    MediaReady() ||
+    MediaUnavailable() ||
+    MediaFileMissing() ||
+    MediaItemMissing() => false,
+  };
 }
 
 /// 条目已有本地音频路径，正在校验文件是否存在。

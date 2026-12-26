@@ -17,6 +17,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../database/providers.dart';
 import '../../features/auth/providers/auth_providers.dart';
+import '../../features/media_readiness/media_readiness_provider.dart';
 import '../../features/memory_scheduler/domain/memory_rating.dart';
 import '../../features/memory_scheduler/domain/memory_scheduler_results.dart';
 import '../../features/memory_scheduler/providers/memory_scheduler_providers.dart';
@@ -44,6 +45,15 @@ enum FavoriteVocabularyReviewFace { front, back }
 
 enum FavoriteVocabularyReviewPlaybackState { idle, loading, playing, failed }
 
+/// 来源句素材尚未下载、无法播放原声的一次性通知。
+///
+/// 按实例区分：同一素材再次播放时创建新实例，页面才会再次提示。
+class SourceDownloadNotice {
+  SourceDownloadNotice(this.audioItemId);
+
+  final String audioItemId;
+}
+
 @immutable
 class FavoriteVocabularyReviewState {
   const FavoriteVocabularyReviewState({
@@ -55,6 +65,7 @@ class FavoriteVocabularyReviewState {
     this.sourcePlaybackState = FavoriteVocabularyReviewPlaybackState.idle,
     this.isRemoving = false,
     this.mediaError,
+    this.sourceDownloadNotice,
     this.removeError,
     this.preview,
     this.isSubmittingRating = false,
@@ -78,6 +89,9 @@ class FavoriteVocabularyReviewState {
   final FavoriteVocabularyReviewPlaybackState sourcePlaybackState;
   final bool isRemoving;
   final String? mediaError;
+
+  /// 最近一次因素材未下载而没有播放来源句的通知，由页面负责提示。
+  final SourceDownloadNotice? sourceDownloadNotice;
   final String? removeError;
   final MemoryRatingPreviewSet? preview;
   final bool isSubmittingRating;
@@ -98,6 +112,7 @@ class FavoriteVocabularyReviewState {
     bool? isRemoving,
     String? mediaError,
     bool clearMediaError = false,
+    SourceDownloadNotice? sourceDownloadNotice,
     String? removeError,
     bool clearRemoveError = false,
     MemoryRatingPreviewSet? preview,
@@ -117,6 +132,7 @@ class FavoriteVocabularyReviewState {
     sourcePlaybackState: sourcePlaybackState ?? this.sourcePlaybackState,
     isRemoving: isRemoving ?? this.isRemoving,
     mediaError: clearMediaError ? null : mediaError ?? this.mediaError,
+    sourceDownloadNotice: sourceDownloadNotice ?? this.sourceDownloadNotice,
     removeError: clearRemoveError ? null : removeError ?? this.removeError,
     preview: clearPreview ? null : preview ?? this.preview,
     isSubmittingRating: isSubmittingRating ?? this.isSubmittingRating,
@@ -447,7 +463,8 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
         sentenceText.trim().isNotEmpty;
   }
 
-  /// 按收藏词汇列表同一契约播放来源句：原音区间优先，失败才回退 TTS。
+  /// 按收藏词汇列表同一契约播放来源句：原音区间优先，不可用时回退 TTS；
+  /// 有原声区间但素材尚未下载时不播放，只通知页面提示下载，自动模式照常开始倒计时。
   ///
   /// 自动模式下播放结束（含用户停止）后开始「听懂了」倒计时；
   /// 播放失败或被其它播放抢占时不计时。
@@ -459,6 +476,24 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
     final generation = ++_generation;
     await interruptPlayback();
     if (!_isCurrent(generation + 1, card)) return;
+    final audioItemId = card.audioItemId;
+    if (audioItemId != null &&
+        SourceSentencePlayer.hasOriginalRange(
+          card.sentenceStartMs,
+          card.sentenceEndMs,
+        ) &&
+        ref.read(mediaReadinessProvider(audioItemId)).isAwaitingDownload) {
+      AppLogger.log(
+        'FavoriteVocabularyReview',
+        'source playback skipped reason=awaiting-download item=$audioItemId',
+      );
+      state = state.copyWith(
+        sourceDownloadNotice: SourceDownloadNotice(audioItemId),
+        clearMediaError: true,
+      );
+      _maybeStartAutoAdvance();
+      return;
+    }
     final player = SourceSentencePlayer(
       audioItemDao: ref.read(audioItemDaoProvider),
       audioClipPlayer: ref.read(shortAudioPlayerProvider),
@@ -474,6 +509,7 @@ class FavoriteVocabularyReview extends _$FavoriteVocabularyReview {
       state = state.copyWith(
         wordPlaybackState: FavoriteVocabularyReviewPlaybackState.idle,
         sourcePlaybackState: FavoriteVocabularyReviewPlaybackState.playing,
+        clearMediaError: true,
       );
       final stopwatch = Stopwatch()..start();
       try {
