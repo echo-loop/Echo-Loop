@@ -10147,6 +10147,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Last synced: {time}'**
   String userSyncLastSynced(String time);
+
+  /// No description provided for @englishLevelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'English level'**
+  String get englishLevelTitle;
+
+  /// No description provided for @englishLevelRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{low}–{high}'**
+  String englishLevelRange(String low, String high);
+
+  /// No description provided for @englishLevelCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current level'**
+  String get englishLevelCurrent;
+
+  /// No description provided for @englishLevelNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get englishLevelNotSet;
+
+  /// No description provided for @englishLevelNotSetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a short listening test, or choose your level below.'**
+  String get englishLevelNotSetHint;
+
+  /// No description provided for @englishLevelSourceAssessment.
+  ///
+  /// In en, this message translates to:
+  /// **'From your listening test'**
+  String get englishLevelSourceAssessment;
+
+  /// No description provided for @englishLevelSourceManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen by you'**
+  String get englishLevelSourceManual;
+
+  /// No description provided for @englishLevelSourceSelfAssessment.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on your own estimate'**
+  String get englishLevelSourceSelfAssessment;
+
+  /// No description provided for @englishLevelNeverAssessed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tested yet'**
+  String get englishLevelNeverAssessed;
+
+  /// No description provided for @englishLevelLastAssessed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last tested: {date}'**
+  String englishLevelLastAssessed(String date);
+
+  /// No description provided for @englishLevelManualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your level'**
+  String get englishLevelManualTitle;
+
+  /// No description provided for @englishLevelManualHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the description closest to what you can understand by ear.'**
+  String get englishLevelManualHint;
+
+  /// No description provided for @englishLevelUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'English level set to {level}'**
+  String englishLevelUpdated(String level);
+
+  /// No description provided for @englishLevelTakeTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the test'**
+  String get englishLevelTakeTest;
+
+  /// No description provided for @englishLevelPreA1Description.
+  ///
+  /// In en, this message translates to:
+  /// **'I can hardly understand any English'**
+  String get englishLevelPreA1Description;
+
+  /// No description provided for @englishLevelA1Description.
+  ///
+  /// In en, this message translates to:
+  /// **'I can only understand simple words and short sentences'**
+  String get englishLevelA1Description;
+
+  /// No description provided for @englishLevelA2Description.
+  ///
+  /// In en, this message translates to:
+  /// **'I can understand slow, everyday conversations'**
+  String get englishLevelA2Description;
+
+  /// No description provided for @englishLevelB1Description.
+  ///
+  /// In en, this message translates to:
+  /// **'I can understand everyday topics spoken clearly at normal speed'**
+  String get englishLevelB1Description;
+
+  /// No description provided for @englishLevelB2Description.
+  ///
+  /// In en, this message translates to:
+  /// **'I can understand most podcasts and news'**
+  String get englishLevelB2Description;
+
+  /// No description provided for @englishLevelC1PlusDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'I can follow TV shows and lectures mostly without subtitles'**
+  String get englishLevelC1PlusDescription;
+
+  /// No description provided for @levelAssessmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening test'**
+  String get levelAssessmentTitle;
+
+  /// No description provided for @levelAssessmentStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start test'**
+  String get levelAssessmentStart;
+
+  /// No description provided for @levelAssessmentRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake test'**
+  String get levelAssessmentRestart;
+
+  /// No description provided for @levelAssessmentSelfRatingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How well do you understand spoken English?'**
+  String get levelAssessmentSelfRatingTitle;
+
+  /// No description provided for @levelAssessmentSelfRatingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the closest option and we’ll start from there. It usually takes a few questions, 12 at most.'**
+  String get levelAssessmentSelfRatingHint;
+
+  /// No description provided for @levelAssessmentRatingUnsure.
+  ///
+  /// In en, this message translates to:
+  /// **'I’m not sure about my level'**
+  String get levelAssessmentRatingUnsure;
+
+  /// No description provided for @levelAssessmentUsePreA1.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this level'**
+  String get levelAssessmentUsePreA1;
+
+  /// No description provided for @levelAssessmentTestAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the test anyway'**
+  String get levelAssessmentTestAnyway;
+
+  /// No description provided for @levelAssessmentPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play audio'**
+  String get levelAssessmentPlay;
+
+  /// No description provided for @levelAssessmentPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing…'**
+  String get levelAssessmentPlaying;
+
+  /// No description provided for @levelAssessmentPlaysLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 play left} other{{count} plays left}}'**
+  String levelAssessmentPlaysLeft(int count);
+
+  /// No description provided for @levelAssessmentPlaysUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'No plays left'**
+  String get levelAssessmentPlaysUsed;
+
+  /// No description provided for @levelAssessmentPlaybackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t play the audio. Tap to try again; this play wasn’t counted.'**
+  String get levelAssessmentPlaybackFailed;
+
+  /// No description provided for @levelAssessmentListenFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen first, then choose an answer.'**
+  String get levelAssessmentListenFirst;
+
+  /// No description provided for @levelAssessmentUnsure.
+  ///
+  /// In en, this message translates to:
+  /// **'I’m not sure'**
+  String get levelAssessmentUnsure;
+
+  /// No description provided for @levelAssessmentUnsureHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn’t catch it? Choose “I’m not sure”.'**
+  String get levelAssessmentUnsureHint;
+
+  /// No description provided for @levelAssessmentNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get levelAssessmentNext;
+
+  /// No description provided for @levelAssessmentLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading question'**
+  String get levelAssessmentLoading;
+
+  /// No description provided for @levelAssessmentLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the question. Check your connection and try again.'**
+  String get levelAssessmentLoadFailed;
+
+  /// No description provided for @levelAssessmentViewResult.
+  ///
+  /// In en, this message translates to:
+  /// **'See result'**
+  String get levelAssessmentViewResult;
+
+  /// No description provided for @levelAssessmentKeepGoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep going'**
+  String get levelAssessmentKeepGoing;
+
+  /// No description provided for @levelAssessmentOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your result is ready'**
+  String get levelAssessmentOfferTitle;
+
+  /// No description provided for @levelAssessmentOfferMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer a few more questions for a more accurate result.'**
+  String get levelAssessmentOfferMessage;
+
+  /// No description provided for @levelAssessmentExitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the test?'**
+  String get levelAssessmentExitTitle;
+
+  /// No description provided for @levelAssessmentExitMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The test isn’t finished, so you won’t get a result yet.'**
+  String get levelAssessmentExitMessage;
+
+  /// No description provided for @levelAssessmentExitWithResultMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your result so far will be saved.'**
+  String get levelAssessmentExitWithResultMessage;
+
+  /// No description provided for @levelAssessmentExitResultSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Test result saved'**
+  String get levelAssessmentExitResultSaved;
+
+  /// No description provided for @levelAssessmentExitSelfRatingSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Test not finished. Using your own estimate for now.'**
+  String get levelAssessmentExitSelfRatingSaved;
+
+  /// No description provided for @levelAssessmentExitLevelKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Test not finished. Your level is unchanged.'**
+  String get levelAssessmentExitLevelKept;
+
+  /// No description provided for @levelAssessmentExitNotFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Test not finished. Your level isn’t set yet.'**
+  String get levelAssessmentExitNotFinished;
+
+  /// No description provided for @levelAssessmentResultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your listening level'**
+  String get levelAssessmentResultTitle;
+
+  /// No description provided for @levelAssessmentConfidenceHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'Reliability: high'**
+  String get levelAssessmentConfidenceHigh;
+
+  /// No description provided for @levelAssessmentConfidenceVeryHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'Reliability: very high'**
+  String get levelAssessmentConfidenceVeryHigh;
+
+  /// No description provided for @levelAssessmentConfidenceTentative.
+  ///
+  /// In en, this message translates to:
+  /// **'Reliability: for reference only'**
+  String get levelAssessmentConfidenceTentative;
+
+  /// No description provided for @levelAssessmentTentativeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You may be between two levels, so treat this result as a rough guide.'**
+  String get levelAssessmentTentativeNote;
+
+  /// No description provided for @levelAssessmentSavedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved as your English level. You can change it anytime in Me.'**
+  String get levelAssessmentSavedNote;
+
+  /// No description provided for @levelAssessmentContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer a few more'**
+  String get levelAssessmentContinue;
+
+  /// No description provided for @levelAssessmentReminderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find your English listening level'**
+  String get levelAssessmentReminderTitle;
+
+  /// No description provided for @levelAssessmentReminderMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen to short clips and answer a few questions, 12 at most. You can also take the test or set your level later under English level in Me.'**
+  String get levelAssessmentReminderMessage;
 }
 
 class _AppLocalizationsDelegate

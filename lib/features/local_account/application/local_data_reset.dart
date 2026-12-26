@@ -16,6 +16,8 @@ import '../../../providers/tag_provider.dart';
 import '../../../services/app_logger.dart';
 import '../../../services/bundled_example_installer.dart';
 import '../../../utils/app_data_dir.dart';
+import '../../english_level/data/english_level_store.dart';
+import '../../english_level/providers/english_level_provider.dart';
 import '../../onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
 import '../../user_sync/providers/user_sync_providers.dart';
@@ -45,6 +47,7 @@ const localUserContentDirectories = [
 const localUserPreferenceKeys = [
   userSyncSettingsPreferenceKey,
   BundledExampleInstaller.installedPreferenceKey,
+  EnglishLevelStore.preferenceKey,
 ];
 
 /// 文件被占用时的重试次数与间隔，合计最多等待约 3 秒。
@@ -132,6 +135,7 @@ Future<void> resetLocalData(ProviderContainer container) async {
     database = AppDatabase(openConnectionWithName(_databaseFileNames.first));
     switchAppDatabase(database, container.invalidate);
     container.invalidate(userSyncSettingsProvider);
+    container.read(englishLevelProvider.notifier).clear();
   }
   if (container.read(appSettingsProvider).isDemoMode) {
     await container.read(appSettingsProvider.notifier).setDemoMode(false);

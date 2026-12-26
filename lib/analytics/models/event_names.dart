@@ -189,6 +189,26 @@ abstract class Events {
   /// params: check_in_days（上次提醒之后的打卡天数）、is_repeat（之前是否已发起过请求，0 / 1）
   static const ratingPromptRequested = 'rating_prompt_requested';
 
+  // ── 英语水平测评 ──
+  /// 每答一题上报，用于校准题目难度与调整可信度阈值
+  /// params: self_rating、answered_count、theta、confidence、question_id、
+  /// question_level、selected_option（0～2 / unsure）、is_correct、play_count、elapsed_seconds
+  static const levelAssessmentAnswered = 'level_assessment_answered';
+
+  /// 得出测评结果
+  /// params: self_rating、answered_count、theta、confidence、level_low、level_high、
+  /// reason（confident / question_limit / user / exit）
+  static const levelAssessmentCompleted = 'level_assessment_completed';
+
+  /// 未得出结果就退出
+  /// params: self_rating、answered_count、theta、confidence
+  static const levelAssessmentAbandoned = 'level_assessment_abandoned';
+
+  /// 首页测评提醒的选择
+  /// params: result（start / later）、shown_count
+  static const levelAssessmentReminderResult =
+      'level_assessment_reminder_result';
+
   // ── 收藏复习按钮 ──
   /// 点击句子复习按钮
   static const bookmarkReviewButtonTapped = 'bookmark_review_button_tapped';
@@ -464,6 +484,19 @@ abstract class EventParams {
   static const planPeriod = 'plan_period';
   static const purchaseType = 'purchase_type';
   static const daysUntilExpiry = 'days_until_expiry';
+
+  // ── 英语水平测评 ──
+  static const selfRating = 'self_rating';
+  static const answeredCount = 'answered_count';
+  static const theta = 'theta';
+  static const confidence = 'confidence';
+  static const questionLevel = 'question_level';
+  static const selectedOption = 'selected_option';
+  static const isCorrect = 'is_correct';
+  static const playCount = 'play_count';
+  static const levelLow = 'level_low';
+  static const levelHigh = 'level_high';
+  static const shownCount = 'shown_count';
 
   /// 用户在问卷中主动填写的补充说明。
   static const comment = 'comment';

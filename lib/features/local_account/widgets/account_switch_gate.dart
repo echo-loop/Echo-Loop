@@ -9,6 +9,7 @@ import '../../../widgets/app_toast.dart';
 import '../../../widgets/dialogs/confirm_dialog.dart';
 import '../../auth/auth_display_provider.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../../english_level/providers/english_level_provider.dart';
 import '../../user_sync/providers/user_sync_providers.dart';
 import '../application/local_data_reset.dart';
 import '../domain/last_signed_in_account.dart';
@@ -100,6 +101,11 @@ class _AccountSwitchGateState extends ConsumerState<AccountSwitchGate> {
       controller.completeSwitch(session);
       final sync = ref.read(userSyncServiceProvider);
       unawaited(sync.onSessionChanged(session.user.id));
+      unawaited(
+        ref
+            .read(englishLevelProvider.notifier)
+            .onAccountChanged(session.user.id),
+      );
       showAppToast(overlayState: overlay, message: l10n.authResetLocalDataDone);
     } catch (error, stackTrace) {
       AppLogger.log(

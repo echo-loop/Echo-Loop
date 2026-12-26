@@ -196,6 +196,7 @@ void main() {
           'aiChatAssistant': {'enabled': false},
           'inAppReview': {'enabled': true},
           'userSync': {'enabled': true},
+          'levelAssessment': {'enabled': true},
         },
         'limits': {
           'transcription': {
@@ -217,6 +218,17 @@ void main() {
       expect(config.isEnabled(RemoteFeature.aiChatAssistant), isFalse);
       expect(config.isEnabled(RemoteFeature.inAppReview), isTrue);
       expect(config.isEnabled(RemoteFeature.userSync), isTrue);
+      expect(config.isEnabled(RemoteFeature.levelAssessment), isTrue);
+      expect(
+        RemoteConfig.fromJson(config.toJson())
+            .isEnabled(RemoteFeature.levelAssessment),
+        isTrue,
+      );
+      // 后端未提供测评接口时保持关闭。
+      expect(
+        RemoteConfig.defaults.isEnabled(RemoteFeature.levelAssessment),
+        isFalse,
+      );
       expect(
         RemoteConfig.fromJson(config.toJson())
             .isEnabled(RemoteFeature.inAppReview),

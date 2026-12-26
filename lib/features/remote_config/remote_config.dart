@@ -23,6 +23,9 @@ enum RemoteFeature {
   /// 是否启用多端用户同步；默认关闭，由提供同步接口的后端显式开启，
   /// 后端尚未部署或需要紧急停用时客户端不请求同步、不提示首次选择。
   userSync,
+
+  /// 是否启用英语水平测评；默认关闭，由提供题目接口的后端显式开启。
+  levelAssessment,
 }
 
 class RemoteConfigContext {
@@ -75,6 +78,7 @@ class RemoteConfigFeatures {
     this.aiChatAssistant = const RemoteFeatureConfig(enabled: true),
     this.inAppReview = const RemoteFeatureConfig(enabled: false),
     this.userSync = const RemoteFeatureConfig(enabled: false),
+    this.levelAssessment = const RemoteFeatureConfig(enabled: false),
   });
 
   final RemoteFeatureConfig cloudDriveImport;
@@ -82,6 +86,7 @@ class RemoteConfigFeatures {
   final RemoteFeatureConfig aiChatAssistant;
   final RemoteFeatureConfig inAppReview;
   final RemoteFeatureConfig userSync;
+  final RemoteFeatureConfig levelAssessment;
 
   static const defaults = RemoteConfigFeatures();
 
@@ -108,6 +113,10 @@ class RemoteConfigFeatures {
         json['userSync'],
         enabled: defaults.userSync.enabled,
       ),
+      levelAssessment: RemoteFeatureConfig.fromJson(
+        json['levelAssessment'],
+        enabled: defaults.levelAssessment.enabled,
+      ),
     );
   }
 
@@ -119,6 +128,7 @@ class RemoteConfigFeatures {
       RemoteFeature.aiChatAssistant => aiChatAssistant.enabled,
       RemoteFeature.inAppReview => inAppReview.enabled,
       RemoteFeature.userSync => userSync.enabled,
+      RemoteFeature.levelAssessment => levelAssessment.enabled,
     };
   }
 
@@ -128,6 +138,7 @@ class RemoteConfigFeatures {
     'aiChatAssistant': aiChatAssistant.toJson(),
     'inAppReview': inAppReview.toJson(),
     'userSync': userSync.toJson(),
+    'levelAssessment': levelAssessment.toJson(),
   };
 }
 

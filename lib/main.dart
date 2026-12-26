@@ -1,3 +1,4 @@
+import 'features/english_level/providers/english_level_provider.dart';
 import 'features/local_account/providers/local_account_providers.dart';
 import 'features/user_sync/providers/user_sync_providers.dart';
 import 'features/user_sync/providers/user_sync_settings_providers.dart';
@@ -493,6 +494,11 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           unawaited(sync.onSessionChanged(syncUserId));
           unawaited(
             ref
+                .read(englishLevelProvider.notifier)
+                .onAccountChanged(syncUserId),
+          );
+          unawaited(
+            ref
                 .read(onboardingSyncProvider)
                 .onSessionChanged(isSignedIn: next.value != null),
           );
@@ -582,6 +588,7 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           );
           // Web 端可能修改了昵称或头像，回前台时静默拉取最新资料。
           unawaited(ref.read(userProfileProvider.notifier).refresh());
+          unawaited(ref.read(englishLevelProvider.notifier).synchronize());
         }
         // 回前台时条件重对账订阅权益（E8）。单一来源下每次刷新都是真实后端请求
         // （不再有 RC SDK 客户端缓存兜着），且退款/退订分歧主要靠 E6/E7 在后端

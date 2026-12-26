@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/english_level/data/english_level_store.dart';
+import 'package:echo_loop/features/english_level/domain/english_level.dart';
+import 'package:echo_loop/features/english_level/providers/english_level_provider.dart';
 import 'package:echo_loop/features/local_account/application/local_data_reset.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
     show sharedPreferencesProvider;
@@ -62,6 +65,7 @@ void main() {
             updatedAt: DateTime(2026),
           ),
         );
+    container.read(englishLevelProvider.notifier).setManually(EnglishLevel.b1);
     final userFile = File(p.join(root.path, 'audios', 'old.m4a'));
     await userFile.create(recursive: true);
     final subscription = container.listen(bookmarkListProvider, (_, _) {});
@@ -72,6 +76,8 @@ void main() {
 
     verify(sync.suspendForDatabaseReplacement).called(1);
     expect(await userFile.exists(), isFalse);
+    expect(container.read(englishLevelProvider), isNull);
+    expect(EnglishLevelStore(preferences).read(), isNull);
     expect(container.read(appDatabaseProvider), isNot(same(oldDatabase)));
     final ids = container
         .read(audioLibraryProvider)

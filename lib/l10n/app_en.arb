@@ -2550,5 +2550,95 @@
         "type": "String"
       }
     }
-  }
+  },
+  "englishLevelTitle": "English level",
+  "englishLevelRange": "{low}–{high}",
+  "@englishLevelRange": {
+    "placeholders": {
+      "low": {
+        "type": "String"
+      },
+      "high": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelCurrent": "Current level",
+  "englishLevelNotSet": "Not set",
+  "englishLevelNotSetHint": "Take a short listening test, or choose your level below.",
+  "englishLevelSourceAssessment": "From your listening test",
+  "englishLevelSourceManual": "Chosen by you",
+  "englishLevelSourceSelfAssessment": "Based on your own estimate",
+  "englishLevelNeverAssessed": "Not tested yet",
+  "englishLevelLastAssessed": "Last tested: {date}",
+  "@englishLevelLastAssessed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelManualTitle": "Choose your level",
+  "englishLevelManualHint": "Pick the description closest to what you can understand by ear.",
+  "englishLevelUpdated": "English level set to {level}",
+  "@englishLevelUpdated": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelTakeTest": "Take the test",
+  "englishLevelPreA1Description": "I can hardly understand any English",
+  "englishLevelA1Description": "I can only understand simple words and short sentences",
+  "englishLevelA2Description": "I can understand slow, everyday conversations",
+  "englishLevelB1Description": "I can understand everyday topics spoken clearly at normal speed",
+  "englishLevelB2Description": "I can understand most podcasts and news",
+  "englishLevelC1PlusDescription": "I can follow TV shows and lectures mostly without subtitles",
+  "levelAssessmentTitle": "Listening test",
+  "levelAssessmentStart": "Start test",
+  "levelAssessmentRestart": "Retake test",
+  "levelAssessmentSelfRatingTitle": "How well do you understand spoken English?",
+  "levelAssessmentSelfRatingHint": "Pick the closest option and we’ll start from there. It usually takes a few questions, 12 at most.",
+  "levelAssessmentRatingUnsure": "I’m not sure about my level",
+  "levelAssessmentUsePreA1": "Use this level",
+  "levelAssessmentTestAnyway": "Take the test anyway",
+  "levelAssessmentPlay": "Play audio",
+  "levelAssessmentPlaying": "Playing…",
+  "levelAssessmentPlaysLeft": "{count, plural, =1{1 play left} other{{count} plays left}}",
+  "@levelAssessmentPlaysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "levelAssessmentPlaysUsed": "No plays left",
+  "levelAssessmentPlaybackFailed": "Couldn’t play the audio. Tap to try again; this play wasn’t counted.",
+  "levelAssessmentListenFirst": "Listen first, then choose an answer.",
+  "levelAssessmentUnsure": "I’m not sure",
+  "levelAssessmentUnsureHint": "Didn’t catch it? Choose “I’m not sure”.",
+  "levelAssessmentNext": "Next",
+  "levelAssessmentLoading": "Loading question",
+  "levelAssessmentLoadFailed": "Couldn’t load the question. Check your connection and try again.",
+  "levelAssessmentViewResult": "See result",
+  "levelAssessmentKeepGoing": "Keep going",
+  "levelAssessmentOfferTitle": "Your result is ready",
+  "levelAssessmentOfferMessage": "Answer a few more questions for a more accurate result.",
+  "levelAssessmentExitTitle": "Leave the test?",
+  "levelAssessmentExitMessage": "The test isn’t finished, so you won’t get a result yet.",
+  "levelAssessmentExitWithResultMessage": "Your result so far will be saved.",
+  "levelAssessmentExitResultSaved": "Test result saved",
+  "levelAssessmentExitSelfRatingSaved": "Test not finished. Using your own estimate for now.",
+  "levelAssessmentExitLevelKept": "Test not finished. Your level is unchanged.",
+  "levelAssessmentExitNotFinished": "Test not finished. Your level isn’t set yet.",
+  "levelAssessmentResultTitle": "Your listening level",
+  "levelAssessmentConfidenceHigh": "Reliability: high",
+  "levelAssessmentConfidenceVeryHigh": "Reliability: very high",
+  "levelAssessmentConfidenceTentative": "Reliability: for reference only",
+  "levelAssessmentTentativeNote": "You may be between two levels, so treat this result as a rough guide.",
+  "levelAssessmentSavedNote": "Saved as your English level. You can change it anytime in Me.",
+  "levelAssessmentContinue": "Answer a few more",
+  "levelAssessmentReminderTitle": "Find your English listening level",
+  "levelAssessmentReminderMessage": "Listen to short clips and answer a few questions, 12 at most. You can also take the test or set your level later under English level in Me."
 }

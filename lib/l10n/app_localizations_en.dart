@@ -5723,4 +5723,220 @@ class AppLocalizationsEn extends AppLocalizations {
   String userSyncLastSynced(String time) {
     return 'Last synced: $time';
   }
+
+  @override
+  String get englishLevelTitle => 'English level';
+
+  @override
+  String englishLevelRange(String low, String high) {
+    return '$low–$high';
+  }
+
+  @override
+  String get englishLevelCurrent => 'Current level';
+
+  @override
+  String get englishLevelNotSet => 'Not set';
+
+  @override
+  String get englishLevelNotSetHint =>
+      'Take a short listening test, or choose your level below.';
+
+  @override
+  String get englishLevelSourceAssessment => 'From your listening test';
+
+  @override
+  String get englishLevelSourceManual => 'Chosen by you';
+
+  @override
+  String get englishLevelSourceSelfAssessment => 'Based on your own estimate';
+
+  @override
+  String get englishLevelNeverAssessed => 'Not tested yet';
+
+  @override
+  String englishLevelLastAssessed(String date) {
+    return 'Last tested: $date';
+  }
+
+  @override
+  String get englishLevelManualTitle => 'Choose your level';
+
+  @override
+  String get englishLevelManualHint =>
+      'Pick the description closest to what you can understand by ear.';
+
+  @override
+  String englishLevelUpdated(String level) {
+    return 'English level set to $level';
+  }
+
+  @override
+  String get englishLevelTakeTest => 'Take the test';
+
+  @override
+  String get englishLevelPreA1Description =>
+      'I can hardly understand any English';
+
+  @override
+  String get englishLevelA1Description =>
+      'I can only understand simple words and short sentences';
+
+  @override
+  String get englishLevelA2Description =>
+      'I can understand slow, everyday conversations';
+
+  @override
+  String get englishLevelB1Description =>
+      'I can understand everyday topics spoken clearly at normal speed';
+
+  @override
+  String get englishLevelB2Description =>
+      'I can understand most podcasts and news';
+
+  @override
+  String get englishLevelC1PlusDescription =>
+      'I can follow TV shows and lectures mostly without subtitles';
+
+  @override
+  String get levelAssessmentTitle => 'Listening test';
+
+  @override
+  String get levelAssessmentStart => 'Start test';
+
+  @override
+  String get levelAssessmentRestart => 'Retake test';
+
+  @override
+  String get levelAssessmentSelfRatingTitle =>
+      'How well do you understand spoken English?';
+
+  @override
+  String get levelAssessmentSelfRatingHint =>
+      'Pick the closest option and we’ll start from there. It usually takes a few questions, 12 at most.';
+
+  @override
+  String get levelAssessmentRatingUnsure => 'I’m not sure about my level';
+
+  @override
+  String get levelAssessmentUsePreA1 => 'Use this level';
+
+  @override
+  String get levelAssessmentTestAnyway => 'Take the test anyway';
+
+  @override
+  String get levelAssessmentPlay => 'Play audio';
+
+  @override
+  String get levelAssessmentPlaying => 'Playing…';
+
+  @override
+  String levelAssessmentPlaysLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count plays left',
+      one: '1 play left',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get levelAssessmentPlaysUsed => 'No plays left';
+
+  @override
+  String get levelAssessmentPlaybackFailed =>
+      'Couldn’t play the audio. Tap to try again; this play wasn’t counted.';
+
+  @override
+  String get levelAssessmentListenFirst =>
+      'Listen first, then choose an answer.';
+
+  @override
+  String get levelAssessmentUnsure => 'I’m not sure';
+
+  @override
+  String get levelAssessmentUnsureHint =>
+      'Didn’t catch it? Choose “I’m not sure”.';
+
+  @override
+  String get levelAssessmentNext => 'Next';
+
+  @override
+  String get levelAssessmentLoading => 'Loading question';
+
+  @override
+  String get levelAssessmentLoadFailed =>
+      'Couldn’t load the question. Check your connection and try again.';
+
+  @override
+  String get levelAssessmentViewResult => 'See result';
+
+  @override
+  String get levelAssessmentKeepGoing => 'Keep going';
+
+  @override
+  String get levelAssessmentOfferTitle => 'Your result is ready';
+
+  @override
+  String get levelAssessmentOfferMessage =>
+      'Answer a few more questions for a more accurate result.';
+
+  @override
+  String get levelAssessmentExitTitle => 'Leave the test?';
+
+  @override
+  String get levelAssessmentExitMessage =>
+      'The test isn’t finished, so you won’t get a result yet.';
+
+  @override
+  String get levelAssessmentExitWithResultMessage =>
+      'Your result so far will be saved.';
+
+  @override
+  String get levelAssessmentExitResultSaved => 'Test result saved';
+
+  @override
+  String get levelAssessmentExitSelfRatingSaved =>
+      'Test not finished. Using your own estimate for now.';
+
+  @override
+  String get levelAssessmentExitLevelKept =>
+      'Test not finished. Your level is unchanged.';
+
+  @override
+  String get levelAssessmentExitNotFinished =>
+      'Test not finished. Your level isn’t set yet.';
+
+  @override
+  String get levelAssessmentResultTitle => 'Your listening level';
+
+  @override
+  String get levelAssessmentConfidenceHigh => 'Reliability: high';
+
+  @override
+  String get levelAssessmentConfidenceVeryHigh => 'Reliability: very high';
+
+  @override
+  String get levelAssessmentConfidenceTentative =>
+      'Reliability: for reference only';
+
+  @override
+  String get levelAssessmentTentativeNote =>
+      'You may be between two levels, so treat this result as a rough guide.';
+
+  @override
+  String get levelAssessmentSavedNote =>
+      'Saved as your English level. You can change it anytime in Me.';
+
+  @override
+  String get levelAssessmentContinue => 'Answer a few more';
+
+  @override
+  String get levelAssessmentReminderTitle =>
+      'Find your English listening level';
+
+  @override
+  String get levelAssessmentReminderMessage =>
+      'Listen to short clips and answer a few questions, 12 at most. You can also take the test or set your level later under English level in Me.';
 }

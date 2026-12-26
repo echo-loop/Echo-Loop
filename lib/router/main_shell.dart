@@ -62,6 +62,8 @@ import 'app_router.dart' show AppRoutes, rootNavigatorKey, rootRouteObserver;
 import 'widgets/main_shell_destination.dart';
 import 'widgets/main_shell_navigation_rail.dart';
 import 'widgets/navigation_item_highlight.dart';
+import '../features/level_assessment/widgets/assessment_reminder.dart';
+import '../features/local_account/providers/local_account_providers.dart';
 import '../features/local_account/widgets/account_switch_gate.dart';
 import '../features/user_sync/widgets/user_sync_prompts.dart';
 
@@ -91,6 +93,7 @@ class _MainShellState extends ConsumerState<MainShell>
   late final AppLifecycleListener _lifecycleListener;
   bool _didStartPostLocalTasks = false;
   bool _rootRouteVisible = true;
+  bool _isCheckingAssessmentReminder = false;
 
   @override
   void didChangeDependencies() {
@@ -345,7 +348,7 @@ class _MainShellState extends ConsumerState<MainShell>
         await ref.read(audioLibraryProvider.notifier).backfillTranscriptSrt();
         ref.read(audioLibraryProvider.notifier).backfillTranscriptStats();
         activeStartupTrace?.mark('study_bootstrap_success');
-        unawaited(_maybeShowDailyShare());
+        unawaited(_showHomePrompts());
       } catch (e, st) {
         // 启动预热失败：先落盘日志（崩溃/异常排查重度依赖落盘日志），再给用户反馈。
         AppLogger.log('StartupLoad', 'study bootstrap failed: $e');
@@ -618,7 +621,7 @@ class _MainShellState extends ConsumerState<MainShell>
         'complete source=$source '
             'todayInputWords=${stats?.todayInputWords ?? 'unknown'}',
       );
-      unawaited(_maybeShowDailyShare());
+      unawaited(_showHomePrompts());
     } catch (error, stackTrace) {
       AppLogger.log(
         'StudyRefresh',
@@ -628,15 +631,44 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
+  /// 学习首页可见且没有新手引导时，才适合弹出提醒或分享。
+  bool _canPresentOnStudyHome() =>
+      mounted &&
+      _rootRouteVisible &&
+      widget.navigationShell.currentIndex == 1 &&
+      GoRouter.of(context).routeInformationProvider.value.uri.path ==
+          '/study' &&
+      !ref.read(guideControllerProvider).isActive;
+
+  /// 进入首页或回前台时依次检查测评提醒和每日分享，一次只弹出一个。
+  Future<void> _showHomePrompts() async {
+    if (!mounted || _isCheckingAssessmentReminder) return;
+    if (isAssessmentReminderDue(ref)) {
+      _isCheckingAssessmentReminder = true;
+      try {
+        await _waitForGuideToFinish();
+        if (!mounted) return;
+        final wasShown = await maybeShowAssessmentReminder(
+          context,
+          ref,
+          canPresent: () =>
+              _canPresentOnStudyHome() &&
+              (ModalRoute.of(context)?.isCurrent ?? false) &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed &&
+              ref.read(localAccountProvider).switchCandidateUserId == null,
+        );
+        if (wasShown) return;
+      } finally {
+        _isCheckingAssessmentReminder = false;
+      }
+    }
+    await _maybeShowDailyShare();
+  }
+
   /// 只由进入首页或回前台触发，图片准备完成本身不会补弹。
   Future<void> _maybeShowDailyShare() async {
-    bool canPresent() =>
-        mounted &&
-        _rootRouteVisible &&
-        widget.navigationShell.currentIndex == 1 &&
-        GoRouter.of(context).routeInformationProvider.value.uri.path ==
-            '/study' &&
-        !ref.read(guideControllerProvider).isActive;
+    bool canPresent() => _canPresentOnStudyHome();
     try {
       String? skipReason;
       if (!mounted) {

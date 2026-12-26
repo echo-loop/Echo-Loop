@@ -2165,5 +2165,95 @@
         "type": "String"
       }
     }
-  }
+  },
+  "englishLevelTitle": "英语水平",
+  "englishLevelRange": "{low}～{high}",
+  "@englishLevelRange": {
+    "placeholders": {
+      "low": {
+        "type": "String"
+      },
+      "high": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelCurrent": "当前水平",
+  "englishLevelNotSet": "未设置",
+  "englishLevelNotSetHint": "做一次简短的听力测评，或直接在下方选择。",
+  "englishLevelSourceAssessment": "来自听力测评",
+  "englishLevelSourceManual": "由你自行选择",
+  "englishLevelSourceSelfAssessment": "根据你的自评",
+  "englishLevelNeverAssessed": "尚未测评",
+  "englishLevelLastAssessed": "上次测评：{date}",
+  "@englishLevelLastAssessed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelManualTitle": "自行选择",
+  "englishLevelManualHint": "选择最接近你听力情况的一项。",
+  "englishLevelUpdated": "英语水平已设为 {level}",
+  "@englishLevelUpdated": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "englishLevelTakeTest": "去测评",
+  "englishLevelPreA1Description": "几乎听不懂英语",
+  "englishLevelA1Description": "只能听懂简单的单词和短句",
+  "englishLevelA2Description": "能听懂慢速的日常对话",
+  "englishLevelB1Description": "能听懂清晰、语速正常的日常话题",
+  "englishLevelB2Description": "能听懂大部分播客和新闻",
+  "englishLevelC1PlusDescription": "看美剧、听讲座基本不用字幕",
+  "levelAssessmentTitle": "听力水平测评",
+  "levelAssessmentStart": "开始测评",
+  "levelAssessmentRestart": "重新测评",
+  "levelAssessmentSelfRatingTitle": "你能听懂多少英语？",
+  "levelAssessmentSelfRatingHint": "选最接近的一项，我们从合适的难度开始出题。通常只需几道题，最多 12 题。",
+  "levelAssessmentRatingUnsure": "我不确定自己的水平",
+  "levelAssessmentUsePreA1": "就用这个水平",
+  "levelAssessmentTestAnyway": "还是想测一下",
+  "levelAssessmentPlay": "播放音频",
+  "levelAssessmentPlaying": "正在播放…",
+  "levelAssessmentPlaysLeft": "还可以听 {count} 遍",
+  "@levelAssessmentPlaysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "levelAssessmentPlaysUsed": "已听完，不能再播放",
+  "levelAssessmentPlaybackFailed": "播放失败，请点击重试，本次不计入次数。",
+  "levelAssessmentListenFirst": "先听音频，再选择答案。",
+  "levelAssessmentUnsure": "不确定",
+  "levelAssessmentUnsureHint": "没听懂请选“不确定”。",
+  "levelAssessmentNext": "下一题",
+  "levelAssessmentLoading": "正在加载题目",
+  "levelAssessmentLoadFailed": "题目加载失败，请检查网络后重试。",
+  "levelAssessmentViewResult": "查看结果",
+  "levelAssessmentKeepGoing": "继续测试",
+  "levelAssessmentOfferTitle": "已经可以看结果了",
+  "levelAssessmentOfferMessage": "再答几题会更准。",
+  "levelAssessmentExitTitle": "退出测评？",
+  "levelAssessmentExitMessage": "测评还没有完成，现在退出不会得出测评结果。",
+  "levelAssessmentExitWithResultMessage": "会保存根据目前作答得出的结果。",
+  "levelAssessmentExitResultSaved": "测评结果已保存",
+  "levelAssessmentExitSelfRatingSaved": "测评未完成，暂用你的自评水平",
+  "levelAssessmentExitLevelKept": "测评未完成，英语水平保持不变",
+  "levelAssessmentExitNotFinished": "测评未完成，尚未得出英语水平",
+  "levelAssessmentResultTitle": "你的听力水平",
+  "levelAssessmentConfidenceHigh": "可信度：较高",
+  "levelAssessmentConfidenceVeryHigh": "可信度：很高",
+  "levelAssessmentConfidenceTentative": "可信度：仅供参考",
+  "levelAssessmentTentativeNote": "你的水平可能在两个等级之间，结果仅供参考。",
+  "levelAssessmentSavedNote": "已保存为你的英语水平，可随时在“我的”中修改。",
+  "levelAssessmentContinue": "再测几题",
+  "levelAssessmentReminderTitle": "测测你的英语听力水平",
+  "levelAssessmentReminderMessage": "听几段短音频并回答问题，通常只需几道题，最多 12 题。也可以之后在“我的”里的“英语水平”中测评或自行设置。"
 }

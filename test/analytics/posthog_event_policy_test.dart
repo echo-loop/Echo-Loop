@@ -14,6 +14,17 @@ void main() {
     );
   });
 
+  test('允许上报英语水平测评的作答、结果、退出与提醒', () {
+    for (final event in [
+      Events.levelAssessmentAnswered,
+      Events.levelAssessmentCompleted,
+      Events.levelAssessmentAbandoned,
+      Events.levelAssessmentReminderResult,
+    ]) {
+      expect(PostHogEventPolicy.shouldCapture(event), isTrue, reason: event);
+    }
+  });
+
   test('允许上报取消续费问卷的展示、提交与跳过', () {
     for (final event in [
       Events.cancellationSurveyShown,

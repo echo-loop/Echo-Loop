@@ -1,4 +1,6 @@
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
+import 'package:echo_loop/features/english_level/data/english_level_api.dart';
+import 'package:echo_loop/features/english_level/providers/english_level_provider.dart';
 import 'package:echo_loop/features/local_account/data/last_account_store.dart';
 import 'package:echo_loop/features/local_account/domain/last_signed_in_account.dart';
 import 'package:echo_loop/features/local_account/providers/local_account_providers.dart';
@@ -19,6 +21,8 @@ class _SyncService extends Mock implements UserSyncService {}
 
 class _AuthController extends Mock implements AuthController {}
 
+class _LevelRemote extends Mock implements EnglishLevelRemoteDataSource {}
+
 final _newSession = Session(
   accessToken: 'token-b',
   tokenType: 'bearer',
@@ -36,12 +40,15 @@ void main() {
   late ProviderContainer container;
   late _SyncService sync;
   late _AuthController auth;
+  late _LevelRemote levelRemote;
   late int resets;
 
   Future<void> pumpGate(WidgetTester tester, {Object? resetFailure}) async {
     resets = 0;
     sync = _SyncService();
     auth = _AuthController();
+    levelRemote = _LevelRemote();
+    when(() => levelRemote.fetch()).thenAnswer((_) async => null);
     when(() => sync.onSessionChanged(any())).thenAnswer((_) async {});
     when(() => auth.signOut()).thenAnswer((_) async {});
     SharedPreferences.setMockInitialValues({
@@ -57,6 +64,7 @@ void main() {
         supabaseSessionProvider.overrideWithValue(AsyncData(_newSession)),
         userSyncServiceProvider.overrideWithValue(sync),
         authControllerProvider.overrideWithValue(auth),
+        englishLevelApiProvider.overrideWithValue(levelRemote),
       ],
     );
     addTearDown(container.dispose);
@@ -104,6 +112,7 @@ void main() {
     expect(state().switchCandidateUserId, isNull);
     expect(state().owner?.userId, 'user-a');
     verifyNever(() => sync.onSessionChanged(any()));
+    verifyNever(() => levelRemote.fetch());
   });
 
   testWidgets('确认后清空本机数据，新账号成为归属账号并启动同步', (tester) async {
@@ -117,6 +126,7 @@ void main() {
     expect(state().owner?.userId, 'user-b');
     expect(state().switchCandidateUserId, isNull);
     verify(() => sync.onSessionChanged('user-b')).called(1);
+    verify(() => levelRemote.fetch()).called(1);
     verifyNever(() => auth.signOut());
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('已切换账号，本机数据已清空'), findsOneWidget);

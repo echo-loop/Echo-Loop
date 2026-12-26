@@ -23,6 +23,8 @@ import '../features/auth/providers/auth_providers.dart';
 import '../features/community_collections/screens/discover_collections_screen.dart';
 import '../features/community_collections/screens/community_collection_detail_screen.dart';
 import '../features/community_collections/community_collection_routes.dart';
+import '../features/english_level/screens/english_level_screen.dart';
+import '../features/level_assessment/screens/level_assessment_screen.dart';
 import '../features/podcast/podcast_models.dart';
 import '../features/podcast/screens/podcast_discovery_screen.dart';
 import '../features/podcast/screens/podcast_preview_screen.dart';
@@ -82,6 +84,8 @@ abstract class AppRoutes {
   /// 隐藏的邮箱密码登录入口（App Store / Google Play 审核员专用）。
   static const passwordSignIn = '/login/password';
   static const account = '/account';
+  static const englishLevel = '/english-level';
+  static const levelAssessment = '/level-assessment';
 
   /// Podcast 搜索与订阅统一页，位于资源库主导航壳中。
   static const podcastSubscribeSegment = 'podcast-subscribe';
@@ -615,6 +619,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.passwordSignIn,
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, state) => const PasswordSignInScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.englishLevel,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const EnglishLevelScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.levelAssessment,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) => const LevelAssessmentScreen(),
       ),
       GoRoute(
         path: AppRoutes.account,
