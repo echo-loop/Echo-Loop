@@ -3,7 +3,7 @@ import '../../database/daos/audio_item_dao.dart';
 import '../../models/audio_item.dart' as model;
 import 'local_audio_clip_player.dart';
 
-/// 将数据库媒体行转换为播放层模型，保持所有本地媒体播放入口使用同一映射。
+/// 将数据库媒体行转换为模型。素材列表与各播放、收藏入口共用同一映射，避免遗漏来源字段。
 model.AudioItem audioItemFromDatabaseRow(db.AudioItem row) => model.AudioItem(
   id: row.id,
   name: row.name,
@@ -18,6 +18,23 @@ model.AudioItem audioItemFromDatabaseRow(db.AudioItem row) => model.AudioItem(
   audioSha256: row.audioSha256,
   originalAudioSha256: row.originalAudioSha256,
   transcriptLanguage: row.transcriptLanguage,
+  contentStatus: model.AudioContentStatus.fromIndex(row.audioContentStatus),
+  remoteAudioId: row.remoteAudioId,
+  originalDate: row.originalDate,
+  communityUnavailableAt: row.communityUnavailableAt,
+  difficulty: row.difficulty,
+  description: row.description,
+  importSourceType: model.AudioImportSourceType.fromStorageValue(
+    row.importSourceType,
+  ),
+  importSourceUrl: row.importSourceUrl,
+  podcastEpisodeGuid: row.podcastEpisodeGuid,
+  podcastEnclosureUrl: row.podcastEnclosureUrl,
+  podcastEnclosureType: row.podcastEnclosureType,
+  podcastImageUrl: row.podcastImageUrl,
+  podcastLink: row.podcastLink,
+  podcastTranscriptUrl: row.podcastTranscriptUrl,
+  podcastTranscriptFormat: row.podcastTranscriptFormat,
 );
 
 /// 解析媒体文件并播放一个本地时间区间。

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:echo_loop/database/app_database.dart'
     show AudioItemsCompanion, SyncClientStatesCompanion;
@@ -692,6 +694,179 @@ void favoriteReviewSyncScenarios() {
       );
       expect(await a.scheduleOf(a.sentenceSubject(second)), isNotNull);
       expect(server.sent.length, pushes);
+      expect(await a.pendingCount(), 0);
+    });
+
+    test('网盘文件上的收藏与播客一样同步：另一设备未列出目录时随占位条目出现', () async {
+      final a = await device('A');
+      await a.addCloudCollection();
+      await a.addCloudItem('cloud-item', '1.mp3');
+      await a.start();
+      await a.favoriteSentence(_sentence, audioId: 'cloud-item');
+      await a.sync();
+      final payload = server.dataOf(favoriteSentenceEntityType, _sentence)!;
+      expect(payload['audioSource'], 'cloud_drive');
+      expect(payload['sentenceText'], isNull);
+
+      final b = await device('B');
+      await b.start();
+      expect(
+        await b.favorites.bookmarkByMemorySubjectId(_sentence),
+        isNull,
+        reason: '合集尚未到达',
+      );
+      await b.addCloudCollection();
+      // 重启后的会话对账不能把待挂载的收藏当作本机删除。
+      await b.restartService();
+      await b.start();
+      await b.sync();
+      final bookmark = await b.favorites.bookmarkByMemorySubjectId(_sentence);
+      expect(bookmark, isNotNull);
+      final item = await b.database.audioItemDao.getById(bookmark!.audioItemId);
+      expect(item!.podcastEnclosureUrl, 'cloud://baidu/123456/1.mp3');
+      await b.restartService();
+      await b.start();
+      await b.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+      expect(await b.pendingCount(), 0);
+    });
+
+    test('升级：旧版本基线缺少网盘来源时重建一次，补上其它设备的收藏并上传本机存量', () async {
+      final a = await device('A');
+      await a.addCloudCollection();
+      await a.addCloudItem('cloud-item', '1.mp3');
+      await a.start();
+      // 云端曾删除同名单词；本机随后从网盘材料重新收藏，旧版本认为不可同步，没有入队。
+      final wordData = {
+        'word': 'run',
+        ...CommunityAudioIdentity(reviewRemoteAudio).toFields(),
+        'startMs': 1000,
+        'endMs': 3000,
+        'sentenceText': null,
+      };
+      server.applyRemoteData(favoriteWordEntityType, 'run', wordData);
+      server.applyRemoteData(favoriteWordEntityType, 'run', null);
+      await a.sync();
+      a.enabled = false;
+      await a.favoriteWord('run', audioId: 'cloud-item');
+      a.enabled = true;
+      // 旧版本拉取时服务端不下发其它设备的网盘收藏，Cursor 已越过它。
+      server.applyRemoteData(favoriteSentenceEntityType, _sentence, {
+        'memorySubjectId': _sentence,
+        ...CloudDriveAudioIdentity(
+          folderKey: 'baidu:123456:/英语/BBC',
+          fileId: '2.mp3',
+        ).toFields(),
+        'startMs': 1000,
+        'endMs': 3000,
+        'sentenceText': null,
+      });
+      final client = await a.repository.getOrCreateClient('user-a');
+      final plan = InitialSyncPlan.decode(client.initialSyncPlanJson!);
+      await (a.database.update(
+        a.database.syncClientStates,
+      )..where((row) => row.userId.equals('user-a'))).write(
+        SyncClientStatesCompanion(
+          pullCursor: Value(server.version),
+          initialSyncPlanJson: Value(
+            jsonEncode({
+              'strategy': plan.strategy.name,
+              'entityTypes': plan.entityTypes.toList(),
+            }),
+          ),
+        ),
+      );
+
+      final mark = logs.mark;
+      await a.restartService();
+      await a.start();
+      await a.sync();
+
+      logs.expectInOrder([
+        ('bootstrap_required', {}),
+        ('baseline_outdated', {}),
+        ('favorite_reconciled', {'uploadsOnly': 'true', 'deletes': '0'}),
+        ('bootstrap_done', {}),
+      ], from: mark);
+      expect(
+        await a.favorites.bookmarkByMemorySubjectId(_sentence),
+        isNotNull,
+      );
+      expect((await a.favorites.savedWordByKey('run'))?.deletedAt, isNull);
+      expect(server.dataOf(favoriteWordEntityType, 'run'), isNotNull);
+      expect(await a.pendingCount(), 0);
+
+      await a.restartService();
+      await a.start();
+      expect(logs.count('baseline_outdated', from: mark), 1);
+      expect(logs.count('bootstrap_done', from: mark), 1);
+    });
+
+    test('用户选择首次同步方式之前，云端网盘收藏不写入本机', () async {
+      final a = await device('A');
+      await a.addCloudCollection();
+      await a.addCloudItem('cloud-item', '1.mp3');
+      await a.start();
+      await a.favoriteSentence(_sentence, audioId: 'cloud-item');
+      await a.sync();
+
+      final b = await device('B', withAudio: false);
+      await b.addCloudCollection();
+      await b.service.onSessionChanged(b.userId);
+      expect(b.service.state.awaitingChoice, isTrue);
+      expect(await b.database.select(b.database.audioItems).get(), isEmpty);
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+
+      await b.service.chooseInitialStrategy(InitialSyncStrategy.merge);
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+    });
+
+    test('升级后以关闭同步启动、首次同步未完成：重新开启时先上传本机存量再重建基线', () async {
+      final a = await device('A');
+      await a.addCloudCollection();
+      await a.addCloudItem('cloud-item', '1.mp3');
+      await a.start();
+      // 基线中有同名单词的删除记录；本机收藏由旧版本留在本机，没有入队。
+      server.applyRemoteData(favoriteWordEntityType, 'run', {
+        'word': 'run',
+        ...CommunityAudioIdentity(reviewRemoteAudio).toFields(),
+        'startMs': 1000,
+        'endMs': 3000,
+        'sentenceText': null,
+      });
+      server.applyRemoteData(favoriteWordEntityType, 'run', null);
+      await a.sync();
+      a.enabled = false;
+      await a.favoriteWord('run', audioId: 'cloud-item');
+      final client = await a.repository.getOrCreateClient('user-a');
+      final plan = InitialSyncPlan.decode(client.initialSyncPlanJson!);
+      await (a.database.update(
+        a.database.syncClientStates,
+      )..where((row) => row.userId.equals('user-a'))).write(
+        SyncClientStatesCompanion(
+          firstSyncCompleted: const Value(false),
+          initialSyncPlanJson: Value(
+            jsonEncode({
+              'strategy': plan.strategy.name,
+              'entityTypes': plan.entityTypes.toList(),
+            }),
+          ),
+        ),
+      );
+      await a.restartService();
+      await a.start();
+
+      a.enabled = true;
+      final mark = logs.mark;
+      await a.service.setEnabled(true);
+      await a.sync();
+
+      logs.expectInOrder([
+        ('favorite_reconciled', {'uploadsOnly': 'true', 'uploads': '1'}),
+        ('bootstrap_done', {}),
+      ], from: mark);
+      expect(await a.favorites.savedWordByKey('run'), isNotNull);
+      expect(server.dataOf(favoriteWordEntityType, 'run'), isNotNull);
       expect(await a.pendingCount(), 0);
     });
 

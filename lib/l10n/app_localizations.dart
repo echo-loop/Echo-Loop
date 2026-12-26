@@ -9821,8 +9821,14 @@ abstract class AppLocalizations {
   /// No description provided for @userSyncScope.
   ///
   /// In en, this message translates to:
-  /// **'Subscriptions and learning data for shared collections and podcasts sync; local collections do not.'**
+  /// **'Subscriptions and learning data for shared collections, podcasts, and cloud drive collections sync; local collections do not. Connect the cloud drive on each device to download its files.'**
   String get userSyncScope;
+
+  /// No description provided for @favoriteSentenceTextPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Open and download the material and its subtitles to show this sentence'**
+  String get favoriteSentenceTextPending;
 
   /// No description provided for @userSyncCloud.
   ///

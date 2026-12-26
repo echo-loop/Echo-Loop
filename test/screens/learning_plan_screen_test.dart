@@ -6,6 +6,7 @@ import 'package:echo_loop/features/audio_import/audio_import_models.dart';
 import 'package:echo_loop/features/audio_import/audio_import_provider.dart';
 import 'package:echo_loop/features/audio_import/audio_import_service.dart';
 import 'package:echo_loop/features/cloud_drive/cloud_failure.dart';
+import 'package:echo_loop/features/cloud_drive/cloud_source.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,6 +94,12 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
     await tester.pump();
   }
   expect(finder, findsOneWidget);
+}
+
+class _UnauthorizedSource extends Fake implements CloudSource {
+  @override
+  Future<void> authorize(String accountId) async =>
+      throw CloudFailure.authorization;
 }
 
 class _UnauthorizedDrive extends Fake implements AudioImportService {
@@ -2564,7 +2571,12 @@ void main() {
             addedDate: DateTime(2026),
             podcastEnclosureUrl: url,
           ),
-          extraOverrides: [audioImportServiceProvider.overrideWithValue(drive)],
+          extraOverrides: [
+            audioImportServiceProvider.overrideWithValue(drive),
+            cloudSourcesProvider.overrideWithValue({
+              'baidu': _UnauthorizedSource(),
+            }),
+          ],
         ),
       );
       await tester.pumpAndSettle();

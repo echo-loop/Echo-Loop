@@ -1,3 +1,4 @@
+import '../../cloud_drive/cloud_drive_sync_key.dart';
 import 'sync_json.dart';
 
 /// 收藏内容的同步实体：收藏句、收藏词、收藏意群。
@@ -10,6 +11,11 @@ const favoriteSenseGroupEntityType = 'favorite_sense_group';
 
 const favoriteFieldLabelMaxLength = 256;
 const favoriteEpisodeGuidMaxLength = 512;
+const favoriteCloudFileNameMaxLength = 512;
+
+/// 本版本能够解码的音频来源。拉取时向服务端声明，服务端据此决定能否下发对应记录；
+/// 新增来源时在此追加，已有基线会在下次会话重新拉取（见 InitialSyncPlan.audioSources）。
+const syncedAudioSources = {'community', 'podcast', 'cloud_drive'};
 
 /// 与服务端一致：句子文字（句子本身或来源句）的长度上限。
 const favoriteSentenceTextMaxLength = 2000;
@@ -17,10 +23,10 @@ const favoriteSentenceTextMaxLength = 2000;
 /// 与服务端一致：单条媒体的最长时长（7 天），超出视为无效区间。
 const favoriteMaxMediaMilliseconds = 7 * 24 * 60 * 60 * 1000;
 
-/// 音频的远端身份。只有稳定身份的音频（社区文件、播客单集）才可同步。
+/// 音频的远端身份。只有稳定身份的音频（社区文件、播客单集、网盘合集文件）才可同步。
 ///
-/// 用 sealed 类型表达两种来源：社区音频只有远端 UUID，播客单集必须同时有同步键和 guid，
-/// 两种字段不会混用，调用方用模式匹配即可穷尽处理。
+/// 用 sealed 类型表达各种来源：社区音频只有远端 UUID，播客单集必须同时有同步键和 guid，
+/// 网盘文件由目录键和文件 ID 定位。字段不会混用，调用方用模式匹配即可穷尽处理。
 sealed class FavoriteAudioIdentity {
   const FavoriteAudioIdentity();
 
@@ -29,6 +35,9 @@ sealed class FavoriteAudioIdentity {
   /// 解码并校验身份字段；来源与字段不匹配即失败，不静默降级。无音频来源时返回 null。
   static FavoriteAudioIdentity? decode(Map<String, Object?> data) {
     final source = data['audioSource'];
+    if (source != 'cloud_drive' && data.keys.any(_isCloudField)) {
+      throw const FormatException('非网盘来源不应带网盘字段');
+    }
     if (source == null) {
       if (data['remoteAudioId'] != null ||
           data['podcastKey'] != null ||
@@ -52,8 +61,23 @@ sealed class FavoriteAudioIdentity {
         episodeGuid: syncString(data['episodeGuid']),
       );
     }
+    if (source == 'cloud_drive') {
+      if (data['remoteAudioId'] != null ||
+          data['podcastKey'] != null ||
+          data['episodeGuid'] != null) {
+        throw const FormatException('网盘音频身份字段无效');
+      }
+      return CloudDriveAudioIdentity(
+        folderKey: syncString(data['cloudFolderKey']),
+        fileId: syncString(data['cloudFileId']),
+        fileName: syncNullableString(data, 'cloudFileName'),
+      );
+    }
     throw const FormatException('未知音频来源');
   }
+
+  static bool _isCloudField(String key) =>
+      key == 'cloudFolderKey' || key == 'cloudFileId' || key == 'cloudFileName';
 }
 
 /// 社区音频：远端文件 UUID。
@@ -113,6 +137,67 @@ final class PodcastAudioIdentity extends FavoriteAudioIdentity {
 
   @override
   int get hashCode => Object.hash('podcast', podcastKey, episodeGuid);
+}
+
+/// 网盘合集中的文件：目录键（与网盘订阅相同）加文件 ID。
+///
+/// [fileName] 只供其它设备在列出目录前显示，文件改名后各设备可能不同，不参与相等判断。
+final class CloudDriveAudioIdentity extends FavoriteAudioIdentity {
+  CloudDriveAudioIdentity({
+    required String folderKey,
+    required String fileId,
+    String? fileName,
+  }) : folderKey = _folderKey(folderKey),
+       fileId = _fileId(fileId),
+       fileName =
+           fileName == null ||
+               fileName.isEmpty ||
+               fileName.length > favoriteCloudFileNameMaxLength
+           ? null
+           : fileName;
+
+  static final _fileIdPattern = RegExp(
+    r'^[A-Za-z0-9_-]{1,128}\.[A-Za-z0-9]{1,16}$',
+  );
+
+  final String folderKey;
+  final String fileId;
+  final String? fileName;
+
+  static String _folderKey(String value) {
+    if (CloudDriveSyncKey.parse(value) == null) {
+      throw const FormatException('网盘目录键无效');
+    }
+    return value;
+  }
+
+  static String _fileId(String value) {
+    if (!_fileIdPattern.hasMatch(value)) {
+      throw const FormatException('网盘文件标识无效');
+    }
+    return value;
+  }
+
+  /// 网盘字段只出现在网盘来源的载荷中，社区与播客的载荷不变。
+  @override
+  Map<String, Object?> toFields() => {
+    'audioSource': 'cloud_drive',
+    'remoteAudioId': null,
+    'podcastKey': null,
+    'episodeGuid': null,
+    'cloudFolderKey': folderKey,
+    'cloudFileId': fileId,
+    'cloudFileName': fileName,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CloudDriveAudioIdentity &&
+      other.folderKey == folderKey &&
+      other.fileId == fileId;
+
+  @override
+  int get hashCode => Object.hash('cloud_drive', folderKey, fileId);
 }
 
 /// 来源上下文（区间，毫秒）。
@@ -305,14 +390,14 @@ FavoriteSourceContext _contextFrom(Map<String, Object?> data) =>
       endMs: _nullableMilliseconds(data['endMs']),
     );
 
-/// 句子文字只随社区音频上传；播客字幕需要用户转录，暂不上传。空文字视为没有文字。
+/// 句子文字只随社区音频上传；播客与网盘的字幕属于用户自己的材料，暂不上传。空文字视为没有文字。
 String? _validatedSentenceText(String? value, FavoriteAudioIdentity audio) {
   if (value == null || value.isEmpty) return null;
   if (value.length > favoriteSentenceTextMaxLength) {
     throw const FormatException('句子文字超出同步范围');
   }
   if (audio is! CommunityAudioIdentity) {
-    throw const FormatException('播客文字暂不上传');
+    throw const FormatException('播客与网盘文字暂不上传');
   }
   return value;
 }

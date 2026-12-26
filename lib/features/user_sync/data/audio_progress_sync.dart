@@ -53,6 +53,8 @@ class AudioProgressSync {
         'community/$remoteAudioId',
       PodcastAudioIdentity(:final podcastKey, :final episodeGuid) =>
         'podcast/${sha256.convert(utf8.encode('$podcastKey\n$episodeGuid'))}',
+      CloudDriveAudioIdentity(:final folderKey, :final fileId) =>
+        'cloud_drive/${sha256.convert(utf8.encode('$folderKey\n$fileId'))}',
       null => throw const FormatException('媒体缺少同步身份'),
     };
     if (type != audioCompletionType) return audioKey;
@@ -149,9 +151,13 @@ class AudioProgressSync {
     final field = type == audioPositionType ? 'savedAt' : 'updatedAt';
     final byTime = parseSyncTimestamp(a[field])
         .compareTo(parseSyncTimestamp(b[field]));
-    return byTime != 0
-        ? byTime
-        : canonicalSyncJson(a).compareTo(canonicalSyncJson(b));
+    if (byTime != 0) return byTime;
+    // 网盘文件名只用于显示，各设备可能不同；参与比较会让同一份进度反复上传。
+    Map<String, Object?> comparable(Map<String, Object?> payload) => {
+      ...payload,
+    }..remove('cloudFileName');
+    return canonicalSyncJson(comparable(a))
+        .compareTo(canonicalSyncJson(comparable(b)));
   }
 
   /// 用户显式重置才上传删除；取消订阅与设备清理不会进入这里。
@@ -255,7 +261,28 @@ class AudioProgressSync {
   SyncScope? _attachedScope;
 
   Future<void> projectNewMaterials(SyncScope scope) async {
-    final current = await favorites.identitiesByAudioId();
+    final records = [
+      for (final record in await repository.authoritativeRecords(
+        scope,
+        entityTypes: types,
+      ))
+        if (types.contains(record.entityType) && !record.deleted)
+          (FavoriteAudioIdentity.decode(record.data), record),
+    ];
+    // 网盘文件不必等目录列出：合集已在本机时先写入占位条目，未授权的设备也能看到进度。
+    var current = await favorites.identitiesByAudioId();
+    final unlisted = {
+      for (final (identity, _) in records)
+        if (identity is CloudDriveAudioIdentity) identity,
+    }.difference(current.values.toSet());
+    var created = false;
+    for (final identity in unlisted) {
+      created |= await favorites.ensureLocalAudio(identity) != null;
+    }
+    if (created) {
+      current = await favorites.identitiesByAudioId();
+      changed = true;
+    }
     final previous = identical(scope, _attachedScope)
         ? _attached
         : const <String, FavoriteAudioIdentity>{};
@@ -264,16 +291,9 @@ class AudioProgressSync {
         if (previous[entry.key] != entry.value) entry.value,
     };
     if (added.isNotEmpty) {
-      final records = await repository.authoritativeRecords(
-        scope,
-        entityTypes: types,
-      );
       await project([
-        for (final record in records)
-          if (types.contains(record.entityType) &&
-              !record.deleted &&
-              added.contains(FavoriteAudioIdentity.decode(record.data)))
-            record,
+        for (final (identity, record) in records)
+          if (added.contains(identity)) record,
       ]);
     }
     _attached = current;

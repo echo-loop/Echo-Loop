@@ -174,6 +174,68 @@ void main() {
     });
   });
 
+  group('网盘身份', () {
+    const folderKey = 'baidu:123456:/英语/BBC';
+    CloudDriveAudioIdentity identity({String? fileName = '第一课.mp3'}) =>
+        CloudDriveAudioIdentity(
+          folderKey: folderKey,
+          fileId: '987654321.mp3',
+          fileName: fileName,
+        );
+
+    test('收藏往返保留目录、文件与文件名，且不带来源句文字', () {
+      final sample = FavoriteWordData(
+        word: 'run',
+        audio: identity(),
+        context: const FavoriteSourceContext(startMs: 1000, endMs: 2000),
+      );
+      expect(sample.toData(), containsPair('audioSource', 'cloud_drive'));
+      final audio = FavoriteWordData.decode(sample.toData()).audio;
+      expect(audio, identity());
+      expect((audio as CloudDriveAudioIdentity).fileName, '第一课.mp3');
+      expect(
+        () => FavoriteWordData(
+          word: 'run',
+          audio: identity(),
+          context: const FavoriteSourceContext(startMs: 1000, endMs: 2000),
+          sentenceText: 'Run.',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('文件名不参与身份比较，过长时不上传', () {
+      expect(identity(fileName: '改名.mp3'), identity());
+      expect(identity(fileName: 'n' * 513).fileName, isNull);
+    });
+
+    test('拒绝无效或与其它来源混用的字段', () {
+      final fields = identity().toFields();
+      for (final overrides in <Map<String, Object?>>[
+        {'cloudFolderKey': 'baidu:123456:BBC'},
+        {'cloudFileId': '987654321'},
+        {'cloudFileId': null},
+        {'episodeGuid': 'guid-1'},
+      ]) {
+        expect(
+          () => FavoriteAudioIdentity.decode({...fields, ...overrides}),
+          throwsFormatException,
+          reason: '$overrides',
+        );
+      }
+      expect(
+        () => FavoriteAudioIdentity.decode({
+          ...PodcastAudioIdentity(
+            podcastKey: podcastKey,
+            episodeGuid: 'guid-1',
+          ).toFields(),
+          'cloudFolderKey': folderKey,
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
   group('favorite sentence text', () {
     test('a community favorite carries its sentence text', () {
       final sample = FavoriteWordData(

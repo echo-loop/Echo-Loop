@@ -80,6 +80,7 @@
 |---|---|---|
 | 社区合集音频 | `audioSource = 'community'`，`remoteAudioId`（小写 UUID） | `community/<remoteAudioId>` |
 | 播客单集 | `audioSource = 'podcast'`，`podcastKey`（同步键，HTTP(S) 链接），`episodeGuid` | `podcast/<sha256hex(podcastKey + "\n" + episodeGuid)>` |
+| 网盘合集文件 | `audioSource = 'cloud_drive'`，`cloudFolderKey`、`cloudFileId`、`cloudFileName?` | `cloud_drive/<sha256hex(cloudFolderKey + "\n" + cloudFileId)>` |
 
 身份字段在数据里全部带上（另一来源的字段为 null），键由身份字段派生，服务端校验派生键与 `naturalKey` 相同。判定函数在出站与投影两侧共用，不另写一套。
 

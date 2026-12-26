@@ -16,6 +16,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:echo_loop/features/cloud_drive/cloud_failure.dart';
+import 'package:echo_loop/features/cloud_drive/cloud_source.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/favorite_review_settings.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
@@ -224,6 +226,12 @@ SavedSenseGroup _createSavedPhrase({
   );
 }
 
+class _UnauthorizedSource extends Fake implements CloudSource {
+  @override
+  Future<void> authorize(String accountId) async =>
+      throw CloudFailure.authorization;
+}
+
 /// 视频来源句的媒体引擎替身：立即完成加载并记录定位位置。
 class _LoadRecordingMediaEngine extends MediaEngine {
   final loadedInitialPositions = <Duration>[];
@@ -291,6 +299,7 @@ void main() {
     DictionaryService? dictionaryService,
     List<DictionarySource> visibleDictionarySources = const [],
     Override? mediaEngineOverride,
+    Override? cloudSourceOverride,
     FavoriteVocabularyLifecycle? vocabularyLifecycle,
   }) {
     final router = GoRouter(
@@ -349,6 +358,7 @@ void main() {
           ),
         ),
         if (mediaEngineOverride != null) mediaEngineOverride,
+        if (cloudSourceOverride != null) cloudSourceOverride,
         if (vocabularyLifecycle != null)
           favoriteVocabularyLifecycleProvider.overrideWithValue(
             vocabularyLifecycle,
@@ -1434,6 +1444,53 @@ void main() {
 
       expect(find.text('Sentence detail destination'), findsOneWidget);
       expect(openedSentenceDetailArgs?.startTimeMs, 1200);
+    });
+
+    testWidgets('网盘素材未授权时先引导连接，取消后不进入讲解页；没有文字的收藏句显示说明', (tester) async {
+      final sourceAudio = AudioItem(
+        id: 'audio-1',
+        name: 'A source lesson',
+        addedDate: DateTime(2026, 1, 1),
+        totalDuration: 60,
+        sentenceCount: 1,
+        wordCount: 5,
+        isPinned: false,
+        updatedAt: DateTime(2026, 1, 1),
+        syncStatus: 0,
+        podcastEpisodeGuid: 'cloud://baidu/1/2.mp3',
+        podcastEnclosureUrl: 'cloud://baidu/1/2.mp3',
+      );
+      await tester.pumpWidget(
+        createTestWidget(
+          sourceAudio: sourceAudio,
+          cloudSourceOverride: cloudSourcesProvider.overrideWithValue({
+            'baidu': _UnauthorizedSource(),
+          }),
+        ),
+      );
+      bookmarkController.add([
+        BookmarkWithAudio(
+          bookmark: _createBookmark(
+            id: 1,
+            audioItemId: 'audio-1',
+            sentenceText: '',
+            endTime: 3,
+          ),
+          audioName: 'A source lesson',
+        ),
+      ]);
+      wordController.add([]);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('A source lesson'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Open and download the material'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connect Baidu Netdisk'), findsWidgets);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Sentence detail destination'), findsNothing);
+      expect(openedSentenceDetailArgs, isNull);
     });
 
     testWidgets('单词来源句缺少时间时不按文字去字幕里找句子，不进入讲解页', (tester) async {

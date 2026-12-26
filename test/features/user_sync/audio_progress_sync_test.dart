@@ -5,6 +5,7 @@ import 'package:echo_loop/features/user_sync/data/audio_progress_sync.dart';
 import 'package:echo_loop/features/user_sync/data/favorite_sync_repository.dart';
 import 'package:echo_loop/features/user_sync/data/sync_repository.dart';
 import 'package:echo_loop/features/user_sync/domain/audio_progress_payload.dart';
+import 'package:echo_loop/features/user_sync/domain/favorite_sync_model.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_local_state.dart';
 import 'package:echo_loop/features/user_sync/domain/sync_snapshot_order.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +13,12 @@ import 'package:echo_loop/features/user_sync/domain/sync_protocol.dart';
 import 'package:echo_loop/features/user_sync/domain/initial_sync_plan.dart';
 
 void main() {
-  for (final podcast in [false, true]) {
-    test('${podcast ? '播客' : '共享合集'}：两台设备合并进度、断点与阶段记录，重放保持幂等', () async {
+  for (final origin in ['community', 'podcast', 'cloudDrive']) {
+    final podcast = origin == 'podcast';
+    final cloud = origin == 'cloudDrive';
+    final inCollection = podcast || cloud;
+    const cloudUrl = 'cloud://baidu/123456/987654321.mp3';
+    test('$origin：两台设备合并进度、断点与阶段记录，重放保持幂等', () async {
       final devices = <AudioProgressSync>[];
       final now = DateTime.utc(2026, 12, 3);
       for (final id in ['source', 'target']) {
@@ -31,13 +36,15 @@ void main() {
                 updatedAt: now,
                 podcastEpisodeGuid: podcast
                     ? const Value('测试单集')
+                    : cloud
+                    ? const Value(cloudUrl)
                     : const Value.absent(),
-                remoteAudioId: podcast
+                remoteAudioId: inCollection
                     ? const Value.absent()
                     : const Value('7b9c2d1e-5f4a-4b3c-8d2e-1f0a9b8c7d6e'),
               ),
             );
-        if (podcast) {
+        if (inCollection) {
           await db
               .into(db.collections)
               .insert(
@@ -46,8 +53,19 @@ void main() {
                   name: '节目',
                   createdDate: now,
                   updatedAt: now,
-                  source: const Value('podcast'),
-                  podcastInputUrl: const Value('https://example.org/show.rss'),
+                  source: Value(origin),
+                  podcastInputUrl: podcast
+                      ? const Value('https://example.org/show.rss')
+                      : const Value.absent(),
+                  cloudProvider: cloud
+                      ? const Value('baidu')
+                      : const Value.absent(),
+                  cloudAccountId: cloud
+                      ? const Value('123456')
+                      : const Value.absent(),
+                  cloudFolderPath: cloud
+                      ? const Value('/英语/BBC')
+                      : const Value.absent(),
                 ),
               );
           await db
@@ -105,6 +123,16 @@ void main() {
       }
       final mutations = await source.repository.pendingMutations(scope);
       expect(mutations, hasLength(3));
+      if (cloud) {
+        // 与服务端使用同一固定样例，核对两端的自然键派生规则。
+        expect(
+          mutations
+              .firstWhere((e) => e.mutation.entityType == audioProgressType)
+              .mutation
+              .naturalKey,
+          'cloud_drive/bc2e4fca3fbee0e85bbdce6f31d2475b31b3e40ddd574864b26b144cb76d8ee4',
+        );
+      }
       final records = [
         for (final entry in mutations)
           target.handlers
@@ -209,6 +237,64 @@ void main() {
       );
     });
   }
+
+  test('网盘合集已到达而文件未列出时，学习进度随占位条目写入', () async {
+    final now = DateTime.utc(2026, 12, 3);
+    final db = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    addTearDown(db.close);
+    final sync = AudioProgressSync(
+      db,
+      FavoriteSyncRepository(database: db),
+      SyncRepository(database: db),
+    );
+    final scope = (await sync.repository.getOrCreateClient('user')).scope;
+    await sync.repository.saveAuthoritativeRecord(
+      scope,
+      SyncAuthoritativeRecord(
+        entityType: audioPositionType,
+        naturalKey: 'cloud_drive/bc2e4fca3fbee0e85bbdce6f31d2475b31b3e40ddd574864b26b144cb76d8ee4',
+        entityId: 'remote-position',
+        serverVersion: 1,
+        deleted: false,
+        data: {
+          ...CloudDriveAudioIdentity(
+            folderKey: 'baidu:123456:/英语/BBC',
+            fileId: '987654321.mp3',
+            fileName: '第一课.mp3',
+          ).toFields(),
+          'positionMs': 1234,
+          'playlistMode': 0,
+          'savedAt': syncTimestamp(now),
+          'serverVersion': 1,
+        },
+      ),
+    );
+    await sync.projectNewMaterials(scope);
+    expect(await db.select(db.audioItems).get(), isEmpty);
+
+    await db.collectionDao.upsert(
+      CollectionsCompanion.insert(
+        id: 'drive',
+        name: 'BBC',
+        createdDate: now,
+        updatedAt: now,
+        source: const Value('cloudDrive'),
+        cloudProvider: const Value('baidu'),
+        cloudAccountId: const Value('123456'),
+        cloudFolderPath: const Value('/英语/BBC'),
+      ),
+    );
+    await sync.projectNewMaterials(scope);
+    await sync.projectNewMaterials(scope);
+
+    final item = await db.select(db.audioItems).getSingle();
+    expect(item.name, '第一课.mp3');
+    final position = await db.select(db.playbackStates).getSingle();
+    expect((position.audioItemId, position.positionMs), (item.id, 1234));
+    expect(sync.changed, isTrue);
+  });
 
   test('媒体进度冲突后按最新云端快照恢复已清除的断点', () async {
     final now = DateTime.utc(2026, 12, 14, 13, 15, 7);

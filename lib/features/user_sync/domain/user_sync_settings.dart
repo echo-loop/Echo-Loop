@@ -24,7 +24,7 @@ enum UserSyncCategory {
     favoriteReviewEntityType,
   }),
 
-  /// 共享合集与播客材料的学习进度、播放断点和阶段完成记录。
+  /// 共享合集、播客与网盘材料的学习进度、播放断点和阶段完成记录。
   learningProgress({audioProgressType, audioPositionType, audioCompletionType}),
 
   /// 每日与分阶段的学习时长及学习词数。

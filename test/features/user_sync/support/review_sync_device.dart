@@ -189,6 +189,39 @@ class ReviewSyncDevice {
     await database.collectionDao.addAudio(localId, audioId);
   }
 
+  /// 写入一个已在本机的网盘合集（不参与订阅同步，只用于收藏身份）。
+  Future<void> addCloudCollection({String id = 'drive'}) =>
+      database.collectionDao.upsert(
+        CollectionsCompanion.insert(
+          id: id,
+          name: 'BBC',
+          source: const Value('cloudDrive'),
+          cloudProvider: const Value('baidu'),
+          cloudAccountId: const Value('123456'),
+          cloudFolderPath: const Value('/英语/BBC'),
+          createdDate: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+
+  /// 写入网盘合集中的一个文件。
+  Future<void> addCloudItem(String audioId, String fileId) async {
+    final url = Value('cloud://baidu/123456/$fileId');
+    await database
+        .into(database.audioItems)
+        .insert(
+          AudioItemsCompanion.insert(
+            id: audioId,
+            name: fileId,
+            addedDate: DateTime.utc(2026),
+            updatedAt: DateTime.utc(2026),
+            podcastEpisodeGuid: url,
+            podcastEnclosureUrl: url,
+          ),
+        );
+    await database.collectionDao.addAudio('drive', audioId);
+  }
+
   /// 收藏一个句子（与生命周期入口相同：本机写入与出站同事务，再确保调度）。
   Future<MemorySubjectRef> favoriteSentence(
     String subjectId, {

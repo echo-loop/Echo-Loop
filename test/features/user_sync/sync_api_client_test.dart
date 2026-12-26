@@ -88,7 +88,7 @@ void main() {
 
   tearDown(() => api.dispose());
 
-  test('Bootstrap 只发送分页参数并保留 Canonical ID', () async {
+  test('Bootstrap 发送分页参数与可解码的音频来源并保留 Canonical ID', () async {
     adapter.body = {
       'baseCursor': 8,
       'items': [remoteRecord()],
@@ -99,6 +99,7 @@ void main() {
     expect(adapter.requests.single.queryParameters, {
       'pageToken': 'opaque-page',
       'limit': 123,
+      'audioSources': 'cloud_drive,community,podcast',
     });
     expect(page.items.single.entityId, 'canonical-1');
     expect(page.baseCursor, 8);
@@ -127,6 +128,10 @@ void main() {
     expect(
       adapter.requests.last.queryParameters['entityTypes'],
       'collection_subscription,favorite_review',
+    );
+    expect(
+      adapter.requests.last.queryParameters['audioSources'],
+      'cloud_drive,community,podcast',
     );
     await expectLater(
       api.pull(clientId: 'client-1', cursor: 0, entityTypes: {'a,b'}),

@@ -106,6 +106,31 @@ class CloudSubscriptions {
     }
   }
 
+  /// 账号重新连接后刷新该账号下的全部合集；单个合集失败只记日志。
+  Future<void> refreshAccount(String provider, String accountId) async {
+    final collections = ref
+        .read(collectionListProvider)
+        .rawCollections
+        .where(
+          (c) =>
+              c.isCloudDrive &&
+              c.cloudFolder?.provider == provider &&
+              c.cloudFolder?.accountId == accountId,
+        )
+        .toList(growable: false);
+    AppLogger.log('CloudDrive', '账号已连接，刷新其合集 合集数=${collections.length}');
+    for (final c in collections) {
+      try {
+        await refresh(c.id);
+      } catch (error) {
+        AppLogger.log(
+          'CloudDrive',
+          '连接后刷新失败 id=${c.id} 原因=${CloudFailure.from(error).name} 类型=${error.runtimeType}',
+        );
+      }
+    }
+  }
+
   Future<void> refresh(String id, {bool force = true}) async {
     final c = _find(id);
     if (c == null) return;
@@ -173,8 +198,27 @@ class CloudSubscriptions {
     }
   }
 
+  /// 同步可能刚为本目录写入占位条目而内存列表尚未重载；先对齐，避免重复创建同一文件。
+  Future<void> _loadStoredItems(String id) async {
+    final stored = await ref
+        .read(collectionListProvider.notifier)
+        .getAudioIdsForCollection(id);
+    final loaded = ref.read(collectionListProvider).getAudioIds(id).toSet();
+    if (loaded.containsAll(stored)) return;
+    AppLogger.log(
+      'CloudDrive',
+      '本机条目列表落后，重新加载 id=$id 已载=${loaded.length} 已存=${stored.length}',
+    );
+    await ref.read(audioLibraryProvider.notifier).loadLibrary();
+    await ref.read(collectionListProvider.notifier).loadCollections();
+  }
+
+  static String? _subtitleFormat(CloudMedia file) =>
+      file.subtitle?.pathSegments.last.split('.').last;
+
   Future<void> _merge(String id, List<CloudMedia> files) async {
     if (_find(id) == null) return;
+    await _loadStoredItems(id);
     final ids = ref.read(collectionListProvider).getAudioIds(id).toSet();
     final known = {
       for (final item
@@ -185,25 +229,12 @@ class CloudSubscriptions {
         item.podcastEpisodeGuid: item,
     };
     final library = ref.read(audioLibraryProvider.notifier);
-    var changed = 0;
+    final listed = <(String, CloudMedia)>[];
     final items = <AudioItem>[];
     for (final file in files) {
       final key = file.uri.toString();
-      final url = file.subtitle?.toString();
-      final format = file.subtitle?.pathSegments.last.split('.').last;
-      final existing = known[key];
-      if (existing != null) {
-        if (existing.podcastTranscriptUrl == url) continue;
-        final current = library.getItemById(existing.id);
-        if (current != null && current.podcastTranscriptUrl != url) {
-          await library.updateAudioItem(
-            current.copyWith(
-              podcastTranscriptUrl: url,
-              podcastTranscriptFormat: format,
-            ),
-          );
-          changed++;
-        }
+      if (known[key] case final existing?) {
+        listed.add((existing.id, file));
         continue;
       }
       items.add(
@@ -215,8 +246,8 @@ class CloudSubscriptions {
           totalDuration: 0,
           podcastEpisodeGuid: key,
           podcastEnclosureUrl: key,
-          podcastTranscriptUrl: url,
-          podcastTranscriptFormat: format,
+          podcastTranscriptUrl: file.subtitle?.toString(),
+          podcastTranscriptFormat: _subtitleFormat(file),
         ),
       );
     }
@@ -227,6 +258,28 @@ class CloudSubscriptions {
         id,
         items.map((a) => a.id).toList(),
       );
+    }
+    // 新增先于更新：逐条更新耗时较长，期间同步可能为尚未新增的文件写入占位条目。
+    var changed = 0;
+    for (final (itemId, file) in listed) {
+      // 写入前重新读取：期间条目可能已完成下载，不能用旧内容覆盖。
+      final current = library.getItemById(itemId);
+      if (current == null) continue;
+      // 同步写入的占位条目没有文件日期，名称也可能只是文件 ID，列出目录后补全。
+      final isUnnamed = current.name == file.uri.pathSegments.last;
+      final lacksDate = current.originalDate == null && file.modified != null;
+      final url = file.subtitle?.toString();
+      final subtitleChanged = current.podcastTranscriptUrl != url;
+      if (!isUnnamed && !lacksDate && !subtitleChanged) continue;
+      await library.updateAudioItem(
+        current.copyWith(
+          name: isUnnamed ? file.name : current.name,
+          originalDate: lacksDate ? file.modified : current.originalDate,
+          podcastTranscriptUrl: url,
+          podcastTranscriptFormat: _subtitleFormat(file),
+        ),
+      );
+      changed++;
     }
     final latest = _find(id);
     if (latest != null) {
@@ -240,7 +293,7 @@ class CloudSubscriptions {
     }
     AppLogger.log(
       'CloudDrive',
-      '目录同步完成 id=$id 文件=${files.length} 新增=${items.length} 字幕变更=$changed',
+      '目录同步完成 id=$id 文件=${files.length} 新增=${items.length} 更新=$changed',
     );
   }
 }

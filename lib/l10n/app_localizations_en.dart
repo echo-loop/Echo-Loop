@@ -5544,7 +5544,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userSyncScope =>
-      'Subscriptions and learning data for shared collections and podcasts sync; local collections do not.';
+      'Subscriptions and learning data for shared collections, podcasts, and cloud drive collections sync; local collections do not. Connect the cloud drive on each device to download its files.';
+
+  @override
+  String get favoriteSentenceTextPending =>
+      'Open and download the material and its subtitles to show this sentence';
 
   @override
   String get userSyncCloud => 'Use cloud subscriptions';

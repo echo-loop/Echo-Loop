@@ -111,6 +111,9 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.textContaining('Check your network'), findsOneWidget);
     verify(() => cloud.refresh('drive')).called(2);
+    // 等待提示自动消失，避免遗留定时器。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
   });
   testWidgets('community collection detail displays the shared local header', (
     tester,

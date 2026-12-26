@@ -15,7 +15,7 @@ import 'package:path/path.dart' as p;
 
 import '../database/enums.dart';
 import '../features/cloud_drive/cloud_failure.dart';
-import '../widgets/import_audio_sheet.dart' show reconnectCloudDrive;
+import '../widgets/cloud_access_gate.dart';
 import '../models/practice_completion_result.dart';
 import '../features/community_collections/models/community_collection_models.dart';
 import '../features/community_collections/widgets/community_difficulty_badge.dart';
@@ -592,7 +592,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         if (previous is! MediaNotDownloaded) {
           unawaited(ref.read(mediaEnsurerProvider).ensure(widget.audioItemId));
         }
-      case MediaFailed(error: CloudFailure.authorization):
+      case MediaFailed(error: CloudFailure(requiresReconnect: true)):
         if (previous == null) {
           // 失败状态可能来自上一次打开，期间用户可能已在其他页面完成授权。
           unawaited(ref.read(mediaEnsurerProvider).ensure(widget.audioItemId));
@@ -601,7 +601,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
             if (ref.read(mediaReadinessProvider(widget.audioItemId))
-                case MediaFailed(error: CloudFailure.authorization)) {
+                case MediaFailed(error: CloudFailure(requiresReconnect: true))) {
               unawaited(_connectCloud());
             }
           });
@@ -620,17 +620,12 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   bool _connectionPrompted = false;
 
   Future<void> _connectCloud() async {
-    final id = widget.audioItemId;
-    final url = ref
+    final item = ref
         .read(audioLibraryProvider.notifier)
-        .getItemById(id)
-        ?.podcastEnclosureUrl;
-    final connected = await reconnectCloudDrive(
-      context,
-      expectedAccount: Uri.tryParse(url ?? '')?.pathSegments.firstOrNull,
-    );
-    if (!mounted || connected != true || widget.audioItemId != id) return;
-    await ref.read(mediaEnsurerProvider).ensure(id);
+        .getItemById(widget.audioItemId);
+    if (item == null) return;
+    // 门禁放行时会发起下载，就绪状态由 mediaReadinessProvider 回流到本页。
+    await ensureCloudAccess(context, ref, item);
   }
 
   /// 媒体已就绪：懒检测内容有效性。字幕在进入各任务时按需读取。

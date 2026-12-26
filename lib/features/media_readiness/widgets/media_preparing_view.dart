@@ -60,7 +60,7 @@ class MediaPreparingView extends ConsumerWidget {
         l10n,
         Text(l10n.mediaPreparingHint, textAlign: TextAlign.center),
       ),
-      MediaFailed(error: CloudFailure.authorization) => FilledButton(
+      MediaFailed(error: CloudFailure(requiresReconnect: true)) => FilledButton(
         onPressed: onConnect,
         child: Text(l10n.baiduNetdiskConnectAction),
       ),

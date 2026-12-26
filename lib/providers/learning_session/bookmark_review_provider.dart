@@ -944,12 +944,12 @@ class BookmarkReview extends _$BookmarkReview {
     }
   }
 
-  /// 读取需要显示画面的视频材料；音频材料或记录缺失时返回 null。
+  /// 读取需要显示画面的视频材料；音频材料、尚未下载的视频或记录缺失时返回 null。
   Future<AudioItem?> _readVideoItem(String audioItemId) async {
     final row = await ref.read(audioItemDaoProvider).getById(audioItemId);
     if (row == null) return null;
     final item = audioItemFromDatabaseRow(row);
-    return item.isVideo ? item : null;
+    return item.isVideo && item.isAudioReady ? item : null;
   }
 
   /// 首次加载成功后监听画面显示 / 隐藏与视频宽高比，同步进页面状态。

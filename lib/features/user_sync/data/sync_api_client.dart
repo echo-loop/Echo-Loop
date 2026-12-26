@@ -7,6 +7,7 @@ import '../../../services/app_logger.dart';
 import '../../../services/backend_dio.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../../../services/supabase_token_coordinator.dart';
+import '../domain/favorite_sync_model.dart';
 import '../domain/sync_json.dart';
 import '../domain/sync_protocol.dart';
 
@@ -107,6 +108,9 @@ class SyncApiClient implements SyncRemoteDataSource {
     return client;
   }
 
+  /// 随每次拉取声明的音频来源。服务端不会向未声明的客户端下发其无法解码的来源。
+  static final _audioSources = (syncedAudioSources.toList()..sort()).join(',');
+
   final Dio _dio;
   final DateTime Function() _now;
   final void Function(String) _log;
@@ -127,6 +131,7 @@ class SyncApiClient implements SyncRemoteDataSource {
           if (pageToken != null) 'pageToken': pageToken,
           'limit': limit,
           ...?_entityTypesQuery(entityTypes),
+          'audioSources': _audioSources,
         },
         options: authRetryOnceOptions(),
         cancelToken: cancelToken,
@@ -158,6 +163,7 @@ class SyncApiClient implements SyncRemoteDataSource {
           'cursor': cursor,
           'limit': limit,
           ...?_entityTypesQuery(entityTypes),
+          'audioSources': _audioSources,
         },
         options: authRetryOnceOptions(),
         cancelToken: cancelToken,

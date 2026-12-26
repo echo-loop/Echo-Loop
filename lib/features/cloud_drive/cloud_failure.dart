@@ -14,6 +14,9 @@ enum CloudFailure implements Exception {
   rateLimited,
   unknown;
 
+  /// 需要用户重新授权或切换账号才能恢复；其余失败可直接重试。
+  bool get requiresReconnect => this == authorization || this == accountChanged;
+
   static CloudFailure fromKind(BaiduNetdiskFileErrorKind? kind) =>
       switch (kind) {
         BaiduNetdiskFileErrorKind.unauthorized => authorization,

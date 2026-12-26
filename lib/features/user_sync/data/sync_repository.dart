@@ -726,6 +726,21 @@ class SyncRepository {
     );
   }
 
+  /// 要求下一次同步重新 Bootstrap 并替换全部基线，与 Cursor 过期的处理相同；
+  /// 待传操作、水位与本机资料保留。
+  Future<void> requireBootstrap(SyncScope scope) async {
+    await requireClient(scope);
+    await (_db.update(
+      _db.syncClientStates,
+    )..where((row) => row.userId.equals(scope.userId))).write(
+      SyncClientStatesCompanion(
+        bootstrapCompleted: const Value(false),
+        updatedAt: Value(_now()),
+      ),
+    );
+    _log('下次同步将重建基线 event=bootstrap_required');
+  }
+
   Future<void> deferInitialChoice(SyncScope scope) async {
     await requireClient(scope);
     await (_db.update(

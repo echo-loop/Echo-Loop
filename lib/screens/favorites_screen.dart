@@ -980,6 +980,7 @@ class _BookmarkSentenceTileState extends ConsumerState<_BookmarkSentenceTile> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bm = widget.bookmark;
+    final hasText = bm.sentenceText.trim().isNotEmpty;
 
     // 提前捕获统一生命周期服务，避免 Dismissible 销毁 widget 后 ref 失效。
     final sentenceLifecycle = ref.read(favoriteSentenceLifecycleProvider);
@@ -997,10 +998,14 @@ class _BookmarkSentenceTileState extends ConsumerState<_BookmarkSentenceTile> {
         unawaited(sentenceLifecycle.removeBookmark(bm));
       },
       child: _FavoriteSourceSentenceTile(
-        sentenceText: bm.sentenceText,
+        // 同步来的播客与网盘收藏不带文字，素材未下载时既无文字也无法试听：
+        // 显示说明，点击正文与箭头一样打开讲解页并下载。
+        sentenceText: hasText
+            ? bm.sentenceText
+            : AppLocalizations.of(context)!.favoriteSentenceTextPending,
         displayNumber: widget.displayNumber,
         displayNumberKey: ValueKey('saved-sentence-number-${bm.id}'),
-        onPlay: _playSentence,
+        onPlay: hasText ? _playSentence : _openDetail,
         onOpenDetail: _openDetail,
       ),
     );

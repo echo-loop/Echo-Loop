@@ -17,13 +17,15 @@ import '../../router/app_router.dart';
 import '../../screens/sentence_detail_screen.dart';
 import '../../services/pronunciation/local_audio_range_player.dart';
 import '../app_toast.dart';
+import '../cloud_access_gate.dart';
 import 'favorite_sentence_video_session.dart';
 
 /// 打开收藏入口对应的来源句讲解页。
 ///
-/// 收藏列表、收藏词汇复习、查词详情与来源句卡片共用本函数。视频材料由
-/// [FavoriteSentenceVideoSession] 把画面加载进媒体引擎后再进入讲解页，音频材料
-/// 保持原有的音频讲解路径。
+/// 收藏列表、收藏词汇复习、查词详情与来源句卡片共用本函数。网盘材料先经过
+/// [ensureCloudAccess] 的授权门禁。已下载的视频材料由 [FavoriteSentenceVideoSession]
+/// 把画面加载进媒体引擎后再进入讲解页；音频材料和尚未下载的视频走音频讲解路径，
+/// 由讲解页自动下载。
 Future<void> openFavoriteSentenceDetail({
   required BuildContext context,
   required WidgetRef ref,
@@ -45,8 +47,9 @@ Future<void> openFavoriteSentenceDetail({
   }
   final location = (startTimeMs: sentenceStartMs, endTimeMs: sentenceEndMs);
   if (!context.mounted) return;
+  if (!await ensureCloudAccess(context, ref, audio) || !context.mounted) return;
 
-  if (!audio.isVideo) {
+  if (!audio.isVideo || !audio.isAudioReady) {
     AppRoutes.pushNested(
       context,
       AppRoutes.sentenceDetailSegment,

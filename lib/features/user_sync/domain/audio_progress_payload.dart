@@ -1,3 +1,4 @@
+import 'favorite_sync_model.dart';
 import 'sync_json.dart';
 import 'sync_snapshot_order.dart';
 
@@ -51,7 +52,9 @@ final _stageKey = RegExp(r'^[A-Za-z][A-Za-z0-9_]{0,63}$');
 /// 显式列出可传输字段，避免本机新增私有列时自动进入同步载荷。
 void validateAudioPayload(String type, Map<String, Object?> payload) {
   final fields = audioPayloadFields[type]!;
-  if (payload.length != fields.length + 4) {
+  final identity = FavoriteAudioIdentity.decode(payload);
+  if (identity == null) throw const FormatException('媒体缺少同步身份');
+  if (payload.length != fields.length + identity.toFields().length) {
     throw const FormatException('媒体进度字段数量无效');
   }
   for (final key in fields) {

@@ -5250,7 +5250,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get userSyncResetStateFailed => '重置同步状态失败，请查看日志';
 
   @override
-  String get userSyncScope => '共享合集、播客的订阅和学习数据可同步；本地合集不会同步。';
+  String get userSyncScope =>
+      '共享合集、播客和网盘合集的订阅和学习数据可同步；本地合集不会同步。网盘文件需在每台设备上分别连接网盘后才能下载。';
+
+  @override
+  String get favoriteSentenceTextPending => '打开并下载素材和字幕后显示句子';
 
   @override
   String get userSyncCloud => '以云端为准';

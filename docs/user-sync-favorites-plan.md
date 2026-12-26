@@ -45,6 +45,7 @@
 
 - 社区：`audioSource = community`，`remoteAudioId = remoteAudioId`。
 - 播客：`audioSource = podcast`，`podcastKey` = 所在播客合集的同步键，`episodeGuid = podcastEpisodeGuid`。guid 缺失则仅本机。
+- 网盘：`audioSource = cloud_drive`，另带 `cloudFolderKey`、`cloudFileId`、`cloudFileName?`，规则见[客户端契约](./user-sync-client-contract.md)。
 - 其它音频：仅本机。
 
 判定在出站与投影两侧使用同一个函数，不得各写一套。

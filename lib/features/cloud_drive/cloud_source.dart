@@ -10,6 +10,7 @@ import '../baidu_netdisk/data/baidu_netdisk_api.dart';
 import '../baidu_netdisk/providers/baidu_netdisk_providers.dart';
 
 import 'cloud_failure.dart';
+import 'cloud_item_ref.dart';
 
 typedef CloudMedia = ({
   Uri uri,
@@ -19,6 +20,8 @@ typedef CloudMedia = ({
 });
 
 abstract interface class CloudSource {
+  /// 校验本机已授权 [accountId] 对应的网盘账号；未授权或账号不符时抛出 [CloudFailure]。
+  Future<void> authorize(String accountId);
   Future<List<CloudMedia>> list(CloudFolder folder);
   Future<void> download(
     Uri file,
@@ -52,6 +55,9 @@ class BaiduSource implements CloudSource {
   }
 
   @override
+  Future<void> authorize(String accountId) => _token(accountId);
+
+  @override
   Future<List<CloudMedia>> list(CloudFolder folder) async {
     final token = await _token(folder.accountId);
     final api = ref.read(baiduNetdiskApiProvider);
@@ -66,11 +72,11 @@ class BaiduSource implements CloudSource {
         if (!entry.isDirectory && entry.fsId > 0) entry.name: entry,
     };
     final matches = matchSubtitlesForAudios(byName.keys);
-    Uri fileUri(int id, String extension) => Uri(
-      scheme: 'cloud',
-      host: folder.provider,
-      pathSegments: [folder.accountId, '$id.$extension'],
-    );
+    Uri fileUri(int id, String extension) => CloudItemRef(
+      provider: folder.provider,
+      accountId: folder.accountId,
+      fileId: '$id.$extension',
+    ).uri;
     for (final entry in byName.values) {
       if (!isImportablePrimaryMediaExtension(entry.extension)) continue;
       final subtitle = byName[matches[entry.name]];

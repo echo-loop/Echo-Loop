@@ -3,8 +3,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../../database/app_database.dart';
 import '../../../services/app_logger.dart';
+import '../../cloud_drive/cloud_item_ref.dart';
 import '../domain/favorite_sync_model.dart';
 import '../domain/sync_local_state.dart';
+import 'cloud_drive_item_resolver.dart';
 import 'podcast_subscription_repository.dart';
 
 const _logTag = 'UserSyncFavorites';
@@ -65,10 +67,12 @@ class FavoriteSyncRepository {
     DateTime Function()? now,
     String Function()? createMemorySubjectId,
   }) : _db = database,
+       _cloudItems = CloudDriveItemResolver(database),
        _now = now ?? DateTime.now,
        _createMemorySubjectId = createMemorySubjectId ?? const Uuid().v4;
 
   final AppDatabase _db;
+  final CloudDriveItemResolver _cloudItems;
   final DateTime Function() _now;
   final String Function() _createMemorySubjectId;
 
@@ -85,8 +89,20 @@ class FavoriteSyncRepository {
         remoteAudioId,
       ),
       PodcastAudioIdentity() => _podcastAudioId(identity),
+      CloudDriveAudioIdentity() => _cloudItems.localIdOf(identity),
     };
   }
+
+  /// 补投影待挂载记录时使用：网盘合集已在本机而文件未列出时先写入占位条目。
+  ///
+  /// 只能在收藏对账之后调用，且占位条目须与该文件的收藏在同一事务写入：对账以「材料可用
+  /// 而本机没有收藏」判断本机删除，单独写入占位条目会让尚未投影的收藏被误删。
+  Future<String?> ensureLocalAudio(FavoriteAudioIdentity identity) =>
+      switch (identity) {
+        CloudDriveAudioIdentity() => _cloudItems.ensureItem(identity),
+        CommunityAudioIdentity() ||
+        PodcastAudioIdentity() => localAudioIdOf(identity),
+      };
 
   /// 这些音频上全部收藏句（含回收站）的记忆主体。音频删除时收藏句随之级联删除，
   /// 删除前据此入队云端删除。
@@ -191,7 +207,7 @@ class FavoriteSyncRepository {
       if (record.deleted || await _hasLocalRow(record)) {
         continue;
       }
-      if (await isPendingAudio(record)) {
+      if (await ensureLocalAudio(_audioOf(record)) == null) {
         continue;
       }
       projections.add(await projectRecord(record));
@@ -384,19 +400,20 @@ class FavoriteSyncRepository {
   }
 
   /// 权威收藏的音频是否尚未到达本机（待挂载，而不是本机删除）。
-  Future<bool> isPendingAudio(SyncAuthoritativeRecord record) async {
-    final identity = switch (record.entityType) {
-      favoriteSentenceEntityType => FavoriteSentenceData.decode(
-        record.data,
-      ).audio,
-      favoriteWordEntityType => FavoriteWordData.decode(record.data).audio,
-      favoriteSenseGroupEntityType => FavoriteSenseGroupData.decode(
-        record.data,
-      ).audio,
-      _ => throw const FormatException('未知收藏实体类型'),
-    };
-    return await localAudioIdOf(identity) == null;
-  }
+  Future<bool> isPendingAudio(SyncAuthoritativeRecord record) async =>
+      await localAudioIdOf(_audioOf(record)) == null;
+
+  static FavoriteAudioIdentity _audioOf(SyncAuthoritativeRecord record) =>
+      switch (record.entityType) {
+        favoriteSentenceEntityType => FavoriteSentenceData.decode(
+          record.data,
+        ).audio,
+        favoriteWordEntityType => FavoriteWordData.decode(record.data).audio,
+        favoriteSenseGroupEntityType => FavoriteSenseGroupData.decode(
+          record.data,
+        ).audio,
+        _ => throw const FormatException('未知收藏实体类型'),
+      };
 
   Future<FavoriteProjection> _applySentence(FavoriteSentenceData data) async {
     final audioItemId = await localAudioIdOf(data.audio);
@@ -752,12 +769,15 @@ class FavoriteSyncRepository {
     }
     final rows = await (_db.select(audios)..where((_) => condition)).get();
     final podcastKeys = await _podcastKeysByAudioId(audioItemId: audioItemId);
+    final cloudKeys = await _cloudItems.folderKeysByAudioId(
+      audioItemId: audioItemId,
+    );
     final identities = <String, FavoriteAudioIdentity>{};
     for (final row in rows) {
       final identity = _identityOf(
-        remoteAudioId: row.remoteAudioId,
-        episodeGuid: row.podcastEpisodeGuid,
+        row,
         podcastKey: podcastKeys[row.id],
+        cloudFolderKey: cloudKeys[row.id],
       );
       if (identity != null) {
         identities[row.id] = identity;
@@ -796,11 +816,13 @@ class FavoriteSyncRepository {
   }
 
   /// 身份无效（如播客键超过长度上限）时按仅本机处理，并记录原因，而不是静默忽略。
-  FavoriteAudioIdentity? _identityOf({
-    required String? remoteAudioId,
-    required String? episodeGuid,
+  FavoriteAudioIdentity? _identityOf(
+    AudioItem row, {
     required String? podcastKey,
+    required String? cloudFolderKey,
   }) {
+    final remoteAudioId = row.remoteAudioId;
+    final episodeGuid = row.podcastEpisodeGuid;
     try {
       if (remoteAudioId != null) {
         return CommunityAudioIdentity(remoteAudioId);
@@ -809,6 +831,14 @@ class FavoriteSyncRepository {
         return PodcastAudioIdentity(
           podcastKey: podcastKey,
           episodeGuid: episodeGuid,
+        );
+      }
+      final cloudItem = CloudItemRef.tryParse(episodeGuid);
+      if (cloudItem != null && cloudFolderKey != null) {
+        return CloudDriveAudioIdentity(
+          folderKey: cloudFolderKey,
+          fileId: cloudItem.fileId,
+          fileName: row.name,
         );
       }
       return null;
@@ -856,7 +886,7 @@ class FavoriteSyncRepository {
     sentenceText: _sourceText(row.sentenceText, identity),
   );
 
-  /// 句子文字只随社区音频上传；播客暂不上传，文字留在本机。
+  /// 句子文字只随社区音频上传；播客与网盘暂不上传，文字留在本机。
   String? _sourceText(String? text, FavoriteAudioIdentity identity) =>
       identity is CommunityAudioIdentity && text != null && text.isNotEmpty
       ? text

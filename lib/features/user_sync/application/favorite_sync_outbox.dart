@@ -248,7 +248,10 @@ class FavoriteSyncOutbox {
   ///
   /// - 本机有效、云端无有效记录、也没有待传操作：上传。
   /// - 云端有效、本机已删除或本机行缺失、且音频可用：删除。音频未到达时属于待挂载，不删除。
-  Future<void> reconcile(SyncScope scope) async {
+  ///
+  /// [uploadsOnly] 用于重建基线之前：此时尚未投影，本机行缺失可能只是还没来得及投影，
+  /// 不能据此判断为本机删除。
+  Future<void> reconcile(SyncScope scope, {bool uploadsOnly = false}) async {
     final records = (await _repository.authoritativeRecords(scope))
         .where((record) => isFavoriteEntityType(record.entityType))
         .toList();
@@ -274,7 +277,7 @@ class FavoriteSyncOutbox {
 
     var deletes = 0;
     for (final record in records) {
-      if (record.deleted) {
+      if (uploadsOnly || record.deleted) {
         continue;
       }
       final key = (record.entityType, record.naturalKey);
@@ -289,7 +292,8 @@ class FavoriteSyncOutbox {
     }
     AppLogger.log(
       _logTag,
-      'event=favorite_reconciled uploads=$uploads deletes=$deletes',
+      'event=favorite_reconciled uploads=$uploads deletes=$deletes '
+      'uploadsOnly=$uploadsOnly',
     );
   }
 
