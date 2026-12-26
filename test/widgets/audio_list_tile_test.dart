@@ -29,6 +29,7 @@ import '../helpers/svg_icon_finder.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
+import '../helpers/toast_helpers.dart';
 
 /// 包装器：从 Provider 读取第一个音频项，传给 AudioListTile
 /// 模拟真实场景中父组件 watch provider → 传 item 给子组件的模式
@@ -1353,7 +1354,7 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('Audio too long'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(appToastFinder, findsNothing);
 
       await tester.pump(const Duration(seconds: 12));
       await tester.pumpAndSettle();
@@ -1784,6 +1785,7 @@ void main() {
 
       expect(find.text('Update subtitles?'), findsNothing);
       expect(community.updatedAudioIds, [communityItem.id]);
+      await dismissToasts(tester);
     });
   });
 

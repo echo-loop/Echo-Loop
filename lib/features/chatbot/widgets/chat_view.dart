@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../widgets/selection/selection_toolbar_host.dart';
 import '../../auth/sign_in_required_dialog.dart';
 import '../../subscription/widgets/feature_gate.dart';
@@ -203,7 +204,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// 复制消息内容到剪贴板并提示。
   void _copy(BuildContext context, AppLocalizations l10n, String content) {
     Clipboard.setData(ClipboardData(text: content));
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.chatCopied)));
+    showMessageToast(context, l10n.chatCopied);
   }
 }

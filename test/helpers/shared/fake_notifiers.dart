@@ -125,7 +125,7 @@ class FakeAudioLibrary extends AudioLibrary {
   Future<void> loadLibrary() async {}
 
   // 启动预热阶段的 backfill 迁移在测试里全部 no-op，避免触达真实
-  // DAO/文件 IO 抛错（会触发 main_shell 的「加载失败」SnackBar 遮挡底部按钮）。
+  // DAO/文件 IO 抛错（会触发 main_shell 的「加载失败」toast）。
   @override
   Future<void> backfillDurations() async {}
 

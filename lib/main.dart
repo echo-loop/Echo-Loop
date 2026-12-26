@@ -56,7 +56,6 @@ import 'widgets/daily_goal_check_in_presenter.dart';
 import 'widgets/app_startup_gate.dart';
 import 'widgets/app_toast.dart';
 import 'features/community_collections/data/trigger_community_sync.dart';
-import 'features/community_collections/download/community_download_notifier.dart';
 import 'features/onboarding_survey/data/onboarding_survey_storage.dart';
 import 'features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'features/onboarding_survey/providers/user_onboarding_sync_provider.dart';
@@ -679,7 +678,6 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           ),
         ),
       ),
-      scaffoldMessengerKey: communityDownloadScaffoldMessengerKey,
     );
   }
 }

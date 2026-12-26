@@ -46,6 +46,7 @@ import '../widgets/review/review_auto_advance_route_guard.dart';
 import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
+import '../widgets/app_toast.dart';
 
 class FavoriteVocabularyReviewScreen extends ConsumerStatefulWidget {
   const FavoriteVocabularyReviewScreen({super.key});
@@ -276,12 +277,9 @@ class _FavoriteVocabularyReviewScreenState
     if (!mounted) return;
     final error = ref.read(favoriteVocabularyReviewProvider).removeError;
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(context)!.bookmarkReviewUnsaveFailed,
-          ),
-        ),
+      showMessageToast(
+        context,
+        AppLocalizations.of(context)!.bookmarkReviewUnsaveFailed,
       );
     }
   }

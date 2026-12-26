@@ -21,6 +21,7 @@ import 'package:echo_loop/providers/startup_bootstrap_provider.dart';
 import 'package:echo_loop/router/app_router.dart';
 import 'package:echo_loop/services/user_id_service.dart';
 import 'package:echo_loop/theme/app_theme.dart';
+import 'package:echo_loop/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -426,7 +427,7 @@ void main() {
 
     browser.isClosedByUser = true;
     await tapAndWait(tester, _googleLabel, () => browser.openCount == 1);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(appToastKey), findsNothing);
     expect(container.read(isAuthenticatedProvider), isFalse);
 
     browser.isClosedByUser = false;
@@ -436,7 +437,7 @@ void main() {
       _appleLabel,
       () => server.authorizeRequests.isNotEmpty,
     );
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(appToastKey), findsNothing);
     expect(server.grantTypes, isEmpty);
 
     server.denyAuthorization = false;

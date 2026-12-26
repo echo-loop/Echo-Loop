@@ -54,6 +54,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../helpers/mock_providers.dart';
+import '../helpers/toast_helpers.dart';
 
 class _EmptyBookmarkDao implements BookmarkDao {
   @override
@@ -732,13 +733,11 @@ void main() {
 
       expect(find.text('Learning progress has been reset'), findsOneWidget);
       expect(find.text('Start practicing'), findsOneWidget);
-      // 重置成功 SnackBar 位于底部，会暂时遮挡固定的开始学习按钮。
-      final planContext = tester.element(find.byType(LearningPlanScreen));
-      ScaffoldMessenger.of(planContext).hideCurrentSnackBar();
-      await tester.pumpAndSettle();
+      // 提示显示在顶部，不遮挡底部固定的开始学习按钮。
       await tester.tap(find.widgetWithText(FilledButton, 'Start practicing'));
       await tester.pumpAndSettle();
       expect(find.text('Start Practicing'), findsOneWidget);
+      await dismissToasts(tester);
     });
 
     testWidgets('显示进度卡片（0%，未开始）', (tester) async {
@@ -980,23 +979,13 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Listen sentence by sentence'));
-      await tester.pump();
-      expect(find.byType(SnackBar), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.text('This audio has no subtitles yet'),
-        ),
-        findsOneWidget,
-      );
-
-      ScaffoldMessenger.of(tester.element(find.byType(LearningPlanScreen)))
-          .hideCurrentSnackBar();
-      await tester.pumpAndSettle();
+      await pumpUntilToast(tester, 'This audio has no subtitles yet');
+      await dismissToasts(tester);
+      expect(appToastFinder, findsNothing);
 
       await tester.tap(find.text('Start practicing'));
-      await tester.pump();
-      expect(find.byType(SnackBar), findsOneWidget);
+      await pumpUntilToast(tester, 'This audio has no subtitles yet');
+      await dismissToasts(tester);
     });
 
     testWidgets('进行中时底部显示"继续学习"', (tester) async {
@@ -1440,6 +1429,7 @@ void main() {
 
       // 无字幕 → 回调为 null，点击不弹出任何练习面板。
       expect(find.text('Start Practicing'), findsNothing);
+      await dismissToasts(tester);
     });
 
     testWidgets('精听子步骤无字幕时显示提示对话框', (tester) async {
@@ -1659,7 +1649,7 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining('Audio too long'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(appToastFinder, findsNothing);
 
       await tester.pump(const Duration(seconds: 12));
       await tester.pumpAndSettle();

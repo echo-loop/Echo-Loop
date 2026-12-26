@@ -21,6 +21,7 @@ import '../providers/community_enrollment_provider.dart';
 import '../providers/discover_community_collections_provider.dart';
 import '../widgets/community_category_filter_bar.dart';
 import '../widgets/community_collection_card.dart';
+import '../../../widgets/app_toast.dart';
 
 /// 社区合集发现页；公开列表由 v2 cursor API 提供，页面只负责展示和动作分发。
 class DiscoverCommunityCollectionsScreen extends ConsumerStatefulWidget {
@@ -224,13 +225,11 @@ class _DiscoverCommunityCollectionsScreenState
           .read(communityEnrollmentProvider.notifier)
           .enroll(item.id, metadata: item);
       if (mounted && result.createdNew) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.enrollSucceeded)));
+        showMessageToast(context, l10n.enrollSucceeded);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.enrollFailed)));
+        showMessageToast(context, l10n.enrollFailed);
       }
     } finally {
       if (mounted) setState(() => _enrolling.remove(item.id));

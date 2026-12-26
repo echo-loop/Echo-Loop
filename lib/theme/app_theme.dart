@@ -413,12 +413,6 @@ class AppTheme {
         dividerColor: colorScheme.outlineVariant,
       ),
 
-      // SnackBar 主题：圆角 12
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-
       // ElevatedButton 主题：圆角 16 + 加粗文字 + 更大 padding
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(

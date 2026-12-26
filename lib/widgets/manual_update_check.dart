@@ -6,6 +6,7 @@ import '../models/app_update_info.dart';
 import '../providers/app_update_provider.dart';
 import '../services/app_update_launcher.dart';
 import '../widgets/app_update_dialog.dart';
+import 'app_toast.dart';
 
 Future<void> checkForAppUpdate(BuildContext context, WidgetRef ref) async {
   if (ref.read(appUpdateProvider) is AppUpdateChecking) return;
@@ -13,12 +14,9 @@ Future<void> checkForAppUpdate(BuildContext context, WidgetRef ref) async {
   final result = await ref.read(appUpdateProvider.notifier).manualCheck();
   if (!context.mounted) return;
   if (result.type == AppUpdateType.none || result.info == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.info == null ? l10n.checkUpdateFailed : l10n.alreadyLatest,
-        ),
-      ),
+    showMessageToast(
+      context,
+      result.info == null ? l10n.checkUpdateFailed : l10n.alreadyLatest,
     );
     return;
   }

@@ -553,9 +553,7 @@ class _CollectionDetailScreenState
   void _showCommunityCollectionRefreshFailed() {
     final l10n = AppLocalizations.of(context);
     if (l10n == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.communityCollectionRefreshFailed)),
-    );
+    showMessageToast(context, l10n.communityCollectionRefreshFailed);
   }
 
   /// 判断单合集同步结果是否包含合集级或文件级失败。
@@ -752,9 +750,7 @@ class _CollectionDetailScreenState
         _podcastRefreshState = null;
       });
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_formatPodcastRefreshError(l10n, e))),
-      );
+      showMessageToast(context, _formatPodcastRefreshError(l10n, e));
     }
   }
 

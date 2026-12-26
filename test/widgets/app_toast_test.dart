@@ -7,6 +7,8 @@ import 'package:echo_loop/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/toast_helpers.dart';
+
 const _message = '统一接口测试';
 
 void main() {
@@ -93,5 +95,61 @@ void main() {
 
     expect(find.text(_message), findsOneWidget);
     await drainTimers(tester);
+  });
+
+  testWidgets('连续弹出相同文案时只保留一条，不同文案可同时显示', (tester) async {
+    late BuildContext pageContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            pageContext = context;
+            return const Scaffold();
+          },
+        ),
+      ),
+    );
+
+    for (var i = 0; i < 3; i++) {
+      showMessageToast(pageContext, _message);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await pumpUntilToast(tester, _message);
+    showMessageToast(pageContext, '另一条提示');
+    await pumpUntilToast(tester, '另一条提示');
+
+    expect(find.text(_message), findsOneWidget);
+    await dismissToasts(tester);
+    expect(appToastFinder, findsNothing);
+  });
+
+  testWidgets('带操作文案的 toast 点击后执行操作并关闭', (tester) async {
+    late BuildContext pageContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            pageContext = context;
+            return const Scaffold();
+          },
+        ),
+      ),
+    );
+
+    var retryCount = 0;
+    showAppToast(
+      overlayState: Overlay.of(pageContext, rootOverlay: true),
+      message: _message,
+      actionLabel: '重试',
+      onTap: () => retryCount++,
+    );
+    await pumpUntilToast(tester, _message);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+
+    expect(retryCount, 1);
+    expect(appToastFinder, findsNothing);
+    await dismissToasts(tester);
   });
 }

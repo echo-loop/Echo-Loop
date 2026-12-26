@@ -18,6 +18,7 @@ import 'package:echo_loop/widgets/practice/sense_group_text.dart';
 import 'package:echo_loop/widgets/practice/sentence_annotation_card.dart';
 
 import '../helpers/test_app.dart';
+import '../helpers/toast_helpers.dart';
 
 /// 用 (标签, 详解) 列表构造结构化解析。
 SentenceAnalysis _analysis({
@@ -262,7 +263,7 @@ void main() {
       expect(translationTop - sentenceBottom, lessThanOrEqualTo(6));
     });
 
-    cardTest('翻译请求失败显示 SnackBar', (tester) async {
+    cardTest('翻译请求失败显示 toast', (tester) async {
       var callCount = 0;
 
       await tester.pumpWidget(
@@ -282,9 +283,10 @@ void main() {
       await tester.tap(find.byIcon(Icons.translate));
       await tester.pumpAndSettle();
 
-      // 翻译失败时显示 SnackBar
+      // 翻译失败时显示 toast
       expect(find.text('Translation failed, please retry'), findsOneWidget);
       expect(callCount, 1);
+      await dismissToasts(tester);
     });
 
     cardTest('翻译额度异常后恢复待点击状态并允许重试', (tester) async {

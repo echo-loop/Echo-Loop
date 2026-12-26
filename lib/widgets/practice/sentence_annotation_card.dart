@@ -26,6 +26,7 @@ import '../guide_flow.dart';
 import 'selectable_sentence_text.dart';
 import 'sense_group_text.dart';
 import '../common/word_highlight_builder.dart';
+import '../app_toast.dart';
 
 /// 句子 AI 请求来源。
 enum SentenceAiRequestSource { automatic, userTap }
@@ -674,10 +675,9 @@ class SentenceAnnotationCardState
           '翻译请求失败: source=$source error=$error',
         );
         if (!automatic) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.aiTranslationFailed),
-            ),
+          showMessageToast(
+            context,
+            AppLocalizations.of(context)!.aiTranslationFailed,
           );
         }
       }
@@ -828,10 +828,9 @@ class SentenceAnnotationCardState
           '解析请求失败: source=$source error=$error',
         );
         if (!automatic) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context)!.aiAnalysisFailed),
-            ),
+          showMessageToast(
+            context,
+            AppLocalizations.of(context)!.aiAnalysisFailed,
           );
         }
       }

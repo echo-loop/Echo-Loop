@@ -70,6 +70,7 @@ import '../widgets/speech_permission_dialog.dart';
 import '../widgets/common/cloud_recognition_guide.dart';
 import '../widgets/practice/practice_play_count_label.dart';
 import '../widgets/retell/retell_review_sheet.dart';
+import '../widgets/app_toast.dart';
 
 /// 复述录音回放使用的试听控制器。
 ///
@@ -177,7 +178,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
     _silenceSkipSub = ref
         .read(retellPlayerProvider.notifier)
         .silenceSkipEventStream
-        .listen(_showSilenceSkippedSnackBar);
+        .listen(_showSilenceSkippedToast);
     _latestPlayerState = ref.read(retellPlayerProvider);
     _prewarmParagraphTranslationsIfNeeded(_latestPlayerState!);
     final initialRecordingState = ref.read(retellRecordingControllerProvider);
@@ -253,17 +254,14 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
   }
 
   /// 弹出"已自动跳过 Xs 静音"提示
-  void _showSilenceSkippedSnackBar(Duration gap) {
+  void _showSilenceSkippedToast(Duration gap) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(l10n.silenceSkipped(gap.inSeconds)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    showMessageToast(
+      context,
+      l10n.silenceSkipped(gap.inSeconds),
+      duration: const Duration(seconds: 2),
+    );
   }
 
   /// 看译文模式下，进入段落即预热整段句子的译文（不限于屏幕内）。
@@ -478,7 +476,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
     }
     if (next.phase == RetellReviewEvaluationPhase.failed &&
         !_isShowingReviewSheet) {
-      // 未登录与额度用尽有明确出路，走对应引导；其余仍是一次性 SnackBar。
+      // 未登录与额度用尽有明确出路，走对应引导；其余仍是一次性 toast。
       switch (next.errorCode) {
         case 'auth_required':
           unawaited(_showRetellReviewSignInDialog());
@@ -499,9 +497,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
         next.errorCode,
         quotaReason: next.quotaReason,
       );
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      showMessageToast(context, message);
     }
   }
 

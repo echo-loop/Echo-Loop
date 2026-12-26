@@ -25,6 +25,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/mock_providers.dart';
+import '../../helpers/toast_helpers.dart';
 
 class _MockAnalyticsService extends Mock implements AnalyticsService {}
 
@@ -203,6 +204,7 @@ void main() {
       tester.widget<OutlinedButton>(button('Continue with Google')).onPressed,
       isNotNull,
     );
+    await dismissToasts(tester);
   });
 
   testWidgets('Apple 和 Google 登录入口记录对应方式', (tester) async {
@@ -251,6 +253,7 @@ void main() {
         EventParams.method: 'google',
       }),
     ).called(1);
+    await dismissToasts(tester);
   });
 
   testWidgets('登录入口默认只显示登录方式，不显示邮箱表单', (tester) async {
@@ -383,6 +386,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Google identity token is missing.'), findsNothing);
+    await dismissToasts(tester);
   });
 
   testWidgets('Google 服务版本过低时显示明确设备文案', (tester) async {
@@ -421,6 +425,7 @@ void main() {
       ),
       findsNothing,
     );
+    await dismissToasts(tester);
   });
 
   testWidgets('用户取消 Google 登录后停留在主登录页且不显示错误', (tester) async {
@@ -471,6 +476,7 @@ void main() {
     expect(find.text('Source Page'), findsNothing);
     expect(find.text('Authentication is not configured yet.'), findsOneWidget);
     expect(find.text('Supabase auth is not configured.'), findsNothing);
+    await dismissToasts(tester);
   });
 
   testWidgets('用户取消 Apple 登录后停留在主登录页且不显示错误', (tester) async {
@@ -696,6 +702,7 @@ void main() {
       find.text('Verification code is incorrect or expired.'),
       findsOneWidget,
     );
+    await dismissToasts(tester);
   });
 
   testWidgets('邮箱验证码校验失败后使用当前中文界面语言提示', (tester) async {
@@ -725,6 +732,7 @@ void main() {
     expect(find.text('使用邮箱验证码继续'), findsNothing);
     expect(find.text('Source Page'), findsNothing);
     expect(find.text('验证码不正确或已过期。'), findsOneWidget);
+    await dismissToasts(tester);
   });
 
   testWidgets('OTP 阶段返回直接离开认证页，避免页内退回邮箱态', (tester) async {
@@ -765,6 +773,7 @@ void main() {
 
     expect(resentEmail, 'resend@example.com');
     expect(find.text('A new code has been sent.'), findsOneWidget);
+    await dismissToasts(tester);
   });
 
   testWidgets('OTP 阶段修改邮箱会清空验证码状态并回到发送态', (tester) async {
@@ -998,6 +1007,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
+    await dismissToasts(tester);
   });
 
   testWidgets('账号页 Apple 邮箱不可用时显示邮箱暂不可用，不暴露用户 ID', (tester) async {

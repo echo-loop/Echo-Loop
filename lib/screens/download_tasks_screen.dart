@@ -14,6 +14,7 @@ import '../providers/download_provider.dart';
 import '../services/app_logger.dart';
 import '../services/background_download_task_inspector.dart';
 import '../utils/file_size.dart';
+import '../widgets/app_toast.dart';
 
 /// 下载任务调试页。
 class DownloadTasksScreen extends ConsumerWidget {
@@ -91,8 +92,7 @@ class DownloadTasksScreen extends ConsumerWidget {
         '$failureMessage errorType=${error.runtimeType}',
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(failureMessage)));
+      showMessageToast(context, failureMessage);
       return;
     }
     if (!context.mounted) return;

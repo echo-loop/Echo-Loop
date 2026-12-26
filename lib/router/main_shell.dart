@@ -53,6 +53,7 @@ import '../screens/log_viewer_screen.dart';
 import '../providers/new_user_guide_provider.dart';
 import '../features/rating_prompt/rating_prompt_presentation_guard.dart';
 import '../features/rating_prompt/rating_prompt_request.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/app_update_dialog.dart';
 import '../widgets/notification_permission_dialog.dart';
 import '../widgets/common/prewarm_visibility.dart';
@@ -351,14 +352,15 @@ class _MainShellState extends ConsumerState<MainShell>
         AppLogger.log('StartupLoad', st.toString());
         if (!mounted) return;
         final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10n.learningProgressLoadFailed),
-            action: SnackBarAction(
-              label: l10n.retry,
-              onPressed: () => unawaited(_retryStudyBootstrap()),
-            ),
-          ),
+        // 学习进度缺失会影响整个首页，停留更久以便用户看清并点击重试。
+        showAppToast(
+          overlayState: Overlay.of(context, rootOverlay: true),
+          message: l10n.learningProgressLoadFailed,
+          duration: const Duration(seconds: 6),
+          actionLabel: l10n.retry,
+          onTap: () {
+            if (mounted) unawaited(_retryStudyBootstrap());
+          },
         );
       }
 

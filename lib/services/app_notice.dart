@@ -7,7 +7,7 @@ import 'dart:async';
 enum AppNoticeMessage { playbackFailed, realtimeAsrUnavailable }
 
 /// 通知展示方式。当前全局错误使用对话框，模型保留扩展空间。
-enum AppNoticePresentation { dialog, snackbar }
+enum AppNoticePresentation { dialog, toast }
 
 class AppNotice {
   const AppNotice({

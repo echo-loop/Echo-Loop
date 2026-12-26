@@ -14,6 +14,7 @@ import '../providers/dictionary/dictionary_settings_provider.dart';
 import '../providers/dictionary/visible_sources_provider.dart';
 import '../services/dictionary/dictionary_source.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/dictionary/dict_source_presentation.dart';
 
 /// 词典设置页面
@@ -195,8 +196,9 @@ class _SourceToggleTile extends StatelessWidget {
             ),
           ],
         ),
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.dictSourceCannotDisable(label))),
+        onTap: () => showMessageToast(
+          context,
+          l10n.dictSourceCannotDisable(label),
         ),
       );
     }

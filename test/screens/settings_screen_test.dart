@@ -43,6 +43,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
+import '../helpers/toast_helpers.dart';
 
 class _FakeUrlLauncher extends UrlLauncherPlatform
     with MockPlatformInterfaceMixin {
@@ -810,6 +811,8 @@ void main() {
           await tester.tap(find.text('Version 1.0.0+1 (Debug)'));
         }
         await tester.pumpAndSettle();
+        // toast 自带滚动列表，关闭后再滚动页面，避免匹配到多个 Scrollable。
+        await dismissToasts(tester);
         await tester.scrollUntilVisible(find.text('Developer'), 200);
 
         expect(find.text('Developer'), findsOneWidget);

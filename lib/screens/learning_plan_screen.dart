@@ -811,9 +811,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
         .read(learningProgressProvider.notifier)
         .resetProgress(audioItem.id);
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.resetLearningProgressDone)));
+      showMessageToast(context, l10n.resetLearningProgressDone);
     }
   }
 
@@ -922,11 +920,10 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
   }
 
   /// 无字幕时保留学习入口的可点击反馈，明确告知用户开始学习的前置条件。
-  void _showMissingTranscriptSnackBar(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context)!.noTranscriptWarning),
-      ),
+  void _showMissingTranscriptToast(BuildContext context) {
+    showMessageToast(
+      context,
+      AppLocalizations.of(context)!.noTranscriptWarning,
     );
   }
 
@@ -1153,9 +1150,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     if (sentences.isEmpty) {
       // 无字幕 → 跳过
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.reviewDifficultPracticeNone)),
-        );
+        showMessageToast(context, l10n.reviewDifficultPracticeNone);
       }
       return;
     }
@@ -1179,9 +1174,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           .read(learningProgressProvider.notifier)
           .completeCurrentSubStage(widget.audioItemId);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.reviewDifficultPracticeNone)));
+      showMessageToast(context, l10n.reviewDifficultPracticeNone);
       return;
     }
 
@@ -1235,12 +1228,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
 
     if (sentences.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.intensiveListenNoSubtitle,
-            ),
-          ),
+        showMessageToast(
+          context,
+          AppLocalizations.of(context)!.intensiveListenNoSubtitle,
         );
       }
       return;
@@ -1616,9 +1606,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
               .read(learningProgressProvider.notifier)
               .completeCurrentSubStage(widget.audioItemId);
           if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.difficultSentenceCount(0))),
-          );
+          showMessageToast(context, l10n.difficultSentenceCount(0));
           return;
         }
         await _pushPractice(
@@ -1849,14 +1837,14 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     final startLearningAction = !isLockedReview
         ? hasTranscript
               ? () => _handleStartLearning(context, progress)
-              : () => _showMissingTranscriptSnackBar(context)
+              : () => _showMissingTranscriptToast(context)
         : null;
     final void Function(LearningStage, SubStageType)? startSubStageAction =
         !isLockedReview
         ? hasTranscript
               ? (stage, subStage) =>
                     _startSelectedSubStage(context, stage, subStage)
-              : (stage, subStage) => _showMissingTranscriptSnackBar(context)
+              : (stage, subStage) => _showMissingTranscriptToast(context)
         : null;
 
     final stepFreePlay = GuideStep(
@@ -3018,9 +3006,7 @@ class _FirstStudySection extends ConsumerWidget {
       onStartPractice: (playbackSpeed, pause, scope) async {
         if (scope == ListenAndRepeatScope.difficultOnly &&
             difficultIndices.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.difficultSentenceCount(0))),
-          );
+          showMessageToast(context, l10n.difficultSentenceCount(0));
           return;
         }
         await _pushPractice(
@@ -4131,10 +4117,9 @@ class _ReviewRoundSection extends ConsumerWidget {
                 if (subStage == SubStageType.reviewDifficultPractice &&
                     bookmarkCount == 0) {
                   onTap = () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(l10n.autoCompletedNoDifficultReview),
-                      ),
+                    showMessageToast(
+                      context,
+                      l10n.autoCompletedNoDifficultReview,
                     );
                   };
                 } else {
@@ -4352,9 +4337,7 @@ class _BottomButton extends ConsumerWidget {
           .read(learningProgressProvider.notifier)
           .resetProgress(audioItemId);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.resetLearningProgressDone)));
+        showMessageToast(context, l10n.resetLearningProgressDone);
       }
     }
   }

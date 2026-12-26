@@ -7,6 +7,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:toastification/toastification.dart';
 
+import '../l10n/app_localizations.dart';
+import '../router/root_navigator_key.dart';
+import '../services/app_logger.dart';
+
 /// toast 在屏幕上的位置。
 enum AppToastPosition {
   top(Alignment.topCenter),
@@ -25,6 +29,13 @@ const _maxToastWidth = 400.0;
 /// toast 与屏幕左右边缘的最小距离，窄窗口或小屏手机上避免贴边。
 const _screenHorizontalMargin = 24.0;
 
+/// toast 胶囊的 key，供测试定位。
+@visibleForTesting
+const appToastKey = ValueKey<String>('app-toast');
+
+/// 最近一次弹出的 toast，用于替换相同文案的提示。
+({String id, String message})? _latestToast;
+
 /// 在 [overlayState] 上弹出胶囊 toast。
 ///
 /// [overlayState] 由调用方提供：在页面内用 `Overlay.of(context, rootOverlay: true)`；
@@ -37,6 +48,10 @@ const _screenHorizontalMargin = 24.0;
 ///   `inverseSurface` / `onInverseSurface`，亮暗主题下都能保证对比度。
 /// - [dismissOnTap]：点击是否立即关闭。
 /// - [onTap]：可选点击动作；与 [dismissOnTap] 独立，两者都有时先关闭再执行。
+/// - [actionLabel]：可选操作文案（如「重试」），显示在消息右侧，提示用户可点击；
+///   点击动作由 [onTap] 提供。
+///
+/// 上一条 toast 文案相同时直接替换，避免连续点击堆叠多条相同提示。
 void showAppToast({
   required OverlayState overlayState,
   required String message,
@@ -47,12 +62,16 @@ void showAppToast({
   Color? foreground,
   bool dismissOnTap = true,
   VoidCallback? onTap,
+  String? actionLabel,
 }) {
+  assert(actionLabel == null || onTap != null, '有操作文案时必须提供点击动作');
+  final previous = _latestToast;
+
   final scheme = Theme.of(overlayState.context).colorScheme;
   final backgroundColor = background ?? scheme.inverseSurface;
   final foregroundColor = foreground ?? scheme.onInverseSurface;
 
-  toastification.showCustom(
+  final item = toastification.showCustom(
     overlayState: overlayState,
     alignment: position.alignment,
     autoCloseDuration: duration,
@@ -74,6 +93,7 @@ void showAppToast({
               maxWidth: maxWidth < _maxToastWidth ? maxWidth : _maxToastWidth,
             ),
             child: Container(
+              key: appToastKey,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: backgroundColor,
@@ -108,6 +128,19 @@ void showAppToast({
                       ),
                     ),
                   ),
+                  if (actionLabel != null) ...[
+                    const SizedBox(width: 12),
+                    Text(
+                      actionLabel,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: foregroundColor,
+                        decoration: TextDecoration.underline,
+                        decorationColor: foregroundColor,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -116,4 +149,46 @@ void showAppToast({
       );
     },
   );
+  _latestToast = (id: item.id, message: message);
+  if (previous != null && previous.message == message) {
+    // 等新 toast 插入后再移除旧的：先移除会让列表短暂为空，toastification 可能随之
+    // 销毁容器，导致新 toast 不显示。
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => toastification.dismissById(previous.id, showRemoveAnimation: false),
+    );
+  }
+  // toastification 在帧结束后才插入 toast，但不会主动请求新帧；
+  // 界面静止时（如异步操作失败后）需要补一帧，否则提示会延迟出现。
+  WidgetsBinding.instance.ensureVisualUpdate();
+}
+
+/// 在当前页面之上弹出一条纯文字提示，页面内的操作反馈统一用它。
+void showMessageToast(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(seconds: 3),
+}) {
+  showAppToast(
+    overlayState: Overlay.of(context, rootOverlay: true),
+    message: message,
+    duration: duration,
+  );
+}
+
+/// 供没有页面上下文的后台流程弹出提示；根 Navigator 尚未就绪时不显示。
+///
+/// [buildMessage] 在弹出时才取文案，保证使用当前界面语言。
+void showRootToast(String Function(AppLocalizations l10n) buildMessage) {
+  final overlayState = rootNavigatorKey.currentState?.overlay;
+  final l10n = overlayState == null
+      ? null
+      : AppLocalizations.of(overlayState.context);
+  if (overlayState == null || l10n == null) {
+    AppLogger.log(
+      'AppToast',
+      '根 Navigator 未就绪，提示未显示 event=root_toast_skipped',
+    );
+    return;
+  }
+  showAppToast(overlayState: overlayState, message: buildMessage(l10n));
 }

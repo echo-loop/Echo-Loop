@@ -80,6 +80,7 @@ import 'reminder_settings_screen.dart';
 import 'about_echo_loop_screen.dart';
 import '../services/runtime_endpoint_router.dart';
 import '../widgets/common/svg_action_icon.dart';
+import '../widgets/app_toast.dart';
 
 const double _settingsLeadingIconExtent = 32;
 const double _settingsSvgIconExtent = 26;
@@ -564,8 +565,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } else {
       message = l10n.clearCacheSuccess;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    showMessageToast(context, message);
   }
 
   /// 清网络图片磁盘缓存，返回释放字节数（best-effort）。
@@ -710,9 +710,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (_devTapCount >= 7) {
       _devTapCount = 0;
       ref.read(showDeveloperOptionsProvider.notifier).setEnabled(true);
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(l10n.developerOptionsEnabled)));
+      showMessageToast(context, l10n.developerOptionsEnabled);
     }
   }
 
@@ -935,8 +933,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await ref.read(guideControllerProvider.notifier).resetAll();
 
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.resetNewUserGuideDone)));
+    showMessageToast(context, l10n.resetNewUserGuideDone);
   }
 
   /// 重置 Onboarding 问卷状态：清空问卷答案 SP key，便于开发调试。
@@ -957,8 +954,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await storage.clear();
 
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.resetOnboardingDone)));
+    showMessageToast(context, l10n.resetOnboardingDone);
   }
 
   /// 清除当前账号的本机同步进度，便于重新验证首次同步流程。
@@ -967,7 +963,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     AppLocalizations l10n,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlayState = Overlay.of(context, rootOverlay: true);
     final service = ref.read(userSyncServiceProvider);
     final expectedUserId = service.activeUserId;
     if (expectedUserId == null) return;
@@ -1001,8 +997,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       await service.resetSyncState(expectedUserId: expectedUserId);
       if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.userSyncResetStateDone)),
+      showAppToast(
+        overlayState: overlayState,
+        message: l10n.userSyncResetStateDone,
       );
     } catch (error) {
       AppLogger.log(
@@ -1010,8 +1007,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         '开发者手动重置同步状态失败 errorType=${error.runtimeType}',
       );
       if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.userSyncResetStateFailed)),
+      showAppToast(
+        overlayState: overlayState,
+        message: l10n.userSyncResetStateFailed,
       );
     } finally {
       if (mounted) setState(() => _resettingUserSync = false);
@@ -1081,8 +1079,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       controller.setDemoModeLoading(false);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Demo mode error: $e')));
+      showMessageToast(context, 'Demo mode error: $e');
     }
   }
 

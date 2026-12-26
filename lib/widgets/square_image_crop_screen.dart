@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import 'app_toast.dart';
 
 /// 1:1 图片裁剪页，头像（圆形框）与合集封面（方形框）共用。
 ///
@@ -50,12 +51,9 @@ class _SquareImageCropScreenState extends State<SquareImageCropScreen> {
         Navigator.of(context).pop(croppedImage);
       case CropFailure():
         setState(() => _isCropping = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.profileImageUnsupported,
-            ),
-          ),
+        showMessageToast(
+          context,
+          AppLocalizations.of(context)!.profileImageUnsupported,
         );
     }
   }

@@ -224,11 +224,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _showAuthError(Object error) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text(_authErrorMessage(context, error))),
-      );
+    showMessageToast(context, _authErrorMessage(context, error));
   }
 
   /// 只有登录成功时结束认证流程；失败或取消时留在主登录页，方便改选其它方式。

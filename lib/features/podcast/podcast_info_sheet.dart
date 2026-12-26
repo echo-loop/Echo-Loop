@@ -19,6 +19,7 @@ import '../../models/collection.dart';
 import '../../providers/collection_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/list_item_text_styles.dart';
+import '../../widgets/app_toast.dart';
 import 'podcast_models.dart';
 import 'widgets/podcast_subscribe_tile.dart';
 
@@ -337,16 +338,12 @@ Future<void> _openExternalUrl(BuildContext context, String value) async {
   final l10n = AppLocalizations.of(context)!;
   final uri = Uri.tryParse(value);
   if (uri == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.podcastOpenLinkFailed)));
+    showMessageToast(context, l10n.podcastOpenLinkFailed);
     return;
   }
   final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!opened && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.podcastOpenLinkFailed)));
+    showMessageToast(context, l10n.podcastOpenLinkFailed);
   }
 }
 
@@ -772,9 +769,7 @@ class _LinkRow extends StatelessWidget {
     if (selected == 'copy' && context.mounted) {
       await Clipboard.setData(ClipboardData(text: link.url));
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
+      showMessageToast(context, l10n.linkCopied);
     }
   }
 }

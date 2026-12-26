@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/app_update_info.dart';
+import 'app_toast.dart';
 
 /// 当前是否已有更新弹窗在显示。
 ///
@@ -184,9 +185,7 @@ class _AppUpdateDialogContent extends StatelessWidget {
   void _copyLink(BuildContext context, AppLocalizations l10n) {
     if (downloadUrl == null) return;
     Clipboard.setData(ClipboardData(text: downloadUrl!));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.linkCopied)));
+    showMessageToast(context, l10n.linkCopied);
   }
 }
 

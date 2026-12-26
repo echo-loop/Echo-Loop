@@ -18,6 +18,7 @@ import '../l10n/app_localizations.dart';
 import '../models/audio_item.dart';
 import '../providers/audio_library_provider.dart';
 import '../services/audio_export_service.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/dialogs/export_audio_dialog.dart';
 import '../widgets/manage_subtitles_sheet.dart';
 import 'app_data_dir.dart';
@@ -70,9 +71,7 @@ Future<void> exportAudioItem(
     final audioPath = await audioItem.getFullAudioPath();
     if (audioPath == null) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.audioFileNotFound)));
+        showMessageToast(context, l10n.audioFileNotFound);
       }
       return;
     }
@@ -141,9 +140,7 @@ Future<void> exportAudioItem(
         await File(exportPath).copy(savePath);
         if (context.mounted) {
           final savedName = p.basename(savePath);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${l10n.exportSuccess}: $savedName')),
-          );
+          showMessageToast(context, '${l10n.exportSuccess}: $savedName');
         }
       }
     }
@@ -154,8 +151,6 @@ Future<void> exportAudioItem(
     } catch (_) {}
   } catch (e) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${l10n.exportAudio}: $e')));
+    showMessageToast(context, '${l10n.exportAudio}: $e');
   }
 }

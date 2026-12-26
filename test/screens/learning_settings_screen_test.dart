@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/mock_providers.dart';
+import '../helpers/toast_helpers.dart';
 
 /// 将测试视口加高，确保位于列表底部的新手引导区域可被点击。
 void _useTallViewport(WidgetTester tester) {
@@ -310,9 +311,10 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(GuideRegistry.enabledKey), isTrue);
+    await dismissToasts(tester);
   });
 
-  testWidgets('点击整行重置 → 清空 seen 状态并弹 snackbar', (tester) async {
+  testWidgets('点击整行重置 → 清空 seen 状态并弹 toast', (tester) async {
     _useTallViewport(tester);
     await tester.pumpWidget(await buildApp(seedGuideSeen: true));
     await tester.pumpAndSettle();
@@ -326,6 +328,7 @@ void main() {
 
     expect(prefs.getBool(seenKey), isNull);
     expect(find.text('New user guide has been reset'), findsOneWidget);
+    await dismissToasts(tester);
   });
 
   testWidgets('每日学习目标显示当前分钟数，选择档位后写入 SP 并刷新', (tester) async {

@@ -14,6 +14,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/mock_providers.dart';
+import '../../helpers/toast_helpers.dart';
 
 class _MockAuthRepository extends Mock implements AuthRepository {}
 
@@ -131,6 +132,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请在浏览器中完成登录'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(appToastFinder, findsNothing);
   });
 }

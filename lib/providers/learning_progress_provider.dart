@@ -183,7 +183,7 @@ class LearningProgressNotifier extends _$LearningProgressNotifier {
   /// 失败时会：
   ///   1. 记录日志；
   ///   2. 把 `isLoading` 重置为 false，避免永久卡在加载态；
-  ///   3. rethrow，让上层调用方（有 BuildContext）负责给用户反馈（snackbar 等）。
+  ///   3. rethrow，让上层调用方（有 BuildContext）负责给用户反馈（toast 等）。
   ///
   /// 加载后若 `autoSkipRetell` 已开启，跑 [_autoSkipScanAllProgress] 把停在
   /// 复述位置的进度推进。

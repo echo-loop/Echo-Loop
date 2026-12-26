@@ -140,7 +140,7 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
   /// 用户选择的合集 ID（仅 collectionId == null 时使用）
   String? _selectedCollectionId;
 
-  /// 内联错误状态（避免 SnackBar 被 dialog scrim 遮蔽）
+  /// 内联错误状态（错误需停留在对话框内供用户对照修改，不用自动消失的 toast）
   _InlineError? _error;
   Timer? _errorClearTimer;
 

@@ -8,7 +8,7 @@ class DownloadInProgress extends DownloadProgress {
   /// 当前音频的本地 audioItemId。
   final String audioItemId;
 
-  /// 展示名称（用于 dialog/snackbar）。
+  /// 展示名称（用于 dialog/toast）。
   final String displayName;
 
   /// 0..1，-1 代表不定态

@@ -427,7 +427,7 @@ class _IntensiveListenPlayerScreenState
   /// 进入难句跟读模式
   ///
   /// 精听完成后调用，读取难句书签并进入跟读。
-  /// 0 个难句时显示 SnackBar 提示并 pop 回计划页。
+  /// 0 个难句时显示 toast 提示并 pop 回计划页。
   /// 获取当前步骤的上下文信息
   ({int stepIndex, int totalSteps, String stageName, bool isLastStep})
   _getStepContext() {

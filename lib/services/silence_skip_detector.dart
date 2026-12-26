@@ -20,7 +20,7 @@ class SilenceSkipResult {
   /// 跳转目标位置
   final Duration skipTo;
 
-  /// 检测到的静音 gap 总时长（用于 snackbar 展示）
+  /// 检测到的静音 gap 总时长（用于 toast 展示）
   final Duration gapDuration;
 
   /// 去重 key：开头=0，中间=currentIdx，末尾=sentences.length

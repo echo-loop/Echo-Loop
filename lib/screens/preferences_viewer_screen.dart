@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/common/svg_action_icon.dart';
 
 import '../providers/learning_settings_provider.dart';
+import '../widgets/app_toast.dart';
 
 /// 偏好设置查看页面。
 class PreferencesViewerScreen extends ConsumerStatefulWidget {
@@ -60,9 +61,7 @@ class _PreferencesViewerScreenState
     final text = _entries.map((e) => '${e.key}: ${e.display}').join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('已复制全部偏好设置到剪贴板')));
+    showMessageToast(context, '已复制全部偏好设置到剪贴板');
   }
 
   /// 过滤当前快照，忽略大小写匹配 key 或 value。
@@ -121,9 +120,7 @@ class _PreferencesViewerScreenState
     setState(() {
       _entries = _entries.where((e) => e.key != key).toList();
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('已删除 $key')));
+    showMessageToast(context, '已删除 $key');
   }
 
   @override
@@ -243,9 +240,7 @@ class _PrefTile extends StatelessWidget {
           ClipboardData(text: '${entry.key}: ${entry.display}'),
         );
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('已复制 ${entry.key}')));
+        showMessageToast(context, '已复制 ${entry.key}');
       },
     );
   }

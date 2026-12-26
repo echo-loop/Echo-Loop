@@ -44,6 +44,7 @@ import '../widgets/review/review_auto_advance_route_guard.dart';
 import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
+import '../widgets/app_toast.dart';
 
 class BookmarkReviewScreen extends ConsumerStatefulWidget {
   const BookmarkReviewScreen({super.key});
@@ -137,15 +138,10 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
     if (!mounted) return;
     final error = ref.read(bookmarkReviewProvider).removeError;
     if (error != null) {
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.bookmarkReviewUnsaveFailed,
-            ),
-          ),
-        );
+      showMessageToast(
+        context,
+        AppLocalizations.of(context)!.bookmarkReviewUnsaveFailed,
+      );
     }
   }
 

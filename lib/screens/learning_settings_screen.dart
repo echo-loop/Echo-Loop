@@ -18,6 +18,7 @@ import '../providers/learning_progress_provider.dart';
 import '../providers/learning_settings_provider.dart';
 import '../providers/new_user_guide_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_toast.dart';
 
 /// 学习设置页面
 class LearningSettingsScreen extends ConsumerWidget {
@@ -306,8 +307,7 @@ class LearningSettingsScreen extends ConsumerWidget {
   ) async {
     await ref.read(guideControllerProvider.notifier).resetAll();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.resetNewUserGuideDone)));
+    showMessageToast(context, l10n.resetNewUserGuideDone);
   }
 
   /// 每日学习目标选择框：点选即保存并关闭，与播放设置的静音阈值选择保持一致。

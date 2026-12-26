@@ -58,10 +58,10 @@ import '../screens/dictionary_lookup_screen.dart';
 import '../screens/activity_calendar_screen.dart';
 import '../screens/review_statistics_screen.dart';
 import 'main_shell.dart';
+import 'root_navigator_key.dart';
 import 'route_transition_observer.dart';
 
-/// 全局根导航器 key
-final rootNavigatorKey = GlobalKey<NavigatorState>();
+export 'root_navigator_key.dart';
 
 /// 监听 MainShell 所在 root route 被全屏页面覆盖与恢复。
 final rootRouteObserver = RouteTransitionObserver();

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/toast_helpers.dart';
+
 void main() {
   testWidgets('选择中国区后保存覆盖值并提示重启生效', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -37,5 +39,6 @@ void main() {
     // 已保存值刷新到行尾，本次启动的生效地区不变。
     expect(find.text('中国区'), findsOneWidget);
     expect(find.text('本次启动：全球区'), findsOneWidget);
+    await dismissToasts(tester);
   });
 }

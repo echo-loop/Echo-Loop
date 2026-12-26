@@ -22,7 +22,7 @@ import 'retell_review_report.dart';
 
 /// 把 controller 的 `errorCode` 映射成用户可见文案。
 ///
-/// 弹窗内失败态和页面级 SnackBar 共用，保证同一失败说的是同一句话。
+/// 弹窗内失败态和页面级 toast 共用，保证同一失败说的是同一句话。
 String retellReviewErrorMessage(
   AppLocalizations l10n,
   String? errorCode, {

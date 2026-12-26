@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../router/app_router.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/app_toast.dart';
 import '../auth_form_utils.dart';
 import '../providers/auth_providers.dart';
 
@@ -228,11 +229,7 @@ class _EmailSignInScreenState extends ConsumerState<EmailSignInScreen> {
       }
       if (!mounted) return;
       _startCooldown();
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.authOtpResent)),
-        );
+      showMessageToast(context, AppLocalizations.of(context)!.authOtpResent);
     } on AuthException catch (error) {
       if (!mounted) return;
       setState(
@@ -263,9 +260,7 @@ class _EmailSignInScreenState extends ConsumerState<EmailSignInScreen> {
   }
 
   void _showVerificationError(String message) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showMessageToast(context, message);
   }
 
   /// OTP 校验是邮箱登录的最终尝试，结束后把结果交回主登录页。

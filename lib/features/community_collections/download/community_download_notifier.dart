@@ -3,14 +3,12 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../database/app_database.dart' as db;
 import '../../../database/providers.dart';
 import '../../../features/user_region/user_region_providers.dart';
-import '../../../l10n/app_localizations.dart';
 import '../../../models/word_timestamp.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
@@ -23,6 +21,7 @@ import '../../../services/subtitle_parser.dart';
 import '../../../utils/app_data_dir.dart';
 import '../../../utils/srt_generator.dart';
 import '../../../utils/transcript_stats.dart';
+import '../../../widgets/app_toast.dart';
 import '../../user_sync/providers/favorite_sync_providers.dart';
 import '../data/community_collection_api.dart';
 import '../data/community_file_lifecycle.dart';
@@ -31,10 +30,6 @@ import '../models/community_collection_models.dart';
 import 'download_progress.dart';
 
 part 'community_download_notifier.g.dart';
-
-/// 用于在任何页面推送下载失败提示的全局 key。
-final GlobalKey<ScaffoldMessengerState> communityDownloadScaffoldMessengerKey =
-    GlobalKey<ScaffoldMessengerState>();
 
 /// 社区合集媒体和字幕下载调度器。
 ///
@@ -357,14 +352,11 @@ class CommunityDownload extends _$CommunityDownload {
             error: error,
           ),
         );
-        final messenger = communityDownloadScaffoldMessengerKey.currentState;
-        final l10n = _pickL10n();
-        if (messenger != null && l10n != null) {
-          final message = error is CommunityFileUnavailable
+        showRootToast(
+          (l10n) => error is CommunityFileUnavailable
               ? l10n.communityFileUnavailable
-              : l10n.downloadFailed(displayName);
-          messenger.showSnackBar(SnackBar(content: Text(message)));
-        }
+              : l10n.downloadFailed(displayName),
+        );
       }
       return false;
     } finally {
@@ -471,11 +463,6 @@ class CommunityDownload extends _$CommunityDownload {
         .toLowerCase();
     if (extension.isNotEmpty && extension.length <= 5) return extension;
     return type == CommunityMediaType.video ? 'mp4' : 'm4a';
-  }
-
-  AppLocalizations? _pickL10n() {
-    final context = communityDownloadScaffoldMessengerKey.currentContext;
-    return context == null ? null : AppLocalizations.of(context);
   }
 }
 

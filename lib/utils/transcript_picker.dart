@@ -29,6 +29,7 @@ import '../services/subtitle_parser.dart';
 import '../services/webvtt_parser.dart';
 import 'srt_generator.dart';
 import 'transcript_stats.dart';
+import '../widgets/app_toast.dart';
 
 /// 字幕字节解码结果。
 class TranscriptDecodeResult {
@@ -501,14 +502,10 @@ Future<void> uploadTranscriptForAudio(
     );
   } on SubtitleParseException catch (e) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(subtitleParseErrorMessage(l10n, e))));
+    showMessageToast(context, subtitleParseErrorMessage(l10n, e));
   } catch (e) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${l10n.pickTranscriptFileFailed}: $e')),
-    );
+    showMessageToast(context, '${l10n.pickTranscriptFileFailed}: $e');
   }
 }
 

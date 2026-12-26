@@ -44,6 +44,7 @@ import '../widgets/study/study_activity_detector.dart';
 import '../widgets/settings_dialog.dart';
 import '../widgets/sleep_timer.dart';
 import 'sentence_detail_screen.dart';
+import '../widgets/app_toast.dart';
 
 /// media_kit 随心听页面。
 ///
@@ -605,20 +606,15 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
         before.bookmarkedSentences.length == 1 &&
         after.playlistMode == PlaylistMode.full &&
         after.bookmarkedSentences.isEmpty) {
-      _showBookmarkFallbackSnackBar();
+      _showBookmarkFallbackToast();
     }
   }
 
-  void _showBookmarkFallbackSnackBar() {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.bookmarksEmptyReturned),
-          duration: const Duration(seconds: 3),
-        ),
-      );
+  void _showBookmarkFallbackToast() {
+    showMessageToast(
+      context,
+      AppLocalizations.of(context)!.bookmarksEmptyReturned,
+    );
   }
 
   /// 点击字幕正文后暂停媒体，进入嵌套句子讲解页；返回时恢复媒体侧状态。
@@ -668,7 +664,7 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
       if (mounted &&
           modeBeforeRestore == PlaylistMode.bookmarks &&
           ref.read(mediaPlaybackProvider).playlistMode == PlaylistMode.full) {
-        _showBookmarkFallbackSnackBar();
+        _showBookmarkFallbackToast();
       }
     } finally {
       _isNavigatingToDetail = false;
@@ -1114,15 +1110,7 @@ class _MediaControls extends ConsumerWidget {
           : null,
       onPressed: () {
         if (!isBookmarks && bookmarkCount == 0) {
-          final messenger = ScaffoldMessenger.of(context);
-          messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(l10n.noBookmarksHint),
-                duration: const Duration(seconds: 3),
-              ),
-            );
+          showMessageToast(context, l10n.noBookmarksHint);
           return;
         }
         unawaited(

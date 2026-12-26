@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../helpers/toast_helpers.dart';
+
 /// 带路由的测试壳：首页一个按钮调用 [openPaywall]，`/paywall` 为占位页。
 Widget _harness({required bool available}) {
   final router = GoRouter(
@@ -168,6 +170,7 @@ void main() {
       find.text('Subscriptions are not yet available on this platform'),
       findsOneWidget,
     );
+    await dismissToasts(tester);
   });
 
   testWidgets('平台已启用订阅：openPaywall 正常跳转 Paywall', (tester) async {

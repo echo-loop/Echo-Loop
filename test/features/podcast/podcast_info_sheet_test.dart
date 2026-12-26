@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/shared/fake_notifiers.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/mock_providers.dart';
+import '../../helpers/toast_helpers.dart';
 
 /// 测试用可变合集列表：暴露 [replace] 便于模拟刷新后合集被更新。
 class _MutableCollectionList extends FakeCollectionList {
@@ -102,6 +103,7 @@ void main() {
       SystemChannels.platform,
       null,
     );
+    await dismissToasts(tester);
   });
 
   testWidgets('多段描述逐段渲染，段落之间插入间距', (tester) async {
@@ -241,5 +243,6 @@ void main() {
       SystemChannels.platform,
       null,
     );
+    await dismissToasts(tester);
   });
 }

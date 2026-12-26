@@ -12,6 +12,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
+import '../helpers/toast_helpers.dart';
 
 class _MockCommunitySyncService extends Mock implements CommunitySyncService {}
 
@@ -159,7 +160,8 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => syncService.syncCollection('community-local-1')).called(1);
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(appToastFinder, findsOneWidget);
+    await dismissToasts(tester);
   });
 
   testWidgets('空社区合集也可以下拉强制同步当前合集', (tester) async {
@@ -173,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => syncService.syncCollection('community-local-1')).called(1);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(appToastFinder, findsNothing);
   });
 
   testWidgets('同步完全失败时显示错误反馈', (tester) async {
@@ -187,6 +189,7 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => syncService.syncCollection('community-local-1')).called(1);
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(appToastFinder, findsOneWidget);
+    await dismissToasts(tester);
   });
 }

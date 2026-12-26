@@ -108,7 +108,7 @@ class _ManageSubtitlesSheetState extends ConsumerState<ManageSubtitlesSheet> {
   bool _initialClear = true;
 
   /// 本地上传失败时的内联错误（null 表示无错误）。
-  /// 用 sheet 内联卡片而非 SnackBar，是为了规避 modal bottom sheet 内 SnackBar 被遮挡的问题。
+  /// 用 sheet 内联卡片而非 toast，让提示停留在操作所在的位置。
   _InlineError? _error;
   Timer? _errorClearTimer;
 

@@ -24,6 +24,7 @@ import '../services/favorites_export/favorites_pdf_builder.dart';
 import '../services/pdf_export/common/pdf_document_shell.dart';
 import '../services/pdf_export/common/pdf_file_actions.dart';
 import '../utils/route_entrance_transition.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/pdf/pdf_bytes_preview.dart';
 
 /// 预览区构造器（测试注入缝：`PdfPreview` 走 method channel，widget 测试中需替身）
@@ -152,12 +153,10 @@ class _FavoritesExportPreviewScreenState
         dialogTitle: l10n.exportPdf,
       );
       if (!saved || !mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.exportSuccess)));
+      showMessageToast(context, l10n.exportSuccess);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.pdfExportFailed('$e'))));
+      showMessageToast(context, l10n.pdfExportFailed('$e'));
     }
   }
 
@@ -176,8 +175,7 @@ class _FavoritesExportPreviewScreenState
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.pdfExportFailed('$e'))));
+      showMessageToast(context, l10n.pdfExportFailed('$e'));
     }
   }
 

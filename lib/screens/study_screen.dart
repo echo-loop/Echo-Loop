@@ -48,6 +48,7 @@ import '../widgets/study/favorite_review_task_card.dart';
 import '../widgets/study/study_lookup_button.dart';
 import '../widgets/study/study_streak_badge.dart';
 import '../widgets/study/study_stats_header.dart';
+import '../widgets/app_toast.dart';
 
 /// 学习 Tab 待复习分组标题图标。
 const String _studyReviewIconAsset = 'assets/icon/refresh.svg';
@@ -1125,8 +1126,7 @@ class _StudyTabBannerSlot extends ConsumerWidget {
     Object error,
   ) {
     AppLogger.log('StudyTabBanner', '保存横幅关闭记录失败：${error.runtimeType}');
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.collectionSaveFailed)));
+    showMessageToast(context, l10n.collectionSaveFailed);
   }
 }
 

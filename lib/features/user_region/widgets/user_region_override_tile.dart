@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/app_logger.dart';
+import '../../../widgets/app_toast.dart';
 import '../user_region_override.dart';
 import '../user_region_providers.dart';
 
@@ -72,18 +73,16 @@ class UserRegionOverrideTile extends ConsumerWidget {
     } catch (error) {
       AppLogger.log('UserRegion', 'developer override save failed: $error');
       if (!context.mounted) return;
-      _showSnackBar(context, '保存失败：$error');
+      _showToast(context, '保存失败：$error');
       return;
     }
     ref.invalidate(userRegionOverrideProvider);
     if (!context.mounted) return;
-    _showSnackBar(context, '已切换为「${_labelOf(selected)}」，重启 App 后生效');
+    _showToast(context, '已切换为「${_labelOf(selected)}」，重启 App 后生效');
   }
 
-  void _showSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  void _showToast(BuildContext context, String message) {
+    showMessageToast(context, message);
   }
 
   static String _labelOf(UserRegionOverride value) => switch (value) {

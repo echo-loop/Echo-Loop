@@ -7,6 +7,7 @@ import '../features/baidu_netdisk/providers/baidu_netdisk_providers.dart';
 import '../l10n/app_localizations.dart';
 import '../models/collection.dart' show CloudFolder;
 import '../services/app_logger.dart';
+import 'app_toast.dart';
 import 'cloud_access_gate.dart';
 import 'import_audio_sheet.dart';
 
@@ -175,8 +176,7 @@ class _CloudAccountButtonState extends ConsumerState<CloudAccountButton> {
       } catch (error) {
         AppLogger.log('CloudDrive', '断开连接失败 类型=${error.runtimeType}');
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(l.cloudDisconnectFailed)));
+          showMessageToast(context, l.cloudDisconnectFailed);
         }
       } finally {
         if (mounted) ref.invalidate(baiduConnectionProvider);

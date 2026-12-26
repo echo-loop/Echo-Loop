@@ -989,9 +989,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showMessageToast(context, message);
   }
 }
 

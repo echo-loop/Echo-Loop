@@ -688,13 +688,9 @@ class _SentenceExplanationViewState
             } else {
               AppLogger.log('SenseGroup', '请求意群失败: $e');
               final l10n = AppLocalizations.of(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    l10n?.senseGroupLoadFailed ??
-                        'Chunking failed, please retry',
-                  ),
-                ),
+              showMessageToast(
+                context,
+                l10n?.senseGroupLoadFailed ?? 'Chunking failed, please retry',
               );
             }
           },

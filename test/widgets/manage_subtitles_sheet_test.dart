@@ -34,6 +34,7 @@ import '../helpers/svg_icon_finder.dart';
 
 import '../helpers/mock_providers.dart';
 import '../helpers/test_app.dart';
+import '../helpers/toast_helpers.dart';
 
 /// 可在字幕管理面板已打开后推送转录任务状态的测试 controller。
 class _ManualTranscriptionTaskManager extends TestTranscriptionTaskManager {
@@ -532,7 +533,7 @@ void main() {
           find.textContaining('Audio too long (max 1 minutes)'),
           findsOneWidget,
         );
-        expect(find.byType(SnackBar), findsNothing);
+        expect(appToastFinder, findsNothing);
 
         await tester.pump(const Duration(seconds: 12));
         await tester.pumpAndSettle();

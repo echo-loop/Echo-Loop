@@ -11,6 +11,7 @@ import '../../../services/app_logger.dart';
 import '../../../services/app_network_image_cache.dart';
 import '../../../services/square_image_processor.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/app_toast.dart';
 import '../../../widgets/square_image_crop_screen.dart';
 import '../domain/user_profile.dart';
 import '../providers/user_profile_provider.dart';
@@ -96,18 +97,22 @@ class _ProfileEditSectionState extends ConsumerState<ProfileEditSection> {
     }
   }
 
-  /// 统一把失败转为 SnackBar 提示，避免在每个操作里重复 try/catch。
+  /// 统一把失败转为 toast 提示，避免在每个操作里重复 try/catch。
   Future<void> _reportingErrors(Future<void> Function() task) async {
     final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
+    final overlayState = Overlay.of(context, rootOverlay: true);
     try {
       await task();
     } on SquareImageException {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.profileImageUnsupported)),
+      showAppToast(
+        overlayState: overlayState,
+        message: l10n.profileImageUnsupported,
       );
     } on Exception {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.profileSaveFailed)));
+      showAppToast(
+        overlayState: overlayState,
+        message: l10n.profileSaveFailed,
+      );
     }
   }
 

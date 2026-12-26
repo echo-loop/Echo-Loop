@@ -172,7 +172,7 @@ class RealtimeAsrCaptureSession {
         AppNotice(
           message: AppNoticeMessage.realtimeAsrUnavailable,
           dedupeKey: 'realtime-asr-${DateTime.now().microsecondsSinceEpoch}',
-          presentation: AppNoticePresentation.snackbar,
+          presentation: AppNoticePresentation.toast,
         ),
       );
     }

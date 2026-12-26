@@ -29,6 +29,7 @@ import 'subtitle_editor_split_provider.dart';
 import 'subtitle_editor_video_preview.dart';
 import 'subtitle_sentence_colors.dart';
 import 'subtitle_waveform_view.dart';
+import '../../widgets/app_toast.dart';
 
 class SubtitleSimpleEditorScreen extends ConsumerStatefulWidget {
   final AudioItem audioItem;
@@ -687,8 +688,7 @@ class _SubtitleSimpleEditorScreenState
   ) async {
     final saved = await controller.save();
     if (saved && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.subtitleEditsSaved)));
+      showMessageToast(context, l10n.subtitleEditsSaved);
     }
   }
 

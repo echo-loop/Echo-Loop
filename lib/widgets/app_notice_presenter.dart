@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../router/app_router.dart';
 import '../services/app_notice.dart';
+import 'app_toast.dart';
 
 class AppNoticePresenter extends StatefulWidget {
   const AppNoticePresenter({super.key, required this.child, this.bus});
@@ -42,9 +43,8 @@ class _AppNoticePresenterState extends State<AppNoticePresenter> {
     if (dialogContext == null) return;
     final l10n = AppLocalizations.of(dialogContext);
     if (l10n == null) return;
-    if (notice.presentation == AppNoticePresentation.snackbar) {
-      ScaffoldMessenger.maybeOf(dialogContext)
-          ?.showSnackBar(SnackBar(content: Text(_message(l10n, notice))));
+    if (notice.presentation == AppNoticePresentation.toast) {
+      showMessageToast(dialogContext, _message(l10n, notice));
       _presentingKeys.remove(notice.dedupeKey);
       return;
     }

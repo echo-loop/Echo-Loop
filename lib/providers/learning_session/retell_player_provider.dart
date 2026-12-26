@@ -246,11 +246,11 @@ class RetellPlayer extends _$RetellPlayer {
   /// 上次跳过的静音段去重 key
   int? _lastSkippedSilenceKey;
 
-  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 snackbar
+  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 toast
   final StreamController<Duration> _silenceSkipEvents =
       StreamController<Duration>.broadcast();
 
-  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 snackbar
+  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 toast
   Stream<Duration> get silenceSkipEventStream => _silenceSkipEvents.stream;
 
   @override

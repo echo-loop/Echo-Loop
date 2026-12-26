@@ -44,6 +44,7 @@ import '../features/audio_import/audio_import_provider.dart';
 import '../features/media_readiness/media_readiness_provider.dart';
 import '../features/podcast/podcast_info_sheet.dart';
 import '../features/podcast/podcast_models.dart';
+import 'app_toast.dart';
 
 /// 音频列表项 — 资源库全局列表和合集详情页共用
 ///
@@ -1051,24 +1052,17 @@ class AudioListTile extends ConsumerWidget {
       if (!context.mounted) return;
       switch (result) {
         case SubtitleUpdateResult.updated:
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.communitySubtitleUpdated)),
-          );
+          showMessageToast(context, l10n.communitySubtitleUpdated);
         case SubtitleUpdateResult.notFound:
         case SubtitleUpdateResult.notCommunity:
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.communitySubtitleUpdateFailed)),
-          );
+          showMessageToast(context, l10n.communitySubtitleUpdateFailed);
       }
     } on CommunitySubtitleUnavailable {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.noTranscript)));
+      showMessageToast(context, l10n.noTranscript);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.communitySubtitleUpdateFailed)),
-      );
+      showMessageToast(context, l10n.communitySubtitleUpdateFailed);
     }
   }
 
@@ -1142,9 +1136,7 @@ class AudioListTile extends ConsumerWidget {
           .read(learningProgressProvider.notifier)
           .resetProgress(audioItem.id);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.resetLearningProgressDone)));
+        showMessageToast(context, l10n.resetLearningProgressDone);
       }
     }
   }

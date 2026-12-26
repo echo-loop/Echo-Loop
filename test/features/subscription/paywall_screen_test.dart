@@ -947,6 +947,7 @@ void main() {
     );
     expect(find.text('Waiting for payment to be confirmed…'), findsNothing);
     expect(spy.refreshCalls, 0);
+    await _dismissToast(tester);
   });
 
   testWidgets('权益 unknown 时自动尝试刷新并禁止 checkout', (tester) async {
@@ -1036,6 +1037,7 @@ void main() {
       find.text('Couldn\'t open the checkout page. Please try again.'),
       findsNothing,
     );
+    await _dismissToast(tester);
   });
 
   testWidgets('direct Premium 用户：管理订阅打开 Paddle Customer Portal', (
@@ -1708,6 +1710,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Purchase failed. Please try again.'), findsNothing);
+    await _dismissToast(tester);
   });
 
   testWidgets('Paddle 会员：按钮文案为刷新会员状态，点击走统一 restore', (tester) async {
@@ -1735,6 +1738,7 @@ void main() {
     // 统一走 controller.restore()（无 webMode 分流）。
     expect(spy.restoreCalls, 1);
     expect(spy.refreshCalls, 0);
+    await _dismissToast(tester);
   });
 
   testWidgets('购买成功但权益未收敛：提示同步中，不提示购买失败', (tester) async {
@@ -1763,6 +1767,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Purchase failed. Please try again.'), findsNothing);
+    await _dismissToast(tester);
   });
 
   testWidgets('已登录点订阅：不弹登录、直接发起购买', (tester) async {
@@ -1783,5 +1788,6 @@ void main() {
 
     expect(find.text('Sign in to Echo Loop'), findsNothing);
     expect(spy.purchaseCalls, 1);
+    await _dismissToast(tester);
   });
 }

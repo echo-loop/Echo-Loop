@@ -76,10 +76,9 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
     } catch (error) {
       AppLogger.log('Feedback', '添加附件失败 ${error.runtimeType}');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.feedbackInvalid),
-          ),
+        showMessageToast(
+          context,
+          AppLocalizations.of(context)!.feedbackInvalid,
         );
       }
     } finally {
@@ -88,7 +87,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   }
 
   Future<void> _submit() async {
-    final messenger = ScaffoldMessenger.of(context);
+    final overlayState = Overlay.of(context, rootOverlay: true);
     final strings = AppLocalizations.of(context)!;
     final info = ref.read(packageInfoProvider);
     FocusScope.of(context).unfocus();
@@ -103,11 +102,10 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                 'Echo Loop ${info.version}+${info.buildNumber} · ${Platform.operatingSystem}',
           ),
         );
-    if (messenger.mounted) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(ok ? strings.feedbackSuccess : strings.feedbackFailed),
-        ),
+    if (overlayState.mounted) {
+      showAppToast(
+        overlayState: overlayState,
+        message: ok ? strings.feedbackSuccess : strings.feedbackFailed,
       );
     }
   }

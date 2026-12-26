@@ -90,9 +90,7 @@ class _MediaTrimScreenState extends ConsumerState<MediaTrimScreen>
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showMessageToast(context, message);
   }
 
   /// 在空白处新建片段；没有足够长的空白时顶部 toast 提示，不打断操作。

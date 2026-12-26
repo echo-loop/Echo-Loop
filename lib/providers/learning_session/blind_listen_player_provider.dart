@@ -232,11 +232,11 @@ class BlindListenPlayer extends _$BlindListenPlayer {
   /// 上次跳过的静音段去重 key（避免位置流抖动重复触发同一个 gap）
   int? _lastSkippedSilenceKey;
 
-  /// 静音跳过事件流，UI 侧订阅以弹 snackbar
+  /// 静音跳过事件流，UI 侧订阅以弹 toast
   final StreamController<Duration> _silenceSkipEvents =
       StreamController<Duration>.broadcast();
 
-  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 snackbar
+  /// 静音跳过事件流（gap 时长），UI 侧订阅以弹 toast
   Stream<Duration> get silenceSkipEventStream => _silenceSkipEvents.stream;
 
   @override
@@ -1103,7 +1103,7 @@ class BlindListenPlayer extends _$BlindListenPlayer {
     );
     unawaited(_playback.seek(result.skipTo));
 
-    // 仅在静音段较长（> 5s）时才弹 snackbar，避免短跳过频繁打扰
+    // 仅在静音段较长（> 5s）时才弹 toast，避免短跳过频繁打扰
     if (result.gapDuration.inSeconds > 5) {
       _silenceSkipEvents.add(result.gapDuration);
     }
