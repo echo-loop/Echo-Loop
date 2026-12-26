@@ -235,10 +235,10 @@ class AudioLibrary extends _$AudioLibrary {
     );
 
     final stopwatch = Stopwatch()..start();
-    // 收藏句随音频级联删除，先在同一事务内入队其云端删除（社区、播客音频的收藏）。
+    // 收藏随音频一起删除，先在同一事务内入队其云端删除（来源可同步的收藏）。
     final outbox = ref.read(favoriteSyncOutboxProvider);
     await ref.read(appDatabaseProvider).transaction(() async {
-      await outbox.sentencesRemovedWithAudios(ids);
+      await outbox.favoritesRemovedWithAudios(ids);
       await ref
           .read(audioItemDaoProvider)
           .hardDeleteManyWithLearningCleanup(ids);
@@ -250,6 +250,7 @@ class AudioLibrary extends _$AudioLibrary {
     );
     if (!ref.mounted) return;
     ref.invalidate(favoriteSentenceDueCountProvider);
+    ref.invalidate(favoriteVocabularyDueCountProvider);
 
     state = state.copyWith(
       audioItems: state.audioItems

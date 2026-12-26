@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/models/collection.dart';
 import 'package:echo_loop/screens/library_screen.dart';
+import 'package:echo_loop/widgets/common/pinned_badge.dart';
 import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 import 'package:echo_loop/providers/settings_provider.dart';
 import 'package:echo_loop/providers/audio_library_provider.dart';
@@ -429,7 +430,7 @@ void main() {
         expect(find.text('Shared'), findsNothing);
       });
 
-      testWidgets('置顶合集使用淡背景色标记', (tester) async {
+      testWidgets('置顶合集右上角显示图钉角标，背景与未置顶一致', (tester) async {
         final c = createTestCollection(
           id: '1',
           name: 'Starred',
@@ -450,8 +451,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.byType(PinnedBadge), findsOneWidget);
         final card = tester.widget<Card>(find.byType(Card).first);
-        expect(card.color, isNotNull);
+        expect(card.color, isNull);
       });
 
       testWidgets('加载中显示进度指示器', (tester) async {
@@ -622,8 +624,9 @@ void main() {
         await tester.tap(find.text('Pin to Top'));
         await tester.pumpAndSettle();
 
+        expect(find.byType(PinnedBadge), findsOneWidget);
         final card = tester.widget<Card>(find.byType(Card).first);
-        expect(card.color, isNotNull);
+        expect(card.color, isNull);
       });
 
       testWidgets('删除合集时删除独占音频并保留其他合集引用的音频', (tester) async {
@@ -663,9 +666,10 @@ void main() {
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
 
+        expect(find.text('Delete "test"?'), findsOneWidget);
         expect(
           find.text(
-            "Materials in this collection and their learning records will also be deleted. Materials that are also in other collections won't be affected.",
+            "Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone.",
           ),
           findsOneWidget,
         );

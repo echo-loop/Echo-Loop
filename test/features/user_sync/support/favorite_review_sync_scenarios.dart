@@ -277,7 +277,7 @@ void favoriteReviewSyncScenarios() {
       );
     });
 
-    test('来源素材已删除的词汇仍跟随其它设备取消收藏', () async {
+    test('旧版本删除素材后留下的词汇仍跟随其它设备取消收藏', () async {
       const word = 'serendipity';
       const phrase = 'in fact';
       final a = await device('A');
@@ -287,9 +287,8 @@ void favoriteReviewSyncScenarios() {
       final b = await device('B');
       await b.start();
 
-      await a.database.audioItemDao.hardDeleteManyWithLearningCleanup({
-        'audio-1',
-      });
+      // 旧版本只删除素材，词汇保留并置空来源。
+      await a.database.audioItemDao.hardDeleteMany({'audio-1'});
       expect((await a.favorites.savedWordByKey(word))!.audioItemId, isNull);
       await a.sync();
       expect(await a.favorites.savedWordByKey(word), isNotNull);
@@ -398,31 +397,44 @@ void favoriteReviewSyncScenarios() {
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
     });
 
-    test('A 取消订阅合集：随音频删除的收藏句同步删除，B 移除收藏，音频再到达也不恢复', () async {
+    test('A 取消订阅合集：随音频删除的收藏同步删除，B 移除收藏，音频再到达也不恢复', () async {
       const collectionRemoteId = '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e';
       final a = await device('A');
       await a.addCommunityCollection('collection-a', collectionRemoteId);
       await a.start();
       await a.favoriteSentence(_sentence);
+      await a.saveVocabulary(
+        word: 'serendipity',
+        phrase: 'in fact',
+        audioId: 'audio-1',
+      );
       await a.sync();
       final b = await device('B');
       await b.start();
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+      expect(await b.favorites.savedWordByKey('serendipity'), isNotNull);
+      expect(await b.favorites.senseGroupByKey('in fact'), isNotNull);
 
       final mark = logs.mark;
       await a.service.unsubscribe('collection-a');
-      // 收藏句随音频级联删除，删除前已入队云端删除。
+      // 收藏随音频删除，删除前已入队云端删除。
       expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await a.favorites.savedWordByKey('serendipity'), isNull);
+      expect(await a.favorites.senseGroupByKey('in fact'), isNull);
       logs.expectInOrder([
-        ('favorite_audio_removal_enqueued', {'audios': '1', 'deletes': '1'}),
+        ('favorite_audio_removal_enqueued', {'audios': '1', 'deletes': '3'}),
       ], from: mark);
       await a.sync();
+      expect(server.dataOf(favoriteWordEntityType, 'serendipity'), isNull);
+      expect(server.dataOf(favoriteSenseGroupEntityType, 'in fact'), isNull);
       expect(server.dataOf('favorite_sentence', _sentence), isNull);
       expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNull);
       expect(await a.pendingCount(), 0);
 
       await b.sync();
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await b.favorites.savedWordByKey('serendipity'), isNull);
+      expect(await b.favorites.senseGroupByKey('in fact'), isNull);
       expect(
         (await b.scheduleOf(b.sentenceSubject(_sentence)))!.status,
         MemoryScheduleStatus.archived,
@@ -432,6 +444,8 @@ void favoriteReviewSyncScenarios() {
       await a.addAudio();
       await a.sync();
       expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await a.favorites.savedWordByKey('serendipity'), isNull);
+      expect(await a.favorites.senseGroupByKey('in fact'), isNull);
     });
 
     test('收藏尚未到达时复习进度待挂载，音频到达后随收藏补投影', () async {

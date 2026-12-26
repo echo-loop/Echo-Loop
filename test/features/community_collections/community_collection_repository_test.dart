@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:echo_loop/database/app_database.dart' as db;
+import 'package:echo_loop/features/memory_scheduler/domain/memory_namespaces.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
@@ -259,6 +260,7 @@ void main() {
           .insert(
             db.SavedWordsCompanion.insert(
               word: id,
+              memorySubjectId: Value(id),
               audioItemId: Value(id),
               sentenceText: const Value('来源'),
               createdAt: now,
@@ -271,6 +273,7 @@ void main() {
             db.SavedSenseGroupsCompanion.insert(
               phraseText: id,
               displayText: id,
+              memorySubjectId: Value(id),
               audioItemId: Value(id),
               sentenceText: const Value('来源'),
               groupStartMs: const Value(1),
@@ -289,24 +292,30 @@ void main() {
           updatedAt: now,
         ),
       );
-      await database
-          .into(database.memorySchedules)
-          .insert(
-            db.MemorySchedulesCompanion.insert(
-              id: id,
-              namespace: 'saved_sentence',
-              subjectId: id,
-              profileId: 'test',
-              profileVersion: 1,
-              modelId: 'test',
-              modelStateVersion: 1,
-              phase: 'newItem',
-              status: 'active',
-              dueAt: now,
-              createdAt: now,
-              updatedAt: now,
-            ),
-          );
+      for (final namespace in [
+        kSavedSentenceNamespace,
+        kSavedWordOrPhraseNamespace,
+        kSavedSenseGroupNamespace,
+      ]) {
+        await database
+            .into(database.memorySchedules)
+            .insert(
+              db.MemorySchedulesCompanion.insert(
+                id: '$namespace/$id',
+                namespace: namespace,
+                subjectId: id,
+                profileId: 'test',
+                profileVersion: 1,
+                modelId: 'test',
+                modelStateVersion: 1,
+                phase: 'newItem',
+                status: 'active',
+                dueAt: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      }
     }
 
     await repository.remove('batch');
@@ -315,7 +324,7 @@ void main() {
     );
     expect(
       cleanup.message,
-      contains('targetAudios=2 words=1 senseGroups=1 archivedSchedules=1'),
+      contains('targetAudios=2 words=1 senseGroups=1 archivedSchedules=3'),
     );
 
     expect(await database.collectionDao.getById('batch'), isNull);
@@ -336,22 +345,23 @@ void main() {
       for (final row in await database.select(database.savedSenseGroups).get())
         row.phraseText: row,
     };
-    expect(words['only-1']!.audioItemId, isNull);
-    expect(words['only-1']!.sentenceText, isNull);
-    expect(groups['only-1']!.audioItemId, isNull);
-    expect(groups['only-1']!.groupStartMs, isNull);
+    expect(words.keys, ['shared']);
+    expect(groups.keys, ['shared']);
     expect(words['shared']!.sentenceText, '来源');
     expect(groups['shared']!.audioItemId, 'shared');
     expect(await database.bookmarkDao.getByAudioId('only-1'), isEmpty);
     expect(await database.bookmarkDao.getByAudioId('shared'), hasLength(1));
-    final schedules = {
-      for (final row in await database.select(database.memorySchedules).get())
-        row.id: row,
-    };
-    expect(schedules['only-1']!.status, 'archived');
-    expect(schedules['only-1']!.archivedAt, isNotNull);
-    expect(schedules['only-1']!.revision, 1);
-    expect(schedules['shared']!.status, 'active');
+    final schedules = await database.select(database.memorySchedules).get();
+    expect(schedules, hasLength(6));
+    for (final schedule in schedules) {
+      if (schedule.subjectId == 'only-1') {
+        expect(schedule.status, 'archived', reason: schedule.namespace);
+        expect(schedule.archivedAt, isNotNull);
+        expect(schedule.revision, 1);
+      } else {
+        expect(schedule.status, 'active', reason: schedule.namespace);
+      }
+    }
   });
 
   test('移除包含大量音频的合集时全部清理，不受单条语句参数数量限制', () async {

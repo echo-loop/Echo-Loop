@@ -415,16 +415,6 @@
   "enterCollectionName": "Enter collection name",
   "noCollectionsYet": "No collections yet",
   "tapToCreateCollection": "Tap + to create your first collection",
-  "deleteCollection": "Delete Collection",
-  "deleteCollectionConfirm": "Are you sure you want to delete \"{name}\"?",
-  "@deleteCollectionConfirm": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "deleteCollectionDeleteAudioHint": "Materials in this collection and their learning records will also be deleted. Materials that are also in other collections won't be affected.",
   "renameCollection": "Rename",
   "editCollection": "Edit",
   "editCollectionTitle": "Edit Collection",
@@ -490,8 +480,8 @@
   "collectionNameExists": "A collection with this name already exists",
   "addAudioToCollection": "Add Audio or Video",
   "removeFromCollection": "Delete",
-  "removeFromCollectionConfirm": "Delete \"{name}\"?",
-  "@removeFromCollectionConfirm": {
+  "deleteConfirmTitle": "Delete \"{name}\"?",
+  "@deleteConfirmTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -638,18 +628,7 @@
   "noAudioItemsHint": "Import audio files to start practicing",
   "done": "Done",
   "sortAudio": "Sort",
-  "deleteAudioConfirm": "Permanently delete \"{name}\"?",
-  "@deleteAudioConfirm": {
-    "placeholders": {
-      "name": { "type": "String" }
-    }
-  },
-  "deleteAudioConfirmKeepFile": "Are you sure you want to delete \"{name}\"? The audio file is shared by other entries and will be kept.",
-  "@deleteAudioConfirmKeepFile": {
-    "placeholders": {
-      "name": { "type": "String" }
-    }
-  },
+  "deleteLearningDataKeepFileHint": "Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. The media file will be kept.",
   "uploadTranscript": "Upload Subtitles",
   "replaceTranscriptTitle": "Replace Subtitles",
   "replaceTranscriptMessage": "A subtitle file already exists. Do you want to replace it?",
@@ -1769,7 +1748,7 @@
       "name": {"type": "String"}
     }
   },
-  "removeCommunityConfirmMessage": "All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.",
+  "deleteLearningDataHint": "Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone.",
   "communityCollectionDeprecated": "This collection has been removed. You can still use the local copy.",
   "communityCollectionRefreshFailed": "Sync failed. Pull down to retry.",
   "communityFileUnavailable": "This file was removed from the shared collection",
@@ -2058,7 +2037,7 @@
   "cloudRateLimited": "Too many requests. Try again later.",
   "cloudAccountChanged": "Switch back to the account used to create this collection.",
   "cloudAuthFailed": "Authorization incomplete. Reconnect Baidu Netdisk.",
-  "cloudRemove": "This removes local records and downloads. Cloud files will be kept.",
+  "removeCloudCollectionHint": "Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. Files in your cloud drive won't be affected.",
   "baiduNetdisk": "Baidu Netdisk",
   "baiduNetdiskAllFiles": "All Files",
   "baiduNetdiskWaitingAuthorization": "Waiting for Baidu authorization...",
@@ -2128,7 +2107,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
   "podcastRefreshFeed": "Refresh Feed",
-  "podcastUnsubscribeConfirmMessage": "This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.",
   "podcastFeedInfo": "Feed Info",
   "podcastDetails": "Details",
   "podcastEpisodeMeta": "Episode Info",

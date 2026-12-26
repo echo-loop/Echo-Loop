@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 /// 返回 `true` 表示用户确认，`false` 或 `null` 表示取消。
 ///
 /// [title] 对话框标题。
-/// [message] 提示消息。
+/// [message] 提示消息；为空时只显示标题。
 /// [icon] 标题栏图标（可选）。
 /// [isDestructive] 是否为破坏性操作（确认按钮变红）。
 /// [confirmLabel] 确认按钮文本。
@@ -19,7 +19,7 @@ import 'package:flutter/material.dart';
 Future<bool?> showConfirmDialog({
   required BuildContext context,
   required String title,
-  required String message,
+  String? message,
   IconData? icon,
   bool isDestructive = false,
   required String confirmLabel,
@@ -38,7 +38,7 @@ Future<bool?> showConfirmDialog({
               )
             : null,
         title: Text(title),
-        content: Text(message),
+        content: message != null ? Text(message) : null,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

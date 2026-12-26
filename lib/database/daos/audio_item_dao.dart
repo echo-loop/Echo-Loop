@@ -97,21 +97,27 @@ class AudioItemDao extends DatabaseAccessor<AppDatabase>
     });
   }
 
-  /// 删除音频前保留收藏词汇、清除其来源，并归档收藏句的复习快照。
+  /// 彻底删除音频及其全部收藏（句子、单词、意群，含回收站），并归档收藏的复习快照。
   Future<void> hardDeleteManyWithLearningCleanup(Set<String> ids) async {
     if (ids.isEmpty) return;
     final stopwatch = Stopwatch()..start();
     await transaction(() async {
-      final words = await attachedDatabase.savedWordDao.clearContextForAudios(
+      // 归档依赖收藏行定位复习快照，必须先于删除收藏。
+      final archivedAt = DateTime.now().toUtc();
+      final reviewDao = attachedDatabase.favoriteReviewDao;
+      final schedules =
+          await reviewDao.archiveSentenceSchedulesForAudios(
+            ids,
+            archivedAt: archivedAt,
+          ) +
+          await reviewDao.archiveVocabularySchedulesForAudios(
+            ids,
+            archivedAt: archivedAt,
+          );
+      final words = await attachedDatabase.savedWordDao.deleteForAudios(ids);
+      final groups = await attachedDatabase.savedSenseGroupDao.deleteForAudios(
         ids,
       );
-      final groups = await attachedDatabase.savedSenseGroupDao
-          .clearContextForAudios(ids);
-      final schedules = await attachedDatabase.favoriteReviewDao
-          .archiveSentenceSchedulesForAudios(
-            ids,
-            archivedAt: DateTime.now().toUtc(),
-          );
       await hardDeleteMany(ids);
       AppLogger.log(
         'AudioItemDao',

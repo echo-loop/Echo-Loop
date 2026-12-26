@@ -255,7 +255,7 @@ void main() {
       return createTestAudioItem(id: id, name: id, audioPath: audioPath);
     }
 
-    test('删除本机音频时保留收藏单词并清理来源', () async {
+    test('删除本机音频时彻底删除来源为它的收藏单词，保留无来源单词', () async {
       final database = container.read(appDatabaseProvider);
       final notifier = container.read(audioLibraryProvider.notifier);
       await notifier.addAudioItems([item('episode', 'episode.m4a')]);
@@ -271,11 +271,10 @@ void main() {
               updatedAt: now,
             ),
           );
+      await database.savedWordDao.saveWord(word: 'dictionary');
       await notifier.removeAudioItems({'episode'});
       final word = await database.select(database.savedWords).getSingle();
-      expect(word.word, 'episode');
-      expect(word.audioItemId, isNull);
-      expect(word.sentenceText, isNull);
+      expect(word.word, 'dictionary');
       expect(
         AppLogger.instance.entries
             .lastWhere(

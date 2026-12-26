@@ -916,18 +916,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tapToCreateCollection => 'Tap + to create your first collection';
 
   @override
-  String get deleteCollection => 'Delete Collection';
-
-  @override
-  String deleteCollectionConfirm(String name) {
-    return 'Are you sure you want to delete \"$name\"?';
-  }
-
-  @override
-  String get deleteCollectionDeleteAudioHint =>
-      'Materials in this collection and their learning records will also be deleted. Materials that are also in other collections won\'t be affected.';
-
-  @override
   String get renameCollection => 'Rename';
 
   @override
@@ -1069,7 +1057,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get removeFromCollection => 'Delete';
 
   @override
-  String removeFromCollectionConfirm(String name) {
+  String deleteConfirmTitle(String name) {
     return 'Delete \"$name\"?';
   }
 
@@ -1340,14 +1328,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortAudio => 'Sort';
 
   @override
-  String deleteAudioConfirm(String name) {
-    return 'Permanently delete \"$name\"?';
-  }
-
-  @override
-  String deleteAudioConfirmKeepFile(String name) {
-    return 'Are you sure you want to delete \"$name\"? The audio file is shared by other entries and will be kept.';
-  }
+  String get deleteLearningDataKeepFileHint =>
+      'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. The media file will be kept.';
 
   @override
   String get uploadTranscript => 'Upload Subtitles';
@@ -3678,8 +3660,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get removeCommunityConfirmMessage =>
-      'All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.';
+  String get deleteLearningDataHint =>
+      'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone.';
 
   @override
   String get communityCollectionDeprecated =>
@@ -4461,8 +4443,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Authorization incomplete. Reconnect Baidu Netdisk.';
 
   @override
-  String get cloudRemove =>
-      'This removes local records and downloads. Cloud files will be kept.';
+  String get removeCloudCollectionHint =>
+      'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. Files in your cloud drive won\'t be affected.';
 
   @override
   String get baiduNetdisk => 'Baidu Netdisk';
@@ -4646,10 +4628,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get podcastRefreshFeed => 'Refresh Feed';
-
-  @override
-  String get podcastUnsubscribeConfirmMessage =>
-      'This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.';
 
   @override
   String get podcastFeedInfo => 'Feed Info';

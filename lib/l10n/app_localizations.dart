@@ -1712,24 +1712,6 @@ abstract class AppLocalizations {
   /// **'Tap + to create your first collection'**
   String get tapToCreateCollection;
 
-  /// No description provided for @deleteCollection.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete Collection'**
-  String get deleteCollection;
-
-  /// No description provided for @deleteCollectionConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"?'**
-  String deleteCollectionConfirm(String name);
-
-  /// No description provided for @deleteCollectionDeleteAudioHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Materials in this collection and their learning records will also be deleted. Materials that are also in other collections won\'t be affected.'**
-  String get deleteCollectionDeleteAudioHint;
-
   /// No description provided for @renameCollection.
   ///
   /// In en, this message translates to:
@@ -1988,11 +1970,11 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get removeFromCollection;
 
-  /// No description provided for @removeFromCollectionConfirm.
+  /// No description provided for @deleteConfirmTitle.
   ///
   /// In en, this message translates to:
   /// **'Delete \"{name}\"?'**
-  String removeFromCollectionConfirm(String name);
+  String deleteConfirmTitle(String name);
 
   /// No description provided for @selectedCount.
   ///
@@ -2462,17 +2444,11 @@ abstract class AppLocalizations {
   /// **'Sort'**
   String get sortAudio;
 
-  /// No description provided for @deleteAudioConfirm.
+  /// No description provided for @deleteLearningDataKeepFileHint.
   ///
   /// In en, this message translates to:
-  /// **'Permanently delete \"{name}\"?'**
-  String deleteAudioConfirm(String name);
-
-  /// No description provided for @deleteAudioConfirmKeepFile.
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to delete \"{name}\"? The audio file is shared by other entries and will be kept.'**
-  String deleteAudioConfirmKeepFile(String name);
+  /// **'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. The media file will be kept.'**
+  String get deleteLearningDataKeepFileHint;
 
   /// No description provided for @uploadTranscript.
   ///
@@ -6470,11 +6446,11 @@ abstract class AppLocalizations {
   /// **'Remove \"{name}\"?'**
   String removeCollectionConfirmTitle(String name);
 
-  /// No description provided for @removeCommunityConfirmMessage.
+  /// No description provided for @deleteLearningDataHint.
   ///
   /// In en, this message translates to:
-  /// **'All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.'**
-  String get removeCommunityConfirmMessage;
+  /// **'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone.'**
+  String get deleteLearningDataHint;
 
   /// No description provided for @communityCollectionDeprecated.
   ///
@@ -7892,11 +7868,11 @@ abstract class AppLocalizations {
   /// **'Authorization incomplete. Reconnect Baidu Netdisk.'**
   String get cloudAuthFailed;
 
-  /// No description provided for @cloudRemove.
+  /// No description provided for @removeCloudCollectionHint.
   ///
   /// In en, this message translates to:
-  /// **'This removes local records and downloads. Cloud files will be kept.'**
-  String get cloudRemove;
+  /// **'Learning records and saved sentences and vocabulary will also be deleted. This cannot be undone. Files in your cloud drive won\'t be affected.'**
+  String get removeCloudCollectionHint;
 
   /// No description provided for @baiduNetdisk.
   ///
@@ -8203,12 +8179,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh Feed'**
   String get podcastRefreshFeed;
-
-  /// No description provided for @podcastUnsubscribeConfirmMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.'**
-  String get podcastUnsubscribeConfirmMessage;
 
   /// No description provided for @podcastFeedInfo.
   ///

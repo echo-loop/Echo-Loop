@@ -177,91 +177,34 @@ void main() {
       expect(await db.savedSenseGroupDao.isSenseGroupSaved('not saved'), false);
     });
 
-    test('clearContextForAudio 清除所有非 FK 上下文字段', () async {
+    test('deleteForAudios 删除来源音频的意群（含回收站），保留其它来源', () async {
       final now = DateTime.now();
-      await db.audioItemDao.upsert(
-        AudioItemsCompanion(
-          id: const Value('audio-1'),
-          name: const Value('Audio'),
-          audioPath: const Value('a.mp3'),
-          addedDate: Value(now),
-          updatedAt: Value(now),
-        ),
-      );
-
-      await db.savedSenseGroupDao.saveSenseGroup(
-        phraseText: 'at the end of the day',
-        displayText: 'At the end of the day',
-        audioItemId: 'audio-1',
-        sentenceText: 'At the end of the day, we succeeded.',
-        sentenceStartMs: 1000,
-        sentenceEndMs: 4000,
-        groupStartMs: 1000,
-        groupEndMs: 2500,
-      );
-
-      await db.savedSenseGroupDao.clearContextForAudio('audio-1');
-
-      final all = await (db.select(
-        db.savedSenseGroups,
-      )..where((t) => t.deletedAt.isNull())).get();
-      expect(all.length, 1);
-      final item = all.first;
-      // phraseText 和 displayText 保留
-      expect(item.phraseText, 'at the end of the day');
-      expect(item.displayText, 'At the end of the day');
-      // 所有上下文字段被清除
-      expect(item.sentenceText, isNull);
-      expect(item.sentenceStartMs, isNull);
-      expect(item.sentenceEndMs, isNull);
-      expect(item.groupStartMs, isNull);
-      expect(item.groupEndMs, isNull);
-      // audioItemId 不在此方法清除（由 FK SET NULL 处理）
-      expect(item.audioItemId, 'audio-1');
-    });
-
-    test('clearContextForAudios 批量清除多个音频上下文', () async {
-      final now = DateTime.now();
-      await db.audioItemDao.batchInsert(
-        List.generate(
-          3,
-          (i) => AudioItemsCompanion(
-            id: Value('audio-$i'),
-            name: Value('Audio $i'),
-            audioPath: Value('$i.mp3'),
-            addedDate: Value(now),
-            updatedAt: Value(now),
+      await db.audioItemDao.batchInsert([
+        for (final id in ['audio-1', 'audio-2'])
+          AudioItemsCompanion.insert(
+            id: id,
+            name: id,
+            addedDate: now,
+            updatedAt: now,
           ),
-        ),
-      );
-      for (var i = 0; i < 3; i++) {
+      ]);
+      for (final (phrase, audioId) in [
+        ('active', 'audio-1'),
+        ('recycled', 'audio-1'),
+        ('other', 'audio-2'),
+      ]) {
         await db.savedSenseGroupDao.saveSenseGroup(
-          phraseText: 'phrase-$i',
-          displayText: 'Phrase $i',
-          audioItemId: 'audio-$i',
-          sentenceText: 'Sentence $i',
-          sentenceStartMs: i * 1000,
-          sentenceEndMs: i * 1000 + 500,
-          groupStartMs: i * 1000,
-          groupEndMs: i * 1000 + 250,
+          phraseText: phrase,
+          displayText: phrase,
+          audioItemId: audioId,
         );
       }
+      await db.savedSenseGroupDao.removeSenseGroup('recycled');
 
-      await db.savedSenseGroupDao.clearContextForAudios({'audio-0', 'audio-1'});
+      expect(await db.savedSenseGroupDao.deleteForAudios({'audio-1'}), 2);
 
-      final all = await (db.select(
-        db.savedSenseGroups,
-      )..where((t) => t.deletedAt.isNull())).get();
-      final cleared = all
-          .where(
-            (g) => g.phraseText == 'phrase-0' || g.phraseText == 'phrase-1',
-          )
-          .toList();
-      expect(cleared.every((g) => g.sentenceText == null), isTrue);
-      expect(cleared.every((g) => g.groupStartMs == null), isTrue);
-      final untouched = all.firstWhere((g) => g.phraseText == 'phrase-2');
-      expect(untouched.sentenceText, 'Sentence 2');
-      expect(untouched.groupStartMs, 2000);
+      final rows = await db.select(db.savedSenseGroups).get();
+      expect(rows.map((row) => row.phraseText), ['other']);
     });
 
     test('getDeletedSenseGroups 返回已软删除的意群', () async {

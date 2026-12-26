@@ -1,7 +1,7 @@
 /// 删除本地合集的 macOS 交互测试。
 ///
 /// 真实数据库（内存 SQLite）、真实音频库 / 合集 Provider、真实磁盘文件，覆盖：
-/// - 删除确认弹窗没有复选框，提示音频及学习记录一并删除、其他合集不受影响；
+/// - 删除确认弹窗没有复选框，标题为合集名，正文提示学习记录和收藏一并删除；
 /// - 取消删除不改变任何数据；
 /// - 确认删除后：只属于该合集的音频连同文件、学习记录被删除；
 ///   同时在其他合集中的音频及其文件、学习记录保留，其他合集关联完好；
@@ -45,7 +45,7 @@ import 'package:window_manager/window_manager.dart';
 import '../test/helpers/mock_providers.dart';
 
 const _captureKey = ValueKey('collection-delete-capture');
-const _hint = '合集内的材料及其学习记录将一并删除，同时在其他合集中的材料不受影响。';
+const _hint = '学习记录和收藏的句子、词汇将一并删除，不可恢复。';
 
 // 只在 A 中 / A、B 共有 / 只在 B 中。
 const _onlyInA = 'audio-only-a';
@@ -274,7 +274,7 @@ void main() {
 
     // ── 1. 弹窗文案：无复选框，有音频提示 ───────────────────────────
     await openDeleteDialog('合集 A');
-    expect(find.text('确定要删除「合集 A」吗？'), findsOneWidget);
+    expect(find.text('删除「合集 A」？'), findsOneWidget);
     expect(find.text(_hint), findsOneWidget);
     expect(find.byType(Checkbox), findsNothing);
     await capture('02_dialog_with_audio');
@@ -329,7 +329,7 @@ void main() {
 
     // ── 4. 空合集：不显示音频提示 ──────────────────────────────────
     await openDeleteDialog('空合集');
-    expect(find.text('确定要删除「空合集」吗？'), findsOneWidget);
+    expect(find.text('删除「空合集」？'), findsOneWidget);
     expect(find.text(_hint), findsNothing);
     await capture('04_dialog_empty_collection');
     await tester.tap(find.widgetWithText(FilledButton, '删除'));

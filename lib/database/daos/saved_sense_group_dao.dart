@@ -232,31 +232,14 @@ class SavedSenseGroupDao extends DatabaseAccessor<AppDatabase>
     });
   }
 
-  /// 清除指定音频关联的上下文信息
+  /// 彻底删除来源为这些音频的收藏意群（含回收站），返回删除条数。
   ///
-  /// 音频删除时调用，将非 FK 字段全部置 NULL。
-  /// audioItemId 由 FK SET NULL 自动处理。
-  Future<void> clearContextForAudio(String audioItemId) {
-    return clearContextForAudios({audioItemId});
-  }
-
-  /// 批量清除多个音频关联的上下文信息。
-  ///
-  /// 必须在删除 `audio_items` 前执行；否则 FK SET NULL 后将无法再按
-  /// audioItemId 定位这些冗余上下文字段。
-  Future<int> clearContextForAudios(Set<String> audioItemIds) {
+  /// 必须在删除 `audio_items` 前执行；否则 FK SET NULL 后将无法再按来源定位。
+  Future<int> deleteForAudios(Set<String> audioItemIds) {
     if (audioItemIds.isEmpty) return Future.value(0);
-    return (update(
+    return (delete(
       savedSenseGroups,
-    )..where((t) => t.audioItemId.isIn(audioItemIds))).write(
-      const SavedSenseGroupsCompanion(
-        sentenceText: Value(null),
-        sentenceStartMs: Value(null),
-        sentenceEndMs: Value(null),
-        groupStartMs: Value(null),
-        groupEndMs: Value(null),
-      ),
-    );
+    )..where((t) => t.audioItemId.isIn(audioItemIds))).go();
   }
 
   /// 获取所有已软删除的意群

@@ -182,115 +182,27 @@ void main() {
       ]);
     });
 
-    test('clearContextForAudio 清除上下文但保留单词', () async {
+    test('deleteForAudios 删除来源音频的单词（含回收站），保留其它来源与无来源单词', () async {
       final now = DateTime.now();
-      await db.audioItemDao.upsert(
-        AudioItemsCompanion(
-          id: const Value('audio-1'),
-          name: const Value('Audio 1'),
-          audioPath: const Value('1.mp3'),
-          addedDate: Value(now),
-          updatedAt: Value(now),
-        ),
-      );
-      await db.audioItemDao.upsert(
-        AudioItemsCompanion(
-          id: const Value('audio-2'),
-          name: const Value('Audio 2'),
-          audioPath: const Value('2.mp3'),
-          addedDate: Value(now),
-          updatedAt: Value(now),
-        ),
-      );
-
-      // 两个不同音频的单词
-      await db.savedWordDao.saveWord(
-        word: 'apple',
-        audioItemId: 'audio-1',
-        sentenceText: 'An apple a day',
-      );
-      await db.savedWordDao.saveWord(
-        word: 'banana',
-        audioItemId: 'audio-2',
-        sentenceText: 'I like bananas',
-      );
-
-      // 清除 audio-1 的上下文
-      await db.savedWordDao.clearContextForAudio('audio-1');
-
-      final words = await db.savedWordDao.getAll();
-      expect(words.length, 2);
-
-      final apple = words.firstWhere((w) => w.word == 'apple');
-      expect(apple.audioItemId, 'audio-1'); // audioItemId 不变（由 FK 处理）
-      expect(apple.sentenceText, isNull);
-
-      final banana = words.firstWhere((w) => w.word == 'banana');
-      expect(banana.audioItemId, 'audio-2'); // 其他音频不受影响
-      expect(banana.sentenceText, 'I like bananas');
-    });
-
-    test('clearContextForAudio 保留 sentenceStartMs/sentenceEndMs', () async {
-      final now = DateTime.now();
-      await db.audioItemDao.upsert(
-        AudioItemsCompanion(
-          id: const Value('audio-1'),
-          name: const Value('Audio 1'),
-          audioPath: const Value('1.mp3'),
-          addedDate: Value(now),
-          updatedAt: Value(now),
-        ),
-      );
-
-      await db.savedWordDao.saveWord(
-        word: 'test',
-        audioItemId: 'audio-1',
-        sentenceText: 'Test sentence',
-        sentenceStartMs: 1000,
-        sentenceEndMs: 2500,
-      );
-
-      await db.savedWordDao.clearContextForAudio('audio-1');
-
-      final words = await db.savedWordDao.getAll();
-      final word = words.first;
-      expect(word.sentenceText, isNull); // 文本已清除
-      // 时间信息保留（删除字幕后仍可播放）
-      expect(word.sentenceStartMs, 1000);
-      expect(word.sentenceEndMs, 2500);
-    });
-
-    test('clearContextForAudios 批量清除多个音频上下文', () async {
-      final now = DateTime.now();
-      await db.audioItemDao.batchInsert(
-        List.generate(
-          3,
-          (i) => AudioItemsCompanion(
-            id: Value('audio-$i'),
-            name: Value('Audio $i'),
-            audioPath: Value('$i.mp3'),
-            addedDate: Value(now),
-            updatedAt: Value(now),
+      await db.audioItemDao.batchInsert([
+        for (final id in ['audio-1', 'audio-2'])
+          AudioItemsCompanion.insert(
+            id: id,
+            name: id,
+            addedDate: now,
+            updatedAt: now,
           ),
-        ),
-      );
-      for (var i = 0; i < 3; i++) {
-        await db.savedWordDao.saveWord(
-          word: 'word-$i',
-          audioItemId: 'audio-$i',
-          sentenceText: 'Sentence $i',
-        );
-      }
+      ]);
+      await db.savedWordDao.saveWord(word: 'apple', audioItemId: 'audio-1');
+      await db.savedWordDao.saveWord(word: 'recycled', audioItemId: 'audio-1');
+      await db.savedWordDao.removeWord('recycled');
+      await db.savedWordDao.saveWord(word: 'banana', audioItemId: 'audio-2');
+      await db.savedWordDao.saveWord(word: 'dictionary');
 
-      await db.savedWordDao.clearContextForAudios({'audio-0', 'audio-1'});
+      expect(await db.savedWordDao.deleteForAudios({'audio-1'}), 2);
 
-      final words = await db.savedWordDao.getAll();
-      final cleared = words
-          .where((w) => w.word == 'word-0' || w.word == 'word-1')
-          .toList();
-      expect(cleared.every((w) => w.sentenceText == null), isTrue);
-      final untouched = words.firstWhere((w) => w.word == 'word-2');
-      expect(untouched.sentenceText, 'Sentence 2');
+      final rows = await db.select(db.savedWords).get();
+      expect(rows.map((row) => row.word).toSet(), {'banana', 'dictionary'});
     });
 
     test('getDeletedWords 返回已软删除的单词', () async {

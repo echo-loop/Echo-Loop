@@ -124,23 +124,14 @@ class SavedWordDao extends DatabaseAccessor<AppDatabase>
     return row != null;
   }
 
-  /// 清除指定音频关联的上下文信息（音频删除时调用）
+  /// 彻底删除来源为这些音频的收藏单词（含回收站），返回删除条数。
   ///
-  /// 将 sentenceText 置 NULL，保留单词本身。
-  /// audioItemId 由 FK SET NULL 自动处理，此方法处理非外键字段。
-  /// 注意：sentenceStartMs/sentenceEndMs 保留不清除，确保删除字幕后仍可播放。
-  Future<void> clearContextForAudio(String audioItemId) {
-    return clearContextForAudios({audioItemId});
-  }
-
-  /// 批量清除多个音频关联的上下文信息。
-  ///
-  /// 必须在删除 `audio_items` 前执行；否则 FK SET NULL 后将无法再按
-  /// audioItemId 定位这些冗余上下文字段。
-  Future<int> clearContextForAudios(Set<String> audioItemIds) {
+  /// 必须在删除 `audio_items` 前执行；否则 FK SET NULL 后将无法再按来源定位。
+  Future<int> deleteForAudios(Set<String> audioItemIds) {
     if (audioItemIds.isEmpty) return Future.value(0);
-    return (update(savedWords)..where((t) => t.audioItemId.isIn(audioItemIds)))
-        .write(const SavedWordsCompanion(sentenceText: Value(null)));
+    return (delete(
+      savedWords,
+    )..where((t) => t.audioItemId.isIn(audioItemIds))).go();
   }
 
   /// 字幕替换后，把来源为该音频的收藏词（含回收站）的来源句改写为当前字幕中

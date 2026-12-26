@@ -62,7 +62,7 @@ class SubscriptionCollectionRemoval {
 
   /// 移除合集时会被删除的音频：只属于本合集、不被其它合集引用的音频。
   ///
-  /// 本机发起的取消订阅在删除前据此入队收藏句的云端删除（收藏句随音频级联删除）。
+  /// 本机发起的取消订阅在删除前据此入队收藏的云端删除（收藏随音频一起删除）。
   Future<Set<String>> audioIdsRemovedWith(String localCollectionId) async {
     final audioIds = (await _db.collectionDao.getAudioIds(localCollectionId))
         .toSet();

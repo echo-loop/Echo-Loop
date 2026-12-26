@@ -181,10 +181,10 @@ void main() {
     await tester.tap(svgIcon('assets/icon/trash-bin.svg'));
     await tester.pumpAndSettle();
 
-    expect(find.text('确定要删除2项吗？'), findsOneWidget);
+    expect(find.text('删除 2 项？'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.text('确定要删除2项吗？')).style,
-      Theme.of(tester.element(find.byType(AlertDialog))).textTheme.titleMedium,
+      find.text('学习记录和收藏的句子、词汇将一并删除，不可恢复。'),
+      findsOneWidget,
     );
     expect(
       find.text(
@@ -323,11 +323,7 @@ void main() {
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
 
-    expect(find.text('确定要删除「a1」吗？'), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.text('确定要删除「a1」吗？')).style,
-      Theme.of(tester.element(find.byType(AlertDialog))).textTheme.titleMedium,
-    );
+    expect(find.text('删除「a1」？'), findsOneWidget);
     expect(find.text('这是最后一个合集，移除后会删除音频和学习记录。'), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
@@ -370,7 +366,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('删除'), findsOneWidget);
-    expect(find.text('确定要删除「a1」吗？'), findsOneWidget);
+    expect(find.text('删除「a1」？'), findsOneWidget);
     expect(find.text('此音频还在以下合集：Other Collection'), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, '删除'));

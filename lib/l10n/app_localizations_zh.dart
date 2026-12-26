@@ -874,18 +874,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tapToCreateCollection => '点击 + 创建第一个合集';
 
   @override
-  String get deleteCollection => '删除合集';
-
-  @override
-  String deleteCollectionConfirm(String name) {
-    return '确定要删除「$name」吗？';
-  }
-
-  @override
-  String get deleteCollectionDeleteAudioHint =>
-      '合集内的材料及其学习记录将一并删除，同时在其他合集中的材料不受影响。';
-
-  @override
   String get renameCollection => '重命名';
 
   @override
@@ -1023,8 +1011,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get removeFromCollection => '删除';
 
   @override
-  String removeFromCollectionConfirm(String name) {
-    return '确定要删除「$name」吗？';
+  String deleteConfirmTitle(String name) {
+    return '删除「$name」？';
   }
 
   @override
@@ -1040,7 +1028,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String removeFromCollectionBatchConfirm(int count) {
-    return '确定要删除$count项吗？';
+    return '删除 $count 项？';
   }
 
   @override
@@ -1280,14 +1268,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortAudio => '排序';
 
   @override
-  String deleteAudioConfirm(String name) {
-    return '确定要永久删除「$name」吗？';
-  }
-
-  @override
-  String deleteAudioConfirmKeepFile(String name) {
-    return '确定要删除「$name」吗？';
-  }
+  String get deleteLearningDataKeepFileHint =>
+      '学习记录和收藏的句子、词汇将一并删除，不可恢复。媒体文件会保留。';
 
   @override
   String get uploadTranscript => '上传字幕';
@@ -3478,7 +3460,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get removeCommunityConfirmMessage => '将删除本合集所有媒体、字幕和相关学习记录，此操作不可恢复。';
+  String get deleteLearningDataHint => '学习记录和收藏的句子、词汇将一并删除，不可恢复。';
 
   @override
   String get communityCollectionDeprecated => '该合集已移除，本地副本仍可继续使用。';
@@ -4212,7 +4194,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAuthFailed => '百度网盘授权未完成，请重新连接';
 
   @override
-  String get cloudRemove => '将删除合集内的本地记录和下载文件，网盘文件不受影响。';
+  String get removeCloudCollectionHint => '学习记录和收藏的句子、词汇将一并删除，不可恢复。网盘原文件不受影响。';
 
   @override
   String get baiduNetdisk => '百度网盘';
@@ -4392,10 +4374,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get podcastRefreshFeed => '刷新 Feed';
-
-  @override
-  String get podcastUnsubscribeConfirmMessage =>
-      '将删除播客合集、仅属于此播客的单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。';
 
   @override
   String get podcastFeedInfo => 'Feed 信息';

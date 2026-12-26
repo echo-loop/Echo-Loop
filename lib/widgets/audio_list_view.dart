@@ -323,17 +323,17 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
   ) async {
     final l10n = AppLocalizations.of(context)!;
     // 同一音频文件可能被多个条目共享（历史遗留重复条目）。仅当本条目是唯一引用该
-    // 文件的条目时，删除才会真正删掉音频文件，此时才提示"永久删除"。
+    // 文件的条目时，删除才会真正删掉音频文件；否则提示文件会保留。
     final fileSharedByOthers = isAudioFileSharedByOthers(
       ref.read(audioLibraryProvider).audioItems,
       item,
     );
     final confirmed = await showConfirmDialog(
       context: context,
-      title: l10n.deleteAudio,
+      title: l10n.deleteConfirmTitle(item.name),
       message: fileSharedByOthers
-          ? l10n.deleteAudioConfirmKeepFile(item.name)
-          : l10n.deleteAudioConfirm(item.name),
+          ? l10n.deleteLearningDataKeepFileHint
+          : l10n.deleteLearningDataHint,
       icon: Icons.warning_amber_rounded,
       isDestructive: true,
       confirmLabel: l10n.delete,
@@ -351,49 +351,20 @@ class _AudioListViewState extends ConsumerState<AudioListView> {
     AudioItem item,
     String collectionId,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showConfirmDialog(
       context: context,
-      builder: (_) => _DeleteFromCollectionDialog(audioName: item.name),
+      title: l10n.deleteConfirmTitle(item.name),
+      message: l10n.deleteLearningDataHint,
+      icon: Icons.warning_amber_rounded,
+      isDestructive: true,
+      confirmLabel: l10n.delete,
+      cancelLabel: l10n.cancel,
     );
     if (confirmed != true) return;
     await ref
         .read(collectionListProvider.notifier)
         .removeAudioFromCollectionAndCleanupOrphan(collectionId, item.id);
-  }
-}
-
-/// 合集上下文的移除确认；是否清理音频由剩余合集引用自动决定。
-class _DeleteFromCollectionDialog extends StatelessWidget {
-  const _DeleteFromCollectionDialog({required this.audioName});
-
-  final String audioName;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return AlertDialog(
-      title: Text(
-        l10n.removeFromCollectionConfirm(audioName),
-        style: theme.textTheme.titleMedium,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
-          ),
-          child: Text(l10n.delete),
-        ),
-      ],
-    );
   }
 }
 

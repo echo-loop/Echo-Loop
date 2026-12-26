@@ -373,9 +373,6 @@
   "enterCollectionName": "请输入合集名称",
   "noCollectionsYet": "还没有合集",
   "tapToCreateCollection": "点击 + 创建第一个合集",
-  "deleteCollection": "删除合集",
-  "deleteCollectionConfirm": "确定要删除「{name}」吗？",
-  "deleteCollectionDeleteAudioHint": "合集内的材料及其学习记录将一并删除，同时在其他合集中的材料不受影响。",
   "renameCollection": "重命名",
   "editCollection": "编辑",
   "editCollectionTitle": "编辑合集",
@@ -434,7 +431,7 @@
   "collectionNameExists": "已存在同名合集",
   "addAudioToCollection": "添加音频或视频",
   "removeFromCollection": "删除",
-  "removeFromCollectionConfirm": "确定要删除「{name}」吗？",
+  "deleteConfirmTitle": "删除「{name}」？",
   "selectedCount": "已选 {count} 项",
   "@selectedCount": {
     "placeholders": {
@@ -445,7 +442,7 @@
   },
   "selectAll": "全选",
   "deselectAll": "取消全选",
-  "removeFromCollectionBatchConfirm": "确定要删除{count}项吗？",
+  "removeFromCollectionBatchConfirm": "删除 {count} 项？",
   "@removeFromCollectionBatchConfirm": {
     "placeholders": {
       "count": {
@@ -536,8 +533,7 @@
   "noAudioItemsHint": "导入音频文件开始学习吧",
   "done": "完成",
   "sortAudio": "排序",
-  "deleteAudioConfirm": "确定要永久删除「{name}」吗？",
-  "deleteAudioConfirmKeepFile": "确定要删除「{name}」吗？",
+  "deleteLearningDataKeepFileHint": "学习记录和收藏的句子、词汇将一并删除，不可恢复。媒体文件会保留。",
   "uploadTranscript": "上传字幕",
   "replaceTranscriptTitle": "替换字幕",
   "replaceTranscriptMessage": "字幕已存在，是否替换？",
@@ -1454,7 +1450,7 @@
       "name": {"type": "String"}
     }
   },
-  "removeCommunityConfirmMessage": "将删除本合集所有媒体、字幕和相关学习记录，此操作不可恢复。",
+  "deleteLearningDataHint": "学习记录和收藏的句子、词汇将一并删除，不可恢复。",
   "communityCollectionDeprecated": "该合集已移除，本地副本仍可继续使用。",
   "communityCollectionRefreshFailed": "同步失败，下拉重试",
   "communityFileUnavailable": "该文件已从共享合集中移除",
@@ -1743,7 +1739,7 @@
   "cloudRateLimited": "网盘请求过于频繁，请稍后重试",
   "cloudAccountChanged": "当前网盘账号与合集不匹配，请切换回原账号",
   "cloudAuthFailed": "百度网盘授权未完成，请重新连接",
-  "cloudRemove": "将删除合集内的本地记录和下载文件，网盘文件不受影响。",
+  "removeCloudCollectionHint": "学习记录和收藏的句子、词汇将一并删除，不可恢复。网盘原文件不受影响。",
   "baiduNetdisk": "百度网盘",
   "baiduNetdiskAllFiles": "全部文件",
   "baiduNetdiskWaitingAuthorization": "等待百度授权...",
@@ -1813,7 +1809,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
   "podcastRefreshFeed": "刷新 Feed",
-  "podcastUnsubscribeConfirmMessage": "将删除播客合集、仅属于此播客的单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。",
   "podcastFeedInfo": "Feed 信息",
   "podcastDetails": "详情",
   "podcastEpisodeMeta": "单集信息",

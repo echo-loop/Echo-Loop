@@ -23,7 +23,7 @@ class SavedWords extends Table {
   /// 只影响展示、朗读和查词；去重、正文标记与同步仍以 [word] 为键。
   TextColumn get displayText => text().nullable()();
 
-  /// 来源音频 ID，FK → audio_items，音频删除时置空
+  /// 来源音频 ID，FK → audio_items，删除素材时收藏先随之删除，置空仅作兜底
   TextColumn get audioItemId => text().nullable().references(
     AudioItems,
     #id,

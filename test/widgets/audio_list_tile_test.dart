@@ -20,6 +20,7 @@ import 'package:echo_loop/features/community_collections/download/download_progr
 import 'package:echo_loop/features/community_collections/download/community_download_notifier.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/widgets/audio_list_tile.dart';
+import 'package:echo_loop/widgets/common/pinned_badge.dart';
 import 'package:echo_loop/widgets/learning_progress_bar.dart';
 import 'package:echo_loop/widgets/media_type_icon.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1513,28 +1514,30 @@ void main() {
       expect(svgIcon('assets/icon/pin.svg'), findsNothing);
     });
 
-    testWidgets('已置顶时使用淡背景色标记', (tester) async {
+    testWidgets('已置顶时右上角显示图钉角标，背景不变', (tester) async {
       final pinnedItem = baseItem.copyWith(isPinned: true);
       await tester.pumpWidget(
         buildTile(AudioLibraryState(audioItems: [pinnedItem])),
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(PinnedBadge), findsOneWidget);
       final card = tester.widget<Card>(find.byType(Card).first);
-      expect(card.color, isNotNull);
+      expect(card.color, isNull);
     });
 
-    testWidgets('未置顶时卡片保持默认背景', (tester) async {
+    testWidgets('未置顶时不显示图钉角标', (tester) async {
       await tester.pumpWidget(
         buildTile(AudioLibraryState(audioItems: [baseItem])),
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(PinnedBadge), findsNothing);
       final card = tester.widget<Card>(find.byType(Card).first);
       expect(card.color, isNull);
     });
 
-    testWidgets('菜单内点击置顶触发 togglePin 并更新背景', (tester) async {
+    testWidgets('菜单内点击置顶触发 togglePin 并显示图钉角标', (tester) async {
       await tester.pumpWidget(
         buildCompactTile(AudioLibraryState(audioItems: [baseItem])),
       );
@@ -1547,8 +1550,9 @@ void main() {
       await tester.tap(find.text('Pin to Top'));
       await tester.pumpAndSettle();
 
+      expect(find.byType(PinnedBadge), findsOneWidget);
       final card = tester.widget<Card>(find.byType(Card).first);
-      expect(card.color, isNotNull);
+      expect(card.color, isNull);
     });
 
     testWidgets('菜单首项根据状态显示 pin 或 unpin', (tester) async {

@@ -21,7 +21,7 @@ class SavedSenseGroups extends Table {
   /// 意群原始文本（保留大小写，用于展示）
   TextColumn get displayText => text()();
 
-  /// 来源音频 ID，FK → audio_items，音频删除时置空
+  /// 来源音频 ID，FK → audio_items，删除素材时收藏先随之删除，置空仅作兜底
   TextColumn get audioItemId => text().nullable().references(
     AudioItems,
     #id,

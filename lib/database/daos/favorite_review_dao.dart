@@ -65,9 +65,51 @@ class FavoriteReviewDao extends DatabaseAccessor<AppDatabase>
             bookmarks.memorySubjectId.isNotNull() &
             bookmarks.memorySubjectId.equals('').not(),
       );
+    return _archiveActiveSchedules(
+      kSavedSentenceNamespace,
+      subjects,
+      archivedAt,
+    );
+  }
+
+  /// 批量归档来源为这些音频的收藏单词与意群的活动快照，保留原有复习历史。
+  Future<int> archiveVocabularySchedulesForAudios(
+    Set<String> ids, {
+    required DateTime archivedAt,
+  }) async {
+    if (ids.isEmpty) return 0;
+    final words = selectOnly(savedWords)
+      ..addColumns([savedWords.memorySubjectId])
+      ..where(
+        savedWords.audioItemId.isIn(ids) &
+            savedWords.memorySubjectId.isNotNull(),
+      );
+    final senseGroups = selectOnly(savedSenseGroups)
+      ..addColumns([savedSenseGroups.memorySubjectId])
+      ..where(
+        savedSenseGroups.audioItemId.isIn(ids) &
+            savedSenseGroups.memorySubjectId.isNotNull(),
+      );
+    return await _archiveActiveSchedules(
+          kSavedWordOrPhraseNamespace,
+          words,
+          archivedAt,
+        ) +
+        await _archiveActiveSchedules(
+          kSavedSenseGroupNamespace,
+          senseGroups,
+          archivedAt,
+        );
+  }
+
+  Future<int> _archiveActiveSchedules(
+    String namespace,
+    BaseSelectStatement subjects,
+    DateTime archivedAt,
+  ) {
     return (update(memorySchedules)..where(
           (row) =>
-              row.namespace.equals(kSavedSentenceNamespace) &
+              row.namespace.equals(namespace) &
               row.status.equals('active') &
               row.subjectId.isInQuery(subjects),
         ))

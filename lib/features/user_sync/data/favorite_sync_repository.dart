@@ -103,24 +103,37 @@ class FavoriteSyncRepository {
         PodcastAudioIdentity() => localAudioIdOf(identity),
       };
 
-  /// 这些音频上全部收藏句（含回收站）的记忆主体。音频删除时收藏句随之级联删除，
-  /// 删除前据此入队云端删除。
-  Future<List<String>> sentenceSubjectIdsOfAudios(
+  /// 来源为这些音频的全部收藏（含回收站）的同步键，按实体类型分组。
+  /// 收藏随音频一起删除，删除前据此入队云端删除。
+  Future<Map<String, List<String>>> favoriteKeysOfAudios(
     Set<String> audioItemIds,
   ) async {
-    if (audioItemIds.isEmpty) return const [];
-    final rows =
+    if (audioItemIds.isEmpty) return const {};
+    final sentences =
         await (_db.select(_db.bookmarks)..where(
               (row) =>
                   row.audioItemId.isIn(audioItemIds) &
                   row.memorySubjectId.isNotNull(),
             ))
             .get();
-    return [
-      for (final row in rows)
-        if (row.memorySubjectId case final subjectId? when subjectId.isNotEmpty)
-          subjectId,
-    ];
+    final words = await (_db.select(
+      _db.savedWords,
+    )..where((row) => row.audioItemId.isIn(audioItemIds))).get();
+    final senseGroups = await (_db.select(
+      _db.savedSenseGroups,
+    )..where((row) => row.audioItemId.isIn(audioItemIds))).get();
+    return {
+      favoriteSentenceEntityType: [
+        for (final row in sentences)
+          if (row.memorySubjectId case final subjectId?
+              when subjectId.isNotEmpty)
+            subjectId,
+      ],
+      favoriteWordEntityType: [for (final row in words) row.word],
+      favoriteSenseGroupEntityType: [
+        for (final row in senseGroups) row.phraseText,
+      ],
+    };
   }
 
   Future<Bookmark?> bookmarkByMemorySubjectId(String memorySubjectId) =>
@@ -686,7 +699,8 @@ class FavoriteSyncRepository {
 
   /// 来源音频仍在本机，但没有同步身份（如本地导入）。
   ///
-  /// 来源音频已删除（ID 为空）的词汇不算：云端记录仍与它对应，继续跟随其它设备取消收藏。
+  /// 来源音频已删除（ID 为空，旧版本删除素材时留下）的词汇不算：云端记录仍与它对应，
+  /// 继续跟随其它设备取消收藏。
   Future<bool> _isUnsyncableAudio(String? audioItemId) async =>
       audioItemId != null && await identityOfAudio(audioItemId) == null;
 

@@ -9117,7 +9117,7 @@ class SavedWord extends DataClass implements Insertable<SavedWord> {
   /// 只影响展示、朗读和查词；去重、正文标记与同步仍以 [word] 为键。
   final String? displayText;
 
-  /// 来源音频 ID，FK → audio_items，音频删除时置空
+  /// 来源音频 ID，FK → audio_items，删除素材时收藏先随之删除，置空仅作兜底
   final String? audioItemId;
 
   /// 来源句子文本（冗余存储，防止索引错位或音频删除后丢失上下文）
@@ -10153,7 +10153,7 @@ class SavedSenseGroup extends DataClass implements Insertable<SavedSenseGroup> {
   /// 意群原始文本（保留大小写，用于展示）
   final String displayText;
 
-  /// 来源音频 ID，FK → audio_items，音频删除时置空
+  /// 来源音频 ID，FK → audio_items，删除素材时收藏先随之删除，置空仅作兜底
   final String? audioItemId;
 
   /// 来源句子文本（冗余存储，闪卡复习时展示上下文）

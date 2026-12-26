@@ -28,6 +28,7 @@ import '../widgets/guide_flow.dart';
 import '../widgets/import_audio_sheet.dart';
 import '../widgets/cloud_access_gate.dart';
 import '../widgets/cloud_account_button.dart';
+import '../widgets/dialogs/confirm_dialog.dart';
 import '../features/baidu_netdisk/providers/baidu_connection.dart';
 import '../features/cloud_drive/cloud_subscriptions.dart';
 import '../features/cloud_drive/cloud_failure.dart';
@@ -650,9 +651,15 @@ class _CollectionDetailScreenState
       _exitSelection();
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showConfirmDialog(
       context: context,
-      builder: (_) => _BatchDeleteDialog(count: ids.length),
+      title: l10n.removeFromCollectionBatchConfirm(ids.length),
+      message: l10n.deleteLearningDataHint,
+      icon: Icons.warning_amber_rounded,
+      isDestructive: true,
+      confirmLabel: l10n.delete,
+      cancelLabel: l10n.cancel,
     );
     if (confirmed != true) return;
     await ref
@@ -909,41 +916,6 @@ class _PodcastFeedHeaderState extends State<_PodcastFeedHeader> {
     } catch (_) {
       return null;
     }
-  }
-}
-
-/// 批量从当前合集移除，并按剩余引用自动清理孤立音频。
-class _BatchDeleteDialog extends StatelessWidget {
-  const _BatchDeleteDialog({required this.count});
-
-  /// 待删除音频数量。
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    return AlertDialog(
-      title: Text(
-        l10n.removeFromCollectionBatchConfirm(count),
-        style: theme.textTheme.titleMedium,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
-          ),
-          child: Text(l10n.delete),
-        ),
-      ],
-    );
   }
 }
 

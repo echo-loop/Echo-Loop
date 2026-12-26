@@ -35,6 +35,7 @@ import '../theme/list_item_text_styles.dart';
 import '../utils/time_format.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/common/app_popup_menu.dart';
+import '../widgets/common/pinned_badge.dart';
 import '../widgets/common/reorderable_group_list.dart';
 import '../widgets/common/svg_action_icon.dart';
 import '../widgets/dialogs/confirm_dialog.dart';
@@ -640,9 +641,6 @@ class _CollectionListTile extends ConsumerWidget {
       failedCommunityIds: ref.watch(communityContentFailuresProvider),
     );
     final theme = Theme.of(context);
-    final pinnedHighlightColor = theme.colorScheme.primary.withValues(
-      alpha: 0.06,
-    );
     final searchDescription = buildSearchDescriptionLine(
       description: collection.description,
       searchQuery: searchQuery,
@@ -655,161 +653,165 @@ class _CollectionListTile extends ConsumerWidget {
     final card = Card(
       // margin 与 Discover 卡片保持一致
       margin: cardMargin,
-      color: collection.isPinned ? pinnedHighlightColor : null,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: dragHandle == null ? () => _openCollection(context) : null,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      _buildLeadingIcon(theme, isChinaUser),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SearchHighlightText(
-                              text: collection.name,
-                              searchQuery: searchQuery,
-                              style: collectionTitleStyle(theme),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (searchDescription != null) ...[
-                              const SizedBox(height: 4),
-                              searchDescription,
-                            ],
-                            const SizedBox(height: 4),
-                            Text(
-                              metadataLine,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+      child: Stack(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: dragHandle == null ? () => _openCollection(context) : null,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _buildLeadingIcon(theme, isChinaUser),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                CollectionSourceCornerBadge(
-                                  source: collection.source,
-                                  isDeprecated: collection.isDeprecated,
+                                SearchHighlightText(
+                                  text: collection.name,
+                                  searchQuery: searchQuery,
+                                  style: collectionTitleStyle(theme),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                if (collection.isPodcast &&
-                                    contentStatus ==
-                                        CollectionContentStatus.loading)
-                                  Text(
-                                    l10n.collectionContentLoading,
-                                    style: theme.textTheme.bodySmall,
+                                if (searchDescription != null) ...[
+                                  const SizedBox(height: 4),
+                                  searchDescription,
+                                ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  metadataLine,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
-                                if (contentStatus ==
-                                    CollectionContentStatus.failed)
-                                  _RefreshFailedChip(
-                                    label: collection.isPodcast
-                                        ? l10n.podcastRefreshFailedBadge
-                                        : l10n.collectionContentLoadFailedBadge,
-                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    CollectionSourceCornerBadge(
+                                      source: collection.source,
+                                      isDeprecated: collection.isDeprecated,
+                                    ),
+                                    if (collection.isPodcast &&
+                                        contentStatus ==
+                                            CollectionContentStatus.loading)
+                                      Text(
+                                        l10n.collectionContentLoading,
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    if (contentStatus ==
+                                        CollectionContentStatus.failed)
+                                      _RefreshFailedChip(
+                                        label: collection.isPodcast
+                                            ? l10n.podcastRefreshFailedBadge
+                                            : l10n.collectionContentLoadFailedBadge,
+                                      ),
+                                  ],
+                                ),
                               ],
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (dragHandle != null)
-                SizedBox(width: _kTrailingMenuWidth, child: dragHandle)
-              else
-                _wrapWithGuideTarget(
-                  menuStep,
-                  SizedBox(
-                    width: _kTrailingMenuWidth,
-                    child: PopupMenuButton<String>(
-                      key: _kListMenuHitAreaKey,
-                      padding: EdgeInsets.zero,
-                      child: Center(
-                        child: Icon(
-                          Icons.more_horiz,
-                          size: 18,
-                          color: theme.colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.5,
                           ),
-                        ),
+                        ],
                       ),
-                      itemBuilder: (context) => collection.isSubscription
-                          ? _buildPodcastMenuItems(
-                              context,
-                              collection,
-                              l10n,
-                              theme,
-                            )
-                          : collection.isCommunity
-                          ? _buildCommunityMenuItems(
-                              context,
-                              collection,
-                              l10n,
-                              theme,
-                            )
-                          : _buildLocalMenuItems(
-                              context,
-                              collection,
-                              l10n,
-                              theme,
-                            ),
-                      onSelected: (value) {
-                        if (value == 'togglePin') {
-                          ref
-                              .read(collectionListProvider.notifier)
-                              .togglePin(collection.id);
-                        } else if (value == 'rename') {
-                          _showRenameCollectionDialog(context, ref, collection);
-                        } else if (value == 'edit') {
-                          showLocalCollectionDialog(
-                            context,
-                            collection: collection,
-                          );
-                        } else if (value == 'delete') {
-                          _showDeleteConfirmDialog(context, ref, collection);
-                        } else if (value == 'removeCommunity') {
-                          _showRemoveCommunityConfirmDialog(
-                            context,
-                            ref,
-                            collection,
-                          );
-                        } else if (value == 'podcastDetails') {
-                          showPodcastFeedInfoSheet(
-                            context,
-                            collection,
-                            refreshStatusText: podcastRefreshStatusText(
-                              l10n,
-                              collection,
-                            ),
-                          );
-                        } else if (value == 'podcastUnsubscribe') {
-                          _showPodcastUnsubscribeDialog(
-                            context,
-                            ref,
-                            collection,
-                          );
-                        }
-                      },
                     ),
                   ),
-                ),
-            ],
+                  if (dragHandle != null)
+                    SizedBox(width: _kTrailingMenuWidth, child: dragHandle)
+                  else
+                    _wrapWithGuideTarget(
+                      menuStep,
+                      SizedBox(
+                        width: _kTrailingMenuWidth,
+                        child: PopupMenuButton<String>(
+                          key: _kListMenuHitAreaKey,
+                          padding: EdgeInsets.zero,
+                          child: Center(
+                            child: Icon(
+                              Icons.more_horiz,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                          itemBuilder: (context) => collection.isSubscription
+                              ? _buildPodcastMenuItems(
+                                  context,
+                                  collection,
+                                  l10n,
+                                  theme,
+                                )
+                              : collection.isCommunity
+                              ? _buildCommunityMenuItems(
+                                  context,
+                                  collection,
+                                  l10n,
+                                  theme,
+                                )
+                              : _buildLocalMenuItems(
+                                  context,
+                                  collection,
+                                  l10n,
+                                  theme,
+                                ),
+                          onSelected: (value) {
+                            if (value == 'togglePin') {
+                              ref
+                                  .read(collectionListProvider.notifier)
+                                  .togglePin(collection.id);
+                            } else if (value == 'rename') {
+                              _showRenameCollectionDialog(context, ref, collection);
+                            } else if (value == 'edit') {
+                              showLocalCollectionDialog(
+                                context,
+                                collection: collection,
+                              );
+                            } else if (value == 'delete') {
+                              _showDeleteConfirmDialog(context, ref, collection);
+                            } else if (value == 'removeCommunity') {
+                              _showRemoveCommunityConfirmDialog(
+                                context,
+                                ref,
+                                collection,
+                              );
+                            } else if (value == 'podcastDetails') {
+                              showPodcastFeedInfoSheet(
+                                context,
+                                collection,
+                                refreshStatusText: podcastRefreshStatusText(
+                                  l10n,
+                                  collection,
+                                ),
+                              );
+                            } else if (value == 'podcastUnsubscribe') {
+                              _showPodcastUnsubscribeDialog(
+                                context,
+                                ref,
+                                collection,
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
+          if (collection.isPinned) const PinnedBadge(),
+        ],
       ),
     );
     return _wrapWithGuideTarget(itemStep, card);
@@ -985,10 +987,15 @@ void _showDeleteConfirmDialog(
       .read(collectionListProvider)
       .getAudioIds(collection.id)
       .isNotEmpty;
-  final confirmed = await showDialog<bool>(
+  final l10n = AppLocalizations.of(context)!;
+  final confirmed = await showConfirmDialog(
     context: context,
-    builder: (_) =>
-        _DeleteCollectionDialog(name: collection.name, hasAudio: hasAudio),
+    title: l10n.deleteConfirmTitle(collection.name),
+    message: hasAudio ? l10n.deleteLearningDataHint : null,
+    icon: Icons.warning_amber_rounded,
+    isDestructive: true,
+    confirmLabel: l10n.delete,
+    cancelLabel: l10n.cancel,
   );
 
   if (confirmed != true) return;
@@ -997,62 +1004,7 @@ void _showDeleteConfirmDialog(
       .deleteCollectionWithAudios(collection.id);
 }
 
-/// 合集删除确认弹窗：合集非空时提醒材料及学习记录会一并删除，其他合集不受影响。
-///
-/// 返回值：`true` 表示确认删除，`null` 表示取消。
-/// 风格与合集详情页批量删除弹窗（[_BatchDeleteDialog]）保持一致。
-class _DeleteCollectionDialog extends StatelessWidget {
-  const _DeleteCollectionDialog({required this.name, required this.hasAudio});
-
-  final String name;
-
-  /// 合集内是否有音频；空合集无需提示音频去留。
-  final bool hasAudio;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return AlertDialog(
-      icon: Icon(Icons.warning_amber_rounded, color: colorScheme.error),
-      title: Text(l10n.deleteCollection),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.deleteCollectionConfirm(name)),
-          if (hasAudio) ...[
-            const SizedBox(height: 10),
-            Text(
-              l10n.deleteCollectionDeleteAudioHint,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
-          ),
-          child: Text(l10n.delete),
-        ),
-      ],
-    );
-  }
-}
-
-/// 从我的合集移除社区合集（彻底清空音频/字幕/学习记录）
+/// 从我的合集移除社区合集（彻底清空音频/字幕/学习记录/收藏）
 void _showRemoveCommunityConfirmDialog(
   BuildContext context,
   WidgetRef ref,
@@ -1070,7 +1022,7 @@ void _showRemoveCommunityConfirmDialog(
   final confirmed = await showConfirmDialog(
     context: context,
     title: l10n.removeCollectionConfirmTitle(collection.name),
-    message: l10n.removeCommunityConfirmMessage,
+    message: l10n.deleteLearningDataHint,
     icon: Icons.warning_amber_rounded,
     isDestructive: true,
     confirmLabel: l10n.removeCollection,
@@ -1211,8 +1163,8 @@ Future<void> _showPodcastUnsubscribeDialog(
     context: context,
     title: l10n.removeCollectionConfirmTitle(collection.name),
     message: collection.isCloudDrive
-        ? l10n.cloudRemove
-        : l10n.podcastUnsubscribeConfirmMessage,
+        ? l10n.removeCloudCollectionHint
+        : l10n.deleteLearningDataHint,
     icon: Icons.warning_amber_rounded,
     isDestructive: true,
     confirmLabel: l10n.removeCollection,

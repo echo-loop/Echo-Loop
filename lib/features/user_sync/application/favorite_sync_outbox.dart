@@ -184,39 +184,42 @@ class FavoriteSyncOutbox {
 
   /// 音频即将被删除（本机取消订阅合集或播客、删除素材）时调用，须与删除在同一事务内。
   ///
-  /// 收藏句随音频被数据库级联删除，之后的对账无法区分「本机删除了音频」和「音频尚未
-  /// 到达本机」，只会把云端收藏当作待挂载保留，所以必须在删除前入队。收藏不在同步计划内
-  /// 时不入队，云端收藏不变。
-  Future<void> sentencesRemovedWithAudios(Set<String> audioItemIds) async {
+  /// 收藏的句子、单词与意群随音频一起删除，之后的对账无法区分「本机删除了音频」和
+  /// 「音频尚未到达本机」，只会把云端收藏当作待挂载保留，所以必须在删除前入队。
+  /// 某类收藏不在同步计划内时不入队，云端收藏不变。
+  Future<void> favoritesRemovedWithAudios(Set<String> audioItemIds) async {
     if (audioItemIds.isEmpty) return;
-    final scope = await _plannedScope(favoriteSentenceEntityType);
-    if (scope == null) return;
-    final subjectIds = await _favorites.sentenceSubjectIdsOfAudios(
-      audioItemIds,
-    );
-    if (subjectIds.isEmpty) return;
-    final baselines = {
-      for (final record in await _repository.authoritativeRecords(scope))
-        if (record.entityType == favoriteSentenceEntityType)
-          record.naturalKey: record,
-    };
-    final pendingKeys = await _pendingKeys(scope);
+    final keysByType = await _favorites.favoriteKeysOfAudios(audioItemIds);
     var deletes = 0;
-    for (final subjectId in subjectIds) {
-      if (await _enqueueDeleteIfSynced(
-        scope,
-        favoriteSentenceEntityType,
-        subjectId,
-        baselines[subjectId],
-        pendingKeys,
-      )) {
-        deletes++;
+    for (final MapEntry(key: entityType, value: naturalKeys)
+        in keysByType.entries) {
+      if (naturalKeys.isEmpty) continue;
+      final scope = await _plannedScope(entityType);
+      if (scope == null) continue;
+      final baselines = {
+        for (final record in await _repository.authoritativeRecords(scope))
+          if (record.entityType == entityType) record.naturalKey: record,
+      };
+      final pendingKeys = await _pendingKeys(scope);
+      for (final naturalKey in naturalKeys) {
+        if (await _enqueueDeleteIfSynced(
+          scope,
+          entityType,
+          naturalKey,
+          baselines[naturalKey],
+          pendingKeys,
+        )) {
+          deletes++;
+        }
       }
     }
     AppLogger.log(
       _logTag,
       'event=favorite_audio_removal_enqueued audios=${audioItemIds.length} '
-      'sentences=${subjectIds.length} deletes=$deletes',
+      'sentences=${keysByType[favoriteSentenceEntityType]?.length ?? 0} '
+      'words=${keysByType[favoriteWordEntityType]?.length ?? 0} '
+      'senseGroups=${keysByType[favoriteSenseGroupEntityType]?.length ?? 0} '
+      'deletes=$deletes',
     );
     if (deletes > 0) _notifyEnqueued();
   }

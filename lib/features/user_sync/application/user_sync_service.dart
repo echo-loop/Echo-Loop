@@ -1166,13 +1166,13 @@ class UserSyncService {
         InitialSyncPlan.decode(planJson).entityTypes.contains(entityType);
   }
 
-  /// 本机取消订阅会删除只属于该合集的音频，其收藏句随之级联删除；删除前在同一事务内
+  /// 本机取消订阅会删除只属于该合集的音频，其上的收藏随之删除；删除前在同一事务内
   /// 入队云端删除，其它设备同步移除。必须在订阅的入队之前调用：订阅入队的本地写入
   /// 回调内不能再入队（两者会分到同一个操作编号）。
-  Future<void> _favoriteSentencesRemovedWithAudios(
+  Future<void> _favoritesRemovedWithAudios(
     Set<String> audioItemIds,
   ) async {
-    await _favoriteOutbox?.sentencesRemovedWithAudios(audioItemIds);
+    await _favoriteOutbox?.favoritesRemovedWithAudios(audioItemIds);
   }
 
   String _requireUser() {
@@ -1332,7 +1332,7 @@ class UserSyncService {
                   local.syncOwnerUserId != userId) {
             throw StateError('社区订阅不存在或属于其它账号');
           }
-          await _favoriteSentencesRemovedWithAudios(
+          await _favoritesRemovedWithAudios(
             await _collections.audioIdsRemovedWith(localId),
           );
           if (local.syncOwnerUserId == null) {
@@ -1846,7 +1846,7 @@ class UserSyncService {
             (row.syncOwnerUserId != null && row.syncOwnerUserId != user)) {
           throw StateError('订阅属于其它账号或来源');
         }
-        await _favoriteSentencesRemovedWithAudios(
+        await _favoritesRemovedWithAudios(
           await source.audioIdsRemovedWith(id),
         );
         final key = source.syncKeyOf(row);
