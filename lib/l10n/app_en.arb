@@ -1760,17 +1760,16 @@
   "favoriteSignInRequiredMessage": "Favorites sync to your account. Sign in to save them.",
   "goLearn": "Start Practicing",
   "communityCollectionAdded": "Added",
-  "removeFromMyCollections": "Remove from My Collections",
+  "removeCollection": "Remove",
   "enrollSucceeded": "Added to My Collections",
   "enrollFailed": "Failed to add, please check your network and retry",
-  "removeCommunityConfirmTitle": "Remove \"{name}\"?",
-  "@removeCommunityConfirmTitle": {
+  "removeCollectionConfirmTitle": "Remove \"{name}\"?",
+  "@removeCollectionConfirmTitle": {
     "placeholders": {
       "name": {"type": "String"}
     }
   },
   "removeCommunityConfirmMessage": "All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.",
-  "removeCommunityConfirmConfirm": "Remove",
   "communityCollectionDeprecated": "This collection has been removed. You can still use the local copy.",
   "communityCollectionRefreshFailed": "Sync failed. Pull down to retry.",
   "communityFileUnavailable": "This file was removed from the shared collection",
@@ -2059,7 +2058,7 @@
   "cloudRateLimited": "Too many requests. Try again later.",
   "cloudAccountChanged": "Switch back to the account used to create this collection.",
   "cloudAuthFailed": "Authorization incomplete. Reconnect Baidu Netdisk.",
-  "cloudRemove": "Remove local records and downloads? Cloud files will be kept.",
+  "cloudRemove": "This removes local records and downloads. Cloud files will be kept.",
   "baiduNetdisk": "Baidu Netdisk",
   "baiduNetdiskAllFiles": "All Files",
   "baiduNetdiskWaitingAuthorization": "Waiting for Baidu authorization...",
@@ -2129,11 +2128,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
   "podcastRefreshFeed": "Refresh Feed",
-  "podcastUnsubscribe": "Unsubscribe",
-  "podcastUnsubscribeConfirmTitle": "Unsubscribe from {name}?",
-  "@podcastUnsubscribeConfirmTitle": {
-    "placeholders": { "name": { "type": "String" } }
-  },
   "podcastUnsubscribeConfirmMessage": "This removes the podcast, its unshared episodes, downloaded audio and transcripts, and related learning records. Saved words and chunks are kept.",
   "podcastFeedInfo": "Feed Info",
   "podcastDetails": "Details",

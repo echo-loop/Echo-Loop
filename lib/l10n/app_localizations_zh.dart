@@ -3464,7 +3464,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get communityCollectionAdded => '已添加';
 
   @override
-  String get removeFromMyCollections => '从我的合集移除';
+  String get removeCollection => '移除';
 
   @override
   String get enrollSucceeded => '已添加到我的合集';
@@ -3473,15 +3473,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enrollFailed => '添加失败，请检查网络后重试';
 
   @override
-  String removeCommunityConfirmTitle(String name) {
-    return '移除《$name》？';
+  String removeCollectionConfirmTitle(String name) {
+    return '移除「$name」？';
   }
 
   @override
   String get removeCommunityConfirmMessage => '将删除本合集所有媒体、字幕和相关学习记录，此操作不可恢复。';
-
-  @override
-  String get removeCommunityConfirmConfirm => '确认移除';
 
   @override
   String get communityCollectionDeprecated => '该合集已移除，本地副本仍可继续使用。';
@@ -4395,14 +4392,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get podcastRefreshFeed => '刷新 Feed';
-
-  @override
-  String get podcastUnsubscribe => '退订';
-
-  @override
-  String podcastUnsubscribeConfirmTitle(String name) {
-    return '退订「$name」？';
-  }
 
   @override
   String get podcastUnsubscribeConfirmMessage =>

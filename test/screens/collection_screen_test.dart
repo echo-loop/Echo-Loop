@@ -690,6 +690,46 @@ void main() {
         keepAudioLibraryAlive.close();
       });
 
+      for (final source in [
+        CollectionSource.community,
+        CollectionSource.cloudDrive,
+        CollectionSource.podcast,
+      ]) {
+        testWidgets('${source.name} 合集菜单与确认弹窗统一使用「移除」', (tester) async {
+          final collection = createTestCollection(
+            id: 'c1',
+            name: 'Test Collection',
+          ).copyWith(source: source);
+          await tester.pumpWidget(
+            createTestScreen(
+              const LibraryScreen(),
+              overrides: dedupeOverrides([
+                collectionListProvider.overrideWith(
+                  () => TestCollectionList(
+                    CollectionState(rawCollections: [collection]),
+                  ),
+                ),
+              ]),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('collection_list_menu_hit_area')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Remove'), findsOneWidget);
+          expect(find.text('Delete'), findsNothing);
+
+          // 社区合集移除前需先登录，确认弹窗不在此覆盖。
+          if (source == CollectionSource.community) return;
+          await tester.tap(find.text('Remove'));
+          await tester.pumpAndSettle();
+          expect(find.text('Remove "Test Collection"?'), findsOneWidget);
+          expect(find.widgetWithText(FilledButton, 'Remove'), findsOneWidget);
+        });
+      }
+
       testWidgets('网盘与播客标题对齐、角标颜色不同，网盘可编辑封面', (tester) async {
         final drive =
             createTestCollection(

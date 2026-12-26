@@ -6446,11 +6446,11 @@ abstract class AppLocalizations {
   /// **'Added'**
   String get communityCollectionAdded;
 
-  /// No description provided for @removeFromMyCollections.
+  /// No description provided for @removeCollection.
   ///
   /// In en, this message translates to:
-  /// **'Remove from My Collections'**
-  String get removeFromMyCollections;
+  /// **'Remove'**
+  String get removeCollection;
 
   /// No description provided for @enrollSucceeded.
   ///
@@ -6464,23 +6464,17 @@ abstract class AppLocalizations {
   /// **'Failed to add, please check your network and retry'**
   String get enrollFailed;
 
-  /// No description provided for @removeCommunityConfirmTitle.
+  /// No description provided for @removeCollectionConfirmTitle.
   ///
   /// In en, this message translates to:
   /// **'Remove \"{name}\"?'**
-  String removeCommunityConfirmTitle(String name);
+  String removeCollectionConfirmTitle(String name);
 
   /// No description provided for @removeCommunityConfirmMessage.
   ///
   /// In en, this message translates to:
   /// **'All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.'**
   String get removeCommunityConfirmMessage;
-
-  /// No description provided for @removeCommunityConfirmConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove'**
-  String get removeCommunityConfirmConfirm;
 
   /// No description provided for @communityCollectionDeprecated.
   ///
@@ -7901,7 +7895,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudRemove.
   ///
   /// In en, this message translates to:
-  /// **'Remove local records and downloads? Cloud files will be kept.'**
+  /// **'This removes local records and downloads. Cloud files will be kept.'**
   String get cloudRemove;
 
   /// No description provided for @baiduNetdisk.
@@ -8209,18 +8203,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh Feed'**
   String get podcastRefreshFeed;
-
-  /// No description provided for @podcastUnsubscribe.
-  ///
-  /// In en, this message translates to:
-  /// **'Unsubscribe'**
-  String get podcastUnsubscribe;
-
-  /// No description provided for @podcastUnsubscribeConfirmTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Unsubscribe from {name}?'**
-  String podcastUnsubscribeConfirmTitle(String name);
 
   /// No description provided for @podcastUnsubscribeConfirmMessage.
   ///

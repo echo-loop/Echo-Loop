@@ -3663,7 +3663,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get communityCollectionAdded => 'Added';
 
   @override
-  String get removeFromMyCollections => 'Remove from My Collections';
+  String get removeCollection => 'Remove';
 
   @override
   String get enrollSucceeded => 'Added to My Collections';
@@ -3673,16 +3673,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Failed to add, please check your network and retry';
 
   @override
-  String removeCommunityConfirmTitle(String name) {
+  String removeCollectionConfirmTitle(String name) {
     return 'Remove \"$name\"?';
   }
 
   @override
   String get removeCommunityConfirmMessage =>
       'All media files, their subtitles, and learning records in this collection will be deleted. This cannot be undone.';
-
-  @override
-  String get removeCommunityConfirmConfirm => 'Remove';
 
   @override
   String get communityCollectionDeprecated =>
@@ -4465,7 +4462,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudRemove =>
-      'Remove local records and downloads? Cloud files will be kept.';
+      'This removes local records and downloads. Cloud files will be kept.';
 
   @override
   String get baiduNetdisk => 'Baidu Netdisk';
@@ -4649,14 +4646,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get podcastRefreshFeed => 'Refresh Feed';
-
-  @override
-  String get podcastUnsubscribe => 'Unsubscribe';
-
-  @override
-  String podcastUnsubscribeConfirmTitle(String name) {
-    return 'Unsubscribe from $name?';
-  }
 
   @override
   String get podcastUnsubscribeConfirmMessage =>

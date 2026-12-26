@@ -1445,17 +1445,16 @@
   "favoriteSignInRequiredMessage": "收藏会同步到你的账号，登录后即可保存。",
   "goLearn": "去学习",
   "communityCollectionAdded": "已添加",
-  "removeFromMyCollections": "从我的合集移除",
+  "removeCollection": "移除",
   "enrollSucceeded": "已添加到我的合集",
   "enrollFailed": "添加失败，请检查网络后重试",
-  "removeCommunityConfirmTitle": "移除《{name}》？",
-  "@removeCommunityConfirmTitle": {
+  "removeCollectionConfirmTitle": "移除「{name}」？",
+  "@removeCollectionConfirmTitle": {
     "placeholders": {
       "name": {"type": "String"}
     }
   },
   "removeCommunityConfirmMessage": "将删除本合集所有媒体、字幕和相关学习记录，此操作不可恢复。",
-  "removeCommunityConfirmConfirm": "确认移除",
   "communityCollectionDeprecated": "该合集已移除，本地副本仍可继续使用。",
   "communityCollectionRefreshFailed": "同步失败，下拉重试",
   "communityFileUnavailable": "该文件已从共享合集中移除",
@@ -1814,11 +1813,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
   "podcastRefreshFeed": "刷新 Feed",
-  "podcastUnsubscribe": "退订",
-  "podcastUnsubscribeConfirmTitle": "退订「{name}」？",
-  "@podcastUnsubscribeConfirmTitle": {
-    "placeholders": { "name": { "type": "String" } }
-  },
   "podcastUnsubscribeConfirmMessage": "将删除播客合集、仅属于此播客的单集、已下载的音频和字幕及相关学习记录。收藏词汇和意群会保留。",
   "podcastFeedInfo": "Feed 信息",
   "podcastDetails": "详情",

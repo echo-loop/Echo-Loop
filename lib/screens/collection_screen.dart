@@ -1069,11 +1069,11 @@ void _showRemoveCommunityConfirmDialog(
   if (!signedIn || !context.mounted) return;
   final confirmed = await showConfirmDialog(
     context: context,
-    title: l10n.removeCommunityConfirmTitle(collection.name),
+    title: l10n.removeCollectionConfirmTitle(collection.name),
     message: l10n.removeCommunityConfirmMessage,
     icon: Icons.warning_amber_rounded,
     isDestructive: true,
-    confirmLabel: l10n.removeCommunityConfirmConfirm,
+    confirmLabel: l10n.removeCollection,
     cancelLabel: l10n.cancel,
   );
 
@@ -1126,7 +1126,7 @@ List<PopupMenuEntry<String>> _buildLocalMenuItems(
   ];
 }
 
-/// 社区合集菜单项：pin（允许）/ 从我的合集移除（彻底清空）；
+/// 社区合集菜单项：pin（允许）/ 移除（彻底清空）；
 /// 不允许重命名、不允许删除合集内的音频。
 List<PopupMenuEntry<String>> _buildCommunityMenuItems(
   BuildContext context,
@@ -1150,13 +1150,13 @@ List<PopupMenuEntry<String>> _buildCommunityMenuItems(
         size: 20,
         color: theme.colorScheme.error,
       ),
-      label: l10n.removeFromMyCollections,
+      label: l10n.removeCollection,
       destructive: true,
     ),
   ];
 }
 
-/// Podcast 合集菜单项：pin / 重命名 / 详情 / 退订（彻底清空）。
+/// Podcast 与网盘合集菜单项：pin / 重命名或编辑 / 详情（仅 Podcast）/ 移除（彻底清空）。
 List<PopupMenuEntry<String>> _buildPodcastMenuItems(
   BuildContext context,
   Collection collection,
@@ -1194,13 +1194,13 @@ List<PopupMenuEntry<String>> _buildPodcastMenuItems(
         size: 20,
         color: theme.colorScheme.error,
       ),
-      label: l10n.podcastUnsubscribe,
+      label: l10n.removeCollection,
       destructive: true,
     ),
   ];
 }
 
-/// 退订 podcast 合集（彻底清理单集记录、已下载文件与关联数据后删除合集）。
+/// 移除 Podcast 或网盘合集（彻底清理单集记录、已下载文件与关联数据后删除合集）。
 Future<void> _showPodcastUnsubscribeDialog(
   BuildContext context,
   WidgetRef ref,
@@ -1209,13 +1209,13 @@ Future<void> _showPodcastUnsubscribeDialog(
   final l10n = AppLocalizations.of(context)!;
   final confirmed = await showConfirmDialog(
     context: context,
-    title: l10n.podcastUnsubscribeConfirmTitle(collection.name),
+    title: l10n.removeCollectionConfirmTitle(collection.name),
     message: collection.isCloudDrive
         ? l10n.cloudRemove
         : l10n.podcastUnsubscribeConfirmMessage,
     icon: Icons.warning_amber_rounded,
     isDestructive: true,
-    confirmLabel: l10n.podcastUnsubscribe,
+    confirmLabel: l10n.removeCollection,
     cancelLabel: l10n.cancel,
   );
   if (confirmed != true || !context.mounted) return;
