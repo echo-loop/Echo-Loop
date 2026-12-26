@@ -17,6 +17,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../database/providers.dart';
 import '../../features/auth/providers/auth_providers.dart';
+import '../../features/media_readiness/media_readiness.dart';
 import '../../features/media_readiness/media_readiness_provider.dart';
 import '../../features/memory_scheduler/domain/memory_rating.dart';
 import '../../features/memory_scheduler/domain/memory_scheduler_results.dart';
@@ -44,15 +45,6 @@ part 'favorite_vocabulary_review_provider.g.dart';
 enum FavoriteVocabularyReviewFace { front, back }
 
 enum FavoriteVocabularyReviewPlaybackState { idle, loading, playing, failed }
-
-/// 来源句素材尚未下载、无法播放原声的一次性通知。
-///
-/// 按实例区分：同一素材再次播放时创建新实例，页面才会再次提示。
-class SourceDownloadNotice {
-  SourceDownloadNotice(this.audioItemId);
-
-  final String audioItemId;
-}
 
 @immutable
 class FavoriteVocabularyReviewState {

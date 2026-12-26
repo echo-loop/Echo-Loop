@@ -213,8 +213,8 @@ class AudioItemArtwork extends ConsumerWidget {
 /// 端点保持饱和，不渐隐到白色，避免在浅色卡片上发灰。
 const _kAudioLightGradient = [Color(0xFFEFE6FF), Color(0xFFD9C4FD)];
 const _kAudioDarkGradient = [Color(0xFF3B2A5C), Color(0xFF2A1F45)];
-const _kVideoLightGradient = [Color(0xFFD5F5EF), Color(0xFFA7EDE0)];
-const _kVideoDarkGradient = [Color(0xFF13453F), Color(0xFF0D2F2B)];
+const _kVideoLightGradient = [Color(0xFFFFF0DF), Color(0xFFFFD6AD)];
+const _kVideoDarkGradient = [Color(0xFF4A2E18), Color(0xFF33200F)];
 
 BoxDecoration _fallbackDecoration({
   required bool isVideo,

@@ -45,6 +45,7 @@ import '../widgets/review/review_completion_summary.dart';
 import '../widgets/review/review_front_layout.dart';
 import '../widgets/study/study_activity_detector.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/media_readiness_toast.dart';
 
 class BookmarkReviewScreen extends ConsumerStatefulWidget {
   const BookmarkReviewScreen({super.key});
@@ -80,6 +81,13 @@ class _BookmarkReviewScreenState extends ConsumerState<BookmarkReviewScreen>
             () => ref.read(ratingPromptTaskCompletionStoreProvider),
           ),
         );
+      },
+    );
+    ref.listenManual(
+      bookmarkReviewProvider.select((state) => state.sourceDownloadNotice),
+      (_, notice) {
+        if (notice == null || !mounted || _isExiting) return;
+        showMediaReadinessToast(context, ref, notice.audioItemId);
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -8,6 +8,8 @@ import 'package:echo_loop/features/rating_prompt/rating_prompt_providers.dart';
 import 'package:echo_loop/features/remote_config/remote_config.dart';
 import 'package:echo_loop/features/user_region/user_region_bootstrapper.dart';
 import 'package:echo_loop/features/user_region/user_region_providers.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_model_adapter.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_scheduler_results.dart';
@@ -48,6 +50,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/mock_providers.dart';
+import '../helpers/toast_helpers.dart';
 
 class _NoopSentenceAiApiClient extends SentenceAiApiClient {
   _NoopSentenceAiApiClient() : super.withDio(Dio());
@@ -213,6 +216,13 @@ class _TestBookmarkReview extends BookmarkReview {
     state = state.copyWith(face: BookmarkReviewFace.back);
   }
 
+  /// 模拟因素材未下载而没有播放原声。
+  void notifySourceAwaitingDownload(String audioItemId) {
+    state = state.copyWith(
+      sourceDownloadNotice: SourceDownloadNotice(audioItemId),
+    );
+  }
+
   /// 模拟评分后切到下一张卡的正面。
   void showNextCardFront(BookmarkSentence card) {
     state = state.copyWith(currentCard: card, face: BookmarkReviewFace.front);
@@ -259,6 +269,7 @@ Widget _app({
   Future<void> Function()? disposeSessionWaiter,
   String? transcriptSrt,
   LocalAudioClipPlayer? shortAudioPlayer,
+  MediaReadiness? sourceReadiness,
 }) {
   final child = router == null
       ? MaterialApp(
@@ -290,6 +301,8 @@ Widget _app({
       bookmarkReviewProvider.overrideWith(
         () => _TestBookmarkReview(disposeSessionWaiter: disposeSessionWaiter),
       ),
+      if (sourceReadiness != null)
+        mediaReadinessProvider('audio-1').overrideWithValue(sourceReadiness),
       bookmarkDaoProvider.overrideWithValue(_TestDao()),
       audioItemDaoProvider.overrideWithValue(
         FakeAudioItemDao()..transcriptSrtStore['audio-1'] = transcriptSrt ?? '',
@@ -352,6 +365,22 @@ void main() {
     expect(find.text('Hidden sentence'), findsNothing);
     expect(find.byKey(const Key('bookmark-review-progress')), findsOneWidget);
     expect(find.byKey(const Key('bookmark-review-status-bar')), findsOneWidget);
+  });
+
+  testWidgets('素材未下载时提示点击下载，再次播放会再次提示', (tester) async {
+    await tester.pumpWidget(_app(sourceReadiness: const MediaNotDownloaded()));
+    await tester.pump();
+    final review =
+        ProviderScope.containerOf(
+              tester.element(find.byType(BookmarkReviewScreen)),
+            ).read(bookmarkReviewProvider.notifier)
+            as _TestBookmarkReview;
+    for (var i = 0; i < 2; i++) {
+      review.notifySourceAwaitingDownload('audio-1');
+      await pumpUntilToast(tester, '素材未下载，点击此处下载');
+      await dismissToasts(tester);
+      expect(appToastFinder, findsNothing);
+    }
   });
 
   testWidgets('sentence review uses its AI auto-display settings', (

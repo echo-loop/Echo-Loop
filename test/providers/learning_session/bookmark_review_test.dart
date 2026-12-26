@@ -5,6 +5,8 @@ import 'package:echo_loop/database/app_database.dart' as db;
 import 'package:echo_loop/database/daos/audio_item_dao.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
 import 'package:echo_loop/database/providers.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/config/memory_profiles.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_namespaces.dart';
@@ -752,6 +754,52 @@ void main() {
     final state = scope.container.read(bookmarkReviewProvider);
     expect(state.playbackState, BookmarkReviewPlaybackState.failed);
     expect(state.mediaError, 'audio_unavailable');
+  });
+
+  test('素材未下载时不播放也不报错，每次都通知页面，自动模式不会自动评分', () async {
+    final database = db.AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    final player = _FakeShortAudioPlayer();
+    final container = _container(
+      _TestBookmarkDao(),
+      database,
+      shortAudioPlayer: player,
+      autoPlayFront: true,
+      autoPlayBack: true,
+      advanceMode: FavoriteReviewAdvanceMode.auto,
+      extraOverrides: [
+        mediaReadinessProvider(
+          'audio-1',
+        ).overrideWithValue(const MediaNotDownloaded()),
+      ],
+    );
+    addTearDown(() async {
+      await _disposeBookmarkContainer(container);
+      await database.close();
+    });
+    BookmarkReviewState review() => container.read(bookmarkReviewProvider);
+    final notifier = container.read(bookmarkReviewProvider.notifier);
+    await _initializeBookmarkReview(container, [_bookmark(1)]);
+
+    await notifier.startCurrentCard();
+    final autoPlayNotice = review().sourceDownloadNotice;
+    expect(autoPlayNotice?.audioItemId, 'audio-1');
+    expect(review().autoAdvance.countdown, isNull);
+
+    await notifier.replayCurrent();
+    final replayNotice = review().sourceDownloadNotice;
+    expect(replayNotice, isNot(same(autoPlayNotice)));
+
+    // 翻面会清除接管状态，背面自动播放同样不能开始「听懂了」倒计时。
+    await notifier.revealBack();
+    await pumpEventQueue();
+    expect(review().face, BookmarkReviewFace.back);
+    expect(review().sourceDownloadNotice, isNot(same(replayNotice)));
+    expect(review().autoAdvance.countdown, isNull);
+    expect(review().playbackState, BookmarkReviewPlaybackState.idle);
+    expect(review().mediaError, isNull);
+    expect(player.rangePlays, 0);
   });
 
   test('successful unsave removes current card and advances', () async {

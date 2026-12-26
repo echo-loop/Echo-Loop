@@ -70,3 +70,12 @@ final class MediaFileMissing extends MediaReadiness {
 final class MediaItemMissing extends MediaReadiness {
   const MediaItemMissing();
 }
+
+/// 来源句素材尚未下载、无法播放原声的一次性通知。
+///
+/// 按实例区分：同一素材再次播放时创建新实例，页面才会再次提示。
+class SourceDownloadNotice {
+  SourceDownloadNotice(this.audioItemId);
+
+  final String audioItemId;
+}
