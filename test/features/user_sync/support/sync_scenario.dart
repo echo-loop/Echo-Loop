@@ -233,11 +233,18 @@ class SyncScenario {
     await waitGone(find.byType(AlertDialog));
   }
 
-  /// 启动会话并通过真实首次选择弹窗完成首次同步。
-  Future<void> firstSync(SyncDevice device, {String? option}) async {
+  /// 启动会话并完成首次同步。本机没有可同步的数据时不询问同步方式；
+  /// [asksChoice] 表示两端都有数据，经真实首次选择弹窗以默认方式（合并两端）确认。
+  Future<void> firstSync(SyncDevice device, {bool asksChoice = false}) async {
     final mark = logs.mark;
     await act(device.start);
-    await confirmInitialChoice(option: option, from: mark);
+    if (asksChoice) {
+      await confirmInitialChoice(from: mark);
+      return;
+    }
+    await until('first_sync_completed', from: mark);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(logs.count('initial_choice_shown', from: mark), 0);
   }
 
   /// 本机订阅并等待服务端处理结果。

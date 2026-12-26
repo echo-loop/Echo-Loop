@@ -38,12 +38,14 @@ class InitialSyncPlan {
     required this.strategy,
     this.entityTypes = _legacyInitialSyncEntityTypes,
     this.audioSources = syncedAudioSources,
+    this.recordsPausedFavorites = true,
   });
 
   /// 首次同步已完成但未保存计划的旧版本，按当时唯一的合集实体与来源补建。
   static const legacy = InitialSyncPlan(
     strategy: InitialSyncStrategy.merge,
     audioSources: _legacyAudioSources,
+    recordsPausedFavorites: false,
   );
 
   final InitialSyncStrategy strategy;
@@ -52,19 +54,34 @@ class InitialSyncPlan {
   /// 建立本机基线时向服务端声明的音频来源。
   final Set<String> audioSources;
 
+  /// 同步暂停或退出登录期间的收藏改动是否已逐条记录为待传操作。旧版本不记录，
+  /// 升级后补记一次并置为真，之后不再从本机现状推断用户是否取消过收藏。
+  final bool recordsPausedFavorites;
+
   /// 基线是否完整包含本版本支持的来源。旧版本拉取时服务端没有完整下发新来源的记录，
   /// 而共享 Cursor 已越过它们，必须重新 Bootstrap 才能取得。
   bool get coversAudioSources => audioSources.containsAll(syncedAudioSources);
 
   /// 基线将以本版本支持的来源重建。
-  InitialSyncPlan withCurrentAudioSources() =>
-      InitialSyncPlan(strategy: strategy, entityTypes: entityTypes);
+  InitialSyncPlan withCurrentAudioSources() => InitialSyncPlan(
+    strategy: strategy,
+    entityTypes: entityTypes,
+    recordsPausedFavorites: recordsPausedFavorites,
+  );
+
+  /// 旧版本未记录的收藏改动已补记。
+  InitialSyncPlan withPausedFavoritesRecorded() => InitialSyncPlan(
+    strategy: strategy,
+    entityTypes: entityTypes,
+    audioSources: audioSources,
+  );
 
   InitialSyncPlan includeEntities(Iterable<String> entityTypes) =>
       InitialSyncPlan(
         strategy: strategy,
         entityTypes: Set.unmodifiable({...this.entityTypes, ...entityTypes}),
         audioSources: audioSources,
+        recordsPausedFavorites: recordsPausedFavorites,
       );
 
   /// 用户关闭某类同步时移出计划；重新开启时按新增实体补录。
@@ -75,6 +92,7 @@ class InitialSyncPlan {
           this.entityTypes.difference(entityTypes.toSet()),
         ),
         audioSources: audioSources,
+        recordsPausedFavorites: recordsPausedFavorites,
       );
 
   String encode() {
@@ -84,6 +102,7 @@ class InitialSyncPlan {
       'strategy': strategy.name,
       'entityTypes': entityTypes,
       'audioSources': audioSources,
+      'recordsPausedFavorites': recordsPausedFavorites,
     });
   }
 
@@ -111,6 +130,11 @@ class InitialSyncPlan {
       audioSources: Set.unmodifiable(
         names('audioSources', _legacyAudioSources),
       ),
+      recordsPausedFavorites: switch (json['recordsPausedFavorites']) {
+        null => false,
+        final bool value => value,
+        _ => throw const FormatException('首次同步计划字段无效：recordsPausedFavorites'),
+      },
     );
   }
 }

@@ -95,8 +95,7 @@ class FavoriteSyncRepository {
 
   /// 补投影待挂载记录时使用：网盘合集已在本机而文件未列出时先写入占位条目。
   ///
-  /// 只能在收藏对账之后调用，且占位条目须与该文件的收藏在同一事务写入：对账以「材料可用
-  /// 而本机没有收藏」判断本机删除，单独写入占位条目会让尚未投影的收藏被误删。
+  /// 占位条目与该文件的收藏在同一事务写入，避免只留下没有收藏的占位条目。
   Future<String?> ensureLocalAudio(FavoriteAudioIdentity identity) =>
       switch (identity) {
         CloudDriveAudioIdentity() => _cloudItems.ensureItem(identity),
@@ -204,7 +203,7 @@ class FavoriteSyncRepository {
   ) async {
     final projections = <FavoriteProjection>[];
     for (final record in records) {
-      if (record.deleted || await _hasLocalRow(record)) {
+      if (record.deleted || await hasLocalRow(record)) {
         continue;
       }
       if (await ensureLocalAudio(_audioOf(record)) == null) {
@@ -274,7 +273,8 @@ class FavoriteSyncRepository {
     return changed;
   }
 
-  Future<bool> _hasLocalRow(SyncAuthoritativeRecord record) async {
+  /// 本机是否有该收藏的行，包括回收站中的。没有行说明尚未投影到本机，不代表用户取消了收藏。
+  Future<bool> hasLocalRow(SyncAuthoritativeRecord record) async {
     return switch (record.entityType) {
       favoriteSentenceEntityType =>
         await bookmarkByMemorySubjectId(record.naturalKey) != null,
@@ -283,6 +283,20 @@ class FavoriteSyncRepository {
         await senseGroupByKey(record.naturalKey) != null,
       _ => throw const FormatException('未知收藏实体类型'),
     };
+  }
+
+  /// 本机是否把该收藏放进了回收站（软删除）。
+  Future<bool> isSoftDeleted(SyncAuthoritativeRecord record) async {
+    final key = record.naturalKey;
+    final deletedAt = switch (record.entityType) {
+      favoriteSentenceEntityType => (await bookmarkByMemorySubjectId(
+        key,
+      ))?.deletedAt,
+      favoriteWordEntityType => (await savedWordByKey(key))?.deletedAt,
+      favoriteSenseGroupEntityType => (await senseGroupByKey(key))?.deletedAt,
+      _ => throw const FormatException('未知收藏实体类型'),
+    };
+    return deletedAt != null;
   }
 
   /// 本机删除未生效（云端仍有效）时恢复本机行。

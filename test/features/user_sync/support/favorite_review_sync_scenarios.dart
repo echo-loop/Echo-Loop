@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -125,8 +126,9 @@ void favoriteReviewSyncScenarios() {
       a.enabled = false;
       await a.service.setEnabled(false);
       await a.removeSentence(_sentence);
-      // 关闭期间收藏修改不入队，由重新开启后的会话对账补传。
-      expect(await a.pendingCount(), 0);
+      // 关闭期间只记录操作，不上传。
+      expect(await a.pendingCount(), 1);
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
 
       a.enabled = true;
       final mark = logs.mark;
@@ -145,7 +147,6 @@ void favoriteReviewSyncScenarios() {
       );
       expect(await a.pendingCount(), 0);
       logs.expectInOrder([
-        ('favorite_reconciled', {'deletes': '1'}),
         ('push_result', {'entityType': favoriteSentenceEntityType}),
       ], from: mark);
 
@@ -747,9 +748,9 @@ void favoriteReviewSyncScenarios() {
       server.applyRemoteData(favoriteWordEntityType, 'run', wordData);
       server.applyRemoteData(favoriteWordEntityType, 'run', null);
       await a.sync();
-      a.enabled = false;
+      a.ownerUserId = null;
       await a.favoriteWord('run', audioId: 'cloud-item');
-      a.enabled = true;
+      a.ownerUserId = a.userId;
       // 旧版本拉取时服务端不下发其它设备的网盘收藏，Cursor 已越过它。
       server.applyRemoteData(favoriteSentenceEntityType, _sentence, {
         'memorySubjectId': _sentence,
@@ -785,7 +786,7 @@ void favoriteReviewSyncScenarios() {
       logs.expectInOrder([
         ('bootstrap_required', {}),
         ('baseline_outdated', {}),
-        ('favorite_reconciled', {'uploadsOnly': 'true', 'deletes': '0'}),
+        ('favorite_reconciled', {'uploads': '1'}),
         ('bootstrap_done', {}),
       ], from: mark);
       expect(
@@ -810,11 +811,16 @@ void favoriteReviewSyncScenarios() {
       await a.favoriteSentence(_sentence, audioId: 'cloud-item');
       await a.sync();
 
-      final b = await device('B', withAudio: false);
+      // 本机已有可同步的收藏，须由用户选择。
+      final b = await device('B');
       await b.addCloudCollection();
+      await b.favoriteWord('mine');
       await b.service.onSessionChanged(b.userId);
       expect(b.service.state.awaitingChoice, isTrue);
-      expect(await b.database.select(b.database.audioItems).get(), isEmpty);
+      expect(
+        await b.database.select(b.database.audioItems).get(),
+        hasLength(1),
+      );
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
 
       await b.service.chooseInitialStrategy(InitialSyncStrategy.merge);
@@ -837,7 +843,9 @@ void favoriteReviewSyncScenarios() {
       server.applyRemoteData(favoriteWordEntityType, 'run', null);
       await a.sync();
       a.enabled = false;
+      a.ownerUserId = null;
       await a.favoriteWord('run', audioId: 'cloud-item');
+      a.ownerUserId = a.userId;
       final client = await a.repository.getOrCreateClient('user-a');
       final plan = InitialSyncPlan.decode(client.initialSyncPlanJson!);
       await (a.database.update(
@@ -862,7 +870,7 @@ void favoriteReviewSyncScenarios() {
       await a.sync();
 
       logs.expectInOrder([
-        ('favorite_reconciled', {'uploadsOnly': 'true', 'uploads': '1'}),
+        ('favorite_reconciled', {'uploads': '1'}),
         ('bootstrap_done', {}),
       ], from: mark);
       expect(await a.favorites.savedWordByKey('run'), isNotNull);
@@ -907,6 +915,216 @@ void favoriteReviewSyncScenarios() {
         expect(word.sentenceEndMs, 4000, reason: item.name);
         expect(await item.pendingCount(), 0);
       }
+    });
+
+    test('素材在同步循环之后才到达：重启对账不删除尚未显示的收藏', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.favoriteWord('hello');
+      await a.sync();
+
+      final b = await device('B', withAudio: false);
+      await b.start();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      // 素材到达后、下一轮同步前重启：本机从未写入过这些收藏，不能当作本机删除。
+      // 与应用启动一致：会员状态返回前同步是关闭的，开启时先对账再拉取。
+      await b.addAudio();
+      b.enabled = false;
+      await b.restartService();
+      await b.start();
+      b.enabled = true;
+      await b.service.setEnabled(true);
+      await b.sync();
+
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+      expect(server.dataOf(favoriteWordEntityType, 'hello'), isNotNull);
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+      expect(await b.favorites.savedWordByKey('hello'), isNotNull);
+      expect(await b.pendingCount(), 0);
+    });
+
+    test('暂停同步期间取消收藏并清空回收站：恢复后仍删除云端，两端不再出现', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.favoriteWord('hello');
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      await a.removeSentence(_sentence);
+      await a.database.transaction(() async {
+        await a.database.savedWordDao.removeWord('hello');
+        await a.favoriteOutbox.wordChanged('hello');
+      });
+      await a.emptyRecycleBin();
+      // 重启后仍以操作记录为准。
+      await a.restartService();
+      await a.start();
+      a.enabled = true;
+      await a.service.setEnabled(true);
+      await a.sync();
+
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
+      expect(server.dataOf(favoriteWordEntityType, 'hello'), isNull);
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await a.favorites.savedWordByKey('hello'), isNull);
+      expect(await a.pendingCount(), 0);
+      await b.sync();
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await b.favorites.savedWordByKey('hello'), isNull);
+    });
+
+    test('暂停同步期间取消后又恢复：恢复同步后两端仍有该收藏', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      final b = await device('B');
+      await b.start();
+
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      await a.removeSentence(_sentence);
+      await a.restoreSentence(_sentence);
+      a.enabled = true;
+      await a.service.setEnabled(true);
+      await a.sync();
+      await b.sync();
+
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+      for (final device in [a, b]) {
+        final row = await device.favorites.bookmarkByMemorySubjectId(_sentence);
+        expect(row, isNotNull);
+        expect(row!.deletedAt, isNull);
+      }
+      expect(await a.pendingCount(), 0);
+    });
+
+    test('暂停同步期间再次编辑显示文本：恢复后覆盖云端已有的旧编辑', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteWord('hold on');
+      await a.editWord('hold on', 'hold on ...');
+      await a.sync();
+
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      await a.editWord('hold on', 'hold on to ...');
+      a.enabled = true;
+      await a.service.setEnabled(true);
+      await a.sync();
+
+      expect(
+        server.dataOf(favoriteWordEntityType, 'hold on')!['displayText'],
+        'hold on to ...',
+      );
+      expect(
+        (await a.favorites.savedWordByKey('hold on'))!.displayText,
+        'hold on to ...',
+      );
+    });
+
+    test('退出登录期间取消收藏并清空回收站：同一账号再次登录后删除云端', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.sync();
+      await a.service.signOut(
+        syncFirst: false,
+        signOut: () async => a.userId = null,
+      );
+
+      await a.removeSentence(_sentence);
+      await a.emptyRecycleBin();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNotNull);
+
+      a.userId = 'user-a';
+      await a.start();
+      await a.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      expect(await a.pendingCount(), 0);
+    });
+
+    test('升级：旧版本暂停期间取消的收藏补记一次删除，之后不再按回收站推断', () async {
+      final a = await device('A');
+      await a.start();
+      await a.favoriteSentence(_sentence);
+      await a.favoriteWord('hello');
+      await a.sync();
+
+      // 旧版本：暂停期间取消收藏，只留下回收站中的行，没有操作记录，计划也没有标记。
+      a.enabled = false;
+      await a.service.setEnabled(false);
+      a.ownerUserId = null;
+      await a.removeSentence(_sentence);
+      a.ownerUserId = a.userId;
+      final client = await a.repository.getOrCreateClient('user-a');
+      final legacyPlan =
+          (jsonDecode(client.initialSyncPlanJson!) as Map<String, Object?>)
+            ..remove('recordsPausedFavorites');
+      await a.repository.saveInitialPlan(client.scope, jsonEncode(legacyPlan));
+
+      final mark = logs.mark;
+      await a.restartService();
+      await a.start();
+      // 仍处于暂停：补记在会话建立时完成，之后清空回收站不影响结果。
+      expect(await a.pendingCount(), 1);
+      await a.emptyRecycleBin();
+      a.enabled = true;
+      await a.service.setEnabled(true);
+      await a.sync();
+      expect(server.dataOf(favoriteSentenceEntityType, _sentence), isNull);
+      expect(server.dataOf(favoriteWordEntityType, 'hello'), isNotNull);
+
+      // 已补记过：没有操作记录的回收站行不再触发云端删除。
+      a.ownerUserId = null;
+      await a.database.savedWordDao.removeWord('hello');
+      a.ownerUserId = a.userId;
+      await a.restartService();
+      await a.start();
+      await a.sync();
+      expect(server.dataOf(favoriteWordEntityType, 'hello'), isNotNull);
+      expect(logs.count('favorite_unrecorded_deletes', from: mark), 1);
+    });
+
+    test('合集内容补全后立即显示收藏，不等下一轮同步', () async {
+      final a = await device('A');
+      await a.start();
+      final subject = await a.favoriteSentence(_sentence);
+      await a.review(subject);
+      await a.sync();
+      server.subscribed = true;
+
+      final b = await device('B', withAudio: false);
+      final contentRequested = Completer<void>();
+      final contentReady = Completer<void>();
+      b.onRefreshContent = (localId) async {
+        if (contentRequested.isCompleted) return;
+        contentRequested.complete();
+        await contentReady.future;
+        await b.addAudio();
+        await b.database.collectionDao.addAudio(localId, 'audio-1');
+      };
+      await b.start();
+      await contentRequested.future;
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+      final pulls = server.calls.length;
+
+      final mark = logs.mark;
+      contentReady.complete();
+      for (var i = 0; i < 100; i++) {
+        if (logs.count('local_refresh', from: mark) > 0) break;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
+      expect(await b.scheduleOf(b.sentenceSubject(_sentence)), isNotNull);
+      expect(server.calls.length, pulls, reason: '不需要再次请求同步');
     });
 
     test('退出登录只清凭证，保留收藏复习状态，不生成云端删除', () async {

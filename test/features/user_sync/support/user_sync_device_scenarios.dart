@@ -52,7 +52,7 @@ void userSyncDeviceScenarios() {
       await s.show();
       await s.firstSync(a);
       await s.subscribe(a, collection(1));
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
 
       final off = s.logs.mark;
       await s.act(() => a.service.setCategories({UserSyncCategory.studyTime}));
@@ -102,7 +102,7 @@ void userSyncDeviceScenarios() {
       await s.show();
       await s.firstSync(a);
       await s.subscribe(a, collection(1));
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
 
       final subscribed = s.logs.mark;
       await s.act(
@@ -264,7 +264,7 @@ void userSyncDeviceScenarios() {
         await a.addCommunity('legacy-y', collection(2), name: '合集乙');
       });
       await s.show();
-      await s.firstSync(a);
+      await s.firstSync(a, asksChoice: true);
 
       s.logs.expectInOrder([
         ('initial_choice_saved', {'strategy': 'merge', 'uploads': '2'}),
@@ -307,7 +307,7 @@ void userSyncDeviceScenarios() {
       await s.firstSync(a);
       final localId = await s.subscribe(a, collection(1));
 
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
       final mirrored = await s.collectionOf(b, collection(1));
       expect(mirrored!.syncOwnerUserId, 'user-a');
       await s.act(() => b.addStudiedAudio(mirrored.id, 'audio-b'));
@@ -419,7 +419,7 @@ void userSyncDeviceScenarios() {
       await s.show();
       await s.firstSync(a);
       final localA = await s.subscribe(a, collection(1));
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
 
       // A 取消后重新订阅；B 未拉取，仍以旧版本取消。
       await s.unsubscribe(a, localA);
@@ -450,7 +450,7 @@ void userSyncDeviceScenarios() {
       await s.firstSync(a);
       final id = await s.subscribe(a, collection(1));
       await s.unsubscribe(a, id);
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
       final mark = s.logs.mark;
       await s.subscribe(b, collection(1));
       await s.act(() => a.service.requestSync(reason: 'poll'));
@@ -609,12 +609,12 @@ void userSyncDeviceScenarios() {
       final a = await s.device('A');
       await s.show();
       final mark = s.logs.mark;
-      await s.firstSync(a, option: '以云端为准');
+      await s.firstSync(a);
       // 首次选择在同一事务中投影，事务提交后才记录选择已保存。
       s.logs.expectInOrder([
         ('bootstrap_done', {'records': '60'}),
         ('subscriptions_projected', {'added': '60'}),
-        ('initial_choice_saved', {'strategy': 'cloud', 'uploads': '0'}),
+        ('initial_choice_saved', {'strategy': 'merge', 'uploads': '0'}),
       ], from: mark);
       expect(
         await s.act(() => a.collections.subscriptions('user-a')),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../database/providers.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../auth/supabase_startup_gate.dart';
+import '../../local_account/providers/local_account_providers.dart';
 import 'user_sync_settings_providers.dart';
 import '../application/favorite_review_sync.dart';
 import '../application/favorite_sync_outbox.dart';
@@ -22,10 +23,7 @@ final favoriteSyncOutboxProvider = Provider<FavoriteSyncOutbox>((ref) {
   final outbox = FavoriteSyncOutbox(
     repository: SyncRepository(database: ref.watch(appDatabaseProvider)),
     favorites: ref.watch(favoriteSyncRepositoryProvider),
-    activeUserId: () => ref.read(supabaseSdkReadyProvider)
-        ? ref.read(supabaseAuthClientProvider).currentUser?.id
-        : null,
-    isSyncEnabled: () => ref.read(userSyncRunEnabledProvider),
+    ownerUserId: () => ref.read(localAccountProvider).owner?.userId,
   );
   ref.onDispose(() => unawaited(outbox.dispose()));
   return outbox;

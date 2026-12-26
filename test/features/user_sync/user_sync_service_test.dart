@@ -186,6 +186,41 @@ void main() {
     expect(server.isSubscribed(collectionId), isTrue);
   });
 
+  test('新设备没有可同步的本机数据：云端已有数据时直接下载，不询问同步方式', () async {
+    // 本地导入的合集不参与同步，不算可同步数据。
+    await database.collectionDao.upsert(
+      CollectionsCompanion.insert(
+        id: 'local',
+        name: '示例',
+        createdDate: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    server.applyRemote(collectionId, subscribe: true);
+
+    await start();
+
+    expect(service.state.awaitingChoice, isFalse);
+    expect(
+      (await collections.subscriptions(currentUser!)).single.remoteId,
+      collectionId,
+    );
+    expect(await database.collectionDao.getById('local'), isNotNull);
+    expect(server.sent, isEmpty);
+    expect(
+      (await repository.requireClient(await scope())).firstSyncCompleted,
+      isTrue,
+    );
+  });
+
+  test('本机有可同步的播客、云端已有数据时仍询问同步方式', () async {
+    server.applyRemote(collectionId, subscribe: true);
+    await addLegacyPodcast();
+    await start();
+    expect(service.state.awaitingChoice, isTrue);
+    expect(await collections.subscriptions(currentUser!), isEmpty);
+  });
+
   test('首次合并对同类订阅取并集，重叠订阅不重复写入', () async {
     const cloudOnlyId = '33333333-3333-4333-8333-333333333333';
     await addLegacy(id: 'local-only', remoteId: collectionId);
@@ -326,7 +361,6 @@ void main() {
       entityType: 'podcast_subscription',
     );
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final rows = await database.collectionDao.getAllActive();
     expect(
       rows.map((row) => row.podcastInputUrl),
@@ -349,7 +383,6 @@ void main() {
       entityType: 'cloud_drive_subscription',
     );
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final row = (await database.collectionDao.getAllActive()).singleWhere(
       (row) => row.source == 'cloudDrive',
     );
@@ -374,7 +407,6 @@ void main() {
     const key = 'baidu:123:/英语/BBC';
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.subscribeCloudDrive(cloudCollection('cloud-local'));
     await service.requestSync();
     expect(server.isSubscribed(key), isTrue);
@@ -394,7 +426,6 @@ void main() {
   test('关闭订阅的合集同步或目录无法同步时，网盘订阅只保存在本机', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.subscribeCloudDrive(
       cloudCollection('unsyncable', accountId: 'bad account'),
     );
@@ -421,7 +452,6 @@ void main() {
       entityType: 'podcast_subscription',
     );
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.subscribePodcast(
       model.Collection(
         id: 'local-only',
@@ -599,6 +629,7 @@ void main() {
 
   test('选择前本地操作重建 Client ID，选择后的取消不会被初始化覆盖', () async {
     server.version = 1;
+    await addLegacyPodcast();
     await start();
     final before = await scope();
     final id = await service.subscribe(collectionId);
@@ -917,7 +948,6 @@ void main() {
   test('无变化的轮询不刷新本地列表和内容，云端变化时才刷新', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.requestSync();
     final local = localRefreshes;
     final content = contentRefreshes;
@@ -936,7 +966,6 @@ void main() {
   test('前台加入订阅只补全该合集，不触发全量内容刷新', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.requestSync();
     contentTargets.clear();
     final id = await service.subscribe(collectionId);
@@ -947,7 +976,6 @@ void main() {
   test('加入订阅后的同步循环只补全待补全合集，不发起全量内容刷新', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.requestSync();
     contentTargets.clear();
     final id = await service.subscribe(collectionId);
@@ -959,7 +987,6 @@ void main() {
   test('后台加入订阅暂不补全，回到前台后再由待补全重试处理', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     await service.requestSync();
     contentTargets.clear();
     await service.setForeground(false);
@@ -970,7 +997,6 @@ void main() {
   test('同步身份与服务端不一致时暂停并保留资料与待上传修改，不自动重置', () async {
     server.version = 1;
     await start();
-    await service.chooseInitialStrategy(InitialSyncStrategy.merge);
     final previous = await scope();
     final id = await service.subscribe(collectionId);
     final pending = await service.pendingCount();

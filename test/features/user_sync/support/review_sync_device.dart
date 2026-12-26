@@ -45,17 +45,23 @@ class ReviewSyncDevice {
     required this.server,
     this.userId = 'user-a',
     this.enabled = true,
-  });
+  }) : ownerUserId = userId;
 
   final String name;
   final MemoryServer server;
   String? userId;
 
-  /// 总开关；修改后需同时调用 [UserSyncService.setEnabled]，出站入口按它决定是否入队。
+  /// 本机数据的归属账号；退出登录后不变。为空时收藏改动不留操作记录，用于模拟旧版本。
+  String? ownerUserId;
+
+  /// 总开关；修改后需同时调用 [UserSyncService.setEnabled]。收藏改动不受它影响，照常入队。
   bool enabled;
 
   /// 用户开启的同步内容；修改后需 [restartService] 生效（模拟升级或设置变化后重启）。
   Set<UserSyncCategory> categories = UserSyncCategory.values.toSet();
+
+  /// 模拟合集内容补全；为空时不补全。
+  Future<void> Function(String localCollectionId)? onRefreshContent;
 
   /// 设备时钟：评分事件与调度的创建时间取自这里，测试可推进。
   DateTime now = DateTime.utc(2026, 12, 1, 8);
@@ -84,8 +90,7 @@ class ReviewSyncDevice {
     favoriteOutbox = FavoriteSyncOutbox(
       repository: repository,
       favorites: favorites,
-      activeUserId: () => userId,
-      isSyncEnabled: () => enabled,
+      ownerUserId: () => ownerUserId,
     );
     reviews = FavoriteReviewSyncRepository(
       database: database,
@@ -125,7 +130,7 @@ class ReviewSyncDevice {
     createRemote: (_) => server,
     currentUserId: () => userId,
     refreshLocal: () async {},
-    refreshContent: (_) async {},
+    refreshContent: (localId) async => onRefreshContent?.call(localId),
     enabled: enabled,
     categories: categories,
     favorites: favorites,
@@ -371,6 +376,20 @@ class ReviewSyncDevice {
       ),
     );
   }
+
+  /// 清空回收站：只清理本机行，不经过出站入口（与应用一致）。
+  Future<void> emptyRecycleBin() async {
+    await database.bookmarkDao.permanentlyDeleteAllDeleted();
+    await database.savedWordDao.permanentlyDeleteAllDeleted();
+    await database.savedSenseGroupDao.permanentlyDeleteAllDeleted();
+  }
+
+  /// 编辑单词的显示文本，写入与出站同事务。
+  Future<void> editWord(String word, String displayText) =>
+      database.transaction(() async {
+        await database.savedWordDao.updateDisplayText(word, displayText);
+        await favoriteOutbox.wordChanged(word);
+      });
 
   /// 从回收站恢复收藏句：恢复调度并入队上传（与生命周期入口一致）。
   Future<void> restoreSentence(String subjectId) async {

@@ -38,7 +38,8 @@ enum UserSyncCategory {
 /// 本机的多端同步设置（设备级，不随账号同步）。
 ///
 /// [isEnabled] 是总开关，默认关闭；[categories] 是开启后参与同步的内容，默认全部开启。
-/// 总开关关闭等同暂停：本机修改不入队、不拉取，重新开启后由会话对账补传。
+/// 总开关关闭等同暂停：不拉取、不上传。收藏与合集的修改照常入队，学习时长与复习进度
+/// 重新开启后由会话对账补传。
 class UserSyncSettings {
   const UserSyncSettings({
     this.isEnabled = false,

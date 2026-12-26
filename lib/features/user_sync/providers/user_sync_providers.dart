@@ -169,6 +169,8 @@ final userSyncServiceProvider = Provider<UserSyncService>((ref) {
       .watch(favoriteSyncOutboxProvider)
       .enqueued
       .listen((_) {
+        // 退出登录或账号待切换时只留记录，不能借此启动会话。
+        if (service.activeUserId == null) return;
         unawaited(service.requestSync(reason: 'favorite_change'));
       });
   // 学习任务结束时批量上传本次学习时长、学习进度与收藏复习；学习过程中的轮询不为它们单独推送。

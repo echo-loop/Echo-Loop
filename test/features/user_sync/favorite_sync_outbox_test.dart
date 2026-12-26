@@ -18,10 +18,10 @@ void main() {
   late AppDatabase database;
   late SyncRepository syncRepository;
   late FavoriteSyncOutbox outbox;
-  var isSyncRunning = true;
+  String? ownerUserId = userId;
 
   setUp(() {
-    isSyncRunning = true;
+    ownerUserId = userId;
     database = AppDatabase(NativeDatabase.memory());
     syncRepository = SyncRepository(database: database);
     outbox = FavoriteSyncOutbox(
@@ -31,8 +31,7 @@ void main() {
         now: () => DateTime.utc(2026),
         createMemorySubjectId: () => 'local-subject',
       ),
-      activeUserId: () => userId,
-      isSyncEnabled: () => isSyncRunning,
+      ownerUserId: () => ownerUserId,
     );
   });
 
@@ -145,6 +144,16 @@ void main() {
       expect(await syncRepository.pendingMutations(scope), isEmpty);
     },
   );
+
+  test('本机数据没有归属账号时不入队', () async {
+    final scope = await planWith({favoriteSentenceEntityType});
+    await insertCommunitySentence();
+    ownerUserId = null;
+
+    await outbox.sentenceChanged(subject);
+
+    expect(await syncRepository.pendingMutations(scope), isEmpty);
+  });
 
   test('a deleted sentence with no synced baseline is not enqueued', () async {
     final scope = await planWith({favoriteSentenceEntityType});
@@ -321,12 +330,10 @@ void main() {
           ),
         );
 
-    test('enqueues deletes for synced sentences on removed audio, even while paused', () async {
+    test('enqueues deletes for synced sentences on removed audio', () async {
       final scope = await planWith({favoriteSentenceEntityType});
       await insertCommunitySentence();
       await saveCloudSentence(scope);
-      // 总开关关闭或会员到期：普通改动不入队，但随音频删除的收藏之后无法对账，必须入队。
-      isSyncRunning = false;
 
       await outbox.sentencesRemovedWithAudios({'audio-1'});
 

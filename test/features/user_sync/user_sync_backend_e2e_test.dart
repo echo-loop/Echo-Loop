@@ -140,7 +140,7 @@ void main() {
       });
       await s.show();
       final mark = s.logs.mark;
-      await s.firstSync(a);
+      await s.firstSync(a, asksChoice: true);
 
       expect(
         s.logs.first('initial_choice_saved', from: mark)!.fields,
@@ -207,7 +207,7 @@ void main() {
       expect(subscribed.operation, 'upsert');
 
       final joined = s.logs.mark;
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
       expect(
         s.logs.first('bootstrap_done', from: joined)!.fields['records'],
         '1',
@@ -297,7 +297,7 @@ void main() {
       await s.show();
       await s.firstSync(a);
       final localA = await s.subscribe(a, target);
-      await s.firstSync(b, option: '合并两端');
+      await s.firstSync(b);
 
       // A 取消后重新订阅；B 尚未拉取，仍以旧版本取消。
       await s.unsubscribe(a, localA);
@@ -537,7 +537,7 @@ void main() {
       expect(await s.server((v) => v.activeSubscriptions()), targets.toSet());
 
       final joined = s.logs.mark;
-      await s.firstSync(b, option: '以云端为准');
+      await s.firstSync(b);
       s.logs.expectInOrder([
         ('bootstrap_done', {'records': '${targets.length}'}),
         ('subscriptions_projected', {'added': '${targets.length}'}),
