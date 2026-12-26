@@ -321,9 +321,14 @@ flutter_launcher_icons:
   macos:
     generate: true
     image_path: "assets/icon/app-icon-1024-rounded.png"
+  # Windows 不自动生成：该工具只能输出单一尺寸的 ico，系统缩放后会模糊。
+  # 更换图标后用 ImageMagick 重新生成多尺寸 ico：
+  #   magick assets/icon/app-icon-1024-rounded.png -strip \
+  #     -define icon:auto-resize=256,128,96,72,64,48,40,32,24,20,16 \
+  #     -define icon:png-compression-size=256 \
+  #     windows/runner/resources/app_icon.ico
   windows:
-    generate: true
-    image_path: "assets/icon/app-icon-1024-rounded.png"
+    generate: false
   linux:
     generate: true
     image_path: "assets/icon/app-icon-1024-rounded.png"
