@@ -18,6 +18,11 @@ class SavedWords extends Table {
   /// 与 [word] 解耦：调度身份不依赖可编辑/可合并的展示文本。
   TextColumn get memorySubjectId => text().nullable()();
 
+  /// 用户编辑后的显示文本；从未编辑过时为空，显示 [word]。
+  ///
+  /// 只影响展示、朗读和查词；去重、正文标记与同步仍以 [word] 为键。
+  TextColumn get displayText => text().nullable()();
+
   /// 来源音频 ID，FK → audio_items，音频删除时置空
   TextColumn get audioItemId => text().nullable().references(
     AudioItems,

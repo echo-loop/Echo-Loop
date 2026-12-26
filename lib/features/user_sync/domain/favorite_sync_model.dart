@@ -262,13 +262,18 @@ class FavoriteWordData {
     required String word,
     required this.audio,
     required this.context,
+    String? displayText,
     String? sentenceText,
   }) : word = _label(word),
+       displayText = displayText == null ? null : _label(displayText),
        sentenceText = _validatedSentenceText(sentenceText, audio) {
     _validateContext(context);
   }
 
   final String word;
+
+  /// 用户编辑后的显示文本；从未编辑过时为空。
+  final String? displayText;
   final FavoriteAudioIdentity audio;
   final FavoriteSourceContext context;
   final String? sentenceText;
@@ -277,6 +282,8 @@ class FavoriteWordData {
 
   Map<String, Object?> toData() => {
     'word': word,
+    // 未编辑过时不带该字段，云端保留其它设备已编辑的文本。
+    'displayText': ?displayText,
     ...audio.toFields(),
     ...context.toFields(),
     'sentenceText': sentenceText,
@@ -284,6 +291,12 @@ class FavoriteWordData {
 
   static FavoriteWordData decode(Map<String, Object?> data) => FavoriteWordData(
     word: syncString(data['word'], maxLength: favoriteFieldLabelMaxLength),
+    displayText: data['displayText'] == null
+        ? null
+        : syncString(
+            data['displayText'],
+            maxLength: favoriteFieldLabelMaxLength,
+          ),
     audio: _requireAudio(data),
     context: _contextFrom(data),
     sentenceText: _nullableText(data['sentenceText']),

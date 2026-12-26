@@ -528,7 +528,14 @@ class MemoryServer implements SyncRemoteDataSource {
         serverVersion: _deleteData(type, key, origin: origin),
       );
     }
-    final payload = mutation.data;
+    // 与后端一致：载荷不带显示文本时保留云端已有的编辑。
+    final keptDisplayText = _favoriteKeyFields.containsKey(type)
+        ? current?.payload['displayText']
+        : null;
+    final payload = {
+      ...mutation.data,
+      if (mutation.data['displayText'] == null) 'displayText': ?keptDisplayText,
+    };
     final sameContent =
         current != null && _canonical(current.payload) == _canonical(payload);
     if (sameContent) {

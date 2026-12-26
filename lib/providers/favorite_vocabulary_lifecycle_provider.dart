@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../database/daos/saved_word_dao.dart';
 import '../database/providers.dart';
 import '../features/memory_scheduler/config/memory_profiles.dart';
 import '../features/memory_scheduler/domain/memory_namespaces.dart';
@@ -115,6 +116,85 @@ class FavoriteVocabularyLifecycle {
       },
     );
     _invalidateDueCount();
+  }
+
+  /// 更新单词或词组的显示文本，并在同一事务中同步出站。
+  ///
+  /// 收藏已不存在、已取消或文本未变时不写入。
+  Future<void> updateWordDisplayText(String word, String displayText) async {
+    String? subjectId;
+    String? skipReason;
+    var stage = 'content_lookup';
+    final changed = await _transactionWithLog(
+      operation: 'update_display_text',
+      entity: 'word',
+      subjectId: () => subjectId,
+      stage: () => stage,
+      action: () async {
+        final dao = _ref.read(savedWordDaoProvider);
+        final item = await dao.getByWord(word);
+        subjectId = item?.memorySubjectId;
+        if (item == null || item.deletedAt != null) {
+          skipReason = 'not_active';
+          return false;
+        }
+        if (item.effectiveDisplayText == displayText) {
+          skipReason = 'unchanged';
+          return false;
+        }
+        stage = 'content_update';
+        await dao.updateDisplayText(word, displayText);
+        await _outbox.wordChanged(word);
+        return true;
+      },
+    );
+    if (!changed) {
+      _log(
+        'event=operation_skipped operation=update_display_text entity=word '
+        'reason=${skipReason ?? 'no_change'} subjectId=${_subjectIdForLog(subjectId)}',
+      );
+    }
+  }
+
+  /// 更新意群的显示文本，并在同一事务中同步出站。
+  ///
+  /// 收藏已不存在、已取消或文本未变时不写入。
+  Future<void> updateSenseGroupDisplayText(
+    String phraseText,
+    String displayText,
+  ) async {
+    String? subjectId;
+    String? skipReason;
+    var stage = 'content_lookup';
+    final changed = await _transactionWithLog(
+      operation: 'update_display_text',
+      entity: 'sense_group',
+      subjectId: () => subjectId,
+      stage: () => stage,
+      action: () async {
+        final dao = _ref.read(savedSenseGroupDaoProvider);
+        final item = await dao.getByPhraseText(phraseText);
+        subjectId = item?.memorySubjectId;
+        if (item == null || item.deletedAt != null) {
+          skipReason = 'not_active';
+          return false;
+        }
+        if (item.displayText == displayText) {
+          skipReason = 'unchanged';
+          return false;
+        }
+        stage = 'content_update';
+        await dao.updateDisplayText(phraseText, displayText);
+        await _outbox.senseGroupChanged(phraseText);
+        return true;
+      },
+    );
+    if (!changed) {
+      _log(
+        'event=operation_skipped operation=update_display_text entity=sense_group '
+        'reason=${skipReason ?? 'no_change'} subjectId=${_subjectIdForLog(subjectId)}',
+      );
+    }
   }
 
   /// 软删除单词，并归档其仍 active 的记忆调度。

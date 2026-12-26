@@ -139,6 +139,62 @@ void main() {
     );
   });
 
+  test('编辑显示文本不改变唯一键与记忆主体，重新收藏后仍保留', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    addTearDown(db.close);
+    final container = ProviderContainer(
+      overrides: [appDatabaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+    final lifecycle = container.read(favoriteVocabularyLifecycleProvider);
+    await lifecycle.saveWord(word: 'hold on to');
+    await lifecycle.saveSenseGroup(
+      phraseText: 'i held on to her paper',
+      displayText: 'I held on to her paper,',
+    );
+    final wordBefore = await db.savedWordDao.getByWord('hold on to');
+    final groupBefore = await db.savedSenseGroupDao.getByPhraseText(
+      'i held on to her paper',
+    );
+
+    await lifecycle.updateWordDisplayText('hold on to', 'hold on to ...');
+    await lifecycle.updateSenseGroupDisplayText(
+      'i held on to her paper',
+      'I held on to ...',
+    );
+    await lifecycle.removeWord('hold on to');
+    await lifecycle.saveWord(word: 'hold on to');
+
+    final word = await db.savedWordDao.getByWord('hold on to');
+    expect(word?.displayText, 'hold on to ...');
+    expect(word?.memorySubjectId, wordBefore?.memorySubjectId);
+    final group = await db.savedSenseGroupDao.getByPhraseText(
+      'i held on to her paper',
+    );
+    expect(group?.displayText, 'I held on to ...');
+    expect(group?.memorySubjectId, groupBefore?.memorySubjectId);
+  });
+
+  test('已取消收藏的词汇不接受编辑', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(setup: configureAppDatabaseConnection),
+    );
+    addTearDown(db.close);
+    final container = ProviderContainer(
+      overrides: [appDatabaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+    final lifecycle = container.read(favoriteVocabularyLifecycleProvider);
+    await lifecycle.saveWord(word: 'run');
+    await lifecycle.removeWord('run');
+
+    await lifecycle.updateWordDisplayText('run', 'run ...');
+
+    expect((await db.savedWordDao.getByWord('run'))?.displayText, isNull);
+  });
+
   test('建立单词调度失败时收藏写入会一起回滚', () async {
     AppLogger.instance.clear();
     final db = AppDatabase(NativeDatabase.memory(setup: configureAppDatabaseConnection));

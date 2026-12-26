@@ -1134,6 +1134,13 @@
   "undo": "Undo",
   "favoritesSaveVocabulary": "Save",
   "favoritesUnsaveVocabulary": "Unsave",
+  "favoritesEditVocabulary": "Edit",
+  "favoritesEditVocabularyLabel": "Display text",
+  "favoritesEditVocabularyEmpty": "Text cannot be empty",
+  "favoritesEditVocabularyTooLong": "Up to {max} characters",
+  "@favoritesEditVocabularyTooLong": {
+    "placeholders": { "max": { "type": "int" } }
+  },
   "favoritesAiLookup": "AI",
 
   "bookmarkReviewTitle": "Review Saved Sentences",

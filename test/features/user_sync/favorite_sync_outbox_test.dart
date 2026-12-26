@@ -228,6 +228,75 @@ void main() {
     },
   );
 
+  group('单词显示文本', () {
+    Future<void> insertWord({String? displayText}) async {
+      await insertCommunitySentence();
+      await database
+          .into(database.savedWords)
+          .insert(
+            SavedWordsCompanion(
+              word: const Value('hold on to'),
+              displayText: Value(displayText),
+              memorySubjectId: const Value('word-subject'),
+              audioItemId: const Value('audio-1'),
+              createdAt: Value(DateTime.utc(2026)),
+              updatedAt: Value(DateTime.utc(2026)),
+            ),
+          );
+    }
+
+    test('编辑后随载荷上传，未编辑时不带该字段', () async {
+      final scope = await planWith({favoriteWordEntityType});
+      await insertWord();
+      await outbox.wordChanged('hold on to');
+      final before = await syncRepository.pendingMutations(scope);
+      expect(before.last.mutation.data.containsKey('displayText'), isFalse);
+
+      await database.savedWordDao.updateDisplayText(
+        'hold on to',
+        'hold on to ...',
+      );
+      await outbox.wordChanged('hold on to');
+
+      final after = await syncRepository.pendingMutations(scope);
+      expect(after.last.mutation.naturalKey, 'hold on to');
+      expect(after.last.mutation.data['displayText'], 'hold on to ...');
+    });
+
+    test('云端缺少显示文本时对账补传', () async {
+      final scope = await planWith({favoriteWordEntityType});
+      await insertWord(displayText: 'hold on to ...');
+      await syncRepository.saveAuthoritativeRecord(
+        scope,
+        SyncAuthoritativeRecord(
+          entityType: favoriteWordEntityType,
+          naturalKey: 'hold on to',
+          entityId: 'entity-w',
+          serverVersion: 4,
+          deleted: false,
+          data: const {
+            'word': 'hold on to',
+            'audioSource': 'community',
+            'remoteAudioId': remoteAudio,
+            'podcastKey': null,
+            'episodeGuid': null,
+            'startMs': null,
+            'endMs': null,
+            'serverVersion': 4,
+          },
+        ),
+      );
+
+      await outbox.reconcile(scope);
+
+      final pending = await syncRepository.pendingMutations(scope);
+      final word = pending.singleWhere(
+        (entry) => entry.mutation.entityType == favoriteWordEntityType,
+      );
+      expect(word.mutation.data['displayText'], 'hold on to ...');
+    });
+  });
+
   group('sentencesRemovedWithAudios', () {
     Future<void> saveCloudSentence(SyncScope scope) =>
         syncRepository.saveAuthoritativeRecord(

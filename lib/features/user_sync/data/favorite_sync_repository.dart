@@ -481,8 +481,12 @@ class FavoriteSyncRepository {
           existing.audioItemId != audioItemId ||
           existing.sentenceStartMs != data.context.startMs ||
           existing.sentenceEndMs != data.context.endMs;
+      // 云端没有显示文本表示尚未收到编辑，保留本机文本，由对账补传。
+      final displayTextChanged =
+          data.displayText != null && existing.displayText != data.displayText;
       if (existing.deletedAt == null &&
           !sourceChanged &&
+          !displayTextChanged &&
           !_canFillText(existing.sentenceText, data.sentenceText)) {
         return _unchanged;
       }
@@ -490,6 +494,7 @@ class FavoriteSyncRepository {
         _db.savedWords,
       )..where((r) => r.word.equals(data.word))).write(
         SavedWordsCompanion(
+          displayText: Value.absentIfNull(data.displayText),
           audioItemId: Value(audioItemId),
           sentenceStartMs: Value(data.context.startMs),
           sentenceEndMs: Value(data.context.endMs),
@@ -499,6 +504,9 @@ class FavoriteSyncRepository {
           updatedAt: Value(_now()),
         ),
       );
+      if (displayTextChanged) {
+        _logRemoteDisplayText(favoriteWordEntityType, existing.memorySubjectId);
+      }
       return _stateChanged(
         favoriteWordEntityType,
         existing.memorySubjectId,
@@ -512,6 +520,7 @@ class FavoriteSyncRepository {
         .insert(
           SavedWordsCompanion(
             word: Value(data.word),
+            displayText: Value(data.displayText),
             memorySubjectId: Value(memorySubjectId),
             audioItemId: Value(audioItemId),
             sentenceText: Value(data.sentenceText),
@@ -542,9 +551,10 @@ class FavoriteSyncRepository {
           existing.audioItemId != audioItemId ||
           existing.sentenceStartMs != data.context.startMs ||
           existing.sentenceEndMs != data.context.endMs;
+      final displayTextChanged = existing.displayText != data.displayText;
       final contentChanged =
           sourceChanged ||
-          existing.displayText != data.displayText ||
+          displayTextChanged ||
           existing.groupStartMs != data.groupStartMs ||
           existing.groupEndMs != data.groupEndMs ||
           _canFillText(existing.sentenceText, data.sentenceText);
@@ -566,6 +576,12 @@ class FavoriteSyncRepository {
           updatedAt: Value(_now()),
         ),
       );
+      if (displayTextChanged) {
+        _logRemoteDisplayText(
+          favoriteSenseGroupEntityType,
+          existing.memorySubjectId,
+        );
+      }
       return _stateChanged(
         favoriteSenseGroupEntityType,
         existing.memorySubjectId,
@@ -664,6 +680,15 @@ class FavoriteSyncRepository {
   /// 意群收藏时必须有来源音频，不存在这种情况。
   bool _isSavedWithoutSource(SavedWord row) =>
       row.audioItemId == null && row.sentenceStartMs == null;
+
+  /// 只记录主体编号，不记录用户编辑的文本。
+  void _logRemoteDisplayText(String entityType, String? memorySubjectId) {
+    AppLogger.log(
+      _logTag,
+      '已应用远端显示文本 event=favorite_display_text_applied '
+      'entityType=$entityType subjectId=$memorySubjectId',
+    );
+  }
 
   void _logRemoteRemoval(String entityType, String? memorySubjectId) {
     AppLogger.log(
@@ -878,6 +903,7 @@ class FavoriteSyncRepository {
     FavoriteAudioIdentity identity,
   ) => FavoriteWordData(
     word: row.word,
+    displayText: row.displayText,
     audio: identity,
     context: FavoriteSourceContext(
       startMs: row.sentenceStartMs,

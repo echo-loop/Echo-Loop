@@ -125,6 +125,21 @@ class _RecordingVocabularyLifecycle extends Mock
     implements FavoriteVocabularyLifecycle {
   final removedWords = <String>[];
   final removedPhrases = <String>[];
+  bool failsEditing = false;
+  final editedWords = <(String, String)>[];
+  final editedPhrases = <(String, String)>[];
+
+  @override
+  Future<void> updateWordDisplayText(String word, String displayText) async {
+    if (failsEditing) throw StateError('写入失败');
+    editedWords.add((word, displayText));
+  }
+
+  @override
+  Future<void> updateSenseGroupDisplayText(
+    String phraseText,
+    String displayText,
+  ) async => editedPhrases.add((phraseText, displayText));
 
   @override
   Future<void> removeWord(String word) async => removedWords.add(word);
@@ -177,6 +192,7 @@ Bookmark _createBookmark({
 SavedWord _createSavedWord({
   required int id,
   required String word,
+  String? displayText,
   String? audioItemId,
   String? sentenceText,
   int? sentenceStartMs,
@@ -185,6 +201,7 @@ SavedWord _createSavedWord({
   return SavedWord(
     id: id,
     word: word,
+    displayText: displayText,
     audioItemId: audioItemId,
     sentenceText: sentenceText,
     sentenceStartMs: sentenceStartMs,
@@ -1613,16 +1630,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
 
-    testWidgets('长按单词只显示复制和取消收藏，取消后菜单关闭', (tester) async {
+    testWidgets('长按单词显示复制、编辑和取消收藏，取消后菜单关闭', (tester) async {
       await pumpVocabulary(tester);
       await tester.longPress(find.text('apple'));
       await tester.pumpAndSettle();
 
       expect(
         find.byType(PopupMenuItem<SentenceContextAction>),
-        findsNWidgets(2),
+        findsNWidgets(3),
       );
       expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
       // 长按不应同时展开卡片。
       expect(
         find.byKey(const Key('favorite-word-expanded-content')),
@@ -1643,6 +1661,63 @@ void main() {
       await tester.pumpAndSettle();
       expect(lifecycle.removedPhrases, ['take off']);
       expect(lifecycle.removedWords, isEmpty);
+    });
+
+    testWidgets('编辑单词与意群时按原唯一键保存新文本', (tester) async {
+      await pumpVocabulary(tester);
+      for (final (text, edited) in [
+        ('apple', 'apple ...'),
+        ('take off', 'take ... off'),
+      ]) {
+        await tester.longPress(find.text(text));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextField, text), findsOneWidget);
+        await tester.enterText(find.byType(TextField), edited);
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+      }
+      expect(lifecycle.editedWords, [('apple', 'apple ...')]);
+      expect(lifecycle.editedPhrases, [('take off', 'take ... off')]);
+    });
+
+    testWidgets('编辑保存失败时提示用户', (tester) async {
+      await pumpVocabulary(tester);
+      lifecycle.failsEditing = true;
+      await tester.longPress(find.text('apple'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'apple ...');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      // 依次等待对话框关闭、提示插入与入场动画。
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(FavoritesScreen)),
+      )!;
+      expect(find.text(l10n.sentenceMenuActionFailed), findsOneWidget);
+      // 等提示自动消失，避免遗留定时器。
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('超出同步长度的文本不能保存', (tester) async {
+      await pumpVocabulary(tester);
+      await tester.longPress(find.text('apple'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'a' * 257);
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Up to 256 characters'), findsOneWidget);
+      expect(lifecycle.editedWords, isEmpty);
     });
 
     testWidgets('左滑单词调用相同的取消收藏操作', (tester) async {
@@ -1776,10 +1851,16 @@ void main() {
       await tester.tap(find.text('Vocabulary'));
       await tester.pump();
       bookmarkController.add([]);
-      wordController.add([_createSavedWord(id: 1, word: 'encountered')]);
+      wordController.add([
+        _createSavedWord(
+          id: 1,
+          word: 'encountered',
+          displayText: 'encountered ... with',
+        ),
+      ]);
       await tester.pump(const Duration(milliseconds: 500));
 
-      await tester.tap(find.text('encountered'));
+      await tester.tap(find.text('encountered ... with'));
       await tester.pumpAndSettle();
       expect(find.byType(DictionaryPanel), findsNothing);
 
@@ -1799,6 +1880,12 @@ void main() {
             .selectedId,
         AiDictionarySource.sourceId,
       );
+      // 查询编辑后的文本，收藏状态仍按原唯一键读写。
+      final query = tester
+          .widget<DictionaryPanel>(find.byType(DictionaryPanel))
+          .query;
+      expect(query.word, 'encountered ... with');
+      expect(query.bookmarkKey, 'encountered');
     });
   });
 

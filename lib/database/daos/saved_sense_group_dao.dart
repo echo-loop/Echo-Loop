@@ -94,6 +94,17 @@ class SavedSenseGroupDao extends DatabaseAccessor<AppDatabase>
     );
   }
 
+  /// 更新显示文本；唯一键 [phraseText] 不变，正文标记、去重与复习进度不受影响。
+  Future<void> updateDisplayText(String phraseText, String displayText) =>
+      (update(
+        savedSenseGroups,
+      )..where((t) => t.phraseText.equals(phraseText))).write(
+        SavedSenseGroupsCompanion(
+          displayText: Value(displayText),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
   /// 移除收藏意群（软删除）
   Future<void> removeSenseGroup(String phraseText) {
     return (update(savedSenseGroups)

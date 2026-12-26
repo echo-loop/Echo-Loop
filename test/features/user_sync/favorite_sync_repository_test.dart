@@ -217,6 +217,41 @@ void main() {
   });
 
   group('projection of words', () {
+    test('云端显示文本写入本机；云端没有时保留本机编辑', () async {
+      await insertCommunityAudio('audio-w', remoteId: remoteAudio);
+      SyncAuthoritativeRecord record({String? displayText}) =>
+          SyncAuthoritativeRecord(
+            entityType: favoriteWordEntityType,
+            naturalKey: 'run',
+            entityId: 'entity-2',
+            serverVersion: 7,
+            deleted: false,
+            data: {
+              'word': 'run',
+              'displayText': ?displayText,
+              'audioSource': 'community',
+              'remoteAudioId': remoteAudio,
+              'podcastKey': null,
+              'episodeGuid': null,
+              'startMs': null,
+              'endMs': null,
+              'serverVersion': 7,
+            },
+          );
+      Future<String?> localText() async =>
+          (await repository.savedWordByKey('run'))?.displayText;
+
+      await repository.projectRecord(record(displayText: 'run ...'));
+      expect(await localText(), 'run ...');
+
+      await repository.projectRecord(record(displayText: 'run into ...'));
+      expect(await localText(), 'run into ...');
+
+      final outcome = await repository.projectRecord(record());
+      expect(outcome.outcome, FavoriteProjectionOutcome.unchanged);
+      expect(await localText(), 'run into ...');
+    });
+
     test(
       'latest favorite wins: a remote source replaces a live local word',
       () async {

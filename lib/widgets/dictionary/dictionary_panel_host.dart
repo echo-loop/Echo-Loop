@@ -46,6 +46,12 @@ class DictionaryPanelQuery {
   /// 用它强制走 AI 源；普通点词/选词组不传，仍走默认源与词组优先 AI 规则。
   final String? preferredSourceId;
 
+  /// 已有收藏的唯一键（可选）。
+  ///
+  /// 收藏的显示文本可被用户编辑，此时 [word] 与唯一键不同，收藏按钮须按唯一键读写；
+  /// 不传则由 [word] 归一化得到。
+  final String? bookmarkKey;
+
   /// 收藏按钮读写的数据类型；普通查词默认使用词汇收藏。
   final DictionaryBookmarkKind bookmarkKind;
 
@@ -64,6 +70,7 @@ class DictionaryPanelQuery {
   const DictionaryPanelQuery({
     required this.word,
     this.preferredSourceId,
+    this.bookmarkKey,
     this.bookmarkKind = DictionaryBookmarkKind.word,
     this.audioItemId,
     this.sentenceText,
@@ -76,6 +83,7 @@ class DictionaryPanelQuery {
       other is DictionaryPanelQuery &&
       other.word == word &&
       other.preferredSourceId == preferredSourceId &&
+      other.bookmarkKey == bookmarkKey &&
       other.bookmarkKind == bookmarkKind &&
       other.audioItemId == audioItemId &&
       other.sentenceText == sentenceText &&
@@ -86,6 +94,7 @@ class DictionaryPanelQuery {
   int get hashCode => Object.hash(
     word,
     preferredSourceId,
+    bookmarkKey,
     bookmarkKind,
     audioItemId,
     sentenceText,

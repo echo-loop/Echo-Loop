@@ -4148,6 +4148,30 @@ abstract class AppLocalizations {
   /// **'Unsave'**
   String get favoritesUnsaveVocabulary;
 
+  /// No description provided for @favoritesEditVocabulary.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get favoritesEditVocabulary;
+
+  /// No description provided for @favoritesEditVocabularyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display text'**
+  String get favoritesEditVocabularyLabel;
+
+  /// No description provided for @favoritesEditVocabularyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Text cannot be empty'**
+  String get favoritesEditVocabularyEmpty;
+
+  /// No description provided for @favoritesEditVocabularyTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {max} characters'**
+  String favoritesEditVocabularyTooLong(int max);
+
   /// No description provided for @favoritesAiLookup.
   ///
   /// In en, this message translates to:

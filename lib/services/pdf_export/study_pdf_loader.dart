@@ -331,7 +331,7 @@ class StudyPdfLoader {
       candidates.add(
         _makeVocabCandidate(
           idx: idx,
-          term: w.word,
+          term: w.effectiveDisplayText,
           lookupKey: w.word,
           isPhrase: false,
           sentenceText: sentences[idx].text,

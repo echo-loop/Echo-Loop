@@ -10,6 +10,12 @@ import 'bookmark_dao.dart' show RecycleBinSortMode;
 
 part 'saved_word_dao.g.dart';
 
+/// 收藏单词的展示口径。
+extension SavedWordDisplay on SavedWord {
+  /// 展示、朗读和查词使用的文本：用户编辑过则用编辑后的文本，否则为词形本身。
+  String get effectiveDisplayText => displayText ?? word;
+}
+
 /// 收藏单词 DAO
 ///
 /// 提供收藏单词的 CRUD 操作，支持流式监听。
@@ -91,6 +97,15 @@ class SavedWordDao extends DatabaseAccessor<AppDatabase>
       ),
     );
   }
+
+  /// 更新显示文本；唯一键 [word] 不变，正文标记、去重与复习进度不受影响。
+  Future<void> updateDisplayText(String word, String displayText) =>
+      (update(savedWords)..where((t) => t.word.equals(word))).write(
+        SavedWordsCompanion(
+          displayText: Value(displayText),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 
   /// 移除收藏单词（软删除，设置 deletedAt）
   Future<void> removeWord(String word) {

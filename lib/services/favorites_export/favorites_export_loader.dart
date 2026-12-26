@@ -203,7 +203,7 @@ class FavoritesExportLoader {
     final seeds = [
       for (final word in words)
         VocabularySeed(
-          term: word.word,
+          term: word.effectiveDisplayText,
           lookupKey: word.word,
           isPhrase: false,
           audioItemId: word.audioItemId,

@@ -18,9 +18,11 @@ import 'package:echo_loop/widgets/common/svg_action_icon.dart';
 import '../analytics/models/event_names.dart';
 import '../features/usage/usage_event.dart';
 import '../features/usage/usage_providers.dart';
+import '../features/user_sync/domain/favorite_sync_model.dart';
 import '../features/user_sync/widgets/user_sync_entry.dart';
 import '../database/app_database.dart';
 import '../database/daos/bookmark_dao.dart';
+import '../database/daos/saved_word_dao.dart';
 import '../database/providers.dart';
 import '../l10n/app_localizations.dart';
 import '../models/dict_entry.dart';
@@ -59,6 +61,7 @@ import '../widgets/app_toast.dart';
 import '../widgets/common/app_popup_menu.dart';
 import '../widgets/common/prewarm_visibility.dart';
 import '../widgets/common/sentence_context_menu.dart';
+import '../widgets/dialogs/text_input_dialog.dart';
 import '../widgets/dictionary/source_switcher.dart';
 import '../widgets/dictionary/dictionary_panel_host.dart';
 import '../widgets/guide_flow.dart';
@@ -1433,20 +1436,64 @@ class _FavoriteAiLookupButton extends StatelessWidget {
   }
 }
 
-/// 收藏词汇卡片的长按（桌面端右键）菜单：复制、取消收藏。
+/// 收藏词汇卡片的长按（桌面端右键）菜单：复制、编辑显示文本、取消收藏。
 class _VocabularyContextMenuRegion extends StatelessWidget {
   const _VocabularyContextMenuRegion({
     required this.text,
+    required this.onEdit,
     required this.onUnsave,
     required this.child,
   });
 
-  /// 复制到剪贴板的词汇原文。
+  /// 当前显示文本：用于复制，也是编辑的初始内容。
   final String text;
+
+  /// 保存编辑后的显示文本。
+  final Future<void> Function(String) onEdit;
 
   /// 与左滑取消收藏共用的操作。
   final VoidCallback onUnsave;
   final Widget child;
+
+  /// 弹出编辑框；长度上限与同步一致，避免保存后无法同步。
+  Future<void> _editText(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final edited = await showTextInputDialog(
+      context: context,
+      title: l10n.favoritesEditVocabulary,
+      labelText: l10n.favoritesEditVocabularyLabel,
+      initialValue: text,
+      confirmLabel: l10n.save,
+      cancelLabel: l10n.cancel,
+      validator: (value) {
+        if (value.isEmpty) return l10n.favoritesEditVocabularyEmpty;
+        if (value.length > favoriteFieldLabelMaxLength) {
+          return l10n.favoritesEditVocabularyTooLong(
+            favoriteFieldLabelMaxLength,
+          );
+        }
+        return null;
+      },
+    );
+    if (!context.mounted || edited == null || edited == text) return;
+    // 保存期间该词汇可能被移出列表，提示须显示在根 Overlay。
+    final overlay = Overlay.of(context, rootOverlay: true);
+    try {
+      await onEdit(edited);
+    } catch (error, stackTrace) {
+      // 只记录错误类型，数据库异常的内容可能含用户文本。
+      AppLogger.log(
+        'FavoritesScreen',
+        'event=edit_display_text_failed errorType=${error.runtimeType}\n'
+            '$stackTrace',
+      );
+      showAppToast(
+        overlayState: overlay,
+        message: l10n.sentenceMenuActionFailed,
+        icon: Icons.error_outline,
+      );
+    }
+  }
 
   Future<void> _showContextMenu(BuildContext context, Offset position) async {
     final l10n = AppLocalizations.of(context)!;
@@ -1457,6 +1504,7 @@ class _VocabularyContextMenuRegion extends StatelessWidget {
       canToggleBookmark: true,
       canExplain: false,
       includeExplain: false,
+      includeEdit: true,
       bookmarkLabel: l10n.favoritesUnsaveVocabulary,
     );
     // 菜单打开期间该词汇可能已被同步移除，此时不再执行操作。
@@ -1469,6 +1517,8 @@ class _VocabularyContextMenuRegion extends StatelessWidget {
           overlayState: Overlay.of(context, rootOverlay: true),
           message: l10n.copied,
         );
+      case SentenceContextAction.edit:
+        await _editText(context);
       case SentenceContextAction.toggleBookmark:
         onUnsave();
       case SentenceContextAction.explain:
@@ -1531,7 +1581,9 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
   @override
   void didUpdateWidget(_SavedPhraseTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((oldWidget.isActive && !widget.isActive) ||
+    // 显示文本变化后需为新文本重新预热发音。
+    if (oldWidget.savedPhrase.displayText != widget.savedPhrase.displayText ||
+        (oldWidget.isActive && !widget.isActive) ||
         (!oldWidget.isScrolling && widget.isScrolling)) {
       _hasSubmittedPrewarm = false;
     }
@@ -1608,6 +1660,10 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
     }
   }
 
+  Future<void> _updateDisplayText(String displayText) => ref
+      .read(savedSenseGroupListProvider.notifier)
+      .updateDisplayText(widget.savedPhrase.phraseText, displayText);
+
   /// 取消收藏该意群；左滑与长按菜单共用。
   void _unsave() {
     unawaited(
@@ -1623,6 +1679,7 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
     DictionaryPanelHost.of(context).show(
       DictionaryPanelQuery(
         word: phrase.displayText,
+        bookmarkKey: phrase.phraseText,
         preferredSourceId: AiDictionarySource.sourceId,
         bookmarkKind: DictionaryBookmarkKind.senseGroup,
         audioItemId: phrase.audioItemId,
@@ -1698,6 +1755,7 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
       onDismissed: (_) => _unsave(),
       child: _VocabularyContextMenuRegion(
         text: phrase.displayText,
+        onEdit: _updateDisplayText,
         onUnsave: _unsave,
         child: Card(
           margin: const EdgeInsets.only(bottom: AppSpacing.xs),
@@ -1859,7 +1917,10 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
   @override
   void didUpdateWidget(_SavedWordTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((oldWidget.isActive && !widget.isActive) ||
+    // 显示文本变化后需为新文本重新预热发音。
+    if (oldWidget.savedWord.effectiveDisplayText !=
+            widget.savedWord.effectiveDisplayText ||
+        (oldWidget.isActive && !widget.isActive) ||
         (!oldWidget.isScrolling && widget.isScrolling)) {
       _hasSubmittedPrewarm = false;
     }
@@ -1888,7 +1949,7 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
     }
     _hasSubmittedPrewarm = true;
     _lastPrewarmGateLog = null;
-    final word = widget.savedWord.word;
+    final word = widget.savedWord.effectiveDisplayText;
     final cacheKey = _favoritePrewarmCacheKey(word);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -1953,6 +2014,10 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
     );
   }
 
+  Future<void> _updateDisplayText(String displayText) => ref
+      .read(savedWordListProvider.notifier)
+      .updateDisplayText(widget.savedWord.word, displayText);
+
   /// 取消收藏该单词；左滑与长按菜单共用。
   void _unsave() {
     unawaited(
@@ -1967,7 +2032,8 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
     final word = widget.savedWord;
     DictionaryPanelHost.of(context).show(
       DictionaryPanelQuery(
-        word: word.word,
+        word: word.effectiveDisplayText,
+        bookmarkKey: word.word,
         preferredSourceId: AiDictionarySource.sourceId,
         audioItemId: word.audioItemId,
         sentenceText: word.sentenceText,
@@ -2022,7 +2088,8 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
       ),
       onDismissed: (_) => _unsave(),
       child: _VocabularyContextMenuRegion(
-        text: word.word,
+        text: word.effectiveDisplayText,
+        onEdit: _updateDisplayText,
         onUnsave: _unsave,
         child: Card(
           margin: const EdgeInsets.only(bottom: AppSpacing.xs),
@@ -2047,7 +2114,7 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
             },
             // 收起状态：单词 + 收藏图标 + 音标 + 简释
             title: Text(
-              word.word,
+              word.effectiveDisplayText,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
@@ -2082,7 +2149,7 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
                       _FavoritePronunciationRow(
                         rowKey: const Key('favorite-word-pronunciation-row'),
                         buttonKey: const Key('favorite_speak'),
-                        text: word.word,
+                        text: word.effectiveDisplayText,
                         phonetic: widget.dictEntry?.phonetic,
                         trailing: aiLookupEnabled
                             ? _FavoriteAiLookupButton(

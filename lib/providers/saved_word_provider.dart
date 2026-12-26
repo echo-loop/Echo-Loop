@@ -73,6 +73,11 @@ class SavedWordList extends StreamNotifier<List<db.SavedWord>> {
     );
   }
 
+  /// 修改单词或词组的显示文本，唯一键不变
+  Future<void> updateDisplayText(String word, String displayText) => ref
+      .read(favoriteVocabularyLifecycleProvider)
+      .updateWordDisplayText(word, displayText);
+
   /// 取消收藏单词
   Future<void> removeWord(String word) =>
       ref.read(favoriteVocabularyLifecycleProvider).removeWord(word);

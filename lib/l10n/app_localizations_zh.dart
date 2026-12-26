@@ -2213,6 +2213,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favoritesUnsaveVocabulary => '取消收藏';
 
   @override
+  String get favoritesEditVocabulary => '编辑';
+
+  @override
+  String get favoritesEditVocabularyLabel => '显示文本';
+
+  @override
+  String get favoritesEditVocabularyEmpty => '内容不能为空';
+
+  @override
+  String favoritesEditVocabularyTooLong(int max) {
+    return '最多 $max 个字符';
+  }
+
+  @override
   String get favoritesAiLookup => 'AI';
 
   @override

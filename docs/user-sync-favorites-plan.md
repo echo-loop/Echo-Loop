@@ -122,7 +122,7 @@ data: {
 }
 ```
 
-**favorite_word**：`naturalKey = word`，`data = { word, audioSource, remoteAudioId?, podcastKey?, episodeGuid?, startMs?, endMs? }`
+**favorite_word**：`naturalKey = word`，`data = { word, displayText?, audioSource, remoteAudioId?, podcastKey?, episodeGuid?, startMs?, endMs? }`。`displayText` 为用户编辑后的显示文本，从未编辑过时不带；不带时云端保留已有的编辑。
 
 **favorite_sense_group**：`naturalKey = phraseText`，`data = { phraseText, displayText, audioSource, remoteAudioId?, podcastKey?, episodeGuid?, startMs?, endMs?, groupStartMs?, groupEndMs? }`
 

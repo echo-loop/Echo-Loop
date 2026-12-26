@@ -298,11 +298,12 @@ class FavoriteSyncOutbox {
   }
 
   /// 本机有而云端没有的收藏需要上传。云端缺少文字而本机有文字时也补传一次（旧版本上传的收藏没有文字）；
-  /// 只在云端没有文字时补传，避免两台设备因文字不同而每次启动互相覆盖。
+  /// 只在云端没有文字时补传，避免两台设备因文字不同而每次启动互相覆盖。编辑后的显示文本同理。
   bool _needsUpload(FavoriteLocalItem item, SyncAuthoritativeRecord? cloud) {
     if (cloud == null) return true;
-    return cloud.data['sentenceText'] == null &&
-        item.data['sentenceText'] != null;
+    return ['sentenceText', 'displayText'].any(
+      (field) => cloud.data[field] == null && item.data[field] != null,
+    );
   }
 
   /// 同步运行中且收藏实体已纳入当前账号的首次选择计划时才入队，返回对应的客户端范围。

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:echo_loop/database/app_database.dart'
-    show AudioItemsCompanion, SyncClientStatesCompanion;
+    show AudioItemsCompanion, SavedWordsCompanion, SyncClientStatesCompanion;
 import 'package:echo_loop/features/memory_scheduler/domain/memory_rating.dart';
 import 'package:echo_loop/features/memory_scheduler/domain/memory_schedule.dart';
 import 'package:echo_loop/features/user_sync/domain/favorite_review_sync_model.dart';
@@ -868,6 +868,45 @@ void favoriteReviewSyncScenarios() {
       expect(await a.favorites.savedWordByKey('run'), isNotNull);
       expect(server.dataOf(favoriteWordEntityType, 'run'), isNotNull);
       expect(await a.pendingCount(), 0);
+    });
+
+    test('设备 A 编辑显示文本后，尚不知情的设备 B 上传同一单词，两端都保留编辑', () async {
+      final a = await device('A');
+      final b = await device('B');
+      await a.start();
+      await b.start();
+      await a.favoriteWord('hold on');
+      await a.database.transaction(() async {
+        await a.database.savedWordDao.updateDisplayText(
+          'hold on',
+          'hold on ...',
+        );
+        await a.favoriteOutbox.wordChanged('hold on');
+      });
+      await a.sync();
+
+      // B 在拉取前从另一处来源句收藏了同一单词，内容不同，云端会产生新版本。
+      await b.favoriteWord('hold on');
+      await b.database.transaction(() async {
+        await b.database
+            .update(b.database.savedWords)
+            .write(const SavedWordsCompanion(sentenceEndMs: Value(4000)));
+        await b.favoriteOutbox.wordChanged('hold on');
+      });
+      await b.sync();
+      await b.sync();
+      await a.sync();
+
+      expect(
+        server.dataOf(favoriteWordEntityType, 'hold on')?['displayText'],
+        'hold on ...',
+      );
+      for (final item in [a, b]) {
+        final word = (await item.favorites.savedWordByKey('hold on'))!;
+        expect(word.displayText, 'hold on ...', reason: item.name);
+        expect(word.sentenceEndMs, 4000, reason: item.name);
+        expect(await item.pendingCount(), 0);
+      }
     });
 
     test('退出登录只清凭证，保留收藏复习状态，不生成云端删除', () async {

@@ -5,6 +5,7 @@
 library;
 
 import '../database/app_database.dart';
+import '../database/daos/saved_word_dao.dart';
 import '../features/memory_scheduler/domain/memory_namespaces.dart';
 import 'dict_entry.dart';
 
@@ -69,7 +70,7 @@ class FlashcardWordItem extends FlashcardItem {
        _dictLoaded = dictLoaded;
 
   @override
-  String get displayText => savedWord.word;
+  String get displayText => savedWord.effectiveDisplayText;
 
   @override
   String? get audioItemId => savedWord.audioItemId;

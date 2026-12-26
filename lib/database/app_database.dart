@@ -120,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 80;
+  static const currentSchemaVersion = 81;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -707,23 +707,17 @@ class AppDatabase extends _$AppDatabase {
         // 该块依赖 v28→v29 先补出 is_audio_downloaded。老用户从 v28 或更早
         // 直接升到当前版本时，如果顺序反了，会在表重建时报 no such column。
         if (from < 30) {
-          // 上一次失败的 TableMigration 可能留下临时拷贝表；重试前清理残留。
-          await customStatement(
-            'DROP TABLE IF EXISTS tmp_for_copy_audio_items',
-          );
-          await m.alterTable(
-            // ignore: experimental_member_use
-            TableMigration(
-              audioItems,
-              columnTransformer: {
-                audioItems.audioPath: const CustomExpression<String>(
-                  'CASE WHEN is_audio_downloaded = 0 THEN NULL ELSE audio_path END',
-                ),
-                audioItems.transcriptPath: const CustomExpression<String>(
-                  'CASE WHEN is_audio_downloaded = 0 THEN NULL ELSE transcript_path END',
-                ),
-              },
-            ),
+          await _rebuildTable(
+            m,
+            audioItems,
+            columnTransformer: {
+              audioItems.audioPath: const CustomExpression<String>(
+                'CASE WHEN is_audio_downloaded = 0 THEN NULL ELSE audio_path END',
+              ),
+              audioItems.transcriptPath: const CustomExpression<String>(
+                'CASE WHEN is_audio_downloaded = 0 THEN NULL ELSE transcript_path END',
+              ),
+            },
           );
           // alterTable 重建表后索引需要重建
           await customStatement('''
@@ -919,11 +913,7 @@ class AppDatabase extends _$AppDatabase {
             savedWords,
             savedSenseGroups,
           ]) {
-            await customStatement(
-              'DROP TABLE IF EXISTS tmp_for_copy_${table.actualTableName}',
-            );
-            // ignore: experimental_member_use
-            await m.alterTable(TableMigration(table));
+            await _rebuildTable(m, table);
           }
           // 重建表后补回部分索引（IF NOT EXISTS，已由重建恢复时不重复创建）。
           await customStatement('''
@@ -1064,6 +1054,10 @@ class AppDatabase extends _$AppDatabase {
             'UPDATE audio_items SET word_timestamps_json = NULL '
             'WHERE transcript_source IN (0, 2)',
           );
+        }
+        // v80→v81：收藏单词与词组支持编辑显示文本。
+        if (from < 81) {
+          await _addColumnIfNotExists('saved_words', 'display_text', 'TEXT');
         }
       },
     );
@@ -1571,6 +1565,43 @@ class AppDatabase extends _$AppDatabase {
         'ALTER TABLE $table ADD COLUMN $column $definition',
       );
     }
+  }
+
+  /// 按当前表结构重建 [table] 并保留数据，用于 SQLite 无法直接 ALTER 的改动。
+  ///
+  /// 当前结构可能含有更晚版本才加入的列，旧表中没有。这些列不参与复制，由重建取
+  /// 默认值；后续版本的补列步骤发现列已存在会跳过。因此给被重建的表加列时，新列必须
+  /// 可空或有默认值，无需再修改旧的重建步骤。
+  Future<void> _rebuildTable(
+    Migrator m,
+    TableInfo<Table, dynamic> table, {
+    Map<GeneratedColumn, Expression> columnTransformer = const {},
+  }) async {
+    final name = table.actualTableName;
+    // 上一次失败的重建可能留下临时拷贝表；重试前清理残留。
+    await customStatement('DROP TABLE IF EXISTS tmp_for_copy_$name');
+    final rows = await customSelect(
+      "SELECT name FROM pragma_table_info('$name')",
+    ).get();
+    final existing = {for (final row in rows) row.read<String>('name')};
+    final newColumns = [
+      for (final column in table.$columns)
+        if (!existing.contains(column.name)) column,
+    ];
+    final newColumnNames = newColumns.map((column) => column.name).join(',');
+    AppLogger.log(
+      'DB.migrate',
+      '重建表开始 event=table_rebuild_started table=$name newColumns=$newColumnNames',
+    );
+    await m.alterTable(
+      // ignore: experimental_member_use
+      TableMigration(
+        table,
+        columnTransformer: columnTransformer,
+        newColumns: newColumns,
+      ),
+    );
+    AppLogger.log('DB.migrate', '重建表完成 event=table_rebuild_done table=$name');
   }
 
   /// v62→v63：把播客简介迁入通用 description 字段，再删除 podcast_description。

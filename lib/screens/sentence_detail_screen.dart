@@ -443,6 +443,7 @@ class _SentenceDetailScreenState extends ConsumerState<SentenceDetailScreen> {
               wasBookmarked ? l10n.sentenceMenuUnsaved : l10n.sentenceMenuSaved,
             );
           }
+        case SentenceContextAction.edit:
         case SentenceContextAction.explain:
           break;
       }

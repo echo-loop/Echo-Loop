@@ -607,6 +607,8 @@ class _ParagraphSentenceListCardState extends State<ParagraphSentenceListCard>
           }
         case SentenceContextAction.explain:
           explain?.call(sentence);
+        case SentenceContextAction.edit:
+          break;
       }
     } catch (error, stackTrace) {
       AppLogger.log(

@@ -7,7 +7,9 @@ import '../../l10n/app_localizations.dart';
 import 'sentence_action_icons.dart';
 
 /// 整句菜单支持的操作；收藏选项的名称由调用方当前状态决定。
-enum SentenceContextAction { copy, toggleBookmark, explain }
+///
+/// [edit] 仅用于收藏词汇列表，由 [showSentenceContextMenu] 的 includeEdit 开启。
+enum SentenceContextAction { copy, edit, toggleBookmark, explain }
 
 /// 在触发位置显示整句菜单，复用应用现有文本菜单的视觉样式。
 ///
@@ -19,6 +21,7 @@ Future<SentenceContextAction?> showSentenceContextMenu({
   required bool canToggleBookmark,
   required bool canExplain,
   bool includeExplain = true,
+  bool includeEdit = false,
   String? bookmarkLabel,
 }) {
   final l10n = AppLocalizations.of(context);
@@ -68,6 +71,16 @@ Future<SentenceContextAction?> showSentenceContextMenu({
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
+      if (includeEdit)
+        item(
+          SentenceContextAction.edit,
+          l10n.favoritesEditVocabulary,
+          Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       item(
         SentenceContextAction.toggleBookmark,
         bookmarkLabel ??

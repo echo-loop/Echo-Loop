@@ -278,6 +278,9 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   /// 这里一律小写，保持既有正文下划线、收藏 key、在线词典匹配语义不变。
   String get _normalizedWord => normalizeWord(widget.query.word);
 
+  /// 收藏状态与读写使用的唯一键；显示文本被编辑过的收藏由调用方传入原键。
+  String get _bookmarkKey => widget.query.bookmarkKey ?? _normalizedWord;
+
   /// 保留大小写的查词 query，用作 controller family key 与 AI 请求输入。
   ///
   /// 展示、TTS、收藏仍使用 [_normalizedWord]，缓存/落库由 AI 源和后端再转小写。
@@ -430,7 +433,7 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
                     theme,
                     state,
                     notifier,
-                    word,
+                    _bookmarkKey,
                     lookupQuery,
                     isResizable,
                   ),
@@ -600,7 +603,7 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   /// 标题行：单词（可长按复制）+ TTS + 收藏 + 关闭
   ///
   /// [displayWord] 为保留大小写的清洗 query，用于标题展示与标题发音；
-  /// [savedWord] 为小写归一化词形，用于收藏状态和保存内容。各源的词形还原/
+  /// [savedWord] 为收藏唯一键（见 [_bookmarkKey]），用于收藏状态和保存内容。各源的词形还原/
   /// headword 原形仅用于内容展示，不占据标题，也不改变收藏内容。
   Widget _buildTitleRow(ThemeData theme, String displayWord, String savedWord) {
     // 收藏态统一读取两类底层收藏：对用户而言单词与意群没有状态差异，

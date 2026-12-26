@@ -51,6 +51,11 @@ class SavedSenseGroupList extends StreamNotifier<List<db.SavedSenseGroup>> {
         );
   }
 
+  /// 修改意群的显示文本，唯一键不变
+  Future<void> updateDisplayText(String phraseText, String displayText) => ref
+      .read(favoriteVocabularyLifecycleProvider)
+      .updateSenseGroupDisplayText(phraseText, displayText);
+
   /// 取消收藏意群
   Future<void> removeSenseGroup(String phraseText) => ref
       .read(favoriteVocabularyLifecycleProvider)

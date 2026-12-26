@@ -684,7 +684,8 @@ class SyncManager {
       }
       await _repository.applyRemotePage(
         scope: scope,
-        records: [...recovered, ...records],
+        records: records,
+        recoveredRecords: recovered,
         skipIfUnchanged: allowSkip && !page.hasMore,
         cursor: page.nextCursor,
         serverLastMutationId: page.serverLastMutationId,
@@ -766,10 +767,8 @@ class SyncManager {
     CancelToken cancel,
     bool Function() isCurrent,
   ) async {
-    final records = <(String, String), SyncAuthoritativeRecord>{
-      for (final record in await _resultRecords(scope))
-        (record.entityType, record.naturalKey): record,
-    };
+    final recovered = await _resultRecords(scope);
+    final records = <(String, String), SyncAuthoritativeRecord>{};
     final baseCursor = await _fetchSnapshot(
       _declaredEntityTypes,
       records,
@@ -799,6 +798,10 @@ class SyncManager {
       }
       cursor = page.nextCursor;
     } while (page.hasMore);
+    // 推算的记录最后合并：同版本时以服务端返回的内容为准。
+    for (final record in recovered) {
+      _keepNewer(records, record);
+    }
     await _repository.applyRemotePage(
       scope: scope,
       records: records.values.toList(),
@@ -830,11 +833,8 @@ class SyncManager {
     Set<String> entityTypes,
   ) async {
     _log('新增同步实体需要完整拉取 event=entity_bootstrap count=${entityTypes.length}');
-    final records = <(String, String), SyncAuthoritativeRecord>{
-      for (final record in await _resultRecords(scope))
-        if (entityTypes.contains(record.entityType))
-          (record.entityType, record.naturalKey): record,
-    };
+    final recovered = await _resultRecords(scope);
+    final records = <(String, String), SyncAuthoritativeRecord>{};
     final baseCursor = await _fetchSnapshot(
       entityTypes,
       records,
@@ -842,6 +842,10 @@ class SyncManager {
       isCurrent,
     );
     if (baseCursor == null) return;
+    // 推算的记录最后合并：同版本时以服务端返回的内容为准。
+    for (final record in recovered) {
+      if (entityTypes.contains(record.entityType)) _keepNewer(records, record);
+    }
     final cursor = (await _repository.requireClient(scope)).pullCursor;
     await _repository.applyRemotePage(
       scope: scope,

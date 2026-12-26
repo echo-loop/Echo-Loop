@@ -2334,6 +2334,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get favoritesUnsaveVocabulary => 'Unsave';
 
   @override
+  String get favoritesEditVocabulary => 'Edit';
+
+  @override
+  String get favoritesEditVocabularyLabel => 'Display text';
+
+  @override
+  String get favoritesEditVocabularyEmpty => 'Text cannot be empty';
+
+  @override
+  String favoritesEditVocabularyTooLong(int max) {
+    return 'Up to $max characters';
+  }
+
+  @override
   String get favoritesAiLookup => 'AI';
 
   @override
