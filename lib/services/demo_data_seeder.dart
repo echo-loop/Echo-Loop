@@ -7,10 +7,14 @@ import 'package:drift/drift.dart';
 import '../utils/app_data_dir.dart';
 
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../data/demo_content.dart';
 import '../database/app_database.dart';
 import '../database/enums.dart';
+import '../features/memory_scheduler/adapters/fsrs/fsrs_memory_model_adapter.dart';
+import '../features/memory_scheduler/config/memory_profiles.dart';
+import '../features/memory_scheduler/domain/memory_namespaces.dart';
 import '../models/learning_plan.dart' show kLatestPlanVersions;
 import '../models/study_stage.dart';
 
@@ -163,7 +167,10 @@ class DemoDataSeeder {
       // 9. 插入每日分阶段学习记录
       await _seedDailyStageStudyRecords(now);
 
-      // 10. 时长合计由拥有者行派生：把演示时长记为本机占位拥有者，后续学习在其上累加。
+      // 10. 为收藏内容补齐记忆主体与复习调度
+      await _seedFavoriteMemorySchedules(now);
+
+      // 11. 时长合计由拥有者行派生：把演示时长记为本机占位拥有者，后续学习在其上累加。
       await db.studyStatisticsDao.adoptTotalsAsLocalOwner();
     });
   }
@@ -393,6 +400,84 @@ class DemoDataSeeder {
             ),
           );
     }
+  }
+
+  /// 为全部收藏写入记忆主体 ID 和 active 调度快照。
+  ///
+  /// 收藏复习只认调度快照：缺少时到期数量恒为 0，取消收藏还会因缺少主体报错。
+  Future<void> _seedFavoriteMemorySchedules(DateTime now) async {
+    for (final (index, bookmark)
+        in (await db.select(db.bookmarks).get()).indexed) {
+      final subjectId = await _insertMemorySchedule(
+        kSavedSentenceNamespace,
+        index,
+        now,
+      );
+      await (db.update(db.bookmarks)..where((t) => t.id.equals(bookmark.id)))
+          .write(BookmarksCompanion(memorySubjectId: Value(subjectId)));
+    }
+    for (final (index, word)
+        in (await db.select(db.savedWords).get()).indexed) {
+      final subjectId = await _insertMemorySchedule(
+        kSavedWordOrPhraseNamespace,
+        index,
+        now,
+      );
+      await (db.update(db.savedWords)..where((t) => t.id.equals(word.id)))
+          .write(SavedWordsCompanion(memorySubjectId: Value(subjectId)));
+    }
+    for (final (index, group)
+        in (await db.select(db.savedSenseGroups).get()).indexed) {
+      final subjectId = await _insertMemorySchedule(
+        kSavedSenseGroupNamespace,
+        index,
+        now,
+      );
+      await (db.update(db.savedSenseGroups)
+            ..where((t) => t.id.equals(group.id)))
+          .write(SavedSenseGroupsCompanion(memorySubjectId: Value(subjectId)));
+    }
+  }
+
+  /// 写入一条初始调度并返回新建的记忆主体 ID。
+  ///
+  /// 每三条中有一条排到未来几天，其余已到期，避免演示时全部同时到期。
+  Future<String> _insertMemorySchedule(
+    String namespace,
+    int index,
+    DateTime now,
+  ) async {
+    const uuid = Uuid();
+    final subjectId = uuid.v4();
+    final dueAt =
+        (index % 3 == 2
+                ? now.add(Duration(days: 1 + index % 4))
+                : now.subtract(Duration(hours: 1 + index)))
+            .toUtc();
+    final state = FsrsMemoryModelAdapter().createInitialState(
+      profile: kFsrsDefaultProfile,
+      createdAt: dueAt,
+    );
+    await db
+        .into(db.memorySchedules)
+        .insert(
+          MemorySchedulesCompanion.insert(
+            id: uuid.v4(),
+            namespace: namespace,
+            subjectId: subjectId,
+            profileId: kFsrsDefaultProfileRef.profileId,
+            profileVersion: kFsrsDefaultProfileRef.profileVersion,
+            modelId: kFsrsDefaultProfile.modelId,
+            modelStateVersion: state.version,
+            modelStateJson: Value(jsonEncode(state.values)),
+            phase: 'newItem',
+            status: 'active',
+            dueAt: dueAt,
+            createdAt: now.toUtc(),
+            updatedAt: now.toUtc(),
+          ),
+        );
+    return subjectId;
   }
 
   /// 插入每日分阶段学习记录

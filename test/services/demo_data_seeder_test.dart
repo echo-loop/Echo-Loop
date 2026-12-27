@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'package:echo_loop/data/demo_content.dart';
 import 'package:echo_loop/database/app_database.dart';
+import 'package:echo_loop/features/memory_scheduler/domain/memory_namespaces.dart';
 import 'package:echo_loop/services/demo_data_seeder.dart';
 import 'package:echo_loop/utils/app_data_dir.dart';
 
@@ -121,6 +122,33 @@ void main() {
         expect(savedWords.length, 22);
       });
 
+      test('全部收藏都有记忆主体和 active 调度，且部分已到期', () async {
+        await DemoDataSeeder(db).seedIfEmpty();
+
+        final subjects = <(String, String?)>[
+          for (final b in await db.select(db.bookmarks).get())
+            (kSavedSentenceNamespace, b.memorySubjectId),
+          for (final w in await db.select(db.savedWords).get())
+            (kSavedWordOrPhraseNamespace, w.memorySubjectId),
+          for (final g in await db.select(db.savedSenseGroups).get())
+            (kSavedSenseGroupNamespace, g.memorySubjectId),
+        ];
+        final schedules = await db.select(db.memorySchedules).get();
+        expect({
+          for (final s in schedules) (s.namespace, s.subjectId),
+        }, subjects.toSet());
+        expect(schedules.every((s) => s.status == 'active'), isTrue);
+
+        final now = DateTime.now();
+        for (final namespace in kSavedContentNamespaces) {
+          final due = schedules.where(
+            (s) => s.namespace == namespace && !s.dueAt.isAfter(now),
+          );
+          expect(due, isNotEmpty, reason: namespace);
+        }
+        expect(schedules.any((s) => s.dueAt.isAfter(now)), isTrue);
+      });
+
       test('在空数据库上正确 seed 已学习词形', () async {
         final seeder = DemoDataSeeder(db);
         await seeder.seedIfEmpty();
@@ -185,9 +213,8 @@ void main() {
         final demoDir = Directory(p.join(tempDir.path, 'demo'));
         await demoDir.create(recursive: true);
         await File(p.join(demoDir.path, 'test.srt')).writeAsString('test');
-        await File(
-          p.join(tempDir.path, 'echo_loop_demo.db'),
-        ).writeAsString('db');
+        await File(p.join(tempDir.path, 'echo_loop_demo.db'))
+            .writeAsString('db');
 
         await DemoDataSeeder.cleanupFiles();
 
