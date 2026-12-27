@@ -1098,6 +1098,35 @@ void main() {
       expect(find.text('Recording...'), findsOneWidget);
     });
 
+    testWidgets('录音中检测到人声时录音按钮切换为声波条', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          playerState: RetellPlayerState(
+            currentParagraphIndex: 0,
+            totalParagraphs: 1,
+            phase: RetellPhase.retelling,
+            settings: const RetellSettings(keywordMethod: KeywordMethod.random),
+          ),
+          recordingState: const RetellRecordingState(
+            phase: RetellRecordingPhase.recording,
+          ),
+          playerFactory: _StaticRetellPlayer.new,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final voiceBars = find.byKey(const ValueKey('recording-voice-bars'));
+      expect(voiceBars, findsNothing);
+
+      final notifier = ProviderScope.containerOf(
+        tester.element(find.byType(RecordingButton)),
+      ).read(retellRecordingControllerProvider.notifier);
+      notifier.state = notifier.state.copyWith(isVoiceActive: true);
+      await tester.pump();
+      expect(voiceBars, findsOneWidget);
+    });
+
     testWidgets('段间倒计时期间录音按钮可用，主按钮显示暂停与环形倒计时', (tester) async {
       await tester.pumpWidget(
         createTestWidget(

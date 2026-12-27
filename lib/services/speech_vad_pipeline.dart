@@ -16,6 +16,11 @@ final speechVadPipelineFactoryProvider =
           (promptId) => SpeechVadPipeline(promptId: promptId),
     );
 
+/// 界面上仍视为「正在说话」的最长静音。
+///
+/// 词与词之间的短停顿不算停止说话，避免录音按钮动画频繁切换。
+const voiceActiveSilenceTolerance = Duration(milliseconds: 400);
+
 class SpeechVadConfig {
   const SpeechVadConfig({
     this.speechThreshold = 0.5,

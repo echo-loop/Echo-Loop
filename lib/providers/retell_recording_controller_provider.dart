@@ -90,6 +90,9 @@ class RetellRecordingState {
   /// 是否已检测到用户开口
   final bool hasDetectedSpeech;
 
+  /// 此刻是否正在说话，仅由 VAD 事件更新，供录音按钮切换动画
+  final bool isVoiceActive;
+
   /// 用户开口后的连续静音时长
   final Duration silenceDuration;
 
@@ -103,6 +106,7 @@ class RetellRecordingState {
     this.currentAttempt,
     this.liveTranscript,
     this.hasDetectedSpeech = false,
+    this.isVoiceActive = false,
     this.silenceDuration = Duration.zero,
     this.permissions = const SpeechPracticePermissionState(),
   });
@@ -124,6 +128,7 @@ class RetellRecordingState {
     String? liveTranscript,
     bool clearLiveTranscript = false,
     bool? hasDetectedSpeech,
+    bool? isVoiceActive,
     Duration? silenceDuration,
     SpeechPracticePermissionState? permissions,
   }) {
@@ -139,6 +144,7 @@ class RetellRecordingState {
           ? null
           : (liveTranscript ?? this.liveTranscript),
       hasDetectedSpeech: hasDetectedSpeech ?? this.hasDetectedSpeech,
+      isVoiceActive: isVoiceActive ?? this.isVoiceActive,
       silenceDuration: silenceDuration ?? this.silenceDuration,
       permissions: permissions ?? this.permissions,
     );
@@ -431,6 +437,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       clearCurrentAttempt: true,
       clearLiveTranscript: true,
       hasDetectedSpeech: false,
+      isVoiceActive: false,
       silenceDuration: Duration.zero,
     );
   }
@@ -526,6 +533,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
         ),
         clearLiveTranscript: true,
         hasDetectedSpeech: false,
+        isVoiceActive: false,
         silenceDuration: Duration.zero,
       );
       return;
@@ -604,6 +612,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       currentAttempt: attempt,
       clearLiveTranscript: true,
       hasDetectedSpeech: false,
+      isVoiceActive: false,
       silenceDuration: Duration.zero,
     );
   }
@@ -869,6 +878,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
       ),
       clearLiveTranscript: true,
       hasDetectedSpeech: false,
+      isVoiceActive: false,
       silenceDuration: Duration.zero,
     );
   }
@@ -1028,6 +1038,7 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
     _lastVoicedTimestamp ??= DateTime.now();
     state = state.copyWith(
       hasDetectedSpeech: true,
+      isVoiceActive: true,
       silenceDuration: Duration.zero,
     );
 
@@ -1038,7 +1049,11 @@ class RetellRecordingController extends Notifier<RetellRecordingState> {
 
   void _handleSilenceProgress(SpeechPracticeEvent event) {
     final silence = event.silenceDuration ?? Duration.zero;
-    state = state.copyWith(silenceDuration: silence);
+    state = state.copyWith(
+      silenceDuration: silence,
+      isVoiceActive:
+          state.hasDetectedSpeech && silence < voiceActiveSilenceTolerance,
+    );
 
     // 累加有声时长
     _updateVoicedDuration(silence);

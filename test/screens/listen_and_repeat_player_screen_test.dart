@@ -816,6 +816,35 @@ void main() {
       );
     });
 
+    testWidgets('录音中检测到人声时录音按钮切换为声波条', (tester) async {
+      final controller = _TestListenAndRepeatController(
+        createState(phase: const WaitingForUser(WaitingReason.userInteraction)),
+        createTestSentences(count: 3),
+        startPlayingNoop: true,
+      );
+      await tester.pumpWidget(
+        _createTestWidget(
+          controller: controller,
+          recordingState: const SpeechRecordingState(
+            phase: SpeechRecordingPhase.speaking,
+            promptId: 'lar:test-audio:0',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final voiceBars = find.byKey(const ValueKey('recording-voice-bars'));
+      expect(voiceBars, findsNothing);
+
+      final notifier = ProviderScope.containerOf(
+        tester.element(find.byType(RecordingButton)),
+      ).read(speechRecordingControllerProvider.notifier);
+      notifier.state = notifier.state.copyWith(isVoiceActive: true);
+      await tester.pump();
+      expect(voiceBars, findsOneWidget);
+    });
+
     testWidgets('停止录音后 idle 态不应继续显示红色录音按钮', (tester) async {
       final controller = _TestListenAndRepeatController(
         createState(phase: const WaitingForUser(WaitingReason.userInteraction)),

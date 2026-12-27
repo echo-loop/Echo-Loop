@@ -55,6 +55,9 @@ class RepeatPracticePanel extends StatelessWidget {
   /// 录音按钮模式（由调用方根据录音状态计算）
   final RecordingButtonMode recordingMode;
 
+  /// 录音中此刻是否检测到人声
+  final bool isVoiceActive;
+
   /// 是否处于评估加载中
   final bool isProcessing;
 
@@ -111,6 +114,7 @@ class RepeatPracticePanel extends StatelessWidget {
   const RepeatPracticePanel({
     super.key,
     this.recordingMode = RecordingButtonMode.idle,
+    this.isVoiceActive = false,
     this.isProcessing = false,
     this.currentAttempt,
     required this.l10n,
@@ -413,7 +417,11 @@ class RepeatPracticePanel extends StatelessWidget {
         identifier: 'recording-button',
         button: true,
         container: true,
-        child: RecordingButton(mode: recordingMode, onTap: onRecordTap),
+        child: RecordingButton(
+          mode: recordingMode,
+          isVoiceActive: isVoiceActive,
+          onTap: onRecordTap,
+        ),
       );
     }
 

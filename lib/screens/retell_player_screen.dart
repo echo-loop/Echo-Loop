@@ -1666,8 +1666,13 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
     // watch 录音相关状态（仅监听 build 中实际使用的字段，避免转录更新触发重建）
     ref.watch(
       retellRecordingControllerProvider.select(
-        (s) =>
-            (s.phase, s.awaitingSpeechTimedOut, s.currentAttempt, s.promptId),
+        (s) => (
+          s.phase,
+          s.awaitingSpeechTimedOut,
+          s.currentAttempt,
+          s.promptId,
+          s.isVoiceActive,
+        ),
       ),
     );
     final retellRecState = ref.read(retellRecordingControllerProvider);
@@ -1869,6 +1874,7 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                     l10n: l10n,
                     theme: theme,
                     recordingMode: recordingMode,
+                    isVoiceActive: retellRecState.isVoiceActive,
                     isProcessing: isProcessing,
                     currentAttempt: currentAttempt,
                     hintText: state.phase == RetellPhase.listening

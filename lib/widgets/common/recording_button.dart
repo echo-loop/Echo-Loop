@@ -1,6 +1,7 @@
 /// 录音按钮（共享组件）
 ///
-/// 圆形按钮 + 话筒图标，录音中带音波动画。
+/// 圆形按钮 + 话筒图标。录音中等待开口时话筒缓慢明暗变化；检测到人声时
+/// 换成小幅起伏的声波条。动画只在按钮内部，避免分散跟读和复述的注意力。
 /// 三种模式：idle（待录音）、recording（录音中）、disabled（禁用）。
 ///
 /// **纯展示组件**：只接收 UI 数据和回调，不依赖任何 Provider 状态类型。
@@ -15,7 +16,7 @@ enum RecordingButtonMode {
   /// 待录音（蓝色麦克风，可点击）
   idle,
 
-  /// 录音中（红色脉冲麦克风）
+  /// 录音中（红色，动画随人声变化）
   recording,
 
   /// 禁用（灰显麦克风，不可点击）
@@ -30,10 +31,18 @@ class RecordingButton extends StatefulWidget {
   /// 显示模式
   final RecordingButtonMode mode;
 
+  /// 此刻是否检测到人声，仅在录音中生效
+  final bool isVoiceActive;
+
   /// 点击回调
   final VoidCallback onTap;
 
-  const RecordingButton({super.key, required this.mode, required this.onTap});
+  const RecordingButton({
+    super.key,
+    required this.mode,
+    this.isVoiceActive = false,
+    required this.onTap,
+  });
 
   @override
   State<RecordingButton> createState() => _RecordingButtonState();
@@ -41,14 +50,41 @@ class RecordingButton extends StatefulWidget {
 
 class _RecordingButtonState extends State<RecordingButton>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _waveController;
+  /// 一轮动画的时长；话筒明暗和声波条都在一轮内首尾相接。
+  static const _cycleDuration = Duration(milliseconds: 2400);
 
-  static const _waveDuration = Duration(milliseconds: 1400);
+  /// 等待开口时话筒最暗的不透明度
+  static const _micMinOpacity = 0.35;
+
+  late final AnimationController _controller;
+  late final Animation<double> _micOpacity;
+  bool _reduceMotion = false;
+
+  bool get _isRecording => widget.mode == RecordingButtonMode.recording;
+  bool get _showsVoice => _isRecording && widget.isVoiceActive;
 
   @override
   void initState() {
     super.initState();
-    _waveController = AnimationController(vsync: this, duration: _waveDuration);
+    _controller = AnimationController(vsync: this, duration: _cycleDuration);
+    // 幅度要能一眼看出仍在聆听，否则用户会以为录音卡住了。
+    final fade = CurveTween(curve: Curves.easeInOut);
+    _micOpacity = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1, end: _micMinOpacity).chain(fade),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: _micMinOpacity, end: 1).chain(fade),
+        weight: 1,
+      ),
+    ]).animate(_controller);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _syncAnimation();
   }
 
@@ -59,72 +95,69 @@ class _RecordingButtonState extends State<RecordingButton>
   }
 
   void _syncAnimation() {
-    if (widget.mode == RecordingButtonMode.recording) {
-      if (!_waveController.isAnimating) _waveController.repeat();
+    if (_isRecording && !_reduceMotion) {
+      if (!_controller.isAnimating) _controller.repeat();
     } else {
-      _waveController.stop();
-      _waveController.reset();
+      _controller.reset();
     }
   }
 
   @override
   void dispose() {
-    _waveController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isRecording = widget.mode == RecordingButtonMode.recording;
+    final colors = Theme.of(context).colorScheme;
     final isDisabled = widget.mode == RecordingButtonMode.disabled;
-
-    final Color bgColor;
-    final Color iconColor;
-    final double elevation;
-
-    if (isRecording) {
-      bgColor = theme.colorScheme.error;
-      iconColor = theme.colorScheme.onError;
-      elevation = 4;
-    } else {
-      bgColor = theme.colorScheme.primaryContainer;
-      iconColor = theme.colorScheme.primary;
-      elevation = 1;
-    }
+    final bgColor = _isRecording ? colors.error : colors.primaryContainer;
+    final iconColor = _isRecording ? colors.onError : colors.primary;
 
     return IgnorePointer(
       ignoring: isDisabled,
       child: Opacity(
         opacity: isDisabled ? 0.45 : 1.0,
-        child: SizedBox(
-          width: _buttonSize,
-          height: _buttonSize,
+        child: SizedBox.square(
+          dimension: _buttonSize,
           child: Material(
             shape: const CircleBorder(),
             color: bgColor,
-            elevation: elevation,
+            elevation: _isRecording ? 4 : 1,
             shadowColor: bgColor.withValues(alpha: 0.4),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: widget.onTap,
               customBorder: const CircleBorder(),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (isRecording)
-                    AnimatedBuilder(
-                      animation: _waveController,
-                      builder: (context, _) => CustomPaint(
-                        size: const Size(_buttonSize, _buttonSize),
-                        painter: _WaveArcPainter(
-                          progress: _waveController.value,
-                          color: iconColor,
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: _reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 160),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child),
+                  ),
+                  child: _showsVoice
+                      ? CustomPaint(
+                          key: const ValueKey('recording-voice-bars'),
+                          size: const Size.square(_iconSize),
+                          painter: _VoiceBarsPainter(
+                            animation: _controller,
+                            color: iconColor,
+                          ),
+                        )
+                      : FadeTransition(
+                          key: const ValueKey('recording-mic'),
+                          opacity: _micOpacity,
+                          child: Icon(
+                            Icons.mic_rounded,
+                            size: _iconSize,
+                            color: iconColor,
+                          ),
                         ),
-                      ),
-                    ),
-                  Icon(Icons.mic_rounded, size: _iconSize, color: iconColor),
-                ],
+                ),
               ),
             ),
           ),
@@ -134,60 +167,45 @@ class _RecordingButtonState extends State<RecordingButton>
   }
 }
 
-/// 音波弧线画笔
-class _WaveArcPainter extends CustomPainter {
-  final double progress;
+/// 检测到人声时小幅起伏的声波条
+class _VoiceBarsPainter extends CustomPainter {
+  final Animation<double> animation;
   final Color color;
 
-  _WaveArcPainter({required this.progress, required this.color});
+  _VoiceBarsPainter({required this.animation, required this.color})
+    : super(repaint: animation);
 
-  static const _arcCount = 3;
-  static const _arcWindow = 0.45;
+  static const _barWidth = 3.0;
+  static const _barGap = 2.5;
+
+  /// 每根声波条的最大高度比例，中间高两侧低
+  static const _peaks = [0.35, 0.55, 0.75, 0.55, 0.35];
+
+  /// 每根声波条在一轮动画中的起伏次数；取整数才能首尾相接
+  static const _cycles = [2, 3, 2, 3, 2];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    for (var i = 0; i < _arcCount; i++) {
-      final start = i / _arcCount;
-      final localT = _localProgress(progress, start, _arcWindow);
-      if (localT <= 0) continue;
-
-      final alpha = localT <= 0.5 ? localT * 2 : (1.0 - localT) * 2;
-      paint.color = color.withValues(alpha: alpha * 0.65);
-      paint.strokeWidth = 2.0;
-
-      final radius = 14.0 + 5.0 * i + 3.0 * localT;
-      const sweepAngle = 55.0 * math.pi / 180;
-      const halfSweep = sweepAngle / 2;
-
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        -halfSweep,
-        sweepAngle,
-        false,
+    final paint = Paint()..color = color;
+    final totalWidth =
+        _peaks.length * _barWidth + (_peaks.length - 1) * _barGap;
+    var left = (size.width - totalWidth) / 2;
+    for (var i = 0; i < _peaks.length; i++) {
+      final wave = math.sin(
+        2 * math.pi * _cycles[i] * animation.value + i * 1.3,
+      );
+      final height = size.height * _peaks[i] * (0.8 + 0.2 * wave);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, (size.height - height) / 2, _barWidth, height),
+          const Radius.circular(_barWidth / 2),
+        ),
         paint,
       );
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        math.pi - halfSweep,
-        sweepAngle,
-        false,
-        paint,
-      );
+      left += _barWidth + _barGap;
     }
   }
 
-  double _localProgress(double global, double start, double window) {
-    var diff = global - start;
-    if (diff < 0) diff += 1.0;
-    if (diff > window) return 0.0;
-    return diff / window;
-  }
-
   @override
-  bool shouldRepaint(covariant _WaveArcPainter old) => old.progress != progress;
+  bool shouldRepaint(covariant _VoiceBarsPainter old) => old.color != color;
 }

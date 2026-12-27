@@ -737,6 +737,57 @@ void main() {
       );
     });
 
+    test('人声状态随 VAD 事件切换，迟到的转录不影响', () async {
+      final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
+      final container = ProviderContainer(
+        overrides: dedupeOverrides([
+          analyticsOverride(),
+          ...learningSettingsOverrides(),
+          speechPracticeBackendProvider.overrideWithValue(backend),
+        ]),
+      );
+      addTearDown(() async {
+        await backend.dispose();
+        container.dispose();
+      });
+      final controller = container.read(
+        speechRecordingControllerProvider.notifier,
+      );
+
+      await controller.startRecording(
+        promptId: 'shadowing:a1:0',
+        referenceText: 'Hello world',
+      );
+      bool isVoiceActive() =>
+          container.read(speechRecordingControllerProvider).isVoiceActive;
+      expect(isVoiceActive(), isFalse);
+
+      backend.emitSpeechStarted();
+      await pumpEventQueue();
+      expect(isVoiceActive(), isTrue);
+
+      // 词间短停顿不算停止说话。
+      backend.emitSilence(const Duration(milliseconds: 256));
+      await pumpEventQueue();
+      expect(isVoiceActive(), isTrue);
+
+      backend.emitSilence(const Duration(milliseconds: 480));
+      await pumpEventQueue();
+      expect(isVoiceActive(), isFalse);
+
+      // 转录比声音晚到，不能让按钮误显示为正在说话。
+      backend.emitPartial('Hello');
+      await pumpEventQueue();
+      expect(isVoiceActive(), isFalse);
+
+      backend.emitSilence(Duration.zero);
+      await pumpEventQueue();
+      expect(isVoiceActive(), isTrue);
+
+      await controller.cancelActiveRecording();
+      expect(isVoiceActive(), isFalse);
+    });
+
     test('录音超过最大时长后自动停止', () async {
       final backend = _FakeSpeechPracticeBackend(autoEmitFinal: false);
       final container = ProviderContainer(

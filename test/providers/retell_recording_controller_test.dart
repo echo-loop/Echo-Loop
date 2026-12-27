@@ -229,6 +229,62 @@ void main() {
     await controller.clearRecording();
   });
 
+  test('人声状态随 VAD 事件切换，迟到的转录不影响', () async {
+    final backend = _FakeSpeechPracticeBackend();
+    final container = ProviderContainer(
+      overrides: dedupeOverrides([
+        analyticsOverride(),
+        initialLearningSettingsProvider.overrideWithValue(
+          const LearningSettings(),
+        ),
+        speechPracticeBackendProvider.overrideWithValue(backend),
+      ]),
+    );
+    final controller = container.read(
+      retellRecordingControllerProvider.notifier,
+    );
+    addTearDown(
+      () => disposeTestResources(
+        controller: controller,
+        container: container,
+        backend: backend,
+      ),
+    );
+
+    await controller.startRecording(
+      promptId: 'retell:a1:0',
+      referenceText: 'Hello world',
+    );
+    bool isVoiceActive() =>
+        container.read(retellRecordingControllerProvider).isVoiceActive;
+    expect(isVoiceActive(), isFalse);
+
+    backend.emitSpeechStarted();
+    await pumpEventQueue();
+    expect(isVoiceActive(), isTrue);
+
+    // 词间短停顿不算停止说话。
+    backend.emitSilence(const Duration(milliseconds: 256));
+    await pumpEventQueue();
+    expect(isVoiceActive(), isTrue);
+
+    backend.emitSilence(const Duration(milliseconds: 480));
+    await pumpEventQueue();
+    expect(isVoiceActive(), isFalse);
+
+    // 转录比声音晚到，不能让按钮误显示为正在说话。
+    backend.emitPartial('Hello');
+    await pumpEventQueue();
+    expect(isVoiceActive(), isFalse);
+
+    backend.emitSilence(Duration.zero);
+    await pumpEventQueue();
+    expect(isVoiceActive(), isTrue);
+
+    await controller.cancelActiveRecording();
+    expect(isVoiceActive(), isFalse);
+  });
+
   test('后台进入时会取消正在录音的回合', () async {
     final backend = _FakeSpeechPracticeBackend();
     final container = ProviderContainer(
