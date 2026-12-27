@@ -80,9 +80,8 @@ void main() {
     );
 
     when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-    when(
-      () => mockPlugin.pendingNotificationRequests(),
-    ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+    when(() => mockPlugin.pendingNotificationRequests())
+        .thenAnswer((_) async => <PendingNotificationRequest>[]);
     when(
       () => mockPlugin.zonedSchedule(
         any(),
@@ -411,9 +410,8 @@ void main() {
 
       // 重新 stub（clearInteractions 清除 stub）
       when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-      when(
-        () => mockPlugin.pendingNotificationRequests(),
-      ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+      when(() => mockPlugin.pendingNotificationRequests())
+          .thenAnswer((_) async => <PendingNotificationRequest>[]);
       when(
         () => mockPlugin.zonedSchedule(
           any(),
@@ -455,9 +453,8 @@ void main() {
       ]);
       clearInteractions(mockPlugin);
       when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-      when(
-        () => mockPlugin.pendingNotificationRequests(),
-      ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+      when(() => mockPlugin.pendingNotificationRequests())
+          .thenAnswer((_) async => <PendingNotificationRequest>[]);
       when(
         () => mockPlugin.zonedSchedule(
           any(),
@@ -531,9 +528,8 @@ void main() {
       ]);
       clearInteractions(mockPlugin);
       when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-      when(
-        () => mockPlugin.pendingNotificationRequests(),
-      ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+      when(() => mockPlugin.pendingNotificationRequests())
+          .thenAnswer((_) async => <PendingNotificationRequest>[]);
 
       await service.syncPerAudioReminders([]);
 
@@ -636,9 +632,8 @@ void main() {
 
       // 重新 stub
       when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-      when(
-        () => mockPlugin.pendingNotificationRequests(),
-      ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+      when(() => mockPlugin.pendingNotificationRequests())
+          .thenAnswer((_) async => <PendingNotificationRequest>[]);
       when(
         () => mockPlugin.zonedSchedule(
           any(),
@@ -656,9 +651,8 @@ void main() {
       clearInteractions(mockPlugin);
 
       when(() => mockPlugin.cancel(any())).thenAnswer((_) async {});
-      when(
-        () => mockPlugin.pendingNotificationRequests(),
-      ).thenAnswer((_) async => <PendingNotificationRequest>[]);
+      when(() => mockPlugin.pendingNotificationRequests())
+          .thenAnswer((_) async => <PendingNotificationRequest>[]);
       when(
         () => mockPlugin.zonedSchedule(
           any(),
@@ -693,9 +687,8 @@ void main() {
       final service = createService();
 
       // 初始 timeCalc
-      when(
-        () => mockTimeCalc.nextTriggerAt(any()),
-      ).thenReturn(DateTime(2026, 3, 22, 20, 0));
+      when(() => mockTimeCalc.nextTriggerAt(any()))
+          .thenReturn(DateTime(2026, 3, 22, 20, 0));
 
       await service.syncSavedReviewReminder(hasSavedContent: true);
 
@@ -723,9 +716,8 @@ void main() {
   group('syncSavedReviewReminder', () {
     test('收藏复习提醒使用非精确 Android 调度', () async {
       final service = createService();
-      when(
-        () => mockTimeCalc.nextTriggerAt(any()),
-      ).thenReturn(DateTime(2026, 3, 22, 20, 0));
+      when(() => mockTimeCalc.nextTriggerAt(any()))
+          .thenReturn(DateTime(2026, 3, 22, 20, 0));
 
       await service.syncSavedReviewReminder(hasSavedContent: true);
 
@@ -744,9 +736,8 @@ void main() {
 
     test('收藏复习提醒保留 iOS 通知详情', () async {
       final service = createService();
-      when(
-        () => mockTimeCalc.nextTriggerAt(any()),
-      ).thenReturn(DateTime(2026, 3, 22, 20, 0));
+      when(() => mockTimeCalc.nextTriggerAt(any()))
+          .thenReturn(DateTime(2026, 3, 22, 20, 0));
 
       await service.syncSavedReviewReminder(hasSavedContent: true);
 
@@ -867,7 +858,7 @@ void main() {
       );
     });
 
-    test('initPlugin 使用 Darwin request* 全 false 的 settings', () async {
+    test('初始化使用 Android 单色通知图标，Darwin 不主动申请权限', () async {
       final service = createService();
 
       await service.initPlugin();
@@ -886,6 +877,7 @@ void main() {
       ).captured;
       expect(captured, isNotEmpty);
       final settings = captured.single as InitializationSettings;
+      expect(settings.android?.defaultIcon, 'ic_stat_logo');
       final ios = settings.iOS;
       final macos = settings.macOS;
       expect(ios?.requestAlertPermission, isFalse);

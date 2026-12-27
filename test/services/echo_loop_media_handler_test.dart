@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:echo_loop/services/echo_loop_media_handler.dart';
+import 'package:echo_loop/utils/app_data_dir.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/shared/fake_media_player_backend.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeMediaPlayerBackend backend;
   late StreamController<AudioInterruptionEvent> interruptions;
   late int focusRequests;
@@ -44,6 +47,26 @@ void main() {
     interruptions.add(AudioInterruptionEvent(begin, type));
     return pumpEventQueue();
   }
+
+  test('升级后已开始播放的媒体也会切换到新版锁屏封面', () async {
+    final dir = await Directory.systemTemp.createTemp('artwork_test_');
+    appDataDirectoryOverride = dir;
+    addTearDown(() async {
+      appDataDirectoryOverride = null;
+      await dir.delete(recursive: true);
+    });
+    final old = await File('${dir.path}/now_playing_artwork.png')
+        .writeAsString('旧封面');
+    final handler = await createHandler();
+    handler.setNowPlaying(id: '1', title: '试听');
+    await handler.prepareArtwork();
+    final uri = handler.mediaItem.value!.artUri!;
+    expect(uri, isNot(old.uri));
+    expect(
+      await File.fromUri(uri).readAsBytes(),
+      await File('assets/icon/app-icon-1024.png').readAsBytes(),
+    );
+  });
 
   test('起播时申请音频焦点，被拒绝也照常播放', () async {
     final handler = await createHandler(isGranted: false);

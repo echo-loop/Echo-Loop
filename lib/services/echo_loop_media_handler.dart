@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show FlutterError, kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../utils/app_data_dir.dart';
@@ -122,18 +123,40 @@ class EchoLoopMediaHandler extends BaseAudioHandler with SeekHandler {
 
   Future<void> stopKeepAlive() => _backend.stopKeepAlive();
 
-  /// 复用启动期写入的锁屏封面文件。失败不阻断视频播放。
+  /// 图标更新时切换文件地址，避免系统继续复用旧版锁屏封面。
   Future<void> prepareArtwork() async {
     if (kIsWeb) return;
     try {
-      final dir = await getAppDataDirectory();
-      final file = File('${dir.path}/now_playing_artwork.png');
-      if (!file.existsSync()) {
-        final bytes = await rootBundle.load('assets/icon/app-icon-1024.png');
-        await file.writeAsBytes(bytes.buffer.asUint8List());
+      final root = await getAppDataDirectory();
+      final dir = Directory('${root.path}/now_playing_artwork');
+      final data = await rootBundle.load('assets/icon/app-icon-1024.png');
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      final file = File('${dir.path}/${sha256.convert(bytes)}.png');
+      if (!await file.exists()) {
+        await dir.create(recursive: true);
+        final temp = await dir.createTemp();
+        try {
+          final pending = await File('${temp.path}/icon.png')
+              .writeAsBytes(bytes);
+          await pending.rename(file.path);
+        } finally {
+          await temp.delete(recursive: true);
+        }
       }
-      _artworkUri = Uri.file(file.path);
-    } catch (_) {}
+      if (_disposed) return;
+      _artworkUri = file.uri;
+      final item = mediaItem.value;
+      if (item != null && item.artUri != _artworkUri) {
+        mediaItem.add(item.copyWith(artUri: _artworkUri));
+      }
+    } on FlutterError catch (error) {
+      AppLogger.log(_logTag, '读取锁屏封面资源失败：$error');
+    } on Exception catch (error) {
+      AppLogger.log(_logTag, '加载锁屏封面失败：$error');
+    }
   }
 
   /// 只订阅中断与 becoming noisy；AudioSession 全局配置由 BackgroundMediaSessionCoordinator 完成。
