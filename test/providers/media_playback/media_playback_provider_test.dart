@@ -36,6 +36,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/mock_providers.dart';
 import '../../helpers/skewed_clock.dart';
 import '../../helpers/shared/fake_media_player_backend.dart';
+import '../../helpers/shared/now_playing_artwork.dart';
 
 class _FailOnceStudyTimeService extends StudyTimeService {
   _FailOnceStudyTimeService(AppDatabase database)
@@ -140,6 +141,7 @@ void main() {
   ];
 
   setUp(() async {
+    disableNowPlayingArtwork();
     SharedPreferences.setMockInitialValues({});
     _completionStore = _RecordingCompletionStore(
       await SharedPreferences.getInstance(),

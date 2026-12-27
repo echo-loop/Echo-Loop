@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/shared/fake_media_player_backend.dart';
+import '../../helpers/shared/now_playing_artwork.dart';
 import '../../helpers/mock_providers.dart';
 
 class _FirstPauseGateBackend extends FakeMediaPlayerBackend {
@@ -65,6 +66,7 @@ void main() {
   var backendFactoryCalls = 0;
 
   setUp(() async {
+    disableNowPlayingArtwork();
     backendFactoryCalls = 0;
     appDir = await Directory.systemTemp.createTemp('echo-loop-media-engine-');
     appDataDirectoryOverride = appDir;

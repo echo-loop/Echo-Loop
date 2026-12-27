@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/shared/fake_media_player_backend.dart';
+import '../../helpers/shared/now_playing_artwork.dart';
 
 class _FakeProcessor extends MediaTrimProcessor {
   /// 测试可改成更长的材料，验证需要足够空白的场景。
@@ -118,6 +119,7 @@ void main() {
   }
 
   setUp(() async {
+    disableNowPlayingArtwork();
     processor = _FakeProcessor();
     directory = await Directory.systemTemp.createTemp('trim-editor-');
     appDataDirectoryOverride = directory;
