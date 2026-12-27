@@ -1,0 +1,53 @@
+--- a/lib/services/media_kit_player_backend.dart
++++ b/lib/services/media_kit_player_backend.dart
+@@ -26,9 +26,16 @@
+ 
+   static Player _createPlayer() {
+     ensureMediaKitInitialized();
+-    return Player();
++    return _simulatorNullAudio(Player());
+   }
+ 
++  /// 仅截图包使用：模拟器版 libmpv 没有音频输出，用 null ao 让播放时间照常推进。
++  static Player _simulatorNullAudio(Player player) {
++    final platform = player.platform;
++    if (platform is NativePlayer) platform.setProperty('ao', 'null');
++    return player;
++  }
++
+   final Player _player;
+   Player? _keepAlivePlayer;
+   late final VideoController _controller;
+@@ -357,7 +364,7 @@
+   @override
+   Future<void> startKeepAlive() async {
+     if (kIsWeb || !Platform.isIOS || _disposed) return;
+-    final player = _keepAlivePlayer ??= Player();
++    final player = _keepAlivePlayer ??= _simulatorNullAudio(Player());
+     if (player.state.playlist.medias.isEmpty) {
+       await player.open(
+         Media('asset:///assets/audio/silence_2s.m4a'),
+--- a/lib/features/auth/sign_in_required_dialog.dart
++++ b/lib/features/auth/sign_in_required_dialog.dart
+@@ -57,6 +57,10 @@
+   required BuildContext context,
+   required WidgetRef ref,
+ }) {
++  // 仅截图包使用：演示数据不登录、不同步，收藏与「听不懂」直接进入下一步。
++  if (const bool.fromEnvironment('STORE_SCREENSHOTS')) {
++    return Future.value(true);
++  }
+   final l10n = AppLocalizations.of(context);
+   return ensureSignedInForAction(
+     context: context,
+--- a/lib/providers/dictionary/lookup_controller.dart
++++ b/lib/providers/dictionary/lookup_controller.dart
+@@ -257,6 +257,8 @@
+       return;
+     }
+     final hasAuthenticatedSession =
++        // 仅截图包使用：演示数据不登录，查词结果来自预置缓存。
++        const bool.fromEnvironment('STORE_SCREENSHOTS') ||
+         accessTokenOverride?.isNotEmpty == true ||
+         ref.read(isAuthenticatedProvider);
+     if (source.requiresNetwork && !hasAuthenticatedSession) {

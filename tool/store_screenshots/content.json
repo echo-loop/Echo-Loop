@@ -1,0 +1,637 @@
+{
+  "translations": {
+    "demo-audio-0003": [
+      "学习一门新语言起初可能感觉不可能，但你的大脑其实天生就为此而生。",
+      "婴儿在出生后的头六个月里，能够分辨每种语言中的所有声音。",
+      "随着年龄增长，大脑逐渐专注于母语，新的声音也就更难听清。",
+      "不过好消息是：成年人有一个孩子没有的重要优势。",
+      "我们可以利用已有的知识建立联系，从而更快地学会词汇。",
+      "学语言的关键，不是孤立地死记语法规则或单词表。",
+      "关键在于大量接触可理解的输入，听和读适合自己水平的内容。",
+      "大脑需要在语境中遇到生词，最好是在不同情境里多次遇到。",
+      "神经科学研究表明，睡眠对巩固新的语言记忆起着关键作用。",
+      "所以最有效的方法，是白天规律练习，晚上好好睡觉。",
+      "只要持续接触和练习，大脑就会逐渐重塑，学会用新的语言思考。"
+    ],
+    "demo-audio-0005": [
+      "闲聊的名声不太好，但它其实是你能培养的最重要的社交技能之一。",
+      "它是通往深入交谈、与他人建立真正联系的大门。",
+      "人们最大的误区，是以为自己必须说些精彩或风趣的话。",
+      "实际上，最会闲聊的人，不过是真心好奇的好听众。",
+      "与其问是非题，不如问开放式的问题，邀请对方讲讲自己的故事。",
+      "比如，别问“周末过得好吗？”，试着问“你周末最开心的事是什么？”",
+      "人们喜欢谈论自己的经历、热爱的事物，以及对日常话题的看法。",
+      "另一个实用技巧，是聊聊你们共同所处的环境或情境。",
+      "简单提一句天气、场地或活动，就能自然地打开话题。",
+      "不要害怕短暂的沉默，它是任何对话中都很正常的一部分。",
+      "关键是保持专注和投入，而不是担心接下来该说什么。",
+      "多加练习，闲聊就会少些尴尬，让每个人都更享受。"
+    ],
+    "demo-video-0001": [
+      "清晨的咖啡馆，是练习日常英语最好的地方之一。",
+      "点单之前，先花点时间听听别人是怎么说的。",
+      "你会注意到，大多数人只用一句简短而礼貌的话。",
+      "试着说：“请给我一杯小杯拿铁，好吗？”",
+      "如果没听清问题，微笑着请对方再说一遍就好。",
+      "咖啡师每天都会遇到来自世界各地的客人。",
+      "几次之后，这些话就会自然而然地脱口而出。",
+      "这时，一杯咖啡就变成了一段对话。"
+    ]
+  },
+  "senseGroups": {
+    "Babies can distinguish between all the sounds in every language during their first six months of life.": {
+      "medium": [
+        "Babies can distinguish",
+        " between all the sounds in every language",
+        " during their first six months of life."
+      ],
+      "fine": [
+        "Babies",
+        " can distinguish",
+        " between all the sounds",
+        " in every language",
+        " during their first six months",
+        " of life."
+      ]
+    },
+    "Learning a new language might feel impossible at first, but your brain is actually wired for it.": {
+      "medium": [
+        "Learning a new language",
+        " might feel impossible at first,",
+        " but your brain is actually wired for it."
+      ],
+      "fine": [
+        "Learning",
+        " a new language",
+        " might feel impossible",
+        " at first,",
+        " but your brain",
+        " is actually wired for it."
+      ]
+    },
+    "As we grow older, our brains become specialized for our native language, making new sounds harder to hear.": {
+      "medium": [
+        "As we grow older,",
+        " our brains become specialized for our native language,",
+        " making new sounds harder to hear."
+      ],
+      "fine": [
+        "As we grow older,",
+        " our brains become specialized",
+        " for our native language,",
+        " making new sounds",
+        " harder to hear."
+      ]
+    },
+    "In reality, the best small talkers are simply good listeners who show genuine curiosity.": {
+      "medium": [
+        "In reality,",
+        " the best small talkers",
+        " are simply good listeners",
+        " who show genuine curiosity."
+      ],
+      "fine": [
+        "In reality,",
+        " the best small talkers",
+        " are simply",
+        " good listeners",
+        " who show",
+        " genuine curiosity."
+      ]
+    },
+    "Small talk gets a bad reputation, but it's actually one of the most important social skills you can develop.": {
+      "medium": [
+        "Small talk gets a bad reputation,",
+        " but it's actually one of the most important social skills",
+        " you can develop."
+      ],
+      "fine": [
+        "Small talk",
+        " gets a bad reputation,",
+        " but it's actually",
+        " one of the most important",
+        " social skills",
+        " you can develop."
+      ]
+    },
+    "A quiet café in the morning is one of the best places to practice everyday English.": {
+      "medium": [
+        "A quiet café in the morning",
+        " is one of the best places",
+        " to practice everyday English."
+      ],
+      "fine": [
+        "A quiet café",
+        " in the morning",
+        " is one of",
+        " the best places",
+        " to practice",
+        " everyday English."
+      ]
+    },
+    "Try something like, \"Could I get a small latte, please?\"": {
+      "medium": [
+        "Try something like,",
+        " \"Could I get a small latte,",
+        " please?\""
+      ],
+      "fine": [
+        "Try something like,",
+        " \"Could I get",
+        " a small latte,",
+        " please?\""
+      ]
+    },
+    "If you don't catch a question, just smile and ask them to say it again.": {
+      "medium": [
+        "If you don't catch a question,",
+        " just smile",
+        " and ask them to say it again."
+      ],
+      "fine": [
+        "If you don't catch",
+        " a question,",
+        " just smile",
+        " and ask them",
+        " to say it again."
+      ]
+    }
+  },
+  "analyses": {
+    "Babies can distinguish between all the sounds in every language during their first six months of life.": {
+      "grammar": [
+        {
+          "point": "distinguish between …",
+          "note": "“分辨……之间的差别”，后面常接复数名词或 A and B。"
+        },
+        {
+          "point": "during + 时间段",
+          "note": "说明动作发生在哪段时间内，这里指出生后的头六个月。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "distinguish",
+          "note": "v. 区分，辨别。常见搭配：distinguish A from B。"
+        },
+        {
+          "term": "first six months of life",
+          "note": "出生后的头六个月，of life 表示“人生中的”。"
+        }
+      ],
+      "listening": [
+        {
+          "phrase": "sounds in every",
+          "note": "sounds 的 /z/ 与 in 连读，听起来像 “soun-zin”。"
+        },
+        {
+          "phrase": "first six",
+          "note": "first 末尾的 /t/ 常被省略，两个 /s/ 连在一起。"
+        }
+      ]
+    },
+    "In reality, the best small talkers are simply good listeners who show genuine curiosity.": {
+      "grammar": [
+        {
+          "point": "who 引导的定语从句",
+          "note": "who show genuine curiosity 修饰 good listeners，说明是怎样的听众。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "in reality",
+          "note": "实际上。用来引出与普遍看法不同的事实。"
+        },
+        {
+          "term": "genuine curiosity",
+          "note": "真诚的好奇心，genuine 强调发自内心。"
+        }
+      ],
+      "listening": [
+        {
+          "phrase": "good listeners",
+          "note": "good 末尾的 /d/ 轻读，几乎只留停顿。"
+        }
+      ]
+    },
+    "Try something like, \"Could I get a small latte, please?\"": {
+      "grammar": [
+        {
+          "point": "Could I get …?",
+          "note": "点单时最自然的礼貌句型，比 I want … 委婉得多。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "something like",
+          "note": "“类似……这样的”，用来引出一个例子。"
+        },
+        {
+          "term": "latte",
+          "note": "n. 拿铁咖啡，重音在第一个音节。"
+        }
+      ],
+      "listening": [
+        {
+          "phrase": "Could I",
+          "note": "/d/ 与 I 连读，听起来像 “cou-dai”。"
+        },
+        {
+          "phrase": "get a",
+          "note": "/t/ 在两个元音之间浊化，听起来像 “ge-da”。"
+        }
+      ]
+    },
+    "If you don't catch a question, just smile and ask them to say it again.": {
+      "grammar": [
+        {
+          "point": "ask sb. to do sth.",
+          "note": "“请某人做某事”，ask them to say it again 即请对方再说一遍。"
+        }
+      ],
+      "vocabulary": [
+        {
+          "term": "catch",
+          "note": "v. 这里指“听清”，不是“抓住”。"
+        },
+        {
+          "term": "say it again",
+          "note": "再说一遍，比 repeat 更口语化。"
+        }
+      ],
+      "listening": [
+        {
+          "phrase": "don't catch",
+          "note": "/t/ 不发声，只留短暂停顿。"
+        },
+        {
+          "phrase": "say it again",
+          "note": "三个词连读，/t/ 浊化，听起来像 “say-i-dagain”。"
+        }
+      ]
+    }
+  },
+  "video": {
+    "id": "demo-video-0001",
+    "title": "Ordering Coffee Like a Local",
+    "sentences": [
+      [
+        0,
+        4.6,
+        "A quiet café in the morning is one of the best places to practice everyday English."
+      ],
+      [
+        4.9,
+        8.8,
+        "Before you order, take a moment to listen to how other people do it."
+      ],
+      [
+        9.1,
+        13.2,
+        "You'll notice that most of them use just one short, polite sentence."
+      ],
+      [
+        13.5,
+        17.4,
+        "Try something like, \"Could I get a small latte, please?\""
+      ],
+      [
+        17.7,
+        22.4,
+        "If you don't catch a question, just smile and ask them to say it again."
+      ],
+      [
+        22.7,
+        26.6,
+        "Baristas meet people from all over the world every single day."
+      ],
+      [
+        26.9,
+        30.8,
+        "After a few visits, the words will start to come naturally."
+      ],
+      [
+        31.1,
+        35,
+        "And that's when a cup of coffee turns into a conversation."
+      ]
+    ],
+    "bookmarks": [
+      0,
+      1,
+      2,
+      3,
+      5
+    ]
+  },
+  "collections": [
+    {
+      "id": "demo-collection-0001",
+      "cover": "brain",
+      "en": "Everyday Psychology",
+      "zh": "日常心理学",
+      "daysAgo": 14
+    },
+    {
+      "id": "shot-col-travel",
+      "cover": "travel",
+      "en": "Travel English",
+      "zh": "旅行英语",
+      "daysAgo": 9,
+      "items": [
+        [
+          "Checking In at the Airport",
+          148,
+          24,
+          322,
+          "A2",
+          0
+        ],
+        [
+          "Asking for Directions",
+          126,
+          21,
+          268,
+          "A2",
+          3
+        ],
+        [
+          "A Weekend in Edinburgh",
+          254,
+          38,
+          561,
+          "B1",
+          4
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-work", "source": "cloudDrive",
+      "cover": "work",
+      "en": "Workplace English",
+      "zh": "职场英语",
+      "daysAgo": 7,
+      "items": [
+        [
+          "Running a Better Meeting",
+          312,
+          45,
+          702,
+          "B2",
+          3
+        ],
+        [
+          "How to Give Honest Feedback",
+          276,
+          41,
+          618,
+          "B2",
+          0
+        ],
+        [
+          "Your First Job Interview",
+          231,
+          36,
+          509,
+          "B1",
+          4
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-science", "source": "podcast",
+      "cover": "science",
+      "en": "Science in Five Minutes",
+      "zh": "五分钟科学",
+      "daysAgo": 5,
+      "items": [
+        [
+          "Why the Sky Turns Red",
+          287,
+          40,
+          634,
+          "B1",
+          0
+        ],
+        [
+          "The Secret Life of Trees",
+          301,
+          43,
+          671,
+          "B2",
+          4
+        ],
+        [
+          "What Happens When We Sleep",
+          295,
+          42,
+          655,
+          "B2",
+          3
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-stories", "source": "community",
+      "cover": "stories",
+      "en": "Bedtime Stories",
+      "zh": "睡前故事",
+      "daysAgo": 3,
+      "items": [
+        [
+          "The Lighthouse Keeper",
+          362,
+          52,
+          790,
+          "A2",
+          3
+        ],
+        [
+          "A Letter from the Sea",
+          338,
+          49,
+          742,
+          "B1",
+          0
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-daily",
+      "cover": "daily",
+      "en": "Daily Conversations",
+      "zh": "日常对话",
+      "daysAgo": 2,
+      "items": [
+        [
+          "At the Farmers' Market",
+          158,
+          27,
+          351,
+          "A1",
+          0
+        ],
+        [
+          "Making Weekend Plans",
+          142,
+          25,
+          312,
+          "A2",
+          3
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-movie", "source": "cloudDrive",
+      "cover": "movie",
+      "en": "Movie Moments",
+      "zh": "电影片段",
+      "daysAgo": 12,
+      "items": [
+        [
+          "The Last Train Home",
+          186,
+          28,
+          398,
+          "B1",
+          3
+        ],
+        [
+          "Dinner with the Parents",
+          204,
+          33,
+          452,
+          "B1",
+          0
+        ],
+        [
+          "A Second Chance",
+          172,
+          26,
+          371,
+          "B1",
+          4
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-news", "source": "podcast",
+      "cover": "news",
+      "en": "News in Plain English",
+      "zh": "简明英语新闻",
+      "daysAgo": 15,
+      "items": [
+        [
+          "Cities Plant a Million Trees",
+          241,
+          34,
+          538,
+          "B2",
+          0
+        ],
+        [
+          "The Return of Night Trains",
+          263,
+          37,
+          587,
+          "B2",
+          3
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-food", "source": "community",
+      "cover": "food",
+      "en": "Cooking Along",
+      "zh": "跟着做菜学英语",
+      "daysAgo": 18,
+      "items": [
+        [
+          "Perfect Tomato Soup",
+          198,
+          31,
+          426,
+          "A2",
+          4
+        ],
+        [
+          "Baking Your First Bread",
+          226,
+          35,
+          489,
+          "A2",
+          0
+        ]
+      ]
+    },
+    {
+      "id": "shot-col-music", "source": "podcast",
+      "cover": "music",
+      "en": "Stories Behind the Music",
+      "zh": "音乐背后的故事",
+      "daysAgo": 21,
+      "items": [
+        [
+          "How a Street Band Started",
+          274,
+          39,
+          612,
+          "B2",
+          3
+        ],
+        [
+          "Why We Love Sad Songs",
+          252,
+          36,
+          561,
+          "B2",
+          0
+        ]
+      ]
+    }
+  ],
+  "demoAudioCollections": {
+    "demo-audio-0002": "shot-col-science",
+    "demo-audio-0004": "shot-col-work",
+    "demo-audio-0005": "shot-col-daily"
+  },
+  "todayNewWords": 35,
+  "dictionary": {
+    "witty": {
+      "headword": "witty",
+      "pronunciation": {
+        "uk": "/ˈwɪti/",
+        "us": "/ˈwɪt̬i/"
+      },
+      "meanings": [
+        {
+          "partOfSpeech": "adj.",
+          "translation": [
+            "诙谐的",
+            "妙语连珠的"
+          ],
+          "definition": "using words in a clever and funny way",
+          "usageNote": "",
+          "examples": [
+            {
+              "sentence": "She gave a witty reply that made everyone laugh.",
+              "translation": "她的回答很风趣，把大家都逗笑了。"
+            }
+          ],
+          "synonyms": [
+            "clever",
+            "humorous"
+          ],
+          "antonyms": [
+            "dull"
+          ]
+        }
+      ],
+      "commonExpressions": [],
+      "wordFamily": [],
+      "forms": [],
+      "etymology": "",
+      "learnerTips": []
+    }
+  }
+}
