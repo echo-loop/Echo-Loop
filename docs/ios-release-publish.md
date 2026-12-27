@@ -38,7 +38,7 @@ scripts/release_ios.sh --build-number 202603101745
 - App Store Connect API Key：
   - Issuer ID：`3ec439fe-b66c-4034-b8c2-16e133fc4d6b`
   - Key ID：`5GB5KL75VZ`
-  - 私钥文件：`ios/AuthKey_5GB5KL75VZ.p8`
+  - 私钥文件：`~/.appstoreconnect/private_keys/AuthKey_5GB5KL75VZ.p8`（不要放进仓库）
 
 ## 1. 前置条件
 
@@ -46,7 +46,7 @@ scripts/release_ios.sh --build-number 202603101745
 
 - 已在 App Store Connect 创建 App，Bundle ID 选择 `top.echo-loop`
 - 本机可正常使用 Xcode、CocoaPods、Flutter
-- `ios/AuthKey_5GB5KL75VZ.p8` 已放到仓库 `ios/` 目录
+- `AuthKey_5GB5KL75VZ.p8` 已放到 `~/.appstoreconnect/private_keys/`（权限 600）
 - 当前代码已经是准备发布的版本
 
 建议先执行仓库预检：
@@ -150,7 +150,7 @@ xcodebuild \
   -destination generic/platform=iOS \
   -archivePath /tmp/fluency-release.xcarchive \
   -allowProvisioningUpdates \
-  -authenticationKeyPath "$PWD/ios/AuthKey_5GB5KL75VZ.p8" \
+  -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_5GB5KL75VZ.p8" \
   -authenticationKeyID 5GB5KL75VZ \
   -authenticationKeyIssuerID 3ec439fe-b66c-4034-b8c2-16e133fc4d6b \
   archive
@@ -175,7 +175,7 @@ xcodebuild \
   -exportPath /tmp/fluency-export \
   -exportOptionsPlist /tmp/fluency_export_options.plist \
   -allowProvisioningUpdates \
-  -authenticationKeyPath "$PWD/ios/AuthKey_5GB5KL75VZ.p8" \
+  -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_5GB5KL75VZ.p8" \
   -authenticationKeyID 5GB5KL75VZ \
   -authenticationKeyIssuerID 3ec439fe-b66c-4034-b8c2-16e133fc4d6b
 ```
@@ -237,7 +237,7 @@ xcrun altool \
   --file /tmp/fluency-export/Runner.ipa \
   --apiKey 5GB5KL75VZ \
   --apiIssuer 3ec439fe-b66c-4034-b8c2-16e133fc4d6b \
-  --p8-file-path "$PWD/ios/AuthKey_5GB5KL75VZ.p8" \
+  --p8-file-path "$HOME/.appstoreconnect/private_keys/AuthKey_5GB5KL75VZ.p8" \
   --output-format json \
   --show-progress
 ```
@@ -265,7 +265,7 @@ xcrun altool \
   --delivery-id 0bf3b055-cde0-4e33-8b65-ccc5b92fbcec \
   --apiKey 5GB5KL75VZ \
   --apiIssuer 3ec439fe-b66c-4034-b8c2-16e133fc4d6b \
-  --p8-file-path "$PWD/ios/AuthKey_5GB5KL75VZ.p8" \
+  --p8-file-path "$HOME/.appstoreconnect/private_keys/AuthKey_5GB5KL75VZ.p8" \
   --output-format json
 ```
 

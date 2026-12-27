@@ -109,7 +109,7 @@ TEAM_ID="${IOS_TEAM_ID:-S8S968QAV3}"
 ENV_FILE=".prod.env"
 API_KEY_ID="${APP_STORE_API_KEY_ID:-5GB5KL75VZ}"
 API_ISSUER_ID="${APP_STORE_API_ISSUER_ID:-3ec439fe-b66c-4034-b8c2-16e133fc4d6b}"
-API_KEY_PATH="${APP_STORE_API_KEY_PATH:-$ROOT_DIR/ios/AuthKey_${API_KEY_ID}.p8}"
+API_KEY_PATH="${APP_STORE_API_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8}"
 
 [[ -f "$API_KEY_PATH" ]] || fail "API key file not found: $API_KEY_PATH"
 
@@ -178,7 +178,7 @@ EOF
 plutil -lint "$EXPORT_OPTIONS_PATH"
 
 # xcodebuild 自动在 ~/.appstoreconnect/private_keys/ 查找 API key，
-# 将 key 复制到标准位置，确保 flutter build ipa 内部的 xcodebuild 能找到它。
+# 用 APP_STORE_API_KEY_PATH 指定了别处的 key 时，临时复制到标准位置，确保 flutter build ipa 内部的 xcodebuild 能找到它。
 APPLE_KEY_DIR="$HOME/.appstoreconnect/private_keys"
 APPLE_KEY_DEST="$APPLE_KEY_DIR/AuthKey_${API_KEY_ID}.p8"
 KEY_COPIED=0
