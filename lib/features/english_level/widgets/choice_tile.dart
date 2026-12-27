@@ -10,7 +10,11 @@ class ChoiceTile extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     this.caption,
+    this.leading,
   });
+
+  /// 左侧的装饰，例如选项字母或水平图示；提供时未选中不显示圆圈。
+  final Widget? leading;
 
   /// 显示在 [label] 上方的简短标识，例如等级名称。
   final String? caption;
@@ -60,6 +64,10 @@ class ChoiceTile extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
+                      if (leading case final leading?) ...[
+                        SizedBox(width: 28, child: Center(child: leading)),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,7 +97,9 @@ class ChoiceTile extends StatelessWidget {
                             : Icons.circle_outlined,
                         color: isSelected
                             ? colors.primary
-                            : colors.outlineVariant,
+                            : leading == null
+                            ? colors.outlineVariant
+                            : Colors.transparent,
                         size: 22,
                       ),
                     ],

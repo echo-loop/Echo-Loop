@@ -42,10 +42,8 @@ abstract final class PostHogEventPolicy {
     Events.chatTurnResult,
     Events.dailyGoalCheckedIn,
     Events.ratingPromptRequested,
-    Events.levelAssessmentAnswered,
-    Events.levelAssessmentCompleted,
-    Events.levelAssessmentAbandoned,
-    Events.levelAssessmentReminderResult,
+    Events.levelAssessmentStarted,
+    Events.levelAssessmentFinished,
   };
 
   /// 判断事件是否允许发送到 PostHog。

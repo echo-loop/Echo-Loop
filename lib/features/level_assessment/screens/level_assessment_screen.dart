@@ -4,18 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../providers/short_audio_player_provider.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../widgets/dialogs/confirm_dialog.dart';
 import '../../english_level/domain/english_level.dart';
 import '../domain/assessment_state.dart';
 import '../providers/assessment_controller.dart';
+import '../widgets/assessment_intro_dialog.dart';
 import '../widgets/question_view.dart';
 import '../widgets/result_view.dart';
 import '../widgets/self_rating_view.dart';
 
 /// 英语听力水平测评。
 class LevelAssessmentScreen extends ConsumerStatefulWidget {
-  const LevelAssessmentScreen({super.key});
+  const LevelAssessmentScreen({super.key, this.source = AssessmentSource.user});
+
+  final AssessmentSource source;
 
   @override
   ConsumerState<LevelAssessmentScreen> createState() =>
@@ -43,14 +47,26 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
     super.dispose();
   }
 
-  void _start(EnglishLevel? selfRating) => unawaited(
-    _controller.start(
-      selfRating: selfRating,
-      locale: Localizations.localeOf(context).toLanguageTag(),
-    ),
-  );
+  String get _locale => Localizations.localeOf(context).toLanguageTag();
 
-  /// 首次足够可信时询问一次；关闭对话框等同于继续测试。
+  void _prepare(EnglishLevel? selfRating) =>
+      _controller.prepare(selfRating: selfRating, locale: _locale);
+
+  /// 先说明题型和规则，用户确认后才开始答题。
+  Future<void> _start(EnglishLevel? selfRating) async {
+    if (_isDialogOpen) return;
+    _isDialogOpen = true;
+    final shouldStart = await showAssessmentIntro(context);
+    _isDialogOpen = false;
+    if (!mounted || !shouldStart) return;
+    await _controller.start(
+      selfRating: selfRating,
+      locale: _locale,
+      source: widget.source,
+    );
+  }
+
+  /// 水平首次确认时询问一次；关闭对话框等同于继续测试。
   Future<void> _offerResult() async {
     if (_isDialogOpen) return;
     _isDialogOpen = true;
@@ -137,11 +153,13 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
         ),
         body: switch (state) {
           SelfRatingState() => SelfRatingView(
-            onStart: _start,
+            onSelect: _prepare,
+            onStart: (rating) => unawaited(_start(rating)),
             onAccept: _controller.acceptSelfRating,
           ),
           AnsweringState() => QuestionView(
             state: state,
+            positions: ref.read(shortAudioPlayerProvider).positionStream,
             onPlay: () => unawaited(_controller.play()),
             onSelect: _controller.selectOption,
             onSubmit: () => unawaited(_controller.submit()),
@@ -150,8 +168,8 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
           ResultState() => ResultView(
             state: state,
             onDone: () => Navigator.of(context).pop(),
-            onContinue: state.confidence == null
-                ? () => _start(state.low)
+            onContinue: state.isSelfRating
+                ? () => unawaited(_start(state.low))
                 : () => unawaited(_controller.continueAnswering()),
           ),
         },

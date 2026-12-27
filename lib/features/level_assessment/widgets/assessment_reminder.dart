@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../analytics/analytics_providers.dart';
-import '../../../analytics/models/event_names.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/time_provider.dart';
 import '../../../router/app_router.dart' show AppRoutes;
@@ -13,6 +11,7 @@ import '../../../services/app_logger.dart';
 import '../../english_level/providers/english_level_provider.dart';
 import '../../remote_config/remote_config.dart';
 import '../../remote_config/remote_config_providers.dart';
+import '../domain/assessment_state.dart';
 import '../domain/reminder_policy.dart';
 import '../providers/assessment_providers.dart';
 
@@ -46,7 +45,6 @@ Future<bool> maybeShowAssessmentReminder(
   }
   final now = ref.read(nowProvider)();
   final store = ref.read(assessmentReminderStoreProvider);
-  final analytics = ref.read(analyticsServiceProvider);
   final shown = store.read().shownCount + 1;
   // 展示即计数，弹窗期间应用被关闭也不会反复打扰。
   unawaited(store.recordShown(now));
@@ -55,14 +53,10 @@ Future<bool> maybeShowAssessmentReminder(
     context: context,
     builder: (_) => const _AssessmentReminderDialog(),
   );
-  unawaited(
-    analytics.track(Events.levelAssessmentReminderResult, {
-      EventParams.result: (shouldStart ?? false) ? 'start' : 'later',
-      EventParams.shownCount: shown,
-    }),
-  );
   if ((shouldStart ?? false) && context.mounted) {
-    unawaited(context.push(AppRoutes.levelAssessment));
+    unawaited(
+      context.push(AppRoutes.levelAssessment, extra: AssessmentSource.reminder),
+    );
   }
   return true;
 }

@@ -11,7 +11,7 @@ import '../../remote_config/remote_config_providers.dart';
 import '../providers/english_level_provider.dart';
 import 'english_level_text.dart';
 
-/// “我的”页面中的英语水平入口：当前水平，以及上次测评日期或去测评。
+/// “我的”页面中的英语水平入口：当前水平；从未测评过时提示去测评。
 class EnglishLevelTile extends ConsumerWidget {
   const EnglishLevelTile({super.key});
 
@@ -27,11 +27,7 @@ class EnglishLevelTile extends ConsumerWidget {
     final canAssess = ref.watch(
       remoteFeatureEnabledProvider(RemoteFeature.levelAssessment),
     );
-    final subtitle = level?.assessedAt != null
-        ? englishLevelAssessedText(context, level)
-        : canAssess
-        ? l10n.englishLevelTakeTest
-        : null;
+    final shouldSuggestTest = canAssess && level?.assessedAt == null;
     return ListTile(
       leading: SizedBox.square(
         dimension: _leadingExtent,
@@ -48,7 +44,7 @@ class EnglishLevelTile extends ConsumerWidget {
         ),
       ),
       title: Text(l10n.englishLevelTitle),
-      subtitle: subtitle == null ? null : Text(subtitle),
+      subtitle: shouldSuggestTest ? Text(l10n.englishLevelTakeTest) : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

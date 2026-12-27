@@ -190,24 +190,16 @@ abstract class Events {
   static const ratingPromptRequested = 'rating_prompt_requested';
 
   // ── 英语水平测评 ──
-  /// 每答一题上报，用于校准题目难度与调整可信度阈值
-  /// params: self_rating、answered_count、theta、confidence、question_id、
-  /// question_level、selected_option（0～2 / unsure）、is_correct、play_count、elapsed_seconds
-  static const levelAssessmentAnswered = 'level_assessment_answered';
+  /// 开始答题
+  /// params: source（user 用户主动 / reminder 由首页提醒进入）、self_rating
+  static const levelAssessmentStarted = 'level_assessment_started';
 
-  /// 得出测评结果
-  /// params: self_rating、answered_count、theta、confidence、level_low、level_high、
-  /// reason（confident / question_limit / user / exit）
-  static const levelAssessmentCompleted = 'level_assessment_completed';
-
-  /// 未得出结果就退出
-  /// params: self_rating、answered_count、theta、confidence
-  static const levelAssessmentAbandoned = 'level_assessment_abandoned';
-
-  /// 首页测评提醒的选择
-  /// params: result（start / later）、shown_count
-  static const levelAssessmentReminderResult =
-      'level_assessment_reminder_result';
+  /// 离开测评，每次开始最多对应一次；强制关闭应用时不会上报
+  /// params: source、self_rating、result（completed 已得出水平 / abandoned 未得出）、
+  /// level_low、level_high（仅 completed）、answered_count、
+  /// answers（逐题：question_id、question_level、selected_option（0～2 / unsure）、
+  /// is_correct、play_count、elapsed_seconds）
+  static const levelAssessmentFinished = 'level_assessment_finished';
 
   // ── 收藏复习按钮 ──
   /// 点击句子复习按钮
@@ -488,15 +480,13 @@ abstract class EventParams {
   // ── 英语水平测评 ──
   static const selfRating = 'self_rating';
   static const answeredCount = 'answered_count';
-  static const theta = 'theta';
-  static const confidence = 'confidence';
+  static const answers = 'answers';
   static const questionLevel = 'question_level';
   static const selectedOption = 'selected_option';
   static const isCorrect = 'is_correct';
   static const playCount = 'play_count';
   static const levelLow = 'level_low';
   static const levelHigh = 'level_high';
-  static const shownCount = 'shown_count';
 
   /// 用户在问卷中主动填写的补充说明。
   static const comment = 'comment';

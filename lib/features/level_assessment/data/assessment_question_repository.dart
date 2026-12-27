@@ -102,6 +102,8 @@ class AssessmentQuestionRepository {
       question = await _fetch(level, used);
     }
     if (question == null) return null;
+    // 创建目录时会清理旧目录，已结束的测评不能再执行，以免删除新测评的音频。
+    if (_isDisposed) throw StateError('测评已结束');
     return (question: question, audioPath: await _download(question));
   }
 

@@ -46,7 +46,7 @@ enum EnglishLevelSource {
   }
 }
 
-/// 用户当前的水平。测评结果通常跨相邻两级，单一等级时 [low] 与 [high] 相同。
+/// 用户当前的水平，测评结果可能跨相邻两级，单一等级时 [low] 与 [high] 相同。
 class UserEnglishLevel {
   UserEnglishLevel({
     required this.low,

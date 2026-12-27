@@ -58,48 +58,104 @@ void main() {
 
   testWidgets('未设置时提示去测评，得出结果后显示范围和日期', (tester) async {
     final container = await pump(tester);
-    expect(find.text('未设置'), findsNWidgets(2));
+    expect(find.text('还没有设置英语水平'), findsOneWidget);
     expect(find.text('去测评'), findsOneWidget);
     expect(find.text('开始测评'), findsOneWidget);
+    expect(find.text('自行设置'), findsOneWidget);
+    expect(find.text('几乎听不懂英语'), findsNothing, reason: '选项只在弹窗中显示');
 
     container
         .read(englishLevelProvider.notifier)
         .saveAssessment(low: EnglishLevel.b1, high: EnglishLevel.b2);
     await tester.pump();
     expect(find.text('B1～B2'), findsNWidgets(2));
-    expect(find.text('上次测评：2026年12月25日'), findsNWidgets(2));
-    expect(find.text('来自听力测评'), findsOneWidget);
+    // 日期只在水平页显示，入口不显示。
+    expect(find.text('上次测评：2026年12月25日'), findsOneWidget);
+    expect(find.text('能听懂较复杂的对话和长篇表达'), findsOneWidget);
     expect(find.text('重新测评'), findsOneWidget);
   });
 
-  testWidgets('自行选择后可以撤销，恢复原来的测评结果', (tester) async {
+  testWidgets('在弹窗中自行设置：取消不改动，确定后生效', (tester) async {
     final container = await pump(tester);
     container
         .read(englishLevelProvider.notifier)
         .saveAssessment(low: EnglishLevel.b1, high: EnglishLevel.b2);
     await tester.pump();
-    await tester.tap(find.text('能听懂慢速的日常对话'));
+    final assessed = container.read(englishLevelProvider);
+
+    await tester.tap(find.text('自行设置'));
     await tester.pumpAndSettle();
-    expect(find.text('由你自行选择'), findsOneWidget);
+    final confirm = find.widgetWithText(FilledButton, '确认');
+    expect(tester.widget<FilledButton>(confirm).enabled, isFalse);
+    await tester.tap(find.text('能听懂慢速、简单的日常对话'));
+    await tester.pump();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(container.read(englishLevelProvider), same(assessed));
+
+    await tester.tap(find.text('自行设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('能听懂慢速、简单的日常对话'));
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('由你自行设置'), findsOneWidget);
     expect(find.text('英语水平已设为 A2'), findsOneWidget);
-    await tester.tap(find.text('撤销'));
+    expect(container.read(englishLevelProvider)?.low, EnglishLevel.a2);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('B1～B2'), findsNWidgets(2));
-    expect(find.text('来自听力测评'), findsOneWidget);
   });
 
-  testWidgets('测评关闭时仍可自行选择', (tester) async {
+  testWidgets('弹窗默认选中当前等级，直接确定不改变测评结果的来源', (tester) async {
+    final container = await pump(tester);
+    container
+        .read(englishLevelProvider.notifier)
+        .saveAssessment(low: EnglishLevel.c1Plus, high: EnglishLevel.c1Plus);
+    await tester.pump();
+    final assessed = container.read(englishLevelProvider);
+    await tester.tap(find.text('自行设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '确认'));
+    await tester.pumpAndSettle();
+    expect(container.read(englishLevelProvider), same(assessed));
+  });
+
+  testWidgets('测评关闭时仍可自行设置', (tester) async {
     final container = await pump(tester, canAssess: false);
     expect(find.text('开始测评'), findsNothing);
     expect(find.text('去测评'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '自行设置'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('几乎听不懂英语'));
     await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '确认'));
+    await tester.pump();
     expect(container.read(englishLevelProvider)?.low, EnglishLevel.preA1);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('小屏、两倍字号下不溢出', (tester) async {
-    await pump(tester, textScale: 2, size: const Size(320, 900));
+  testWidgets('小屏、两倍字号下页面和弹窗不溢出', (tester) async {
+    final container = await pump(
+      tester,
+      textScale: 2,
+      size: const Size(320, 900),
+    );
+    expect(tester.takeException(), isNull);
+    container
+        .read(englishLevelProvider.notifier)
+        .saveAssessment(low: EnglishLevel.b2, high: EnglishLevel.c1Plus);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('自行设置'),
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('自行设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自行设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择你的英语水平'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

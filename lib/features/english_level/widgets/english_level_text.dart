@@ -22,13 +22,18 @@ String englishLevelDescription(AppLocalizations l10n, EnglishLevel level) =>
       EnglishLevel.c1Plus => l10n.englishLevelC1PlusDescription,
     };
 
-/// 上次测评日期；从未得出测评结果时说明尚未测评。
-String englishLevelAssessedText(BuildContext context, UserEnglishLevel? level) {
+/// 当前水平的来源；来自测评时显示测评日期。
+String englishLevelSourceText(BuildContext context, UserEnglishLevel level) {
   final l10n = AppLocalizations.of(context)!;
-  final assessedAt = level?.assessedAt;
-  if (assessedAt == null) return l10n.englishLevelNeverAssessed;
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  return l10n.englishLevelLastAssessed(
-    DateFormat.yMMMd(locale).format(assessedAt.toLocal()),
-  );
+  final assessedAt = level.assessedAt;
+  return switch (level.source) {
+    EnglishLevelSource.assessment when assessedAt != null =>
+      l10n.englishLevelLastAssessed(
+        DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag())
+            .format(assessedAt.toLocal()),
+      ),
+    EnglishLevelSource.assessment => l10n.englishLevelSourceAssessment,
+    EnglishLevelSource.manual => l10n.englishLevelSourceManual,
+    EnglishLevelSource.selfAssessment => l10n.englishLevelSourceSelfAssessment,
+  };
 }

@@ -5428,19 +5428,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get englishLevelNotSet => '未设置';
 
   @override
-  String get englishLevelNotSetHint => '做一次简短的听力测评，或直接在下方选择。';
+  String get englishLevelNotSetTitle => '还没有设置英语水平';
+
+  @override
+  String get englishLevelNotSetHint => '做一次约 3～5 分钟的听力测评，或自行设置。';
 
   @override
   String get englishLevelSourceAssessment => '来自听力测评';
 
   @override
-  String get englishLevelSourceManual => '由你自行选择';
+  String get englishLevelSourceManual => '由你自行设置';
 
   @override
   String get englishLevelSourceSelfAssessment => '根据你的自评';
-
-  @override
-  String get englishLevelNeverAssessed => '尚未测评';
 
   @override
   String englishLevelLastAssessed(String date) {
@@ -5448,7 +5448,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get englishLevelManualTitle => '自行选择';
+  String get englishLevelSetManually => '自行设置';
+
+  @override
+  String get englishLevelManualTitle => '选择你的英语水平';
 
   @override
   String get englishLevelManualHint => '选择最接近你听力情况的一项。';
@@ -5468,16 +5471,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get englishLevelA1Description => '只能听懂简单的单词和短句';
 
   @override
-  String get englishLevelA2Description => '能听懂慢速的日常对话';
+  String get englishLevelA2Description => '能听懂慢速、简单的日常对话';
 
   @override
-  String get englishLevelB1Description => '能听懂清晰、语速正常的日常话题';
+  String get englishLevelB1Description => '能听懂熟悉话题的主要内容';
 
   @override
-  String get englishLevelB2Description => '能听懂大部分播客和新闻';
+  String get englishLevelB2Description => '能听懂较复杂的对话和长篇表达';
 
   @override
-  String get englishLevelC1PlusDescription => '看美剧、听讲座基本不用字幕';
+  String get englishLevelC1PlusDescription => '能听懂复杂、陌生的话题，并理解细节和隐含意义';
 
   @override
   String get levelAssessmentTitle => '听力水平测评';
@@ -5489,11 +5492,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentRestart => '重新测评';
 
   @override
-  String get levelAssessmentSelfRatingTitle => '你能听懂多少英语？';
+  String get levelAssessmentSelfRatingTitle => '开始前，先自评一下';
 
   @override
-  String get levelAssessmentSelfRatingHint =>
-      '选最接近的一项，我们从合适的难度开始出题。通常只需几道题，最多 12 题。';
+  String get levelAssessmentSelfRatingHint => '你平时能听懂多少英语？选最接近的一项。';
+
+  @override
+  String get levelAssessmentSelfRatingNext => '下一步';
+
+  @override
+  String get levelAssessmentIntroTitle => '测评怎么做';
+
+  @override
+  String get levelAssessmentIntroListen => '盲听一小段英语';
+
+  @override
+  String get levelAssessmentIntroListenDetail => '每段约 5～20 秒，最多听 2 遍';
+
+  @override
+  String get levelAssessmentIntroAnswer => '回答一道选择题';
+
+  @override
+  String get levelAssessmentIntroAnswerDetail => '听不懂就选“没听懂”，不要蒙';
+
+  @override
+  String get levelAssessmentIntroTime => '大约 3～5 分钟';
+
+  @override
+  String get levelAssessmentExampleLabel => '题目示例';
+
+  @override
+  String get levelAssessmentExampleQuestion => '说话人今天怎么去上班？';
+
+  @override
+  String get levelAssessmentExampleOptionWalk => '走路';
+
+  @override
+  String get levelAssessmentExampleOptionBus => '坐公交';
+
+  @override
+  String get levelAssessmentExampleOptionCar => '开车';
 
   @override
   String get levelAssessmentRatingUnsure => '我不确定自己的水平';
@@ -5522,13 +5560,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentPlaybackFailed => '播放失败，请点击重试，本次不计入次数。';
 
   @override
-  String get levelAssessmentListenFirst => '先听音频，再选择答案。';
+  String get levelAssessmentListenFirst => '听完一遍后显示题目';
 
   @override
-  String get levelAssessmentUnsure => '不确定';
-
-  @override
-  String get levelAssessmentUnsureHint => '没听懂请选“不确定”。';
+  String get levelAssessmentUnsure => '没听懂';
 
   @override
   String get levelAssessmentNext => '下一题';
@@ -5576,16 +5611,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentResultTitle => '你的听力水平';
 
   @override
-  String get levelAssessmentConfidenceHigh => '可信度：较高';
-
-  @override
-  String get levelAssessmentConfidenceVeryHigh => '可信度：很高';
-
-  @override
-  String get levelAssessmentConfidenceTentative => '可信度：仅供参考';
-
-  @override
-  String get levelAssessmentTentativeNote => '你的水平可能在两个等级之间，结果仅供参考。';
+  String get levelAssessmentMoreAccurate => '再测几题会更准。';
 
   @override
   String get levelAssessmentSavedNote => '已保存为你的英语水平，可随时在“我的”中修改。';
@@ -5597,6 +5623,5 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentReminderTitle => '测测你的英语听力水平';
 
   @override
-  String get levelAssessmentReminderMessage =>
-      '听几段短音频并回答问题，通常只需几道题，最多 12 题。也可以之后在“我的”里的“英语水平”中测评或自行设置。';
+  String get levelAssessmentReminderMessage => '听几段短音频，回答选择题，大约 3～5 分钟。';
 }

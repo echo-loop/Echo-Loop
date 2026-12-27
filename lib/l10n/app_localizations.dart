@@ -10172,10 +10172,16 @@ abstract class AppLocalizations {
   /// **'Not set'**
   String get englishLevelNotSet;
 
+  /// No description provided for @englishLevelNotSetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No English level yet'**
+  String get englishLevelNotSetTitle;
+
   /// No description provided for @englishLevelNotSetHint.
   ///
   /// In en, this message translates to:
-  /// **'Take a short listening test, or choose your level below.'**
+  /// **'Take a listening test (about 3–5 minutes), or set your level yourself.'**
   String get englishLevelNotSetHint;
 
   /// No description provided for @englishLevelSourceAssessment.
@@ -10187,7 +10193,7 @@ abstract class AppLocalizations {
   /// No description provided for @englishLevelSourceManual.
   ///
   /// In en, this message translates to:
-  /// **'Chosen by you'**
+  /// **'Set by you'**
   String get englishLevelSourceManual;
 
   /// No description provided for @englishLevelSourceSelfAssessment.
@@ -10196,17 +10202,17 @@ abstract class AppLocalizations {
   /// **'Based on your own estimate'**
   String get englishLevelSourceSelfAssessment;
 
-  /// No description provided for @englishLevelNeverAssessed.
-  ///
-  /// In en, this message translates to:
-  /// **'Not tested yet'**
-  String get englishLevelNeverAssessed;
-
   /// No description provided for @englishLevelLastAssessed.
   ///
   /// In en, this message translates to:
   /// **'Last tested: {date}'**
   String englishLevelLastAssessed(String date);
+
+  /// No description provided for @englishLevelSetManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Set level myself'**
+  String get englishLevelSetManually;
 
   /// No description provided for @englishLevelManualTitle.
   ///
@@ -10235,37 +10241,37 @@ abstract class AppLocalizations {
   /// No description provided for @englishLevelPreA1Description.
   ///
   /// In en, this message translates to:
-  /// **'I can hardly understand any English'**
+  /// **'Can barely understand spoken English'**
   String get englishLevelPreA1Description;
 
   /// No description provided for @englishLevelA1Description.
   ///
   /// In en, this message translates to:
-  /// **'I can only understand simple words and short sentences'**
+  /// **'Can only understand simple words and short sentences'**
   String get englishLevelA1Description;
 
   /// No description provided for @englishLevelA2Description.
   ///
   /// In en, this message translates to:
-  /// **'I can understand slow, everyday conversations'**
+  /// **'Can understand slow, simple everyday conversations'**
   String get englishLevelA2Description;
 
   /// No description provided for @englishLevelB1Description.
   ///
   /// In en, this message translates to:
-  /// **'I can understand everyday topics spoken clearly at normal speed'**
+  /// **'Can understand the main points of familiar topics'**
   String get englishLevelB1Description;
 
   /// No description provided for @englishLevelB2Description.
   ///
   /// In en, this message translates to:
-  /// **'I can understand most podcasts and news'**
+  /// **'Can understand fairly complex conversations and extended speech'**
   String get englishLevelB2Description;
 
   /// No description provided for @englishLevelC1PlusDescription.
   ///
   /// In en, this message translates to:
-  /// **'I can follow TV shows and lectures mostly without subtitles'**
+  /// **'Can understand complex and unfamiliar topics, including details and implied meanings'**
   String get englishLevelC1PlusDescription;
 
   /// No description provided for @levelAssessmentTitle.
@@ -10289,14 +10295,86 @@ abstract class AppLocalizations {
   /// No description provided for @levelAssessmentSelfRatingTitle.
   ///
   /// In en, this message translates to:
-  /// **'How well do you understand spoken English?'**
+  /// **'First, rate your own listening'**
   String get levelAssessmentSelfRatingTitle;
 
   /// No description provided for @levelAssessmentSelfRatingHint.
   ///
   /// In en, this message translates to:
-  /// **'Pick the closest option and we’ll start from there. It usually takes a few questions, 12 at most.'**
+  /// **'How much spoken English do you usually understand? Pick the closest option.'**
   String get levelAssessmentSelfRatingHint;
+
+  /// No description provided for @levelAssessmentSelfRatingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get levelAssessmentSelfRatingNext;
+
+  /// No description provided for @levelAssessmentIntroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How the test works'**
+  String get levelAssessmentIntroTitle;
+
+  /// No description provided for @levelAssessmentIntroListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without subtitles'**
+  String get levelAssessmentIntroListen;
+
+  /// No description provided for @levelAssessmentIntroListenDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Clips are about 5–20 seconds. You can play each one twice.'**
+  String get levelAssessmentIntroListenDetail;
+
+  /// No description provided for @levelAssessmentIntroAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer one question'**
+  String get levelAssessmentIntroAnswer;
+
+  /// No description provided for @levelAssessmentIntroAnswerDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn’t understand? Choose “I didn’t catch it” instead of guessing.'**
+  String get levelAssessmentIntroAnswerDetail;
+
+  /// No description provided for @levelAssessmentIntroTime.
+  ///
+  /// In en, this message translates to:
+  /// **'About 3–5 minutes'**
+  String get levelAssessmentIntroTime;
+
+  /// No description provided for @levelAssessmentExampleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample question'**
+  String get levelAssessmentExampleLabel;
+
+  /// No description provided for @levelAssessmentExampleQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'How is the speaker getting to work today?'**
+  String get levelAssessmentExampleQuestion;
+
+  /// No description provided for @levelAssessmentExampleOptionWalk.
+  ///
+  /// In en, this message translates to:
+  /// **'On foot'**
+  String get levelAssessmentExampleOptionWalk;
+
+  /// No description provided for @levelAssessmentExampleOptionBus.
+  ///
+  /// In en, this message translates to:
+  /// **'By bus'**
+  String get levelAssessmentExampleOptionBus;
+
+  /// No description provided for @levelAssessmentExampleOptionCar.
+  ///
+  /// In en, this message translates to:
+  /// **'By car'**
+  String get levelAssessmentExampleOptionCar;
 
   /// No description provided for @levelAssessmentRatingUnsure.
   ///
@@ -10349,20 +10427,14 @@ abstract class AppLocalizations {
   /// No description provided for @levelAssessmentListenFirst.
   ///
   /// In en, this message translates to:
-  /// **'Listen first, then choose an answer.'**
+  /// **'The question appears after you’ve listened once.'**
   String get levelAssessmentListenFirst;
 
   /// No description provided for @levelAssessmentUnsure.
   ///
   /// In en, this message translates to:
-  /// **'I’m not sure'**
+  /// **'I didn’t catch it'**
   String get levelAssessmentUnsure;
-
-  /// No description provided for @levelAssessmentUnsureHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Didn’t catch it? Choose “I’m not sure”.'**
-  String get levelAssessmentUnsureHint;
 
   /// No description provided for @levelAssessmentNext.
   ///
@@ -10454,29 +10526,11 @@ abstract class AppLocalizations {
   /// **'Your listening level'**
   String get levelAssessmentResultTitle;
 
-  /// No description provided for @levelAssessmentConfidenceHigh.
+  /// No description provided for @levelAssessmentMoreAccurate.
   ///
   /// In en, this message translates to:
-  /// **'Reliability: high'**
-  String get levelAssessmentConfidenceHigh;
-
-  /// No description provided for @levelAssessmentConfidenceVeryHigh.
-  ///
-  /// In en, this message translates to:
-  /// **'Reliability: very high'**
-  String get levelAssessmentConfidenceVeryHigh;
-
-  /// No description provided for @levelAssessmentConfidenceTentative.
-  ///
-  /// In en, this message translates to:
-  /// **'Reliability: for reference only'**
-  String get levelAssessmentConfidenceTentative;
-
-  /// No description provided for @levelAssessmentTentativeNote.
-  ///
-  /// In en, this message translates to:
-  /// **'You may be between two levels, so treat this result as a rough guide.'**
-  String get levelAssessmentTentativeNote;
+  /// **'Answer a few more questions for a more accurate result.'**
+  String get levelAssessmentMoreAccurate;
 
   /// No description provided for @levelAssessmentSavedNote.
   ///
@@ -10499,7 +10553,7 @@ abstract class AppLocalizations {
   /// No description provided for @levelAssessmentReminderMessage.
   ///
   /// In en, this message translates to:
-  /// **'Listen to short clips and answer a few questions, 12 at most. You can also take the test or set your level later under English level in Me.'**
+  /// **'Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes.'**
   String get levelAssessmentReminderMessage;
 }
 

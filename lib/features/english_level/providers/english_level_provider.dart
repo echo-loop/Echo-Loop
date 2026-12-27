@@ -106,14 +106,6 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
     assessedAt: state?.assessedAt,
   );
 
-  /// 撤销修改，恢复为 [previous]。
-  void restore(UserEnglishLevel previous) => _save(
-    low: previous.low,
-    high: previous.high,
-    source: previous.source,
-    assessedAt: previous.assessedAt,
-  );
-
   void _save({
     required EnglishLevel low,
     required EnglishLevel high,

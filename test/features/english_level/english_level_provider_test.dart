@@ -155,7 +155,7 @@ void main() {
     expect(EnglishLevelStore(preferences).read(), isNull);
   });
 
-  test('手动修改保留上次测评时间，撤销后恢复原来的水平', () async {
+  test('手动修改保留上次测评时间，且晚于原来的设置', () async {
     final container = create();
     final controller = controllerOf(container)
       ..saveAssessment(low: EnglishLevel.b1, high: EnglishLevel.b2);
@@ -166,12 +166,6 @@ void main() {
     final manual = container.read(englishLevelProvider)!;
     expect(manual.assessedAt, assessed.assessedAt);
     expect(manual.setAt.isAfter(assessed.setAt), isTrue);
-
-    controller.restore(assessed);
-    final restored = container.read(englishLevelProvider)!;
-    expect((restored.low, restored.high), (EnglishLevel.b1, EnglishLevel.b2));
-    expect(restored.source, EnglishLevelSource.assessment);
-    expect(restored.setAt.isAfter(manual.setAt), isTrue);
   });
 
   test('首次取回水平失败时不能确认是否已有水平，之后可重试', () async {

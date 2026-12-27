@@ -58,7 +58,7 @@ void main() {
         ),
         GoRoute(
           path: AppRoutes.levelAssessment,
-          builder: (_, _) => const Text('测评页'),
+          builder: (_, state) => Text('测评页 ${state.extra}'),
         ),
       ],
     );
@@ -118,7 +118,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('开始测评'));
     await tester.pumpAndSettle();
-    expect(find.text('测评页'), findsOneWidget);
+    expect(find.text('测评页 AssessmentSource.reminder'), findsOneWidget);
   });
 
   testWidgets('账号在其他设备已有水平，或暂时无法确认时，不提醒也不计次数', (tester) async {

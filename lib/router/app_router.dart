@@ -24,6 +24,7 @@ import '../features/community_collections/screens/discover_collections_screen.da
 import '../features/community_collections/screens/community_collection_detail_screen.dart';
 import '../features/community_collections/community_collection_routes.dart';
 import '../features/english_level/screens/english_level_screen.dart';
+import '../features/level_assessment/domain/assessment_state.dart';
 import '../features/level_assessment/screens/level_assessment_screen.dart';
 import '../features/podcast/podcast_models.dart';
 import '../features/podcast/screens/podcast_discovery_screen.dart';
@@ -628,7 +629,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.levelAssessment,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const LevelAssessmentScreen(),
+        builder: (context, state) {
+          final source = state.extra;
+          return LevelAssessmentScreen(
+            source: source is AssessmentSource ? source : AssessmentSource.user,
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.account,

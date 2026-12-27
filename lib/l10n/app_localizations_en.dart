@@ -5739,25 +5739,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get englishLevelNotSet => 'Not set';
 
   @override
+  String get englishLevelNotSetTitle => 'No English level yet';
+
+  @override
   String get englishLevelNotSetHint =>
-      'Take a short listening test, or choose your level below.';
+      'Take a listening test (about 3–5 minutes), or set your level yourself.';
 
   @override
   String get englishLevelSourceAssessment => 'From your listening test';
 
   @override
-  String get englishLevelSourceManual => 'Chosen by you';
+  String get englishLevelSourceManual => 'Set by you';
 
   @override
   String get englishLevelSourceSelfAssessment => 'Based on your own estimate';
 
   @override
-  String get englishLevelNeverAssessed => 'Not tested yet';
-
-  @override
   String englishLevelLastAssessed(String date) {
     return 'Last tested: $date';
   }
+
+  @override
+  String get englishLevelSetManually => 'Set level myself';
 
   @override
   String get englishLevelManualTitle => 'Choose your level';
@@ -5776,27 +5779,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get englishLevelPreA1Description =>
-      'I can hardly understand any English';
+      'Can barely understand spoken English';
 
   @override
   String get englishLevelA1Description =>
-      'I can only understand simple words and short sentences';
+      'Can only understand simple words and short sentences';
 
   @override
   String get englishLevelA2Description =>
-      'I can understand slow, everyday conversations';
+      'Can understand slow, simple everyday conversations';
 
   @override
   String get englishLevelB1Description =>
-      'I can understand everyday topics spoken clearly at normal speed';
+      'Can understand the main points of familiar topics';
 
   @override
   String get englishLevelB2Description =>
-      'I can understand most podcasts and news';
+      'Can understand fairly complex conversations and extended speech';
 
   @override
   String get englishLevelC1PlusDescription =>
-      'I can follow TV shows and lectures mostly without subtitles';
+      'Can understand complex and unfamiliar topics, including details and implied meanings';
 
   @override
   String get levelAssessmentTitle => 'Listening test';
@@ -5808,12 +5811,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get levelAssessmentRestart => 'Retake test';
 
   @override
-  String get levelAssessmentSelfRatingTitle =>
-      'How well do you understand spoken English?';
+  String get levelAssessmentSelfRatingTitle => 'First, rate your own listening';
 
   @override
   String get levelAssessmentSelfRatingHint =>
-      'Pick the closest option and we’ll start from there. It usually takes a few questions, 12 at most.';
+      'How much spoken English do you usually understand? Pick the closest option.';
+
+  @override
+  String get levelAssessmentSelfRatingNext => 'Continue';
+
+  @override
+  String get levelAssessmentIntroTitle => 'How the test works';
+
+  @override
+  String get levelAssessmentIntroListen => 'Listen without subtitles';
+
+  @override
+  String get levelAssessmentIntroListenDetail =>
+      'Clips are about 5–20 seconds. You can play each one twice.';
+
+  @override
+  String get levelAssessmentIntroAnswer => 'Answer one question';
+
+  @override
+  String get levelAssessmentIntroAnswerDetail =>
+      'Didn’t understand? Choose “I didn’t catch it” instead of guessing.';
+
+  @override
+  String get levelAssessmentIntroTime => 'About 3–5 minutes';
+
+  @override
+  String get levelAssessmentExampleLabel => 'Sample question';
+
+  @override
+  String get levelAssessmentExampleQuestion =>
+      'How is the speaker getting to work today?';
+
+  @override
+  String get levelAssessmentExampleOptionWalk => 'On foot';
+
+  @override
+  String get levelAssessmentExampleOptionBus => 'By bus';
+
+  @override
+  String get levelAssessmentExampleOptionCar => 'By car';
 
   @override
   String get levelAssessmentRatingUnsure => 'I’m not sure about my level';
@@ -5850,14 +5891,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get levelAssessmentListenFirst =>
-      'Listen first, then choose an answer.';
+      'The question appears after you’ve listened once.';
 
   @override
-  String get levelAssessmentUnsure => 'I’m not sure';
-
-  @override
-  String get levelAssessmentUnsureHint =>
-      'Didn’t catch it? Choose “I’m not sure”.';
+  String get levelAssessmentUnsure => 'I didn’t catch it';
 
   @override
   String get levelAssessmentNext => 'Next';
@@ -5912,18 +5949,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get levelAssessmentResultTitle => 'Your listening level';
 
   @override
-  String get levelAssessmentConfidenceHigh => 'Reliability: high';
-
-  @override
-  String get levelAssessmentConfidenceVeryHigh => 'Reliability: very high';
-
-  @override
-  String get levelAssessmentConfidenceTentative =>
-      'Reliability: for reference only';
-
-  @override
-  String get levelAssessmentTentativeNote =>
-      'You may be between two levels, so treat this result as a rough guide.';
+  String get levelAssessmentMoreAccurate =>
+      'Answer a few more questions for a more accurate result.';
 
   @override
   String get levelAssessmentSavedNote =>
@@ -5938,5 +5965,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get levelAssessmentReminderMessage =>
-      'Listen to short clips and answer a few questions, 12 at most. You can also take the test or set your level later under English level in Me.';
+      'Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes.';
 }

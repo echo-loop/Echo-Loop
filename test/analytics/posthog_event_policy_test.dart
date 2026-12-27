@@ -14,12 +14,10 @@ void main() {
     );
   });
 
-  test('允许上报英语水平测评的作答、结果、退出与提醒', () {
+  test('允许上报英语水平测评的开始与结束', () {
     for (final event in [
-      Events.levelAssessmentAnswered,
-      Events.levelAssessmentCompleted,
-      Events.levelAssessmentAbandoned,
-      Events.levelAssessmentReminderResult,
+      Events.levelAssessmentStarted,
+      Events.levelAssessmentFinished,
     ]) {
       expect(PostHogEventPolicy.shouldCapture(event), isTrue, reason: event);
     }

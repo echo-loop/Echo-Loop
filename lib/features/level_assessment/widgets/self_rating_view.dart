@@ -4,6 +4,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
 import '../../english_level/domain/english_level.dart';
 import '../../english_level/widgets/choice_tile.dart';
+import '../../english_level/widgets/level_graphics.dart';
 import '../../english_level/widgets/english_level_text.dart';
 import 'assessment_page.dart';
 
@@ -11,9 +12,13 @@ import 'assessment_page.dart';
 class SelfRatingView extends StatefulWidget {
   const SelfRatingView({
     super.key,
+    required this.onSelect,
     required this.onStart,
     required this.onAccept,
   });
+
+  /// 选中一项时调用；参数为 null 表示不确定。
+  final ValueChanged<EnglishLevel?> onSelect;
 
   /// 参数为 null 表示不确定。
   final ValueChanged<EnglishLevel?> onStart;
@@ -29,10 +34,13 @@ class _SelfRatingViewState extends State<SelfRatingView> {
   EnglishLevel? _rating;
   bool _isUnsure = false;
 
-  void _select(EnglishLevel? rating) => setState(() {
-    _rating = rating;
-    _isUnsure = rating == null;
-  });
+  void _select(EnglishLevel? rating) {
+    setState(() {
+      _rating = rating;
+      _isUnsure = rating == null;
+    });
+    widget.onSelect(rating);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +64,7 @@ class _SelfRatingViewState extends State<SelfRatingView> {
             onPressed: rating == null && !_isUnsure
                 ? null
                 : () => widget.onStart(rating),
-            child: Text(l10n.levelAssessmentStart),
+            child: Text(l10n.levelAssessmentSelfRatingNext),
           ),
         ],
       },
@@ -73,18 +81,23 @@ class _SelfRatingViewState extends State<SelfRatingView> {
         const SizedBox(height: AppSpacing.s),
         Text(
           l10n.levelAssessmentSelfRatingHint,
-          style: theme.textTheme.bodyMedium?.copyWith(
+          style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: AppSpacing.m),
+        const SizedBox(height: AppSpacing.l),
         for (final level in EnglishLevel.values)
           ChoiceTile(
+            leading: LevelBars(level: level),
             label: englishLevelDescription(l10n, level),
             isSelected: _rating == level,
             onTap: () => _select(level),
           ),
         ChoiceTile(
+          leading: Icon(
+            Icons.help_outline_rounded,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           label: l10n.levelAssessmentRatingUnsure,
           isSelected: _isUnsure,
           onTap: () => _select(null),

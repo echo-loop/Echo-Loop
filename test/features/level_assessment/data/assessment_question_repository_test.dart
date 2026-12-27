@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_loop/features/level_assessment/data/assessment_question_repository.dart';
@@ -118,5 +119,23 @@ void main() {
     expect(root.listSync(), hasLength(1));
     await repository.dispose();
     expect(root.listSync(), isEmpty);
+  });
+
+  test('退出后才返回的提前加载，不会删除新一次测评的音频', () async {
+    final slowApi = FakeQuestionApi()..gate = Completer<void>();
+    final abandoned = create(slowApi)..prefetch([QuestionLevel.a1]);
+    await pumpEventQueue();
+    await abandoned.dispose();
+
+    final current = create(FakeQuestionApi());
+    addTearDown(current.dispose);
+    final next = await current.take([QuestionLevel.a1]);
+    final session = File(next.audioPath).parent;
+    expect(session.existsSync(), isTrue);
+
+    slowApi.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(session.existsSync(), isTrue);
+    expect(session.parent.listSync(), hasLength(1), reason: '不留下多余目录');
   });
 }

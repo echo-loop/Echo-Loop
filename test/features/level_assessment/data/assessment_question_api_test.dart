@@ -42,9 +42,6 @@ const _question = {
   'text': '他要去哪里？',
   'options': ['学校', '车站', '公司'],
   'correctOption': 2,
-  'discrimination': 1.7,
-  'difficulty': 2,
-  'guessing': 0.25,
 };
 
 void main() {
@@ -62,7 +59,8 @@ void main() {
     final adapter = _Adapter(200, {'question': _question});
     final question = (await fetch(adapter))!;
     expect(question.correctOption, 2);
-    expect(question.parameters.difficulty, 2);
+    expect(question.level, QuestionLevel.b1);
+    expect(question.duration, const Duration(seconds: 8));
     expect(question.audioUrlChina, isNull);
     expect(adapter.request.queryParameters, {
       'level': 'B1',
@@ -90,7 +88,7 @@ void main() {
       },
       {..._question, 'correctOption': 3},
       {..._question, 'audioUrl': ''},
-      {..._question, 'guessing': 1},
+      {..._question, 'durationMs': 0},
     ]) {
       await expectLater(
         fetch(_Adapter(200, {'question': broken})),
