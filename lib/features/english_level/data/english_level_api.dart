@@ -9,6 +9,9 @@ abstract interface class EnglishLevelRemoteDataSource {
 
   /// 上传后返回服务端合并的结果，可能是其他设备更晚的设置。
   Future<UserEnglishLevel> save(UserEnglishLevel level);
+
+  /// 删除服务端保存的水平，恢复到尚未设置的状态；没有水平时同样成功。
+  Future<void> delete();
 }
 
 class EnglishLevelApi implements EnglishLevelRemoteDataSource {
@@ -38,6 +41,10 @@ class EnglishLevelApi implements EnglishLevelRemoteDataSource {
     );
     return UserEnglishLevel.fromJson(_readLevel(response.data));
   }
+
+  @override
+  Future<void> delete() =>
+      _dio.delete<void>(_path, options: authRetryOnceOptions());
 
   static Object? _readLevel(Object? data) {
     if (data is! Map || !data.containsKey('level')) {

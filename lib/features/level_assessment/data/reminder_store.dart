@@ -25,4 +25,9 @@ class ReminderStore {
     await _preferences.setInt(_countKey, read().shownCount + 1);
     await _preferences.setInt(_lastShownKey, now.millisecondsSinceEpoch);
   }
+
+  Future<void> clear() async {
+    await _preferences.remove(_countKey);
+    await _preferences.remove(_lastShownKey);
+  }
 }

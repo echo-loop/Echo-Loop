@@ -41,6 +41,12 @@ class _FakeRemote implements EnglishLevelRemoteDataSource {
         ? value
         : current;
   }
+
+  @override
+  Future<void> delete() async {
+    await _wait();
+    level = null;
+  }
 }
 
 UserEnglishLevel _level(EnglishLevel level, DateTime setAt) => UserEnglishLevel(
@@ -201,6 +207,56 @@ void main() {
     final fetches = remote.fetches;
     expect(await controllerOf(container).ensureLoaded(), isTrue);
     expect(remote.fetches, fetches, reason: '已确认后不再请求');
+  });
+
+  test('重置后本机与服务端都没有水平，重启和同步后不会恢复', () async {
+    remote.level = _level(EnglishLevel.b1, now);
+    final container = create();
+    await controllerOf(container).onAccountChanged('user');
+    await controllerOf(container).reset();
+    expect(container.read(englishLevelProvider), isNull);
+    expect(remote.level, isNull);
+
+    final restarted = create();
+    await controllerOf(restarted).onAccountChanged('user');
+    expect(await controllerOf(restarted).ensureLoaded(), isTrue);
+    expect(restarted.read(englishLevelProvider), isNull);
+    expect(remote.saved, isEmpty);
+  });
+
+  test('服务端删除失败时抛出，本机水平不变', () async {
+    remote.level = _level(EnglishLevel.b1, now);
+    final container = create();
+    await controllerOf(container).onAccountChanged('user');
+    remote.isOffline = true;
+    await expectLater(controllerOf(container).reset(), throwsException);
+    expect(container.read(englishLevelProvider)?.low, EnglishLevel.b1);
+    expect(EnglishLevelStore(preferences).read(), isNotNull);
+  });
+
+  test('正在上传水平时重置，上传结束后才删除', () async {
+    final container = create();
+    await controllerOf(container).onAccountChanged('user');
+    remote.gate = Completer();
+    controllerOf(container).setManually(EnglishLevel.b1);
+    final reset = controllerOf(container).reset();
+    await pumpEventQueue();
+    remote.gate!.complete();
+    await reset;
+    await pumpEventQueue();
+    expect(remote.level, isNull);
+    expect(container.read(englishLevelProvider), isNull);
+  });
+
+  test('未登录时只重置本机水平', () async {
+    remote.level = _level(EnglishLevel.b2, now);
+    final container = create();
+    await controllerOf(container).onAccountChanged(null);
+    controllerOf(container).setManually(EnglishLevel.b1);
+    await controllerOf(container).reset();
+    expect(container.read(englishLevelProvider), isNull);
+    expect(EnglishLevelStore(preferences).read(), isNull);
+    expect(remote.level, isNotNull);
   });
 
   test('本机内容损坏时按未设置处理', () async {

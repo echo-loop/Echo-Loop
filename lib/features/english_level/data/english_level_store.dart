@@ -39,4 +39,6 @@ class EnglishLevelStore {
     );
     if (!saved) AppLogger.log('EnglishLevel', '水平未能保存到本机');
   }
+
+  Future<void> clear() => _preferences.remove(preferenceKey);
 }

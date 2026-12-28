@@ -79,6 +79,26 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
     state = null;
   }
 
+  /// 恢复到从未设置过水平的状态，仅供开发者选项使用。
+  ///
+  /// 已登录时先删除服务端的水平，失败则抛出且本机不变，否则下次同步又会取回。
+  Future<void> reset() async {
+    await _accountResolved.future;
+    // 等进行中的同步结束，避免未上传的水平在删除之后才写入服务端。
+    await _syncing;
+    final userId = _userId;
+    if (userId != null) {
+      await ref.read(englishLevelApiProvider).delete();
+      if (!ref.mounted) return;
+      if (_userId != userId) throw StateError('重置期间登录账号已变化');
+    }
+    _isPending = false;
+    _cancelRetry();
+    state = null;
+    await _store.clear();
+    AppLogger.log(_logTag, '水平已重置 isSignedIn=${userId != null}');
+  }
+
   /// 等待登录态确定并取回服务端的水平；返回 false 表示暂时无法确认。
   ///
   /// 用于在提醒测评前避免误判：新设备登录后，账号可能早已有水平。

@@ -42,6 +42,7 @@ import '../features/auth/screens/account_screen.dart';
 import '../features/user_sync/providers/user_sync_providers.dart';
 import '../features/user_sync/providers/user_sync_settings_providers.dart';
 import '../features/user_sync/widgets/user_sync_entry.dart';
+import '../features/level_assessment/widgets/assessment_reset_tile.dart';
 import '../features/profile/providers/user_profile_provider.dart';
 import '../features/profile/widgets/user_avatar.dart';
 import '../features/rating_prompt/presentation/rating_prompt_status_dialog.dart';
@@ -818,6 +819,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: Text(l10n.resetOnboarding),
           onTap: () => _resetOnboarding(context, ref, l10n),
         ),
+        AssessmentResetTile(leading: _emojiIcon('🎧')),
         ListTile(
           leading: _emojiIcon('🎭'),
           title: Text(l10n.demoMode),
