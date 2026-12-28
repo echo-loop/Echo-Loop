@@ -397,6 +397,83 @@ void favoriteReviewSyncScenarios() {
       expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
     });
 
+    for (final (name, rebuildBaseline)
+        in <
+          (
+            String,
+            Future<void> Function(ReviewSyncDevice device, MemoryServer server),
+          )
+        >[
+          (
+            '升级后重建基线',
+            (device, _) async {
+              final client = await device.repository.getOrCreateClient(
+                'user-a',
+              );
+              await device.repository.requireBootstrap(client.scope);
+            },
+          ),
+          ('Cursor 过期', (_, server) async => server.expiredPulls = 1),
+        ]) {
+      test('B 漏收收藏删除后$name：不阻断同步，待传复习照常上传，重新收藏后恢复', () async {
+        const word = 'serendipity';
+        final a = await device('A');
+        await a.start();
+        final subject = await a.favoriteSentence(_sentence);
+        await a.review(subject);
+        await a.favoriteWord(word);
+        await a.sync();
+        final b = await device('B');
+        await b.start();
+        final subjectB = b.sentenceSubject(_sentence);
+
+        // B 离线期间，A 删除收藏句；B 复习了该句和另一个单词。
+        await a.removeSentence(_sentence);
+        await a.sync();
+        b.now = b.now.add(const Duration(days: 1));
+        server.offline = true;
+        await b.review(subjectB);
+        await b.review((await b.wordSubject(word))!);
+        server.offline = false;
+        expect(await b.pendingCount(), 2);
+
+        await rebuildBaseline(b, server);
+        final mark = logs.mark;
+        await b.sync();
+
+        expect(logs.count('bootstrap_done', from: mark), 1);
+        expect(await b.pendingCount(), 0);
+        expect(await b.favorites.bookmarkByMemorySubjectId(_sentence), isNull);
+        expect(
+          (await b.scheduleOf(subjectB))!.status,
+          MemoryScheduleStatus.archived,
+        );
+        expect(server.dataOf(favoriteReviewEntityType, _snapshotKey), isNull);
+        expect(
+          server.dataOf(favoriteReviewEntityType, 'word/$word')!['reviewCount'],
+          1,
+        );
+
+        // 重启后不再重建，删除记录留在基线中也不影响后续同步。
+        await b.restartService();
+        await b.start();
+        await b.sync();
+        expect(logs.count('bootstrap_done', from: mark), 1);
+
+        await a.restoreSentence(_sentence);
+        await a.sync();
+        await b.sync();
+        expect(
+          await b.favorites.bookmarkByMemorySubjectId(_sentence),
+          isNotNull,
+        );
+        expect(
+          (await b.scheduleOf(subjectB))!.status,
+          MemoryScheduleStatus.active,
+        );
+      });
+    }
+
     test('A 取消订阅合集：随音频删除的收藏同步删除，B 移除收藏，音频再到达也不恢复', () async {
       const collectionRemoteId = '5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e';
       final a = await device('A');
@@ -803,10 +880,7 @@ void favoriteReviewSyncScenarios() {
         ('favorite_reconciled', {'uploads': '1'}),
         ('bootstrap_done', {}),
       ], from: mark);
-      expect(
-        await a.favorites.bookmarkByMemorySubjectId(_sentence),
-        isNotNull,
-      );
+      expect(await a.favorites.bookmarkByMemorySubjectId(_sentence), isNotNull);
       expect((await a.favorites.savedWordByKey('run'))?.deletedAt, isNull);
       expect(server.dataOf(favoriteWordEntityType, 'run'), isNotNull);
       expect(await a.pendingCount(), 0);

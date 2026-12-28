@@ -153,15 +153,16 @@ class FavoriteReviewSyncRepository {
     var archived = 0;
     var pending = 0;
     for (final record in records) {
-      final payload = syncPayloadOf(record.data);
       if (record.deleted) {
-        final subject = decodeFavoriteReviewDelete(payload);
+        // 重建基线时由「快照中没有」推断出的删除保留着原来的完整快照，因此这里只读身份
+        // 字段；服务端下发的删除已在接收时严格校验。
+        final subject = FavoriteReviewSubject.decode(record.data);
         if (await _archiveIfFavoriteGone(index, subject)) archived++;
         continue;
       }
       final outcome = await _applySnapshot(
         index,
-        FavoriteReviewSnapshot.decode(payload),
+        FavoriteReviewSnapshot.decode(syncPayloadOf(record.data)),
         force: false,
       );
       switch (outcome) {

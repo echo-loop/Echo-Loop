@@ -211,6 +211,29 @@ void main() {
     expect(row.revision, 6);
   });
 
+  test('重建基线推断的删除保留完整快照，仍按收藏身份归档调度', () async {
+    await addBookmark();
+    await addSchedule();
+    final snapshot = snapshotRecord();
+    final inferred = SyncAuthoritativeRecord(
+      entityType: snapshot.entityType,
+      naturalKey: snapshot.naturalKey,
+      entityId: snapshot.entityId,
+      serverVersion: snapshot.serverVersion,
+      deleted: true,
+      data: snapshot.data,
+    );
+    expect((await reviews.projectSnapshots([inferred])).archived, 0);
+    expect((await schedule()).status, 'active');
+
+    await database.delete(database.bookmarks).go();
+    expect((await reviews.projectSnapshots([inferred])).archived, 1);
+    final row = await schedule();
+    expect(row.status, 'archived');
+    // 只归档，不把旧快照写回本机。
+    expect(row.reviewCount, 2);
+  });
+
   test('本机存量只包含可同步收藏：本地导入音频的收藏不上传', () async {
     await addBookmark();
     await addSchedule();
