@@ -6,6 +6,7 @@ import 'package:echo_loop/features/english_level/domain/english_level.dart';
 import 'package:echo_loop/features/english_level/providers/english_level_provider.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'package:echo_loop/providers/time_provider.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,6 +123,28 @@ void main() {
     await controllerOf(container).synchronize();
     expect(remote.level?.low, EnglishLevel.a2);
     expect(EnglishLevelStore(preferences).read()?.isPending, isFalse);
+  });
+
+  test('同步失败后每分钟自动重试，成功后停止', () {
+    fakeAsync((async) {
+      remote.isOffline = true;
+      final container = create();
+      unawaited(controllerOf(container).onAccountChanged('user'));
+      async.flushMicrotasks();
+      controllerOf(container).setManually(EnglishLevel.a2);
+      async.flushMicrotasks();
+      expect(remote.saved, hasLength(1), reason: '离线时上传失败');
+
+      remote.isOffline = false;
+      async.elapse(const Duration(minutes: 1));
+      async.flushMicrotasks();
+      expect(remote.level?.low, EnglishLevel.a2);
+      expect(EnglishLevelStore(preferences).read()?.isPending, isFalse);
+
+      async.elapse(const Duration(minutes: 10));
+      async.flushMicrotasks();
+      expect(remote.saved, hasLength(2), reason: '成功后不再重试');
+    });
   });
 
   test('同步途中再次修改，不会被较早请求的结果覆盖', () async {

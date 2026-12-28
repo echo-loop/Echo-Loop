@@ -15,6 +15,9 @@ import '../domain/english_level.dart';
 
 const _logTag = 'EnglishLevel';
 
+/// 上传或取回失败后隔这么久再试；请求很小，固定间隔即可，无需退避。
+const _retryInterval = Duration(minutes: 1);
+
 final englishLevelApiProvider = Provider<EnglishLevelRemoteDataSource>((ref) {
   final dio = createAuthenticatedBackendDio(
     tokenCoordinator: ref.read(supabaseTokenCoordinatorProvider),
@@ -44,12 +47,14 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
   bool _hasRemoteLevel = false;
   bool _syncAgain = false;
   Future<void>? _syncing;
+  Timer? _retryTimer;
 
   EnglishLevelStore get _store =>
       EnglishLevelStore(ref.read(sharedPreferencesProvider));
 
   @override
   UserEnglishLevel? build() {
+    ref.onDispose(_cancelRetry);
     final stored = _store.read();
     _isPending = stored?.isPending ?? false;
     return stored?.level;
@@ -70,6 +75,7 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
     _userId = null;
     _isPending = false;
     _hasRemoteLevel = false;
+    _cancelRetry();
     state = null;
   }
 
@@ -138,7 +144,7 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
     unawaited(_store.write((level: level, isPending: isPending)));
   }
 
-  /// 有未上传的修改时上传，否则取回最新结果。失败只记日志，回到前台时重试。
+  /// 有未上传的修改时上传，否则取回最新结果。失败后每分钟重试，回到前台时也会同步。
   Future<void> synchronize() {
     final running = _syncing;
     if (running != null) {
@@ -173,14 +179,27 @@ class EnglishLevelController extends Notifier<UserEnglishLevel?> {
           continue;
         }
         _hasRemoteLevel = true;
+        _cancelRetry();
         if (remote != null) _apply(remote, isPending: false);
       } on Object catch (error, stackTrace) {
-        // 后台同步的边界：本机结果已保存，任何失败都留待下次重试。
+        // 后台同步的边界：本机结果已保存，失败只会推迟上传，由定时重试补上。
         AppLogger.log(_logTag, '水平同步失败，稍后重试: $error\n$stackTrace');
         if (!ref.mounted) return;
         if (_userId != userId) _syncAgain = true;
+        _scheduleRetry();
       }
     } while (_syncAgain);
+  }
+
+  /// 失败后隔 [_retryInterval] 再同步；成功、清空本机数据或销毁时取消。
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(_retryInterval, () => unawaited(synchronize()));
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   bool _isCurrent(String userId) => ref.mounted && _userId == userId;
