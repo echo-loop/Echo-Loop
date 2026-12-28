@@ -24,52 +24,11 @@ import '../widgets/user_sync_prompts.dart';
 const double _textInset = 12;
 
 /// 多端同步设置：总开关（会员功能）、同步状态与按类别选择同步内容。
-class UserSyncSettingsScreen extends ConsumerStatefulWidget {
+class UserSyncSettingsScreen extends ConsumerWidget {
   const UserSyncSettingsScreen({super.key});
 
   @override
-  ConsumerState<UserSyncSettingsScreen> createState() =>
-      _UserSyncSettingsScreenState();
-}
-
-class _UserSyncSettingsScreenState
-    extends ConsumerState<UserSyncSettingsScreen> {
-  String? _pendingEnableUserId;
-
-  void _offerAfterEnable(UserSyncState? state) {
-    final userId = _pendingEnableUserId;
-    if (userId == null ||
-        state == null ||
-        state.userId != userId ||
-        state.phase == SyncPhase.stopped ||
-        state.phase == SyncPhase.syncing) {
-      return;
-    }
-    _pendingEnableUserId = null;
-    if (state.phase != SyncPhase.idle ||
-        !state.awaitingChoice ||
-        state.initialChoiceDeferred) {
-      return;
-    }
-    if (!ref.read(userSyncRunEnabledProvider) ||
-        ref.read(supabaseSessionProvider).value?.user.id != userId ||
-        ModalRoute.of(context)?.isCurrent != true) {
-      return;
-    }
-    showInitialSyncChoice(context, ref, state, source: 'enable');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.listen(
-      userSyncStateProvider,
-      (_, next) => _offerAfterEnable(next.value),
-    );
-    ref.listen(supabaseSessionProvider, (_, next) {
-      if (next.value?.user.id != _pendingEnableUserId) {
-        _pendingEnableUserId = null;
-      }
-    });
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final settings = ref.watch(userSyncSettingsProvider);
     final entitlement = ref.watch(
@@ -85,70 +44,83 @@ class _UserSyncSettingsScreenState
     return Scaffold(
       appBar: AppBar(title: Text(l10n.userSyncSettingsTitle)),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.m),
+        child: Column(
           children: [
-            Card(
-              child: SwitchListTile(
-                title: Text(l10n.userSyncMasterSwitchTitle),
-                subtitle: Text(
-                  isPausedByMembership
-                      ? l10n.userSyncMembershipPaused
-                      : isSignedIn && !isEntitled
-                      ? l10n.userSyncMembersOnlySubtitle
-                      : l10n.userSyncMasterSwitchSubtitle,
-                ),
-                value: isSignedIn && settings.isEnabled && isEntitled,
-                // 已登录但权益尚在确认中时暂不可切换，避免付费用户冷启动时被误判为免费。
-                onChanged:
-                    isSignedIn && entitlement == EntitlementStatus.unknown
-                    ? null
-                    : (value) => _onMasterChanged(
-                        context,
-                        ref,
-                        value,
-                        isSignedIn: isSignedIn,
-                        isEntitled: isEntitled,
-                      ),
-              ),
+            // 放在列表外，滚动时不会被回收。
+            UserSyncPromptListener(
+              enabled: ModalRoute.isCurrentOf(context) ?? true,
             ),
-            if (isRunning) ...[
-              _SectionHeader(title: l10n.userSyncStatusSection),
-              const Card(child: _SyncStatusTiles()),
-            ],
-            _SectionHeader(title: l10n.userSyncContentSection),
-            Card(
-              child: Column(
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.m),
                 children: [
-                  for (final category in UserSyncCategory.values)
-                    SwitchListTile(
-                      title: Text(_categoryTitle(l10n, category)),
-                      subtitle: switch (_categorySubtitle(l10n, category)) {
-                        final text? => Text(text),
-                        null => null,
-                      },
-                      value: settings.categories.contains(category),
-                      onChanged: isRunning
-                          ? (value) => ref
-                                .read(userSyncSettingsProvider.notifier)
-                                .setCategory(category, value)
-                          : null,
+                  Card(
+                    child: SwitchListTile(
+                      title: Text(l10n.userSyncMasterSwitchTitle),
+                      subtitle: Text(
+                        isPausedByMembership
+                            ? l10n.userSyncMembershipPaused
+                            : isSignedIn && !isEntitled
+                            ? l10n.userSyncMembersOnlySubtitle
+                            : l10n.userSyncMasterSwitchSubtitle,
+                      ),
+                      value: isSignedIn && settings.isEnabled && isEntitled,
+                      // 已登录但权益尚在确认中时暂不可切换，避免付费用户冷启动时被误判为免费。
+                      onChanged:
+                          isSignedIn && entitlement == EntitlementStatus.unknown
+                          ? null
+                          : (value) => _onMasterChanged(
+                              context,
+                              ref,
+                              value,
+                              isSignedIn: isSignedIn,
+                              isEntitled: isEntitled,
+                            ),
                     ),
+                  ),
+                  if (isRunning) ...[
+                    _SectionHeader(title: l10n.userSyncStatusSection),
+                    const Card(child: _SyncStatusTiles()),
+                  ],
+                  _SectionHeader(title: l10n.userSyncContentSection),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (final category in UserSyncCategory.values)
+                          SwitchListTile(
+                            title: Text(_categoryTitle(l10n, category)),
+                            subtitle: switch (_categorySubtitle(
+                              l10n,
+                              category,
+                            )) {
+                              final text? => Text(text),
+                              null => null,
+                            },
+                            value: settings.categories.contains(category),
+                            onChanged: isRunning
+                                ? (value) => ref
+                                      .read(userSyncSettingsProvider.notifier)
+                                      .setCategory(category, value)
+                                : null,
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      _textInset,
+                      AppSpacing.s,
+                      _textInset,
+                      AppSpacing.l,
+                    ),
+                    child: Text(
+                      l10n.userSyncContentFooter,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                _textInset,
-                AppSpacing.s,
-                _textInset,
-                AppSpacing.l,
-              ),
-              child: Text(
-                l10n.userSyncContentFooter,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
               ),
             ),
           ],
@@ -167,7 +139,7 @@ class _UserSyncSettingsScreenState
   }) async {
     final notifier = ref.read(userSyncSettingsProvider.notifier);
     if (!value) {
-      _pendingEnableUserId = null;
+      ref.read(initialSyncPromptProvider.notifier).clear();
       await notifier.setEnabled(false);
       return;
     }
@@ -202,10 +174,11 @@ class _UserSyncSettingsScreenState
       }
       return;
     }
-    _pendingEnableUserId = ref.read(supabaseSessionProvider).value?.user.id;
-    ref.read(syncLoginPromptProvider.notifier).clear();
+    final userId = ref.read(supabaseSessionProvider).value?.user.id;
+    if (userId != null) {
+      ref.read(initialSyncPromptProvider.notifier).request(userId);
+    }
     await notifier.setEnabled(true);
-    if (mounted) _offerAfterEnable(ref.read(userSyncStateProvider).value);
   }
 
   static String _categoryTitle(

@@ -94,7 +94,9 @@ Future<void> showInitialSyncChoice(
   }
 }
 
-/// 登录提示可以等登录路由退出，但普通页面返回不会创建新的提示。
+/// 所在页面可见（[enabled]）且云端检查完成后，展示一次待处理的首次同步选择。
+///
+/// 主导航壳与同步设置页各挂一个，由当前可见的一方展示；普通页面返回不会创建新的提示。
 class UserSyncPromptListener extends ConsumerStatefulWidget {
   const UserSyncPromptListener({super.key, this.enabled = true});
   final bool enabled;
@@ -110,26 +112,26 @@ class _UserSyncPromptListenerState
   @override
   void initState() {
     super.initState();
-    _scheduleLoginPrompt();
+    _schedulePrompt();
   }
 
   @override
   void didUpdateWidget(covariant UserSyncPromptListener oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.enabled && widget.enabled) _scheduleLoginPrompt();
+    if (!oldWidget.enabled && widget.enabled) _schedulePrompt();
   }
 
-  void _scheduleLoginPrompt() {
+  void _schedulePrompt() {
     if (_scheduled ||
         !widget.enabled ||
-        ref.read(syncLoginPromptProvider) == null) {
+        ref.read(initialSyncPromptProvider) == null) {
       return;
     }
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _scheduled = false;
       if (!mounted || !widget.enabled) return;
-      final userId = ref.read(syncLoginPromptProvider);
+      final userId = ref.read(initialSyncPromptProvider);
       if (userId == null) return;
       final current = ref.read(userSyncStateProvider).value;
       if (current == null ||
@@ -137,17 +139,17 @@ class _UserSyncPromptListenerState
           current.phase != SyncPhase.idle) {
         return;
       }
-      ref.read(syncLoginPromptProvider.notifier).clear();
+      ref.read(initialSyncPromptProvider.notifier).clear();
       if (!current.awaitingChoice || current.initialChoiceDeferred) return;
-      await showInitialSyncChoice(context, ref, current, source: 'login');
+      await showInitialSyncChoice(context, ref, current, source: 'auto');
     });
     WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(syncLoginPromptProvider, (_, _) => _scheduleLoginPrompt());
-    ref.listen(userSyncStateProvider, (_, _) => _scheduleLoginPrompt());
+    ref.listen(initialSyncPromptProvider, (_, _) => _schedulePrompt());
+    ref.listen(userSyncStateProvider, (_, _) => _schedulePrompt());
     return const SizedBox.shrink();
   }
 }

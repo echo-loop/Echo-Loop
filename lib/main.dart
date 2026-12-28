@@ -467,7 +467,7 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           // 首个快照是启动时恢复的会话，刷新令牌也不代表重新登录。
           final userId = next.value?.user.id;
           if (sessionKnown && previousUserId != userId) {
-            final prompt = ref.read(syncLoginPromptProvider.notifier);
+            final prompt = ref.read(initialSyncPromptProvider.notifier);
             if (userId != null &&
                 ref.read(userSyncSettingsProvider).isEnabled) {
               prompt.request(userId);

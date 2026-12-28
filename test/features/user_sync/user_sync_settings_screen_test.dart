@@ -133,11 +133,13 @@ void main() {
     expect(stored, settings);
   });
 
-  testWidgets('开启后立即返回，迟到的首次选择状态不会在上一级补弹', (tester) async {
+  testWidgets('开启后立即返回，云端检查完成时在上一级提示一次', (tester) async {
     final updates = StreamController<UserSyncState>();
     addTearDown(updates.close);
     final service = _SyncService();
     when(() => service.activeUserId).thenReturn('user-a');
+    when(() => service.deferInitialChoice(expectedUserId: 'user-a'))
+        .thenAnswer((_) async {});
     await pumpScreen(
       tester,
       service: service,
@@ -159,6 +161,44 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    const pending = UserSyncState(
+      userId: 'user-a',
+      phase: SyncPhase.idle,
+      awaitingChoice: true,
+      hasCloudHistory: true,
+    );
+    updates.add(pending);
+    await tester.pumpAndSettle();
+    expect(find.byType(UserSyncSettingsScreen), findsNothing);
+    expect(find.text('以本机为准'), findsOneWidget);
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    verify(() => service.deferInitialChoice(expectedUserId: 'user-a'))
+        .called(1);
+
+    // 已提示过，再次进出设置页不补弹。
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const UserSyncSettingsScreen()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('开启后首次检查失败，重试成功时仍提示首次选择', (tester) async {
+    final updates = StreamController<UserSyncState>();
+    addTearDown(updates.close);
+    final service = _SyncService();
+    when(() => service.activeUserId).thenReturn('user-a');
+    await pumpScreen(tester, service: service, updates: updates.stream);
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    updates.add(
+      const UserSyncState(userId: 'user-a', phase: SyncPhase.offline),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     updates.add(
       const UserSyncState(
         userId: 'user-a',
@@ -168,9 +208,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(UserSyncSettingsScreen), findsNothing);
+    expect(find.text('以本机为准'), findsOneWidget);
+  });
+
+  testWidgets('开启后关闭同步，不再提示首次选择', (tester) async {
+    final updates = StreamController<UserSyncState>();
+    addTearDown(updates.close);
+    await pumpScreen(tester, updates: updates.stream);
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开启多端同步'));
+    await tester.pumpAndSettle();
+    updates.add(
+      const UserSyncState(
+        userId: 'user-a',
+        phase: SyncPhase.idle,
+        awaitingChoice: true,
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
-    verifyNever(() => service.deferInitialChoice(expectedUserId: 'user-a'));
   });
 
   testWidgets('主动开启后在当前页等待首次选择，后续同步不重复提示', (tester) async {

@@ -114,7 +114,7 @@ class SyncDevice {
   Future<void> start() {
     final id = userId;
     if (id != null && service.activeUserId != id) {
-      container.read(syncLoginPromptProvider.notifier).request(id);
+      container.read(initialSyncPromptProvider.notifier).request(id);
     }
     return service.onSessionChanged(id);
   }
