@@ -505,7 +505,7 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
           unawaited(
             ref
                 .read(userPreferencesSyncServiceProvider)
-                .onSessionChanged(next.value?.user.id)
+                .onSessionChanged(syncUserId)
                 .catchError((Object error, StackTrace stackTrace) {
                   AppLogger.log(
                     'UserPreferencesSync',

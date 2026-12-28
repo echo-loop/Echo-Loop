@@ -4,6 +4,7 @@ import 'package:echo_loop/features/user_preferences/data/local_user_preferences_
 import 'package:echo_loop/features/user_preferences/data/user_preferences_api.dart';
 import 'package:echo_loop/features/user_preferences/data/user_preferences_sync_service.dart';
 import 'package:echo_loop/features/user_preferences/domain/user_preferences_document.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,7 +51,7 @@ class _FakeRemote implements UserPreferencesRemoteDataSource {
     final result = putResults.isEmpty
         ? UserPreferencesApiResult(document: document, revision: 1)
         : putResults.removeAt(0);
-    if (result is UserPreferencesConflict) throw result;
+    if (result is Exception) throw result;
     if (result is UserPreferencesApiResult) return result;
     throw StateError('Unexpected fake PUT result: $result');
   }
@@ -241,6 +242,105 @@ void main() {
 
     expect(remote.puts, hasLength(1));
     expect(remote.puts.single.document.toJson(), localDocument.toJson());
+  });
+
+  group('失败后定时重试', () {
+    final baseline = UserPreferencesDocument({
+      'appearance': {'themeMode': 'light'},
+    });
+    final changed = UserPreferencesDocument({
+      'appearance': {'themeMode': 'dark'},
+    });
+    late _MemoryLocalStore local;
+    late _FakeRemote remote;
+    late SharedPreferences prefs;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      local = _MemoryLocalStore(prefs, baseline);
+      remote = _FakeRemote();
+    });
+
+    // 须在 fakeAsync 内创建，否则内部队列的微任务不受虚拟时钟驱动。
+    UserPreferencesSyncService create() {
+      final service = UserPreferencesSyncService(
+        remote: remote,
+        local: local,
+        preferences: prefs,
+        apply: local.apply,
+      );
+      addTearDown(service.dispose);
+      return service;
+    }
+
+    test('拉取失败后每分钟重试，成功后停止', () {
+      fakeAsync((async) {
+        remote
+          ..failedGets = 2
+          ..gets.add(UserPreferencesApiResult(document: changed, revision: 1));
+        final service = create();
+        unawaited(service.onSessionChanged('user-1'));
+        async.flushMicrotasks();
+        expect(remote.getRevisions, hasLength(1));
+
+        async.elapse(const Duration(minutes: 1));
+        expect(remote.getRevisions, hasLength(2));
+        async.elapse(const Duration(minutes: 1));
+        expect(local.document.toJson(), changed.toJson());
+
+        async.elapse(const Duration(minutes: 10));
+        expect(remote.getRevisions, hasLength(3), reason: '成功后不再重试');
+      });
+    });
+
+    // 冲突重试连续 3 次仍失败时，与网络错误一样留待下一轮。
+    final conflict = UserPreferencesConflict(
+      UserPreferencesApiResult(document: baseline, revision: 2),
+    );
+    for (final (name, failures) in [
+      ('上传失败', <Object>[Exception('offline')]),
+      ('冲突达到上限', <Object>[conflict, conflict, conflict]),
+    ]) {
+      test('$name后无需再次修改也会补传', () {
+        fakeAsync((async) {
+          final current = UserPreferencesApiResult(
+            document: baseline,
+            revision: 1,
+          );
+          remote.gets.addAll([current, current, current]);
+          final service = create();
+          unawaited(service.onSessionChanged('user-1'));
+          async.flushMicrotasks();
+
+          remote.putResults.addAll(failures);
+          local.document = changed;
+          service.onLocalPreferenceChanged();
+          async.elapse(const Duration(seconds: 1));
+          expect(remote.puts, hasLength(failures.length));
+
+          async.elapse(const Duration(minutes: 1));
+          expect(remote.puts, hasLength(failures.length + 1));
+          expect(remote.puts.last.document.toJson(), changed.toJson());
+
+          async.elapse(const Duration(minutes: 10));
+          expect(remote.puts, hasLength(failures.length + 1));
+        });
+      });
+    }
+
+    test('退出登录后取消重试', () {
+      fakeAsync((async) {
+        remote.failedGets = 1;
+        final service = create();
+        unawaited(service.onSessionChanged('user-1'));
+        async.flushMicrotasks();
+        expect(async.pendingTimers, hasLength(1));
+        unawaited(service.onSessionChanged(null));
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
   });
 
   test('initial sync adopts an existing cloud snapshot', () async {

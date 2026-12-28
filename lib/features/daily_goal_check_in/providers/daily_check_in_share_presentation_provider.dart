@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../services/app_logger.dart';
+import '../../local_account/providers/local_account_providers.dart';
 import '../../onboarding_survey/providers/onboarding_survey_provider.dart';
 import '../../user_preferences/data/local_user_preferences_store.dart';
 import '../../user_preferences/domain/user_preferences_document.dart';
@@ -72,8 +73,18 @@ final dailyShareDialogPresentationProvider =
         preferences: ref.read(sharedPreferencesProvider),
         currentUserId: () =>
             ref.mounted ? ref.read(dailyShareUserIdProvider) : null,
-        synchronize: (userId) => ref
-            .read(userPreferencesSyncServiceProvider)
-            .onSessionChanged(userId),
+        synchronize: (userId) async {
+          // 账号待确认切换时不能绑定，否则会提前换成新账号的设置。
+          final candidate = ref
+              .read(localAccountProvider)
+              .switchCandidateUserId;
+          if (candidate == userId) {
+            AppLogger.log('DailyShare', '账号待确认切换，跳过偏好同步 event=sync_skipped');
+            return;
+          }
+          await ref
+              .read(userPreferencesSyncServiceProvider)
+              .onSessionChanged(userId);
+        },
       ),
     );

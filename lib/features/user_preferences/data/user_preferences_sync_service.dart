@@ -9,6 +9,9 @@ import '../domain/user_preferences_document.dart';
 import 'local_user_preferences_store.dart';
 import 'user_preferences_api.dart';
 
+/// 拉取或上传失败后隔这么久再试，与英语水平同步一致。
+const _retryInterval = Duration(minutes: 1);
+
 typedef ApplyUserPreferences = Future<void> Function(
   UserPreferencesDocument document,
 );
@@ -33,6 +36,7 @@ class UserPreferencesSyncService {
   final Duration _debounceDuration;
 
   Timer? _debounceTimer;
+  Timer? _retryTimer;
   String? _userId;
   int _identityGeneration = 0;
   int _localChangeGeneration = 0;
@@ -69,6 +73,12 @@ class UserPreferencesSyncService {
     _userId = userId;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _cancelRetry();
+    AppLogger.log(
+      'UserPreferencesSync',
+      '偏好同步账号变化 event=session_changed '
+          'wasSignedIn=${previousUserId != null} isSignedIn=${userId != null}',
+    );
 
     if (previousUserId != null) {
       await _pendingWrites;
@@ -86,6 +96,11 @@ class UserPreferencesSyncService {
       // SharedPreferences 是设备级存储。账号切换先清回默认值，避免把前一账号的
       // 本地偏好或未同步值当成新账号的初始快照。
       final accountRecord = _metadata.recordFor(userId);
+      AppLogger.log(
+        'UserPreferencesSync',
+        '切换为另一账号的偏好 event=account_switched '
+            'hasSnapshot=${accountRecord.localSnapshot != null}',
+      );
       await _applyDocument(
         accountRecord.localSnapshot ?? UserPreferencesDocument.empty,
         userId: userId,
@@ -151,8 +166,9 @@ class UserPreferencesSyncService {
     } on Object catch (error, stackTrace) {
       AppLogger.log(
         'UserPreferencesSync',
-        '同步偏好失败，保留本地状态并等待后续重试: $error\n$stackTrace',
+        '同步偏好失败，保留本地状态，稍后重试: $error\n$stackTrace',
       );
+      _scheduleRetry(userId, generation);
     } finally {
       _running = false;
       _syncCompletion = null;
@@ -167,6 +183,8 @@ class UserPreferencesSyncService {
   Future<void> _synchronizeOnce(String userId, int generation) async {
     await _pendingWrites;
     if (!_isCurrent(userId, generation)) return;
+    // 本轮同步取代尚未触发的重试，失败时会重新安排。
+    _cancelRetry();
 
     var record = _metadata.recordFor(userId);
     final localBeforeGet = _local.capture();
@@ -211,8 +229,9 @@ class UserPreferencesSyncService {
     } on Object catch (error, stackTrace) {
       AppLogger.log(
         'UserPreferencesSync',
-        '拉取偏好失败，保留本地值并等待后续重试: $error\n$stackTrace',
+        '拉取偏好失败，保留本地值，稍后重试: $error\n$stackTrace',
       );
+      _scheduleRetry(userId, generation);
       return;
     }
     if (!_isCurrent(userId, generation)) return;
@@ -336,8 +355,9 @@ class UserPreferencesSyncService {
           );
           AppLogger.log(
             'UserPreferencesSync',
-            '偏好冲突重试达到上限，保留待同步快照 userId=$userId',
+            '偏好冲突重试达到上限，保留待同步快照，稍后重试 userId=$userId',
           );
+          _scheduleRetry(userId, generation);
           return;
         }
         await _applyDocument(desired, userId: userId, generation: generation);
@@ -358,8 +378,9 @@ class UserPreferencesSyncService {
         );
         AppLogger.log(
           'UserPreferencesSync',
-          '推送偏好失败，已保留待同步快照: $error\n$stackTrace',
+          '推送偏好失败，已保留待同步快照，稍后重试: $error\n$stackTrace',
         );
+        _scheduleRetry(userId, generation);
         return;
       }
     }
@@ -385,6 +406,29 @@ class UserPreferencesSyncService {
       _debounceTimer?.cancel();
       _debounceTimer = Timer(_debounceDuration, () => unawaited(synchronize()));
     }
+  }
+
+  /// 失败后隔 [_retryInterval] 再同步；账号已变化时不安排，避免影响新账号。
+  void _scheduleRetry(String userId, int generation) {
+    if (!_isCurrent(userId, generation)) return;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(_retryInterval, () {
+      AppLogger.log('UserPreferencesSync', '开始定时重试 event=retry_started');
+      unawaited(_retry(userId, generation));
+    });
+  }
+
+  Future<void> _retry(String userId, int generation) async {
+    await synchronize();
+    // 再次失败时已重新安排定时器，未安排即表示本次成功。
+    if (_isCurrent(userId, generation) && _retryTimer == null) {
+      AppLogger.log('UserPreferencesSync', '重试后同步成功 event=retry_succeeded');
+    }
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   Future<void> _applyDocument(
@@ -444,6 +488,7 @@ class UserPreferencesSyncService {
     _identityGeneration++;
     _debounceTimer?.cancel();
     _debounceTimer = null;
+    _cancelRetry();
   }
 }
 
