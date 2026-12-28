@@ -1295,6 +1295,81 @@ void main() {
     });
   }
 
+  for (final resumeFromSentenceStart in [false, true]) {
+    test(
+      '播放中来回切换全文与收藏，各自从自己的句子继续（暂停后从句首继续：$resumeFromSentenceStart）',
+      () async {
+        await container
+            .read(appSettingsProvider.notifier)
+            .setResumeFromSentenceStartEnabled(resumeFromSentenceStart);
+        await bookmarkSentence(0);
+        final controller = await loadController();
+        await controller.selectFullSentence(2, autoPlay: false);
+        await controller.setPlaylistMode(PlaylistMode.bookmarks);
+        unawaited(controller.play());
+        await waitUntil(() => backend.playCalls == 1);
+        backend.emitPosition(const Duration(seconds: 46));
+        await waitUntil(() => backend.position == const Duration(seconds: 46));
+
+        await controller.setPlaylistMode(PlaylistMode.full);
+        unawaited(controller.play());
+        await waitUntil(() => backend.playCalls == 2);
+        expect(container.read(mediaPlaybackProvider).currentFullIndex, 2);
+        expect(backend.seekCalls.last, sentences[2].startTime);
+
+        backend.emitPosition(const Duration(seconds: 85));
+        await waitUntil(() => backend.position == const Duration(seconds: 85));
+        await controller.setPlaylistMode(PlaylistMode.bookmarks);
+        unawaited(controller.play());
+        await waitUntil(() => backend.playCalls == 3);
+        expect(container.read(mediaPlaybackProvider).currentBookmarkIndex, 0);
+        expect(backend.seekCalls.last, sentences[0].startTime);
+        await controller.pause();
+      },
+    );
+  }
+
+  test('收藏模式暂停后取消当前句，从接替的收藏句句首播放', () async {
+    await bookmarkSentence(0);
+    await bookmarkSentence(2);
+    final controller = await loadController();
+    await controller.setPlaylistMode(PlaylistMode.bookmarks);
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 1);
+    backend.emitPosition(const Duration(seconds: 46));
+    await waitUntil(() => backend.position == const Duration(seconds: 46));
+    await controller.pause();
+
+    await controller.toggleBookmark(0);
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 2);
+
+    expect(container.read(mediaPlaybackProvider).currentBookmarkIndex, 2);
+    expect(backend.seekCalls.last, sentences[2].startTime);
+    await controller.pause();
+  });
+
+  test('开启暂停后从句首继续时，讲解页播放其他句后返回仍从原句继续', () async {
+    await container
+        .read(appSettingsProvider.notifier)
+        .setResumeFromSentenceStartEnabled(true);
+    final controller = await loadController();
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 1);
+    backend.emitPosition(const Duration(seconds: 46));
+    await waitUntil(() => backend.position == const Duration(seconds: 46));
+    final returnPosition = await controller.prepareSentenceDetail();
+    // 模拟讲解页播放了第 3 句。
+    await controller.previewSentenceDetailPosition(const Duration(seconds: 85));
+
+    await controller.restoreAfterSentenceDetail(returnPosition);
+    unawaited(controller.play());
+    await waitUntil(() => backend.playCalls == 2);
+
+    expect(backend.seekCalls.last, sentences[0].startTime);
+    await controller.pause();
+  });
+
   test('意群以独立速度试听后，整篇续播恢复会话速度', () async {
     final controller = await loadController();
     final sessionSpeed = container
@@ -1516,9 +1591,7 @@ void main() {
 
   test('播放间隔开启后，单句循环的播放起点扩展到前一句与本句的中点', () async {
     final controller = await loadController();
-    await container
-        .read(appSettingsProvider.notifier)
-        .setPlayGapEnabled(true);
+    await container.read(appSettingsProvider.notifier).setPlayGapEnabled(true);
     unawaited(controller.play());
     await waitUntil(() => backend.playCalls == 1);
     backend.emitPosition(const Duration(seconds: 65));

@@ -1015,7 +1015,10 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     );
 
     // 讲解页可能使用共享媒体引擎播放句子或意群；先暂停并使其在途回调失效。
+    // 此时引擎停在讲解页的位置，pause 据此算出的续播位置无效，保留进入前的值。
+    final resumePosition = _sentenceResumePosition;
     await pause();
+    _sentenceResumePosition = resumePosition;
     final currentPosition = _engine.currentPosition;
     if (currentPosition != returnPosition) {
       await _engine.seek(returnPosition);
@@ -1040,6 +1043,9 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     final bookmarksBecameEmpty =
         state.playlistMode == PlaylistMode.bookmarks &&
         bookmarkedIndices.isEmpty;
+    if (currentBookmarkRemoved && !bookmarksBecameEmpty) {
+      _sentenceResumePosition = null;
+    }
     state = state.copyWith(
       sentences: sentences,
       bookmarkedIndices: bookmarkedIndices,
@@ -1112,6 +1118,8 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
           await pause();
         } else if (replacementIndex != null &&
             newBookmarks.contains(replacementIndex)) {
+          // 续播位置属于被取消的句子，不能带给接替的收藏句。
+          _sentenceResumePosition = null;
           state = state.copyWith(
             bookmarkedIndices: newBookmarks,
             sentences: newSentences,
@@ -1199,6 +1207,8 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     try {
       await pause();
       if (_released) return;
+      // 暂停记录的续播位置属于切换前的列表；新列表从自己的当前句开始。
+      _sentenceResumePosition = null;
       state = state.copyWith(playlistMode: mode);
       _ensureValidIndex();
       await _applyTransportSpeed();
