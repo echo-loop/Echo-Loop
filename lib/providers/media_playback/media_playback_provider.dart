@@ -102,6 +102,9 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     return generation;
   }
 
+  /// 随心听页面本次累计的有效学习时长。
+  Duration get elapsed => _studySessionTimer?.elapsed ?? Duration.zero;
+
   /// 标记媒体随心听页面上的用户活动。
   void markStudyActivity() {
     _studySessionTimer?.markActivity();

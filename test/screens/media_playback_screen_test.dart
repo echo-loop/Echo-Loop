@@ -43,6 +43,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/widgets/common/playback_controls.dart'
     show PlaybackToggleIcon, playbackCenterIconKey;
+import 'package:echo_loop/widgets/study/study_elapsed_label.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:echo_loop/services/app_logger.dart';
@@ -799,7 +800,13 @@ void main() {
     await tester.tap(find.text('5 min'));
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.textContaining(RegExp(r'^\d\d:\d\d$')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testMediaWidgets('列表模式字幕在当前自适应栏位内接入句子讲解回调', (tester) async {
@@ -1623,6 +1630,41 @@ void main() {
         isAuthenticated ? findsOneWidget : findsNothing,
       );
       expect(find.text('译文:0'), findsNothing);
+    });
+  }
+
+  for (final withTranscript in [true, false]) {
+    testMediaWidgets('底部状态行显示并持续更新本次学习时长（有字幕：$withTranscript）', (tester) async {
+      await tester.pumpWidget(
+        createTestApp(
+          MediaPlaybackScreen(audioItem: item),
+          overrides: mediaOverrides(withTranscript: withTranscript),
+        ),
+      );
+      await pumpMediaReady(tester);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MediaPlaybackScreen)),
+      );
+      final controller = container.read(mediaPlaybackProvider.notifier);
+      final label = find.descendant(
+        of: find.byKey(const ValueKey('media-info-bar')),
+        matching: find.byKey(const ValueKey('media-info-study-elapsed')),
+      );
+      expect(label, findsOneWidget);
+      final before = controller.elapsed;
+
+      await tester.pump(const Duration(seconds: 3));
+
+      expect(controller.elapsed, greaterThan(before));
+      expect(
+        find.descendant(
+          of: label,
+          matching: find.text(formatStudyElapsed(controller.elapsed)),
+        ),
+        findsOneWidget,
+      );
+      expect(formatStudyElapsed(controller.elapsed), isNot('00:00'));
     });
   }
 

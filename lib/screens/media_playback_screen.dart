@@ -41,6 +41,7 @@ import '../widgets/common/practice_media_startup_host.dart';
 import '../widgets/dictionary/dictionary_panel_host.dart';
 import '../widgets/player_hotkey_scope.dart';
 import '../widgets/study/study_activity_detector.dart';
+import '../widgets/study/study_elapsed_label.dart';
 import '../widgets/settings_dialog.dart';
 import '../widgets/sleep_timer.dart';
 import 'sentence_detail_screen.dart';
@@ -705,7 +706,10 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
           children: [
             _buildProgressBar(state),
             controls,
-            _MediaInfoBar(state: state),
+            _MediaInfoBar(
+              state: state,
+              studyElapsed: () => _controller.elapsed,
+            ),
           ],
         ),
       ),
@@ -1326,9 +1330,12 @@ class _MediaLoopPopup extends ConsumerWidget {
 }
 
 class _MediaInfoBar extends StatelessWidget {
-  const _MediaInfoBar({required this.state});
+  const _MediaInfoBar({required this.state, required this.studyElapsed});
 
   final MediaPlaybackState state;
+
+  /// 本次学习时长，读取页面学习计时器。
+  final Duration Function() studyElapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -1410,13 +1417,32 @@ class _MediaInfoBar extends StatelessWidget {
             mutedColor,
           ),
         ],
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: groupSpacing),
+          child: SizedBox(
+            height: 12,
+            child: VerticalDivider(width: 1, thickness: 1, color: mutedColor),
+          ),
+        ),
+        StudyElapsedLabel(
+          key: const ValueKey('media-info-study-elapsed'),
+          elapsed: studyElapsed,
+          style: captionStyle,
+        ),
       ],
     );
     return Padding(
       key: const ValueKey('media-info-bar'),
       padding: EdgeInsets.fromLTRB(AppSpacing.m, AppSpacing.s, AppSpacing.m, 0),
       child: Center(
-        child: FittedBox(fit: BoxFit.scaleDown, child: row),
+        // 内容过宽被缩小时仍由空行撑住行高，避免切换模式时控制区高度变化、列表跳动。
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Text(' ', style: captionStyle),
+            FittedBox(fit: BoxFit.scaleDown, child: row),
+          ],
+        ),
       ),
     );
   }
