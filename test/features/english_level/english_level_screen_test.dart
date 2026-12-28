@@ -135,6 +135,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('弹窗内容可滚动时，选项与按钮之间保留间距', (tester) async {
+    await pump(tester, size: const Size(390, 600));
+    await tester.ensureVisible(find.text('自行设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自行设置'));
+    await tester.pumpAndSettle();
+
+    final scrollable = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(Scrollable),
+    );
+    expect(
+      tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+      greaterThan(0),
+    );
+    final confirm = find.widgetWithText(FilledButton, '确认');
+    expect(
+      tester.getRect(confirm).top - tester.getRect(scrollable).bottom,
+      greaterThanOrEqualTo(16),
+    );
+  });
+
   testWidgets('小屏、两倍字号下页面和弹窗不溢出', (tester) async {
     final container = await pump(
       tester,

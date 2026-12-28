@@ -40,6 +40,9 @@ class _LevelPickerDialogState extends State<_LevelPickerDialog> {
           : null,
       insetPadding: const EdgeInsets.all(AppSpacing.m),
       scrollable: true,
+      // 内容底部留白会随内容滚走，改由按钮区顶部承担，保证滚动时选项不贴着按钮。
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(24, AppSpacing.m, 24, 24),
       title: Text(l10n.englishLevelManualTitle),
       content: SizedBox(
         width: 400,
