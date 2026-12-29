@@ -4,6 +4,36 @@ import 'package:echo_loop/features/community_collections/models/community_collec
 import 'package:echo_loop/models/collection.dart';
 
 void main() {
+  test('合集词汇量与难度区间可解析并写回缓存，缺失时为 null', () {
+    final json = <String, Object?>{
+      'id': 'c1',
+      'name': 'TPO',
+      'fileCount': 1,
+      'publishedAt': '2026-12-29T00:00:00.000Z',
+      'vocabularyCount': 13351,
+      'difficultyRange': {'min': 'B1', 'max': 'C1'},
+    };
+    final entry = PublicCollectionCatalogEntry.fromJson(json);
+    final cached = PublicCollectionCatalogEntry.fromJson(entry.toJson());
+
+    expect(cached.vocabularyCount, 13351);
+    expect(
+      cached.difficultyRange,
+      const DifficultyRange(
+        min: CommunityDifficulty.b1,
+        max: CommunityDifficulty.c1,
+      ),
+    );
+
+    final legacy = PublicCollectionCatalogEntry.fromJson(
+      json
+        ..remove('vocabularyCount')
+        ..['difficultyRange'] = null,
+    );
+    expect(legacy.vocabularyCount, isNull);
+    expect(legacy.difficultyRange, isNull);
+  });
+
   test(
     'community collection catalog entry caches its optional author nickname',
     () {

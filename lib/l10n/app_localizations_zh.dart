@@ -1437,6 +1437,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get intensiveListenPauseMultiplierLabel => '倍数';
 
   @override
+  String difficultyRangeLabel(String min, String max) {
+    return '难度: $min 至 $max';
+  }
+
+  @override
+  String communityCollectionVocabulary(String count) {
+    return '词汇量 $count';
+  }
+
+  @override
   String difficultyLabel(String difficulty) {
     return '难度: $difficulty';
   }

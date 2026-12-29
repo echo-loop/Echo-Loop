@@ -1,8 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../../../l10n/app_localizations.dart';
+import '../models/community_collection_models.dart';
+import 'community_difficulty_badge.dart';
 
 /// 社区合集详情列表共用的信息头部。
 class CommunityCollectionHeader extends StatefulWidget {
@@ -10,6 +12,11 @@ class CommunityCollectionHeader extends StatefulWidget {
   final String? authorNickname;
   final DateTime? updatedAt;
   final int fileCount;
+  final int? vocabularyCount;
+  final DifficultyRange? difficultyRange;
+
+  /// 描述折叠时显示的行数。
+  final int collapsedDescriptionLines;
 
   const CommunityCollectionHeader({
     super.key,
@@ -17,6 +24,9 @@ class CommunityCollectionHeader extends StatefulWidget {
     required this.authorNickname,
     this.updatedAt,
     required this.fileCount,
+    this.vocabularyCount,
+    this.difficultyRange,
+    this.collapsedDescriptionLines = 3,
   });
 
   @override
@@ -79,6 +89,16 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
       semanticLabel: l10n.audioCount(widget.fileCount),
     );
 
+    final vocabularyCount = widget.vocabularyCount;
+    final vocabularyLabel = vocabularyCount == null || vocabularyCount <= 0
+        ? null
+        : l10n.communityCollectionVocabulary(
+            NumberFormat.decimalPattern(
+              l10n.localeName,
+            ).format(vocabularyCount),
+          );
+    final difficultyRange = widget.difficultyRange;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(16),
@@ -103,7 +123,7 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
                   text: TextSpan(text: description, style: descriptionStyle),
                   textDirection: Directionality.of(context),
                   textScaler: MediaQuery.textScalerOf(context),
-                  maxLines: 3,
+                  maxLines: widget.collapsedDescriptionLines,
                   ellipsis: '…',
                 )..layout(maxWidth: constraints.maxWidth);
                 final hasOverflow = painter.didExceedMaxLines;
@@ -117,6 +137,7 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
                         actionStyle: toggleStyle,
                         textDirection: Directionality.of(context),
                         textScaler: MediaQuery.textScalerOf(context),
+                        maxLines: widget.collapsedDescriptionLines,
                       )
                     : description;
 
@@ -154,7 +175,9 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
                           key: const ValueKey(
                             'community-collection-description',
                           ),
-                          maxLines: _expanded ? null : 3,
+                          maxLines: _expanded
+                              ? null
+                              : widget.collapsedDescriptionLines,
                           overflow: TextOverflow.clip,
                         ),
                       ),
@@ -167,15 +190,43 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
             const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
+            // 放得下就排成一行，放不下再换行；靠左排列，换行后不会被拉到两端。
             child: Wrap(
               key: const ValueKey('community-collection-metadata-row'),
-              alignment: WrapAlignment.spaceBetween,
+              spacing: 16,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 authorItem,
                 if (updateItem != null) updateItem,
                 countItem,
+                if (difficultyRange != null)
+                  Row(
+                    key: const ValueKey(
+                      'community-collection-difficulty-metadata',
+                    ),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.signal_cellular_alt_rounded,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      CommunityDifficultyRangeBadge(range: difficultyRange),
+                    ],
+                  ),
+                if (vocabularyLabel != null)
+                  _MetadataItem(
+                    key: const ValueKey(
+                      'community-collection-vocabulary-metadata',
+                    ),
+                    icon: Icons.menu_book_outlined,
+                    label: vocabularyLabel,
+                    semanticLabel: vocabularyLabel,
+                  ),
               ],
             ),
           ),
@@ -185,7 +236,7 @@ class _CommunityCollectionHeaderState extends State<CommunityCollectionHeader> {
   }
 }
 
-/// 测量三行内可容纳的最长前缀，为行内展开链接预留位置。
+/// 测量 [maxLines] 行内可容纳的最长前缀，为行内展开链接预留位置。
 String _collapsedPrefix({
   required String description,
   required String actionLabel,
@@ -194,6 +245,7 @@ String _collapsedPrefix({
   required TextStyle actionStyle,
   required TextDirection textDirection,
   required TextScaler textScaler,
+  required int maxLines,
 }) {
   final characters = description.runes.toList(growable: false);
   var lower = 0;
@@ -214,7 +266,7 @@ String _collapsedPrefix({
       ),
       textDirection: textDirection,
       textScaler: textScaler,
-      maxLines: 3,
+      maxLines: maxLines,
     )..layout(maxWidth: maxWidth);
     final fits = !painter.didExceedMaxLines;
     painter.dispose();

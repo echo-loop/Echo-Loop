@@ -64,6 +64,11 @@ class Collections extends Table {
   /// 社区合集发布者昵称；老数据及匿名发布者保持 null。
   TextColumn get authorNickname => text().nullable()();
 
+  /// 社区合集关键词汇量与 CEFR 难度区间；非社区合集及老数据保持 null。
+  IntColumn get vocabularyCount => integer().nullable()();
+  TextColumn get difficultyMin => text().nullable()();
+  TextColumn get difficultyMax => text().nullable()();
+
   /// 社区合集发布日期；老数据保持 null。
   DateTimeColumn get publishedAt => dateTime().nullable()();
 

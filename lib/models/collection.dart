@@ -1,3 +1,5 @@
+import '../features/community_collections/models/community_collection_models.dart';
+
 /// 合集来源。
 ///
 /// 决定 UI（社区 badge、菜单裁剪）与业务流程（enroll / remove / sync）。
@@ -100,6 +102,11 @@ class Collection {
   /// 社区合集发布日期；历史本地副本可能为空。
   final DateTime? publishedAt;
 
+  /// 社区合集关键词汇量与难度区间。
+  /// 只读映射：由同步层写入数据库，`_upsertCollection` 不回写这两个字段。
+  final int? vocabularyCount;
+  final DifficultyRange? difficultyRange;
+
   /// 社区合集被标记下架的时间；非 null 时 UI 置灰，sync 不再请求
   final DateTime? deprecatedAt;
 
@@ -146,6 +153,8 @@ class Collection {
     this.description,
     this.authorNickname,
     this.publishedAt,
+    this.vocabularyCount,
+    this.difficultyRange,
     this.deprecatedAt,
     this.communityContentPending = false,
     this.itemOrderMode = CollectionItemOrderMode.automatic,
@@ -277,6 +286,8 @@ class Collection {
       description: description ?? this.description,
       authorNickname: authorNickname ?? this.authorNickname,
       publishedAt: publishedAt ?? this.publishedAt,
+      vocabularyCount: vocabularyCount,
+      difficultyRange: difficultyRange,
       deprecatedAt: deprecatedAt ?? this.deprecatedAt,
       communityContentPending:
           communityContentPending ?? this.communityContentPending,

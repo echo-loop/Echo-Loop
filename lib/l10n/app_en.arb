@@ -711,6 +711,19 @@
     }
   },
   "intensiveListenPauseMultiplierLabel": "Multiplier",
+  "difficultyRangeLabel": "Difficulty level: {min} to {max}",
+  "@difficultyRangeLabel": {
+    "placeholders": {
+      "min": {"type": "String"},
+      "max": {"type": "String"}
+    }
+  },
+  "communityCollectionVocabulary": "{count} words",
+  "@communityCollectionVocabulary": {
+    "placeholders": {
+      "count": {"type": "String"}
+    }
+  },
   "difficultyLabel": "Difficulty level: {difficulty}",
   "@difficultyLabel": {
     "placeholders": {

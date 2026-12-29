@@ -8,6 +8,7 @@ import '../../../theme/list_item_text_styles.dart';
 import '../../../widgets/common/collection_added_badge.dart';
 import '../models/community_asset_url.dart';
 import '../models/community_collection_models.dart';
+import 'community_difficulty_badge.dart';
 
 /// Discover 页的合集卡片。
 ///
@@ -78,11 +79,20 @@ class CommunityCollectionCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              l10n.audioCount(item.fileCount),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  l10n.audioCount(item.fileCount),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                if (item.difficultyRange case final range?)
+                                  CommunityDifficultyRangeBadge(range: range),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(

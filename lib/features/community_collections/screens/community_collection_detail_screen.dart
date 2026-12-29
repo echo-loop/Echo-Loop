@@ -189,6 +189,8 @@ class _Content extends StatelessWidget {
       authorNickname: collection.authorNickname,
       updatedAt: collection.updatedAt,
       fileCount: fileCount,
+      vocabularyCount: collection.vocabularyCount,
+      difficultyRange: collection.difficultyRange,
     );
     final audioList = _PreviewList(
       header: header,

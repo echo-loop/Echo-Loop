@@ -595,6 +595,19 @@
     }
   },
   "intensiveListenPauseMultiplierLabel": "倍数",
+  "difficultyRangeLabel": "难度: {min} 至 {max}",
+  "@difficultyRangeLabel": {
+    "placeholders": {
+      "min": {"type": "String"},
+      "max": {"type": "String"}
+    }
+  },
+  "communityCollectionVocabulary": "词汇量 {count}",
+  "@communityCollectionVocabulary": {
+    "placeholders": {
+      "count": {"type": "String"}
+    }
+  },
   "difficultyLabel": "难度: {difficulty}",
   "@difficultyLabel": {
     "placeholders": {

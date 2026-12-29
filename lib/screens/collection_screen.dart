@@ -14,6 +14,7 @@ import '../features/community_collections/models/community_asset_url.dart';
 import '../features/community_collections/providers/community_content_failure_provider.dart';
 import '../features/community_collections/providers/community_enrollment_provider.dart';
 import '../features/community_collections/widgets/community_badge.dart';
+import '../features/community_collections/widgets/community_difficulty_badge.dart';
 import '../widgets/import_audio_sheet.dart';
 import '../features/remote_config/remote_config.dart';
 import '../features/remote_config/remote_config_providers.dart';
@@ -704,6 +705,11 @@ class _CollectionListTile extends ConsumerWidget {
                                       source: collection.source,
                                       isDeprecated: collection.isDeprecated,
                                     ),
+                                    if (collection.difficultyRange
+                                        case final range?)
+                                      CommunityDifficultyRangeBadge(
+                                        range: range,
+                                      ),
                                     if (collection.isPodcast &&
                                         contentStatus ==
                                             CollectionContentStatus.loading)

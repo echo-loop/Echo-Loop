@@ -495,6 +495,57 @@ void main() {
       );
     });
 
+    test('内容版本未变化但词汇量与难度区间不同时只写入统计信息', () async {
+      await _insertCollection(
+        database,
+        'local-1',
+        'remote-1',
+        'One',
+        updatedAt: localRevision,
+      );
+      final preferences = await preferencesWithFullFetch(
+        now.subtract(const Duration(days: 1)),
+      );
+      const range = DifficultyRange(
+        min: CommunityDifficulty.b1,
+        max: CommunityDifficulty.c1,
+      );
+      final api = _FakeCommunityApi(
+        [
+          PublicCollectionCatalogEntry(
+            id: 'remote-1',
+            name: 'One',
+            description: null,
+            coverUrl: null,
+            fileCount: 1,
+            vocabularyCount: 13351,
+            difficultyRange: range,
+            publishedAt: DateTime(2026, 1, 1),
+            updatedAt: sameRevision,
+          ),
+        ],
+        files,
+        pageSize: 1,
+      );
+      final service = CommunitySyncService(
+        database: database,
+        api: api,
+        preferences: preferences,
+        now: () => now,
+      );
+
+      final outcome = await service.syncAll();
+
+      // 返回 Completed 资源库才会重新加载出难度区间。
+      expect(outcome, isA<CommunitySyncCompleted>());
+      expect(api.detailCalls, ['remote-1']);
+      final collection = await database.collectionDao.getById('local-1');
+      expect(collection?.vocabularyCount, 13351);
+      expect(collection?.difficultyMin, 'B1');
+      expect(collection?.difficultyMax, 'C1');
+      expect(await database.audioItemDao.getByRemoteAudioId('file-1'), isNull);
+    });
+
     test('内容版本有变化时拉取全部分页并应用，本地版本更新为远端版本', () async {
       await _insertCollection(
         database,

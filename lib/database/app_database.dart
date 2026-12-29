@@ -120,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 82;
+  static const currentSchemaVersion = 83;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1071,6 +1071,16 @@ class AppDatabase extends _$AppDatabase {
             'key_vocabulary_json',
             'TEXT',
           );
+        }
+        // v82→v83：缓存社区合集的词汇量与难度区间。
+        if (from < 83) {
+          await _addColumnIfNotExists(
+            'collections',
+            'vocabulary_count',
+            'INTEGER',
+          );
+          await _addColumnIfNotExists('collections', 'difficulty_min', 'TEXT');
+          await _addColumnIfNotExists('collections', 'difficulty_max', 'TEXT');
         }
       },
     );

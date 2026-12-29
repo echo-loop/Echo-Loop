@@ -11,6 +11,12 @@ class PublicCollectionCatalogEntry {
   final String? coverUrlChina;
   final String? authorNickname;
   final int fileCount;
+
+  /// 合集关键词汇量；旧缓存中没有时为 null。
+  final int? vocabularyCount;
+
+  /// 合集内文件的 CEFR 难度范围；没有难度数据时为 null。
+  final DifficultyRange? difficultyRange;
   final DateTime publishedAt;
   final DateTime updatedAt;
 
@@ -22,6 +28,8 @@ class PublicCollectionCatalogEntry {
     this.coverUrlChina,
     this.authorNickname,
     required this.fileCount,
+    this.vocabularyCount,
+    this.difficultyRange,
     required this.publishedAt,
     DateTime? updatedAt,
   }) : updatedAt = updatedAt ?? publishedAt;
@@ -35,6 +43,8 @@ class PublicCollectionCatalogEntry {
       coverUrlChina: _nullableString(json, 'coverUrlChina'),
       authorNickname: _nullableString(json, 'authorNickname'),
       fileCount: _requiredInt(json, 'fileCount'),
+      vocabularyCount: _nullableInt(json, 'vocabularyCount'),
+      difficultyRange: DifficultyRange.fromJson(json['difficultyRange']),
       publishedAt: _requiredDateTime(json, 'publishedAt'),
       updatedAt:
           _nullableDateTime(json, 'updatedAt') ??
@@ -51,6 +61,8 @@ class PublicCollectionCatalogEntry {
     'coverUrlChina': coverUrlChina,
     'authorNickname': authorNickname,
     'fileCount': fileCount,
+    'vocabularyCount': vocabularyCount,
+    'difficultyRange': difficultyRange?.toJson(),
     'publishedAt': publishedAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -108,6 +120,42 @@ enum CommunityDifficulty {
     }
     throw const FormatException('Invalid community difficulty');
   }
+}
+
+/// 合集覆盖的 CEFR 难度区间，[min] 与 [max] 可以相同。
+class DifficultyRange {
+  final CommunityDifficulty min;
+  final CommunityDifficulty max;
+
+  const DifficultyRange({required this.min, required this.max});
+
+  /// 从已持久化的两个 CEFR 标签读取；任一缺失或未知时不展示区间。
+  static DifficultyRange? fromCodes(String? min, String? max) {
+    final lower = CommunityDifficulty.fromCode(min);
+    final upper = CommunityDifficulty.fromCode(max);
+    if (lower == null || upper == null) return null;
+    return DifficultyRange(min: lower, max: upper);
+  }
+
+  static DifficultyRange? fromJson(Object? value) {
+    if (value == null) return null;
+    final json = _asObjectMap(value);
+    final min = CommunityDifficulty.fromJson(json['min']);
+    final max = CommunityDifficulty.fromJson(json['max']);
+    if (min == null || max == null) {
+      throw const FormatException('Invalid difficultyRange');
+    }
+    return DifficultyRange(min: min, max: max);
+  }
+
+  Map<String, Object?> toJson() => {'min': min.code, 'max': max.code};
+
+  @override
+  bool operator ==(Object other) =>
+      other is DifficultyRange && other.min == min && other.max == max;
+
+  @override
+  int get hashCode => Object.hash(min, max);
 }
 
 /// v2 社区合集文件元数据。

@@ -92,6 +92,9 @@ class CommunityCollectionRepository {
           coverUrlChina: Value(catalogEntry.coverUrlChina),
           description: Value(catalogEntry.description),
           authorNickname: Value(catalogEntry.authorNickname),
+          vocabularyCount: Value(catalogEntry.vocabularyCount),
+          difficultyMin: Value(catalogEntry.difficultyRange?.min.code),
+          difficultyMax: Value(catalogEntry.difficultyRange?.max.code),
           publishedAt: Value(catalogEntry.publishedAt),
         ),
       );
@@ -178,6 +181,9 @@ class CommunityCollectionRepository {
         coverUrlChina: Value(metadata?.coverUrlChina),
         description: Value(metadata?.description),
         authorNickname: Value(metadata?.authorNickname),
+        vocabularyCount: Value(metadata?.vocabularyCount),
+        difficultyMin: Value(metadata?.difficultyRange?.min.code),
+        difficultyMax: Value(metadata?.difficultyRange?.max.code),
         publishedAt: Value(metadata?.publishedAt),
       ),
     );

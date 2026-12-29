@@ -320,6 +320,9 @@ class _CollectionDetailScreenState
                               description: collection.description,
                               authorNickname: collection.authorNickname,
                               updatedAt: collection.updatedAt,
+                              vocabularyCount: collection.vocabularyCount,
+                              difficultyRange: collection.difficultyRange,
+                              collapsedDescriptionLines: 1,
                               fileCount: collectionState.getAudioCount(
                                 collection.id,
                               ),

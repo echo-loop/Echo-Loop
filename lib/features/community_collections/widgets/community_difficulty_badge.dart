@@ -7,7 +7,14 @@ import '../../../l10n/app_localizations.dart';
 class CommunityDifficultyBadge extends StatelessWidget {
   final CommunityDifficulty difficulty;
 
-  const CommunityDifficultyBadge({super.key, required this.difficulty});
+  /// 紧凑尺寸用于和次要说明文字同行，避免角标比文字更抢眼。
+  final bool isCompact;
+
+  const CommunityDifficultyBadge({
+    super.key,
+    required this.difficulty,
+    this.isCompact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -18,18 +25,60 @@ class CommunityDifficultyBadge extends StatelessWidget {
       label: AppLocalizations.of(context)!.difficultyLabel(label),
       child: Container(
         key: const Key('community_difficulty_badge'),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: isCompact
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: colors.background,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(isCompact ? 4 : 6),
         ),
         child: Text(
           label,
           style: theme.textTheme.labelSmall?.copyWith(
             color: colors.foreground,
+            fontSize: isCompact ? 10 : null,
             fontWeight: FontWeight.w600,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 合集的难度区间：两端沿用单档角标配色，单一难度只显示一个角标。
+class CommunityDifficultyRangeBadge extends StatelessWidget {
+  final DifficultyRange range;
+
+  const CommunityDifficultyRangeBadge({super.key, required this.range});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final isSingle = range.min == range.max;
+    // 整个区间只播报一次，避免屏幕阅读器把两端读成两个独立难度。
+    return Semantics(
+      label: isSingle
+          ? l10n.difficultyLabel(range.min.code)
+          : l10n.difficultyRangeLabel(range.min.code, range.max.code),
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CommunityDifficultyBadge(difficulty: range.min, isCompact: true),
+          if (!isSingle) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Text(
+                '–',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            CommunityDifficultyBadge(difficulty: range.max, isCompact: true),
+          ],
+        ],
       ),
     );
   }

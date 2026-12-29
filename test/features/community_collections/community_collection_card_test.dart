@@ -17,6 +17,38 @@ void main() {
     publishedAt: DateTime(2026, 1, 1),
   );
 
+  testWidgets('有难度范围时显示区间角标，单一难度只显示一个', (tester) async {
+    PublicCollectionCatalogEntry entry(CommunityDifficulty max) =>
+        PublicCollectionCatalogEntry(
+          id: 'collection-range',
+          name: 'TPO',
+          description: null,
+          coverUrl: null,
+          fileCount: 3,
+          difficultyRange: DifficultyRange(
+            min: CommunityDifficulty.b1,
+            max: max,
+          ),
+          publishedAt: DateTime(2026, 1, 1),
+        );
+
+    await _pumpCard(
+      tester,
+      entry(CommunityDifficulty.c1),
+      locale: const Locale('zh'),
+    );
+    expect(find.text('B1'), findsOneWidget);
+    expect(find.text('C1'), findsOneWidget);
+
+    await _pumpCard(
+      tester,
+      entry(CommunityDifficulty.b1),
+      locale: const Locale('zh'),
+    );
+    expect(find.text('B1'), findsOneWidget);
+    expect(find.text('–'), findsNothing);
+  });
+
   testWidgets('发现资源卡片显示上传者而不显示描述', (tester) async {
     final item = PublicCollectionCatalogEntry(
       id: 'collection-2',

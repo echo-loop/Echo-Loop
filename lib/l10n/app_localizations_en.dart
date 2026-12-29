@@ -1508,6 +1508,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get intensiveListenPauseMultiplierLabel => 'Multiplier';
 
   @override
+  String difficultyRangeLabel(String min, String max) {
+    return 'Difficulty level: $min to $max';
+  }
+
+  @override
+  String communityCollectionVocabulary(String count) {
+    return '$count words';
+  }
+
+  @override
   String difficultyLabel(String difficulty) {
     return 'Difficulty level: $difficulty';
   }

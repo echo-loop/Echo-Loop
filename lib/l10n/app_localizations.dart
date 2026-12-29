@@ -2753,6 +2753,18 @@ abstract class AppLocalizations {
   /// **'Multiplier'**
   String get intensiveListenPauseMultiplierLabel;
 
+  /// No description provided for @difficultyRangeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Difficulty level: {min} to {max}'**
+  String difficultyRangeLabel(String min, String max);
+
+  /// No description provided for @communityCollectionVocabulary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} words'**
+  String communityCollectionVocabulary(String count);
+
   /// No description provided for @difficultyLabel.
   ///
   /// In en, this message translates to:
