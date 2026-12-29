@@ -20,6 +20,7 @@ import '../../../services/background_download_task_inspector.dart';
 import '../../../services/download_speed_meter.dart';
 import '../../../services/resource_download_registry.dart';
 import '../../audio_import/audio_import_models.dart';
+import '../../audio_import/embedded_subtitle_provider.dart';
 import '../../audio_import/subtitle_pairing.dart';
 import '../data/baidu_credential_repository.dart';
 import '../data/baidu_netdisk_api.dart';
@@ -173,10 +174,10 @@ final baiduImportItemRunnerProvider = Provider<BaiduImportItemRunner>((ref) {
     required Map<int, BaiduDownloadLink> downloadLinks,
     required CancelToken cancelToken,
     required BaiduNetdiskImportProgressCallback onProgress,
-  }) {
+  }) async {
     // 库状态在注册时才读取，避免同批任务并发时使用过期快照。
     final hasCollection = collectionId != null;
-    return service.importAudio(
+    final item = await service.importAudio(
       entry: entry,
       subtitleEntry: subtitleEntry,
       audioLibrary: ref.read(audioLibraryProvider.notifier),
@@ -192,6 +193,7 @@ final baiduImportItemRunnerProvider = Provider<BaiduImportItemRunner>((ref) {
       cancelToken: cancelToken,
       onProgress: onProgress,
     );
+    return ref.read(embeddedSubtitleAttacherProvider)(item);
   };
 });
 

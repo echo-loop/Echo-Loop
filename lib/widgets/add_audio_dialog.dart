@@ -23,6 +23,7 @@ import '../features/audio_import/audio_import_cancel.dart';
 import '../features/audio_import/audio_import_file_copy.dart';
 import '../features/audio_import/audio_import_models.dart';
 import '../features/audio_import/audio_registration_service.dart';
+import '../features/audio_import/embedded_subtitle_provider.dart';
 import '../features/audio_import/gallery_video_picker.dart';
 import '../features/audio_import/local_audio_file_picker.dart';
 import '../features/audio_import/subtitle_pairing.dart';
@@ -1081,7 +1082,11 @@ class _AddAudioDialogState extends ConsumerState<AddAudioDialog> {
             if (saved.created && item.audioPath != saved.path) {
               await _deleteIfExists(File(path.join(dataDir.path, saved.path)));
             }
-            final importedItem = await _attachPairedSubtitle(item, file);
+            final pairedItem = await _attachPairedSubtitle(item, file);
+            if (!mounted) return;
+            final importedItem = await ref.read(
+              embeddedSubtitleAttacherProvider,
+            )(pairedItem);
             results.add(importedItem);
             if (!mounted) return;
             setState(() {

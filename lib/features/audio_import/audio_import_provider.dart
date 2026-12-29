@@ -14,6 +14,7 @@ import '../cloud_drive/cloud_source.dart';
 import '../cloud_drive/cloud_failure.dart';
 import 'audio_import_models.dart';
 import 'audio_import_service.dart';
+import 'embedded_subtitle_provider.dart';
 
 part 'audio_import_provider.g.dart';
 
@@ -50,7 +51,7 @@ class AudioImportController extends _$AudioImportController {
     state = const AudioImportResolving();
 
     try {
-      final item = await ref
+      final registeredItem = await ref
           .read(audioImportServiceProvider)
           .importFromUrl(
             url: url,
@@ -77,6 +78,10 @@ class AudioImportController extends _$AudioImportController {
               );
             },
           );
+      if (_isStale(sid)) return null;
+      final item = await ref.read(embeddedSubtitleAttacherProvider)(
+        registeredItem,
+      );
       if (_isStale(sid)) return null;
       state = AudioImportCompleted(item);
       // 后台检测内容有效性（不阻塞返回）。
@@ -218,7 +223,10 @@ class PodcastDownloadController extends _$PodcastDownloadController {
           .updateAudioItem(downloadedItem);
       // 音频已写回资源库；provider 若已销毁则不再写 state（结果已持久化，无需回滚）。
       if (!ref.mounted) return true;
-      _remove(item.id);
+      await ref.read(embeddedSubtitleAttacherProvider)(downloadedItem);
+      if (!ref.mounted) return true;
+      // 提取字幕期间用户可能已取消；此时状态可能属于新会话，不能清除。
+      if (!_isStale(item.id, sid)) _remove(item.id);
       if (isCloudDrive) AppLogger.log('CloudDrive', '下载入库完成 条目=${item.id}');
       // 后台检测内容有效性（复用已算出的解码时长，不阻塞返回）。
       unawaited(
