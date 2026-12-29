@@ -83,6 +83,31 @@ void main() {
     );
   });
 
+  testWidgets('不足 45 秒的过去时间只显示“刚刚”，不拼接“前”', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (buildContext) {
+            context = buildContext;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    final recent = DateTime.now().subtract(const Duration(seconds: 10));
+    // 设备时钟偏差或多端同步可能让记录时间略晚于当前时间。
+    final skewed = DateTime.now().add(const Duration(minutes: 5));
+
+    expect(formatTimeAgo(context, recent), '刚刚');
+    expect(formatTimeAgo(context, skewed), '刚刚');
+    expect(formatTimeFromNow(context, recent), '刚刚');
+  });
+
   testWidgets('formats English future relative times', (tester) async {
     late BuildContext context;
     final now = DateTime.now();

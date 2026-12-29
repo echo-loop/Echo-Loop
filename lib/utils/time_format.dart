@@ -18,6 +18,10 @@ void initTimeago() {
 ///
 /// 自动根据当前 locale 切换语言。
 String formatTimeAgo(BuildContext context, DateTime dateTime) {
+  // timeago 会给所有过去时间拼后缀（“刚刚前”），不足 45 秒的需单独返回。
+  if (DateTime.now().difference(dateTime) < const Duration(seconds: 45)) {
+    return AppLocalizations.of(context)!.timeAgoJustNow;
+  }
   return timeago.format(
     dateTime,
     locale: Localizations.localeOf(context).languageCode,
@@ -35,6 +39,7 @@ String formatTimeFromNow(BuildContext context, DateTime dateTime) {
     final seconds = difference.inSeconds;
     return AppLocalizations.of(context)!.timeFromNowSeconds(seconds);
   }
+  if (difference.isNegative) return formatTimeAgo(context, dateTime);
 
   return timeago.format(
     dateTime,
