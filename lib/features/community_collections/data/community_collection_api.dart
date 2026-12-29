@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+
 import '../../../config/api_config.dart';
 import '../../../providers/package_info_provider.dart';
 import '../../../services/backend_dio.dart';
 import '../../../services/runtime_endpoint_router.dart';
 import '../models/community_collection_category.dart';
 import '../models/community_collection_models.dart';
+import '../models/key_vocabulary.dart';
 
 part 'community_collection_api.g.dart';
 
@@ -116,7 +118,7 @@ class CommunityCollectionApi {
     }
   }
 
-  /// 获取指定文件元数据和字幕；字幕时间戳在 DTO 边界转为 Dart Duration。
+  /// 获取指定文件元数据、关键词汇和字幕；字幕时间戳在 DTO 边界转为 Dart Duration。
   Future<CommunityCollectionFileDetail> getFileDetail(
     String collectionId,
     String fileId, {
@@ -130,6 +132,7 @@ class CommunityCollectionApi {
       final data = _responseObject(response.data);
       return CommunityCollectionFileDetail(
         file: CommunityCollectionFile.fromJson(_object(data['file'])),
+        keyVocabulary: KeyVocabulary.listFromJson(data['keyVocabulary']),
         subtitle: CommunitySubtitle.fromJson(_object(data['subtitle'])),
       );
     } on DioException catch (error) {

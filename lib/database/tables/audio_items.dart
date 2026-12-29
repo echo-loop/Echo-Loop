@@ -99,6 +99,14 @@ class AudioItems extends Table {
   /// 社区合集文件由服务端维护的 CEFR 难度（A1–C2）；普通媒体保持 NULL。
   TextColumn get difficulty => text().nullable()();
 
+  /// 社区合集文件由服务端维护的内容标签（JSON 数组，含多语言名称）；没有标签时为 NULL。
+  /// 只由社区合集同步与下载写入，与用户自建标签表无关。
+  TextColumn get communityTagsJson => text().nullable()();
+
+  /// 社区合集文件的关键词汇（JSON 数组，含多语言释义）。NULL 表示尚未获取，空数组表示没有。
+  /// 只在文件详情接口返回，由下载或打开文件详情页时写入。
+  TextColumn get keyVocabularyJson => text().nullable()();
+
   /// 文件描述。社区合集文件来自 v2 合集接口，播客单集来自 RSS item description；
   /// 用户导入音频保持 NULL。
   TextColumn get description => text().nullable()();

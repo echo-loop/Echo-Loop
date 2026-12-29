@@ -19,6 +19,10 @@ class SettingsSheetScaffold extends StatelessWidget {
     required this.child,
   });
 
+  static const _horizontalPadding = EdgeInsets.symmetric(
+    horizontal: AppSpacing.l,
+  );
+
   /// 弹窗标题。
   final String title;
 
@@ -41,11 +45,9 @@ class SettingsSheetScaffold extends StatelessWidget {
           maxHeight: MediaQuery.sizeOf(context).height * 0.8,
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.l,
-            AppSpacing.s,
-            AppSpacing.l,
-            AppSpacing.l,
+          padding: const EdgeInsets.only(
+            top: AppSpacing.s,
+            bottom: AppSpacing.l,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -64,33 +66,38 @@ class SettingsSheetScaffold extends StatelessWidget {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+              Padding(
+                padding: _horizontalPadding,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: closeButtonKey ?? const Key('settings-sheet-close'),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).closeButtonTooltip,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
+                    IconButton(
+                      key: closeButtonKey ?? const Key('settings-sheet-close'),
+                      tooltip: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.6,
+                Padding(
+                  padding: _horizontalPadding,
+                  child: Text(
+                    subtitle!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.6,
+                      ),
                     ),
                   ),
                 ),
@@ -98,7 +105,16 @@ class SettingsSheetScaffold extends StatelessWidget {
               ] else
                 const SizedBox(height: AppSpacing.m),
               Flexible(
-                child: SingleChildScrollView(primary: false, child: child),
+                // 滚动区占满弹窗宽度，让滚动条落在右侧留白里，不遮挡内容。
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: _horizontalPadding,
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    heightFactor: 1,
+                    child: child,
+                  ),
+                ),
               ),
             ],
           ),

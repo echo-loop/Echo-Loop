@@ -10,6 +10,8 @@ import 'package:echo_loop/features/memory_scheduler/domain/memory_namespaces.dar
 import 'package:echo_loop/features/community_collections/data/community_collection_api.dart';
 import 'package:echo_loop/features/community_collections/data/community_collection_repository.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
+import 'package:echo_loop/features/community_collections/models/key_vocabulary.dart';
+import 'package:echo_loop/models/media_tag.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/database/app_database.dart'
     show configureAppDatabaseConnection;
@@ -67,12 +69,31 @@ class _FakeCommunityApi extends CommunityCollectionApi {
           durationSec: 45,
           fileSizeBytes: null,
           difficulty: CommunityDifficulty.b1,
+          tags: const [
+            MediaTag(id: 'animals', names: {'en': 'Animals'}),
+          ],
           publishedAt: DateTime(2026, 9, 21),
           sortOrder: 3,
           mediaUrl: 'https://example.com/episode-1.m4a',
         ),
       ],
       nextCursor: null,
+    );
+  }
+
+  @override
+  Future<CommunityCollectionFileDetail> getFileDetail(
+    String collectionId,
+    String fileId, {
+    CancelToken? cancelToken,
+  }) async {
+    final page = await getCollectionDetail(collectionId);
+    return CommunityCollectionFileDetail(
+      file: page.items.singleWhere((file) => file.id == fileId),
+      keyVocabulary: const [
+        KeyVocabulary(text: 'puma', definitions: {'en': 'a large cat'}),
+      ],
+      subtitle: const CommunitySubtitle(sentences: [], words: []),
     );
   }
 }
@@ -118,9 +139,29 @@ void main() {
       expect(audio?.description, 'Pumas are back.');
       expect(audio?.originalDate, DateTime(2026, 9, 21));
       expect(audio?.difficulty, 'B1');
+      expect(
+        MediaTag.decodeFromStorage(audio?.communityTagsJson).single.id,
+        'animals',
+      );
       expect(junction.sortOrder, 3);
     },
   );
+
+  test('关键词汇首次从服务端获取，之后可从本地读取', () async {
+    final repository = CommunityCollectionRepository(
+      database: database,
+      api: _FakeCommunityApi(),
+    );
+    final localId = await repository.enroll('remote-1');
+    final audioId = (await database.collectionDao.getAudioIds(localId)).single;
+    expect(await repository.getCachedKeyVocabulary(audioId), isNull);
+
+    await repository.refreshKeyVocabulary(audioId);
+
+    final cached = await repository.getCachedKeyVocabulary(audioId);
+    expect(cached?.single.text, 'puma');
+    expect(cached?.single.definitionFor('en'), 'a large cat');
+  });
 
   test(
     'enrolling reuses a remote audio item already in another collection',

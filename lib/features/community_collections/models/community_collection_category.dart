@@ -1,3 +1,5 @@
+import '../../../utils/localized_text.dart';
+
 /// 发现页的合集类别筛选项。
 class CommunityCollectionCategory {
   /// 稳定标识，名称修改后保持不变；用于请求该类别的合集。
@@ -17,18 +19,10 @@ class CommunityCollectionCategory {
 
   factory CommunityCollectionCategory.fromJson(Map<String, Object?> json) {
     final id = json['id'];
-    final translations = json['translations'];
-    if (id is! String || id.isEmpty || translations is! Map) {
+    if (id is! String || id.isEmpty) {
       throw const FormatException('Invalid community collection category');
     }
-    final names = <String, String>{};
-    for (final MapEntry(key: locale, value: translation)
-        in translations.entries) {
-      final name = translation is Map ? translation['name'] : null;
-      if (locale is String && name is String && name.isNotEmpty) {
-        names[locale] = name;
-      }
-    }
+    final names = readTranslations(json['translations'], 'name');
     if (names.isEmpty) {
       throw const FormatException('Missing community category name');
     }
@@ -40,20 +34,12 @@ class CommunityCollectionCategory {
   }
 
   /// 按「完整语言标签 → 同语言的其他地区 → 英文 → 任意名称」选择显示名称。
-  String nameFor(String languageTag) {
-    final language = languageTag.split('-').first;
-    final sameLanguageTag = names.keys
-        .where((tag) => tag.split('-').first == language)
-        .firstOrNull;
-    return names[languageTag] ??
-        names[sameLanguageTag] ??
-        names['en'] ??
-        names.values.first;
-  }
+  String nameFor(String languageTag) =>
+      resolveTranslation(names, languageTag) ?? id;
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'translations': names.map((tag, name) => MapEntry(tag, {'name': name})),
+    'translations': writeTranslations(names, 'name'),
     'collectionCount': collectionCount,
   };
 }

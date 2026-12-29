@@ -39,7 +39,9 @@ import '../features/podcast/widgets/podcast_feed_summary_header.dart';
 import '../features/community_collections/data/community_sync_service.dart';
 import '../features/community_collections/data/trigger_community_sync.dart';
 import '../features/community_collections/providers/community_content_failure_provider.dart';
+import '../features/community_collections/providers/community_tag_filter_provider.dart';
 import '../features/community_collections/widgets/community_collection_header.dart';
+import '../features/community_collections/widgets/community_tag_filter_bar.dart';
 import '../services/app_logger.dart';
 import '../utils/audio_search.dart';
 
@@ -155,10 +157,20 @@ class _CollectionDetailScreenState
         .toList();
 
     final hasAudioItems = audioItems.isNotEmpty;
-    // 搜索只改变展示的列表，引导与合集是否为空仍以完整合集为准。
+    final communityTags = collection.isCommunity
+        ? countCommunityTags(audioItems)
+        : const <CommunityTagCount>[];
+    final selectedTagIds = communityTags.isEmpty
+        ? const <String>{}
+        : activeCommunityTagIds(
+            ref.watch(communityTagFilterProvider(widget.collectionId)),
+            communityTags,
+          );
+    // 搜索与标签筛选只改变展示的列表，引导与合集是否为空仍以完整合集为准。
+    // 搜索时筛选栏随合集介绍一起隐藏，因此搜索范围是整个合集，不受标签限制。
     final visibleItems = _isSearching
         ? filterAudioItemsByKeyword(audioItems, _searchQuery)
-        : audioItems;
+        : filterItemsByCommunityTags(audioItems, selectedTagIds);
 
     // 仅用户自建合集允许多选删除；社区 / 播客合集音频由后端 / RSS 管理，禁止增删。
     final canMultiSelect =
@@ -301,13 +313,24 @@ class _CollectionDetailScreenState
                   // 搜索时隐藏合集介绍，把空间让给结果列表。
                   header: _isSearching || !collection.isCommunity
                       ? null
-                      : CommunityCollectionHeader(
-                          description: collection.description,
-                          authorNickname: collection.authorNickname,
-                          updatedAt: collection.updatedAt,
-                          fileCount: collectionState.getAudioCount(
-                            collection.id,
-                          ),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CommunityCollectionHeader(
+                              description: collection.description,
+                              authorNickname: collection.authorNickname,
+                              updatedAt: collection.updatedAt,
+                              fileCount: collectionState.getAudioCount(
+                                collection.id,
+                              ),
+                            ),
+                            if (communityTags.isNotEmpty)
+                              CommunityTagFilterBar(
+                                collectionId: widget.collectionId,
+                                totalCount: audioItems.length,
+                                tags: communityTags,
+                              ),
+                          ],
                         ),
                 ),
         ),
@@ -809,6 +832,7 @@ class _PodcastCollectionBody extends StatelessWidget {
   final Widget? searchEmptyState;
 
   final GlobalKey<RefreshIndicatorState>? refreshKey;
+
   /// Feed 元信息与单集的加载状态，决定无单集时的空态文案。
   final CollectionContentStatus contentStatus;
 

@@ -4791,7 +4791,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioDetailDescription => '简介';
 
   @override
-  String get audioDetailDifficulty => '难度';
+  String get communityTagFilterTitle => '按标签筛选';
+
+  @override
+  String get audioDetailKeyVocabulary => '关键词汇';
 
   @override
   String get audioDetailNoDescription => '暂无简介';

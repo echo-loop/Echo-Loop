@@ -120,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// 当前 schema 版本（静态访问，供迁移测试断言）
-  static const currentSchemaVersion = 81;
+  static const currentSchemaVersion = 82;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -1058,6 +1058,19 @@ class AppDatabase extends _$AppDatabase {
         // v80→v81：收藏单词与词组支持编辑显示文本。
         if (from < 81) {
           await _addColumnIfNotExists('saved_words', 'display_text', 'TEXT');
+        }
+        // v81→v82：缓存社区文件的内容标签与关键词汇。
+        if (from < 82) {
+          await _addColumnIfNotExists(
+            'audio_items',
+            'community_tags_json',
+            'TEXT',
+          );
+          await _addColumnIfNotExists(
+            'audio_items',
+            'key_vocabulary_json',
+            'TEXT',
+          );
         }
       },
     );

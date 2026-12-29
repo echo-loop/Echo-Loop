@@ -1,6 +1,7 @@
 import '../../database/app_database.dart' as db;
 import '../../database/daos/audio_item_dao.dart';
 import '../../models/audio_item.dart' as model;
+import '../../models/media_tag.dart';
 import 'local_audio_clip_player.dart';
 
 /// 将数据库媒体行转换为模型。素材列表与各播放、收藏入口共用同一映射，避免遗漏来源字段。
@@ -23,6 +24,7 @@ model.AudioItem audioItemFromDatabaseRow(db.AudioItem row) => model.AudioItem(
   originalDate: row.originalDate,
   communityUnavailableAt: row.communityUnavailableAt,
   difficulty: row.difficulty,
+  communityTags: MediaTag.decodeFromStorage(row.communityTagsJson),
   description: row.description,
   importSourceType: model.AudioImportSourceType.fromStorageValue(
     row.importSourceType,

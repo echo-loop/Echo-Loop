@@ -1,4 +1,5 @@
 import '../utils/app_data_dir.dart';
+import 'media_tag.dart';
 
 import 'package:path/path.dart' as path;
 
@@ -166,6 +167,9 @@ class AudioItem {
   /// 社区媒体从服务端目录同步的 CEFR 难度；非社区媒体保持 null。
   final String? difficulty;
 
+  /// 社区媒体从服务端目录同步的内容标签；非社区媒体为空。用户自建标签见 tagListProvider。
+  final List<MediaTag> communityTags;
+
   /// 文件描述。社区合集文件从服务端目录同步，播客单集来自 RSS item description；
   /// 用户导入音频保持 null。
   final String? description;
@@ -222,6 +226,7 @@ class AudioItem {
     this.originalDate,
     this.communityUnavailableAt,
     this.difficulty,
+    this.communityTags = const [],
     this.description,
     this.importSourceType,
     this.importSourceUrl,
@@ -305,6 +310,7 @@ class AudioItem {
     'originalDate': originalDate?.toIso8601String(),
     'communityUnavailableAt': communityUnavailableAt?.toIso8601String(),
     'difficulty': difficulty,
+    'communityTags': communityTags.map((tag) => tag.toJson()).toList(),
     'description': description,
     'importSourceType': importSourceType?.storageValue,
     'importSourceUrl': importSourceUrl,
@@ -343,6 +349,7 @@ class AudioItem {
       String value => value,
       _ => null,
     },
+    communityTags: MediaTag.listFromJson(json['communityTags']),
     description: json['description'] as String?,
     importSourceType: AudioImportSourceType.fromStorageValue(
       json['importSourceType'] as String?,
@@ -376,6 +383,7 @@ class AudioItem {
     Object? originalDate = _sentinel,
     Object? communityUnavailableAt = _sentinel,
     Object? difficulty = _sentinel,
+    List<MediaTag>? communityTags,
     Object? description = _sentinel,
     Object? importSourceType = _sentinel,
     Object? importSourceUrl = _sentinel,
@@ -424,6 +432,7 @@ class AudioItem {
           ? this.communityUnavailableAt
           : communityUnavailableAt as DateTime?,
       difficulty: _copyNullableString(difficulty, this.difficulty),
+      communityTags: communityTags ?? this.communityTags,
       description: _copyNullableString(description, this.description),
       importSourceType: importSourceType == _sentinel
           ? this.importSourceType

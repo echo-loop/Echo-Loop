@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
@@ -7,9 +9,11 @@ import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart' as db;
 import '../../../database/providers.dart';
 import '../../../models/collection.dart';
+import '../../../models/media_tag.dart';
 import '../../../services/app_logger.dart';
 import '../../user_sync/data/subscription_collection_removal.dart';
 import '../models/community_collection_models.dart';
+import '../models/key_vocabulary.dart';
 import 'community_collection_api.dart';
 
 part 'community_collection_repository.g.dart';
@@ -106,6 +110,7 @@ class CommunityCollectionRepository {
               remoteAudioId: Value(file.id),
               originalDate: Value(file.publishedAt),
               difficulty: Value(file.difficulty?.code),
+              communityTagsJson: Value(MediaTag.encodeForStorage(file.tags)),
               description: Value(file.normalizedDescription),
               updatedAt: Value(now),
             ),
@@ -116,6 +121,7 @@ class CommunityCollectionRepository {
           )..where((row) => row.id.equals(audioId))).write(
             db.AudioItemsCompanion(
               difficulty: Value(file.difficulty?.code),
+              communityTagsJson: Value(MediaTag.encodeForStorage(file.tags)),
               description: Value(file.normalizedDescription),
               updatedAt: Value(now),
             ),
@@ -317,6 +323,46 @@ class CommunityCollectionRepository {
             ))
             .get();
     return [for (final row in rows) row.id];
+  }
+
+  /// 读取已缓存的关键词汇；尚未获取或缓存损坏时返回 null。
+  Future<List<KeyVocabulary>?> getCachedKeyVocabulary(
+    String audioItemId,
+  ) async {
+    final raw = (await _db.audioItemDao.getById(audioItemId))
+        ?.keyVocabularyJson;
+    if (raw == null) return null;
+    try {
+      return KeyVocabulary.listFromJson(jsonDecode(raw));
+    } on FormatException catch (error) {
+      AppLogger.log(_logTag, '关键词汇缓存损坏 event=vocabulary_invalid error=$error');
+      return null;
+    }
+  }
+
+  /// 从文件详情接口获取关键词汇并写入缓存；素材已不属于任何社区合集时返回空列表。
+  Future<List<KeyVocabulary>> refreshKeyVocabulary(
+    String audioItemId, {
+    CancelToken? cancelToken,
+  }) async {
+    final remoteFileId = (await _db.audioItemDao.getById(audioItemId))
+        ?.remoteAudioId;
+    final remoteCollectionId = await _db.collectionDao
+        .getCommunityRemoteIdForAudio(audioItemId);
+    if (remoteFileId == null || remoteCollectionId == null) return const [];
+    final detail = await _api.getFileDetail(
+      remoteCollectionId,
+      remoteFileId,
+      cancelToken: cancelToken,
+    );
+    await (_db.update(
+      _db.audioItems,
+    )..where((row) => row.id.equals(audioItemId))).write(
+      db.AudioItemsCompanion(
+        keyVocabularyJson: Value(jsonEncode(detail.keyVocabulary)),
+      ),
+    );
+    return detail.keyVocabulary;
   }
 
   Future<void> clearOwnedSubscriptions(

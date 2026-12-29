@@ -1,4 +1,6 @@
+import '../../../models/media_tag.dart';
 import '../../../models/word_timestamp.dart';
+import 'key_vocabulary.dart';
 
 /// v2 社区合集目录。
 class PublicCollectionCatalogEntry {
@@ -117,6 +119,7 @@ class CommunityCollectionFile {
   final int? durationSec;
   final int? fileSizeBytes;
   final CommunityDifficulty? difficulty;
+  final List<MediaTag> tags;
   final DateTime? publishedAt;
   final int sortOrder;
   final String mediaUrl;
@@ -130,6 +133,7 @@ class CommunityCollectionFile {
     required this.durationSec,
     required this.fileSizeBytes,
     required this.difficulty,
+    this.tags = const [],
     required this.publishedAt,
     required this.sortOrder,
     required this.mediaUrl,
@@ -145,6 +149,7 @@ class CommunityCollectionFile {
       durationSec: _nullableInt(json, 'durationSec'),
       fileSizeBytes: _nullableInt(json, 'fileSizeBytes'),
       difficulty: CommunityDifficulty.fromJson(json['difficulty']),
+      tags: MediaTag.listFromJson(json['tags']),
       publishedAt: _nullableDateTime(json, 'publishedAt'),
       sortOrder: _requiredInt(json, 'sortOrder'),
       mediaUrl: _requiredString(json, 'mediaUrl'),
@@ -167,6 +172,7 @@ class CommunityCollectionFile {
     'durationSec': durationSec,
     'fileSizeBytes': fileSizeBytes,
     'difficulty': difficulty?.code,
+    'tags': tags,
     'publishedAt': publishedAt?.toIso8601String(),
     'sortOrder': sortOrder,
     'mediaUrl': mediaUrl,
@@ -195,13 +201,15 @@ class CommunityCollectionDetailPage {
   });
 }
 
-/// 单个社区文件的元数据和字幕详情。
+/// 单个社区文件的元数据、关键词汇和字幕详情。
 class CommunityCollectionFileDetail {
   final CommunityCollectionFile file;
+  final List<KeyVocabulary> keyVocabulary;
   final CommunitySubtitle subtitle;
 
   const CommunityCollectionFileDetail({
     required this.file,
+    this.keyVocabulary = const [],
     required this.subtitle,
   });
 }

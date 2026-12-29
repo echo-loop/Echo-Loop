@@ -5055,7 +5055,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioDetailDescription => 'Description';
 
   @override
-  String get audioDetailDifficulty => 'Difficulty';
+  String get communityTagFilterTitle => 'Filter by tag';
+
+  @override
+  String get audioDetailKeyVocabulary => 'Key vocabulary';
 
   @override
   String get audioDetailNoDescription => 'No description yet';

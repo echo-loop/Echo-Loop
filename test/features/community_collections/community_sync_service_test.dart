@@ -10,6 +10,7 @@ import 'package:echo_loop/features/community_collections/data/community_content_
 import 'package:echo_loop/features/community_collections/data/community_sync_service.dart';
 import 'package:echo_loop/features/community_collections/models/community_collection_models.dart';
 import 'package:echo_loop/services/app_logger.dart';
+import 'package:echo_loop/models/media_tag.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:echo_loop/database/app_database.dart'
@@ -26,12 +27,14 @@ class _FakeCommunityApi extends CommunityCollectionApi {
   final List<PublicCollectionCatalogEntry> catalogEntries;
   final Map<String, List<CommunityCollectionFile>> filesByCollection;
   final String? failId;
+
   /// 为空时返回全部文件；否则按游标分页，每页 [pageSize] 个。
   final int? pageSize;
   Future<void> Function()? beforeDetail;
   var collectionsCalls = 0;
   var failAll = false;
   final detailCalls = <String>[];
+
   /// 每次详情请求携带的游标（第一页为 null），用于断言请求了哪些分页。
   final cursors = <String?>[];
 
@@ -57,7 +60,8 @@ class _FakeCommunityApi extends CommunityCollectionApi {
       throw StateError('collection failed: $collectionId');
     }
     await beforeDetail?.call();
-    final all = filesByCollection[collectionId] ?? const <CommunityCollectionFile>[];
+    final all =
+        filesByCollection[collectionId] ?? const <CommunityCollectionFile>[];
     final start = cursor == null ? 0 : int.parse(cursor);
     final size = pageSize ?? all.length;
     final end = start + size > all.length ? all.length : start + size;
@@ -264,7 +268,9 @@ void main() {
     final gate = Completer<void>();
     final api = _FakeCommunityApi(
       [_catalogEntry('remote-1', 'One')],
-      {'remote-1': [_file('file-1', 'File one')]},
+      {
+        'remote-1': [_file('file-1', 'File one')],
+      },
     )..beforeDetail = () => gate.future;
     final service = CommunitySyncService(
       database: database,
@@ -329,7 +335,9 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     final api = _FakeCommunityApi(
       [_catalogEntry('remote-1', 'One')],
-      {'remote-1': [_file('file-1', 'File one')]},
+      {
+        'remote-1': [_file('file-1', 'File one')],
+      },
     );
     final service = CommunitySyncService(
       database: database,
@@ -338,7 +346,10 @@ void main() {
       now: () => DateTime(2026, 1, 1, 12),
     );
 
-    final outcome = await service.syncCollection('local-1', onlyIfPending: true);
+    final outcome = await service.syncCollection(
+      'local-1',
+      onlyIfPending: true,
+    );
 
     expect(outcome, isA<CommunitySyncSkipped>());
     expect(api.detailCalls, isEmpty);
@@ -351,7 +362,9 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     final api = _FakeCommunityApi(
       [_catalogEntry('remote-1', '新资料')],
-      {'remote-1': [_file('file-1', '文件')]},
+      {
+        'remote-1': [_file('file-1', '文件')],
+      },
     );
     final service = CommunitySyncService(
       database: database,
@@ -366,7 +379,8 @@ void main() {
 
     expect(api.detailCalls, ['remote-1']);
     expect(
-      (await database.collectionDao.getById('local-1'))!.communityContentPending,
+      (await database.collectionDao.getById('local-1'))!
+          .communityContentPending,
       isFalse,
     );
   });
@@ -388,10 +402,9 @@ void main() {
         'community_collection_last_sync_at_v2:local-1',
         now.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch,
       );
-      final api = _FakeCommunityApi(
-        [_catalogEntry('remote-1', 'One', updatedAt: DateTime.utc(2026, 2, 1))],
-        const {},
-      );
+      final api = _FakeCommunityApi([
+        _catalogEntry('remote-1', 'One', updatedAt: DateTime.utc(2026, 2, 1)),
+      ], const {});
       final service = CommunitySyncService(
         database: database,
         api: api,
@@ -474,7 +487,8 @@ void main() {
       );
       expect(
         AppLogger.instance.entries.any(
-          (entry) => entry.message.contains('event=sync_summary') &&
+          (entry) =>
+              entry.message.contains('event=sync_summary') &&
               entry.message.contains('scanned=1 unchanged=1'),
         ),
         isTrue,
@@ -508,14 +522,19 @@ void main() {
 
       expect(outcome, isA<CommunitySyncCompleted>());
       expect(api.cursors, [null, '1', '2']);
-      expect(await database.audioItemDao.getByRemoteAudioId('file-3'), isNotNull);
+      expect(
+        await database.audioItemDao.getByRemoteAudioId('file-3'),
+        isNotNull,
+      );
       final row = (await database.collectionDao.getById('local-1'))!;
       expect(
         row.updatedAt.millisecondsSinceEpoch ~/ 1000,
         newRevision.millisecondsSinceEpoch ~/ 1000,
       );
       expect(
-        preferences.getInt('community_collection_last_full_fetch_at_v1:local-1'),
+        preferences.getInt(
+          'community_collection_last_full_fetch_at_v2:local-1',
+        ),
         now.millisecondsSinceEpoch,
       );
     });
@@ -590,11 +609,9 @@ void main() {
         'One',
         updatedAt: localRevision,
       );
-      await (database.update(
-        database.collections,
-      )..where((row) => row.id.equals('local-1'))).write(
-        db.CollectionsCompanion(deprecatedAt: Value(now)),
-      );
+      await (database.update(database.collections)
+            ..where((row) => row.id.equals('local-1')))
+          .write(db.CollectionsCompanion(deprecatedAt: Value(now)));
       final preferences = await preferencesWithFullFetch(
         now.subtract(const Duration(days: 1)),
       );
@@ -761,7 +778,9 @@ void main() {
       await service.syncAll();
 
       expect(
-        preferences.getInt('community_collection_last_full_fetch_at_v1:local-1'),
+        preferences.getInt(
+          'community_collection_last_full_fetch_at_v2:local-1',
+        ),
         isNull,
       );
       clock = clock.add(const Duration(hours: 3));
@@ -961,6 +980,37 @@ void main() {
       (await database.audioItemDao.getByRemoteAudioId('file-1'))?.difficulty,
       isNull,
     );
+  });
+
+  test('同步写入服务端标签并在服务端清空时移除', () async {
+    await _insertCollection(database, 'local-1', 'remote-1', 'One');
+    await _insertFile(database, 'local-1', 'file-1', 'Lesson');
+    final api = _FakeCommunityApi(
+      [_catalogEntry('remote-1', 'One')],
+      {
+        'remote-1': [
+          _file(
+            'file-1',
+            'Lesson',
+            tags: const [
+              MediaTag(id: 'science', names: {'en': 'Science'}),
+            ],
+          ),
+        ],
+      },
+    );
+    final service = CommunitySyncService(database: database, api: api);
+    Future<List<MediaTag>> storedTags() async => MediaTag.decodeFromStorage(
+      (await database.audioItemDao.getByRemoteAudioId('file-1'))
+          ?.communityTagsJson,
+    );
+
+    await service.syncAll(force: true);
+    expect((await storedTags()).single.nameFor('en'), 'Science');
+
+    api.filesByCollection['remote-1'] = [_file('file-1', 'Lesson')];
+    await service.syncAll(force: true);
+    expect(await storedTags(), isEmpty);
   });
 
   test('同步持久化文件描述：去除首尾空白，并在服务端清空时移除', () async {
@@ -1283,6 +1333,7 @@ CommunityCollectionFile _file(
   String title, {
   int? duration = 10,
   CommunityDifficulty? difficulty,
+  List<MediaTag> tags = const [],
   String? description,
 }) {
   return CommunityCollectionFile(
@@ -1293,6 +1344,7 @@ CommunityCollectionFile _file(
     durationSec: duration,
     fileSizeBytes: null,
     difficulty: difficulty,
+    tags: tags,
     publishedAt: null,
     sortOrder: 0,
     mediaUrl: 'https://example.com/$id.m4a',
@@ -1328,7 +1380,7 @@ Future<void> _seedFullFetch(
   DateTime at,
 ) {
   return preferences.setInt(
-    'community_collection_last_full_fetch_at_v1:$localId',
+    'community_collection_last_full_fetch_at_v2:$localId',
     at.millisecondsSinceEpoch,
   );
 }

@@ -8981,11 +8981,17 @@ abstract class AppLocalizations {
   /// **'Description'**
   String get audioDetailDescription;
 
-  /// No description provided for @audioDetailDifficulty.
+  /// No description provided for @communityTagFilterTitle.
   ///
   /// In en, this message translates to:
-  /// **'Difficulty'**
-  String get audioDetailDifficulty;
+  /// **'Filter by tag'**
+  String get communityTagFilterTitle;
+
+  /// No description provided for @audioDetailKeyVocabulary.
+  ///
+  /// In en, this message translates to:
+  /// **'Key vocabulary'**
+  String get audioDetailKeyVocabulary;
 
   /// No description provided for @audioDetailNoDescription.
   ///

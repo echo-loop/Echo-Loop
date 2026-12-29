@@ -2270,7 +2270,8 @@
   "pronunciationPlay": "Play pronunciation",
   "audioDetailTitle": "File details",
   "audioDetailDescription": "Description",
-  "audioDetailDifficulty": "Difficulty",
+  "communityTagFilterTitle": "Filter by tag",
+  "audioDetailKeyVocabulary": "Key vocabulary",
   "audioDetailNoDescription": "No description yet",
   "learningPlanFromCollection": "From {collections}",
   "@learningPlanFromCollection": {

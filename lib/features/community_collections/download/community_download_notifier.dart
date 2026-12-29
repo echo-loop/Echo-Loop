@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../database/app_database.dart' as db;
 import '../../../database/providers.dart';
 import '../../../features/user_region/user_region_providers.dart';
+import '../../../models/media_tag.dart';
 import '../../../models/word_timestamp.dart';
 import '../../../providers/audio_library_provider.dart';
 import '../../../providers/collection_provider.dart';
@@ -171,7 +173,7 @@ class CommunityDownload extends _$CommunityDownload {
       await _persistFileMetadata(
         database,
         audioItemId: audioItemId,
-        file: subtitle.file,
+        detail: subtitle,
       );
       // 替换前记下旧句子，供学习断点按时间换算到新字幕。
       final oldSentences = await SubtitleParser.parseSubtitleString(
@@ -256,7 +258,11 @@ class CommunityDownload extends _$CommunityDownload {
           localCollection.syncOwnerUserId != subscription.syncOwnerUserId) {
         throw StateError('Community collection was removed during download');
       }
-      await _persistFileMetadata(database, audioItemId: item.id, file: file);
+      await _persistFileMetadata(
+        database,
+        audioItemId: item.id,
+        detail: detail,
+      );
       await ref.read(audioLibraryProvider.notifier).loadLibrary();
       await ref.read(collectionListProvider.notifier).loadCollections();
       final srt = _toSrt(subtitle);
@@ -367,12 +373,13 @@ class CommunityDownload extends _$CommunityDownload {
     }
   }
 
-  /// 持久化文件详情中的音频元数据，不修改合集关联排序。
+  /// 持久化文件详情中的音频元数据与关键词汇，不修改合集关联排序。
   Future<void> _persistFileMetadata(
     db.AppDatabase database, {
     required String audioItemId,
-    required CommunityCollectionFile file,
+    required CommunityCollectionFileDetail detail,
   }) async {
+    final file = detail.file;
     final duration = file.durationSec;
     await (database.update(
       database.audioItems,
@@ -384,7 +391,9 @@ class CommunityDownload extends _$CommunityDownload {
             : Value(duration),
         originalDate: Value(file.publishedAt),
         communityUnavailableAt: const Value(null),
+        communityTagsJson: Value(MediaTag.encodeForStorage(file.tags)),
         description: Value(file.normalizedDescription),
+        keyVocabularyJson: Value(jsonEncode(detail.keyVocabulary)),
         updatedAt: Value(DateTime.now()),
       ),
     );
