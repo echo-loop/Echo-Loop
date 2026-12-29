@@ -168,8 +168,12 @@ Each piece of material is split into 1 first-pass session + 7 spaced reviews. Th
         <a href="https://play.google.com/store/apps/details?id=app.echoloop"><img src="assets/badges/google-play-en.png" alt="Get it on Google Play" height="48" /></a>
         &nbsp;
         <a href="https://github.com/echo-loop/Echo-Loop/releases"><img src="https://img.shields.io/badge/Android-Download%20APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android APK" height="48" /></a>
+        &nbsp;
+        <a href="https://github.com/echo-loop/Echo-Loop/releases/latest"><img src="https://img.shields.io/badge/macOS-Download-000000?logo=apple&logoColor=white&style=for-the-badge" alt="macOS" height="48" /></a>
+        &nbsp;
+        <a href="https://github.com/echo-loop/Echo-Loop/releases/latest"><img src="https://img.shields.io/badge/Windows-Download-0078D4?style=for-the-badge" alt="Windows" height="48" /></a>
       </p>
-      <p><sub>Desktop: macOS in development · Windows planned · Web not planned</sub></p>
+      <p><sub>Desktop: macOS 14+ · Windows 10+ (64-bit) · Web not planned</sub></p>
     </td>
     <td valign="middle" align="center" width="120">
       <img src="assets/qr/app-store.png" alt="App Store QR code" width="110" /><br/>
@@ -226,12 +230,12 @@ AI features have ongoing operating costs, and memberships help support the proje
 <details>
 <summary><strong>Which platforms are supported?</strong></summary>
 
-Right now the focus is **iOS and Android**: get it from the App Store or Google Play, or download the Android APK from [Releases](https://github.com/echo-loop/Echo-Loop/releases). The native macOS version is in development, and a Windows version is planned; both will be officially released later.
+Echo Loop runs on iPhone, iPad, Android, macOS and Windows:
 
-To use it on a computer today:
-
-- **Mac (Apple silicon)**: search for Echo Loop in the Mac App Store and install the iOS version directly
-- **Windows**: install Tencent's YingYongBao (应用宝) app store, then install the Echo Loop Android APK inside it
+- **iPhone / iPad**: get it from the App Store; requires iOS 16 or later
+- **Android**: get it from Google Play, or download the APK from [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest)
+- **macOS**: download the `.dmg` from the [website](https://www.echo-loop.top) or [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest); requires macOS 14 or later, on Apple silicon or Intel
+- **Windows**: download the `.exe` installer from the [website](https://www.echo-loop.top) or [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest); requires 64-bit Windows 10 or later
 
 </details>
 
@@ -325,7 +329,7 @@ Practice English alongside other committed learners: share methods, give feedbac
 
 - [ ] Custom task flows
 - [ ] Streaks / learning badges
-- [ ] Official macOS / Windows desktop release
+- [x] Official macOS / Windows desktop release
 
 ### 🔭 4 · Content ecosystem
 

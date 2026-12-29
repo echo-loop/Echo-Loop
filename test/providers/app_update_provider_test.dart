@@ -44,6 +44,36 @@ void main() {
     });
   });
 
+  group('AppUpdate.getDownloadUrl', () {
+    const info = AppUpdateInfo(
+      latestVersion: '2.0.0',
+      minimumVersion: '1.5.0',
+      downloadUrl: {
+        'macos': 'https://cdn.example.com/app.dmg',
+        'windows': 'https://cdn.example.com/app.exe',
+        'fallback': 'https://example.com',
+      },
+    );
+
+    test('macOS 与 Windows 使用各自的安装包', () {
+      expect(
+        AppUpdate.getDownloadUrl(info, platformName: 'macos'),
+        'https://cdn.example.com/app.dmg',
+      );
+      expect(
+        AppUpdate.getDownloadUrl(info, platformName: 'windows'),
+        'https://cdn.example.com/app.exe',
+      );
+    });
+
+    test('平台未配置下载地址时回退到官网', () {
+      expect(
+        AppUpdate.getDownloadUrl(info, platformName: ''),
+        'https://example.com',
+      );
+    });
+  });
+
   group('版本比较辅助验证', () {
     test('compareVersions 正确比较 semver', () {
       expect(compareVersions('1.0.0', '1.5.0'), lessThan(0));

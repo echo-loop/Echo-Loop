@@ -2,7 +2,8 @@
 ///
 /// iOS 通过 App Store Lookup API（`itunes.apple.com/lookup`）查询当前
 /// App Store 实际可下载的版本，确保审核期间不会误提示 iOS 用户更新。
-/// 其他平台从远程静态 JSON（`version.json`）获取版本信息。
+/// 其他平台从远程静态 JSON（`version.json`）获取版本信息：Android 按安装来源区分
+/// Google Play 与 APK，macOS / Windows 使用各自平台的安装包配置。
 /// 使用独立 Dio 实例（不复用 AI API 的 Dio），失败时返回 null 并写日志。
 library;
 
@@ -33,7 +34,7 @@ const _logTag = 'AppUpdateChecker';
 ///
 /// iOS 单独走 App Store Lookup API，[bundleId] 必填。
 class AppUpdateChecker {
-  static const _chinaApkProbeTimeout = Duration(seconds: 5);
+  static const _chinaPackageProbeTimeout = Duration(seconds: 5);
 
   final Dio _dio;
   final String _url;
@@ -95,6 +96,10 @@ class AppUpdateChecker {
     if (_platform == AppUpdateRuntimePlatform.android) {
       return _checkAndroid();
     }
+    if (_platform == AppUpdateRuntimePlatform.macos ||
+        _platform == AppUpdateRuntimePlatform.windows) {
+      return _checkDesktop();
+    }
     return _checkVersionJson();
   }
 
@@ -146,22 +151,60 @@ class AppUpdateChecker {
       );
     }
 
-    final latest =
-        manifest.platforms.android.apk.latestVersion ?? manifest.latestVersion;
-    // 只认渠道级 minimumVersion；顶层仅供旧版本 App 兼容，新版本忽略。
-    final minimum = manifest.platforms.android.apk.minimumVersion ?? '0.0.0';
-    final apkUrl = await _apkDownloadUrlForCurrentRegion(manifest);
-    return AppUpdateInfo(
-      latestVersion: latest,
-      minimumVersion: minimum,
-      releaseNotes: manifest.releaseNotes,
-      downloadUrl: {
-        ...manifest.downloadUrl,
+    final apk = manifest.platforms.android.apk;
+    final apkUrl = await _packageUrlForCurrentRegion(
+      apk,
+      legacyUrl:
+          manifest.downloadUrl['androidApk'] ?? manifest.downloadUrl['android'],
+    );
+    return _directUpdateInfo(
+      manifest,
+      config: apk,
+      channel: AppUpdateChannel.androidApk,
+      packageUrls: {
         if (apkUrl != null) 'android': apkUrl,
         if (apkUrl != null) 'androidApk': apkUrl,
       },
+    );
+  }
+
+  /// macOS / Windows：读取各自平台的安装包配置，缺失时使用顶层版本和下载地址。
+  Future<AppUpdateInfo?> _checkDesktop() async {
+    final manifest = await _checkVersionJson();
+    if (manifest == null) return null;
+
+    final isMacos = _platform == AppUpdateRuntimePlatform.macos;
+    final config = isMacos
+        ? manifest.platforms.macos
+        : manifest.platforms.windows;
+    final urlKey = isMacos ? 'macos' : 'windows';
+    final packageUrl = await _packageUrlForCurrentRegion(
+      config,
+      legacyUrl: manifest.downloadUrl[urlKey],
+    );
+    return _directUpdateInfo(
+      manifest,
+      config: config,
+      channel: AppUpdateChannel.desktopDirect,
+      packageUrls: {if (packageUrl != null) urlKey: packageUrl},
+    );
+  }
+
+  /// 组装安装包直链渠道的更新信息。
+  AppUpdateInfo _directUpdateInfo(
+    AppUpdateInfo manifest, {
+    required DirectUpdateConfig config,
+    required AppUpdateChannel channel,
+    required Map<String, String> packageUrls,
+  }) {
+    return AppUpdateInfo(
+      latestVersion: config.latestVersion ?? manifest.latestVersion,
+      // 只认渠道级 minimumVersion；顶层仅供旧版本 App 兼容，新版本忽略。
+      minimumVersion: config.minimumVersion ?? '0.0.0',
+      releaseNotes: manifest.releaseNotes,
+      downloadUrl: {...manifest.downloadUrl, ...packageUrls},
       platforms: manifest.platforms,
-      channel: AppUpdateChannel.androidApk,
+      channel: channel,
     );
   }
 
@@ -301,58 +344,62 @@ class AppUpdateChecker {
     };
   }
 
-  String? _apkDownloadUrl(AppUpdateInfo manifest) {
-    return manifest.platforms.android.apk.downloadUrl ??
-        manifest.downloadUrl['androidApk'] ??
-        manifest.downloadUrl['android'];
-  }
-
-  Future<String?> _apkDownloadUrlForCurrentRegion(
-    AppUpdateInfo manifest,
-  ) async {
-    final defaultUrl = _apkDownloadUrl(manifest);
-    final chinaUrl = manifest.platforms.android.apk.downloadUrlChina;
+  /// 按用户地区选择安装包地址；[legacyUrl] 是渠道未配置时的顶层下载地址。
+  Future<String?> _packageUrlForCurrentRegion(
+    DirectUpdateConfig config, {
+    required String? legacyUrl,
+  }) async {
+    final defaultUrl = config.downloadUrl ?? legacyUrl;
+    final chinaUrl = config.downloadUrlChina;
     if (_endpointRouter?.isChinaUser != true ||
         chinaUrl == null ||
         chinaUrl.trim().isEmpty) {
       return defaultUrl;
     }
 
-    if (await _chinaApkFileIsMissing(chinaUrl)) {
-      AppLogger.log(_logTag, 'China APK missing: using default download URL');
+    if (await _chinaPackageIsMissing(chinaUrl)) {
+      AppLogger.log(
+        _logTag,
+        'China package missing: using default download URL',
+      );
       return defaultUrl;
     }
     return chinaUrl;
   }
 
-  /// 仅把明确的 404/410 当作中国区 APK 文件不存在；其他探测失败保留原链接。
-  Future<bool> _chinaApkFileIsMissing(String url) async {
+  /// 仅把明确的 404/410 当作中国区安装包不存在；其他探测失败保留原链接。
+  Future<bool> _chinaPackageIsMissing(String url) async {
     try {
       final response = await _dio.head<void>(
         url.trim(),
         options: Options(
-          connectTimeout: _chinaApkProbeTimeout,
-          receiveTimeout: _chinaApkProbeTimeout,
+          connectTimeout: _chinaPackageProbeTimeout,
+          receiveTimeout: _chinaPackageProbeTimeout,
           followRedirects: true,
           validateStatus: (_) => true,
         ),
       );
       final statusCode = response.statusCode;
-      AppLogger.log(_logTag, 'China APK HEAD status=${statusCode ?? "null"}');
+      AppLogger.log(
+        _logTag,
+        'China package HEAD status=${statusCode ?? "null"}',
+      );
       return statusCode == 404 || statusCode == 410;
     } catch (error) {
-      AppLogger.log(_logTag, 'China APK HEAD failed: $error');
+      AppLogger.log(_logTag, 'China package HEAD failed: $error');
       return false;
     }
   }
 }
 
 /// 运行平台，用于测试注入。
-enum AppUpdateRuntimePlatform { ios, android, other }
+enum AppUpdateRuntimePlatform { ios, android, macos, windows, other }
 
 AppUpdateRuntimePlatform _currentPlatform() {
   if (kIsWeb) return AppUpdateRuntimePlatform.other;
   if (Platform.isIOS) return AppUpdateRuntimePlatform.ios;
   if (Platform.isAndroid) return AppUpdateRuntimePlatform.android;
+  if (Platform.isMacOS) return AppUpdateRuntimePlatform.macos;
+  if (Platform.isWindows) return AppUpdateRuntimePlatform.windows;
   return AppUpdateRuntimePlatform.other;
 }

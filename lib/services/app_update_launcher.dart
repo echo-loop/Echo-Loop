@@ -1,7 +1,7 @@
 /// App 更新启动器。
 ///
 /// 所有渠道都通过外部 URL 更新：Google Play 渠道打开应用商店，
-/// APK 渠道打开 APK 直链。保持更新流程简单可控。
+/// APK 与桌面渠道打开安装包直链。保持更新流程简单可控。
 library;
 
 import 'package:url_launcher/url_launcher.dart';

@@ -62,9 +62,12 @@ class AppUpdateInfo {
 
   static Map<String, String> _parseStringMap(dynamic value) {
     if (value is! Map) return {};
-    return value.map(
-      (key, val) => MapEntry(key.toString(), val?.toString() ?? ''),
-    );
+    // 空字符串视为未配置，保证调用方的 `??` 兜底生效。
+    return {
+      for (final MapEntry(:key, value: val) in value.entries)
+        if (val != null && val.toString().trim().isNotEmpty)
+          key.toString(): val.toString(),
+    };
   }
 }
 
@@ -81,16 +84,23 @@ enum AppUpdateChannel {
 
   /// Android 官网/GitHub APK
   androidApk,
+
+  /// macOS / Windows 官网安装包
+  desktopDirect,
 }
 
 /// v2 平台配置
 class AppUpdatePlatforms {
   final IosUpdateConfig ios;
   final AndroidUpdateConfig android;
+  final DirectUpdateConfig macos;
+  final DirectUpdateConfig windows;
 
   const AppUpdatePlatforms({
     this.ios = const IosUpdateConfig(),
     this.android = const AndroidUpdateConfig(),
+    this.macos = const DirectUpdateConfig(),
+    this.windows = const DirectUpdateConfig(),
   });
 
   factory AppUpdatePlatforms.fromJson(dynamic value) {
@@ -98,6 +108,8 @@ class AppUpdatePlatforms {
     return AppUpdatePlatforms(
       ios: IosUpdateConfig.fromJson(value['ios']),
       android: AndroidUpdateConfig.fromJson(value['android']),
+      macos: DirectUpdateConfig.fromJson(value['macos']),
+      windows: DirectUpdateConfig.fromJson(value['windows']),
     );
   }
 }
@@ -119,18 +131,18 @@ class IosUpdateConfig {
 /// Android 更新配置
 class AndroidUpdateConfig {
   final AndroidGooglePlayUpdateConfig googlePlay;
-  final AndroidApkUpdateConfig apk;
+  final DirectUpdateConfig apk;
 
   const AndroidUpdateConfig({
     this.googlePlay = const AndroidGooglePlayUpdateConfig(),
-    this.apk = const AndroidApkUpdateConfig(),
+    this.apk = const DirectUpdateConfig(),
   });
 
   factory AndroidUpdateConfig.fromJson(dynamic value) {
     if (value is! Map) return const AndroidUpdateConfig();
     return AndroidUpdateConfig(
       googlePlay: AndroidGooglePlayUpdateConfig.fromJson(value['googlePlay']),
-      apk: AndroidApkUpdateConfig.fromJson(value['apk']),
+      apk: DirectUpdateConfig.fromJson(value['apk']),
     );
   }
 }
@@ -157,25 +169,25 @@ class AndroidGooglePlayUpdateConfig {
   }
 }
 
-/// Android APK 更新配置
-class AndroidApkUpdateConfig {
+/// 安装包直链更新配置（Android APK、macOS、Windows 共用）
+class DirectUpdateConfig {
   final String? latestVersion;
   final String? minimumVersion;
   final String? downloadUrl;
 
-  /// 中国区 APK 下载地址；未配置或确认文件缺失时回退到 [downloadUrl]。
+  /// 中国区安装包下载地址；未配置或确认文件缺失时回退到 [downloadUrl]。
   final String? downloadUrlChina;
 
-  const AndroidApkUpdateConfig({
+  const DirectUpdateConfig({
     this.latestVersion,
     this.minimumVersion,
     this.downloadUrl,
     this.downloadUrlChina,
   });
 
-  factory AndroidApkUpdateConfig.fromJson(dynamic value) {
-    if (value is! Map) return const AndroidApkUpdateConfig();
-    return AndroidApkUpdateConfig(
+  factory DirectUpdateConfig.fromJson(dynamic value) {
+    if (value is! Map) return const DirectUpdateConfig();
+    return DirectUpdateConfig(
       latestVersion: _stringOrNull(value['latestVersion']),
       minimumVersion: _stringOrNull(value['minimumVersion']),
       downloadUrl: _stringOrNull(value['downloadUrl']),

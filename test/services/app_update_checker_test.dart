@@ -697,4 +697,117 @@ void main() {
       expect(apkResult.minimumVersion, '0.0.0');
     });
   });
+
+  group('AppUpdateChecker.check 桌面渠道', () {
+    const packages = {
+      AppUpdateRuntimePlatform.macos: ('macos', 'dmg'),
+      AppUpdateRuntimePlatform.windows: ('windows', 'exe'),
+    };
+
+    void stubManifest(Map<String, dynamic> manifest) {
+      when(
+        () => mockDio.get<Map<String, dynamic>>(
+          any(),
+          options: any(named: 'options'),
+        ),
+      ).thenAnswer(
+        (_) async => Response<Map<String, dynamic>>(
+          requestOptions: RequestOptions(),
+          data: manifest,
+        ),
+      );
+    }
+
+    Map<String, dynamic> packageConfig(String extension) => {
+      'latestVersion': '2.0.1',
+      'minimumVersion': '1.7.0',
+      'downloadUrl': 'https://cdn.example.com/app.$extension',
+      'downloadUrlChina': 'https://cdn-cn.example.com/app.$extension',
+    };
+
+    AppUpdateChecker buildChecker(
+      AppUpdateRuntimePlatform platform, {
+      required bool isChinaUser,
+    }) {
+      return AppUpdateChecker.withDio(
+        mockDio,
+        platform: platform,
+        endpointRouter: RuntimeEndpointRouter(
+          endpoints: const RegionalServiceEndpoints(
+            globalApiBaseUrl: 'https://global-api.example',
+            chinaApiBaseUrl: 'https://china-api.example',
+            globalStaticCdnBaseUrl: 'https://global-cdn.example',
+            chinaStaticCdnBaseUrl: 'https://china-cdn.example',
+          ),
+        )..updateFromUserRegion(isChinaUser: isChinaUser),
+      );
+    }
+
+    for (final MapEntry(key: platform, value: (urlKey, extension))
+        in packages.entries) {
+      final manifest = {
+        'latestVersion': '2.0.0',
+        'minimumVersion': '1.9.0',
+        'downloadUrl': {
+          urlKey: 'https://cdn.example.com/legacy.$extension',
+          'fallback': 'https://example.com',
+        },
+        'platforms': {
+          'macos': packageConfig('dmg'),
+          'windows': packageConfig('exe'),
+        },
+      };
+
+      test('$urlKey 使用本平台的版本、最低版本和安装包', () async {
+        stubManifest(manifest);
+
+        final result = await buildChecker(platform, isChinaUser: false).check();
+
+        expect(result!.channel, AppUpdateChannel.desktopDirect);
+        expect(result.latestVersion, '2.0.1');
+        expect(result.minimumVersion, '1.7.0');
+        expect(
+          result.downloadUrl[urlKey],
+          'https://cdn.example.com/app.$extension',
+        );
+      });
+
+      for (final (statusCode, host) in [
+        (200, 'cdn-cn.example.com'),
+        (404, 'cdn.example.com'),
+      ]) {
+        test('$urlKey 中国安装包返回 $statusCode 时使用 $host', () async {
+          stubManifest(manifest);
+          when(
+            () => mockDio.head<void>(any(), options: any(named: 'options')),
+          ).thenAnswer(
+            (_) async => Response<void>(
+              requestOptions: RequestOptions(),
+              statusCode: statusCode,
+            ),
+          );
+
+          final result = await buildChecker(
+            platform,
+            isChinaUser: true,
+          ).check();
+
+          expect(result!.downloadUrl[urlKey], 'https://$host/app.$extension');
+        });
+      }
+
+      test('$urlKey 平台配置缺失时使用顶层版本和地址，忽略顶层最低版本', () async {
+        stubManifest({...manifest}..remove('platforms'));
+
+        final result = await buildChecker(platform, isChinaUser: true).check();
+
+        expect(result!.latestVersion, '2.0.0');
+        expect(result.minimumVersion, '0.0.0');
+        expect(
+          result.downloadUrl[urlKey],
+          'https://cdn.example.com/legacy.$extension',
+        );
+      });
+    }
+  });
 }

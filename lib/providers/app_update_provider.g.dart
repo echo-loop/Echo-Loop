@@ -44,7 +44,7 @@ final class AppUpdateProvider
   }
 }
 
-String _$appUpdateHash() => r'366bfdcf4f8a05bd5f9aa3b96b6625770e47d797';
+String _$appUpdateHash() => r'5a91dc09ac6c4d17d240237f7f6a0feab2a5bd00';
 
 /// App 版本更新 Provider
 

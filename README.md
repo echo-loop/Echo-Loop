@@ -175,8 +175,12 @@ flowchart LR
         <a href="https://play.google.com/store/apps/details?id=app.echoloop"><img src="assets/badges/google-play-en.png" alt="Get it on Google Play" height="40" /></a>
         &nbsp;
         <a href="https://github.com/echo-loop/Echo-Loop/releases"><img src="https://img.shields.io/badge/Android-下载%20APK-3DDC84?logo=android&logoColor=white&style=for-the-badge" alt="Android APK" height="48" /></a>
+        &nbsp;
+        <a href="https://github.com/echo-loop/Echo-Loop/releases/latest"><img src="https://img.shields.io/badge/macOS-下载-000000?logo=apple&logoColor=white&style=for-the-badge" alt="macOS" height="48" /></a>
+        &nbsp;
+        <a href="https://github.com/echo-loop/Echo-Loop/releases/latest"><img src="https://img.shields.io/badge/Windows-下载-0078D4?style=for-the-badge" alt="Windows" height="48" /></a>
       </p>
-      <p><sub>桌面端：macOS 开发中 · Windows 规划中 · Web 暂无计划</sub></p>
+      <p><sub>桌面端：macOS 14+ · Windows 10+（64 位） · Web 暂无计划</sub></p>
     </td>
     <td valign="middle" align="center" width="120">
       <img src="assets/qr/app-store.png" alt="App Store 二维码" width="110" /><br/>
@@ -233,12 +237,12 @@ AI 功能会产生持续的运营成本，会员收入有助于项目长期维�
 <details>
 <summary><strong>支持哪些平台？</strong></summary>
 
-目前主力是 **iOS 和 Android**，在 App Store、Google Play 下载，或者在 [Releases](https://github.com/echo-loop/Echo-Loop/releases) 下载 Android APK。macOS 桌面版正在开发中，Windows 桌面版规划中，以后会正式发布。
+支持 iPhone、iPad、Android、macOS 和 Windows：
 
-想现在就在电脑上用，可以这样装：
-
-- **Mac（M 系列芯片）**：打开 Mac App Store 搜索 Echo Loop，直接安装 iOS 版
-- **Windows**：先安装腾讯应用宝，再在应用宝里安装 Echo Loop 的 Android APK
+- **iPhone / iPad**：在 App Store 下载，需要 iOS 16 或更高版本
+- **Android**：在 Google Play 下载，或者在 [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest) 下载 APK
+- **macOS**：在[官网](https://www.echo-loop.top)或 [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest) 下载 `.dmg` 安装包，需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel
+- **Windows**：在[官网](https://www.echo-loop.top)或 [Releases](https://github.com/echo-loop/Echo-Loop/releases/latest) 下载 `.exe` 安装包，需要 64 位 Windows 10 或更高版本
 
 </details>
 
@@ -332,7 +336,7 @@ AI 功能会产生持续的运营成本，会员收入有助于项目长期维�
 
 - [ ] 自定义任务流
 - [ ] 连胜激励 / 学习勋章
-- [ ] macOS / Windows 桌面版正式发布
+- [x] macOS / Windows 桌面版正式发布
 
 ### 🔭 4 · 内容生态
 

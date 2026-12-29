@@ -106,6 +106,16 @@ void main() {
       );
     });
 
+    test('downloadUrl 空字符串视为未配置', () {
+      final info = AppUpdateInfo.fromJson({
+        'latestVersion': '1.1.0',
+        'minimumVersion': '1.0.0',
+        'downloadUrl': {'macos': '', 'fallback': 'https://example.com'},
+      });
+
+      expect(info.downloadUrl, {'fallback': 'https://example.com'});
+    });
+
     test('中国 APK 地址缺失或为空时解析为 null', () {
       final info = AppUpdateInfo.fromJson({
         'latestVersion': '1.1.0',
