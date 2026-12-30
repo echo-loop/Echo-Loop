@@ -145,9 +145,7 @@ class RecordSpeechPracticeBackend implements SpeechPracticeBackend {
       ),
     );
     try {
-      await recorder.setOnConfigChanged(
-        (config) => session.verifyConfig(config, sampleRate),
-      );
+      await recorder.setOnConfigChanged(session.updateConfig);
       session.listenForStop(recorder.onStopped());
       session.listen(await recorder.startStream(_recordConfig(sampleRate)));
     } catch (_) {
@@ -189,6 +187,7 @@ class RecordSpeechPracticeBackend implements SpeechPracticeBackend {
       final failure = session.failure;
       if (session.writer.durationMs == 0 && failure != null) {
         AppLogger.log(_logTag, '录音没有收到音频 $diagnostics');
+        await deleteRecording(session.writer.file.path);
         throw SpeechPracticePlatformException('recordingFailed', failure);
       }
       _events.add(
@@ -378,6 +377,8 @@ class _CaptureSession {
   final Completer<void> _captureDone = Completer<void>();
   StreamSubscription<Uint8List>? _audioSub;
   StreamSubscription<RecordStop>? _stopSub;
+  int _channels = 1;
+  Uint8List _remainder = Uint8List(0);
   int _chunkCount = 0;
   int? _firstChunkMs;
 
@@ -392,7 +393,7 @@ class _CaptureSession {
 
   /// 本次采集的统计，不包含录音内容。
   String get diagnostics =>
-      'sampleRate=${writer.sampleRate} chunks=$_chunkCount '
+      'sampleRate=${writer.sampleRate} inputChannels=$_channels chunks=$_chunkCount '
       'firstChunkMs=${_firstChunkMs ?? -1} peak=${writer.peak} '
       'writtenDurationMs=${writer.durationMs} '
       'captureElapsedMs=${_elapsed.elapsedMilliseconds} '
@@ -415,16 +416,53 @@ class _CaptureSession {
     });
   }
 
-  /// 设备给出的格式与请求不符时，时长与识别都会出错，直接报告失败。
-  void verifyConfig(RecordConfig config, int sampleRate) {
-    if (config.sampleRate == sampleRate && config.numChannels == 1) return;
-    _fail(
-      '不支持的采集格式 sampleRate=${config.sampleRate} '
-      'channels=${config.numChannels}',
+  /// 插件仅在实际格式偏离请求或输入设备变化时通知。
+  void updateConfig(RecordConfig config) {
+    if (config.sampleRate != writer.sampleRate ||
+        config.encoder != AudioEncoder.pcm16bits ||
+        (config.numChannels != 1 && config.numChannels != 2)) {
+      _fail(
+        '不支持的采集格式 sampleRate=${config.sampleRate} '
+        'channels=${config.numChannels} encoder=${config.encoder.name}',
+      );
+      return;
+    }
+    if (_channels == config.numChannels) return;
+    _channels = config.numChannels;
+    // 切换输入时不能把旧设备的半帧拼到新设备上。
+    _remainder = Uint8List(0);
+    AppLogger.log(
+      RecordSpeechPracticeBackend._logTag,
+      '采集声道变更 inputChannels=$_channels outputChannels=1',
     );
   }
 
-  void _handleAudio(Uint8List pcm) {
+  /// 先按完整帧合并左右声道，确保文件、语音检测和识别使用同一时间轴。
+  Uint8List _toMono(Uint8List bytes) {
+    if (_remainder.isNotEmpty) {
+      bytes = Uint8List.fromList([..._remainder, ...bytes]);
+    }
+    final end = bytes.length - bytes.length % (2 * _channels);
+    if (end != bytes.length || _remainder.isNotEmpty) {
+      _remainder = bytes.sublist(end);
+    }
+    if (_channels == 1) {
+      return end == bytes.length ? bytes : Uint8List.sublistView(bytes, 0, end);
+    }
+    final input = ByteData.sublistView(bytes);
+    final mono = ByteData(end ~/ 2);
+    for (var offset = 0; offset < end; offset += 4) {
+      final left = input.getInt16(offset, Endian.little);
+      final right = input.getInt16(offset + 2, Endian.little);
+      mono.setInt16(offset ~/ 2, (left + right) ~/ 2, Endian.little);
+    }
+    return mono.buffer.asUint8List();
+  }
+
+  void _handleAudio(Uint8List bytes) {
+    if (failure != null) return;
+    final pcm = _toMono(bytes);
+    if (pcm.isEmpty) return;
     _firstChunkMs ??= _elapsed.elapsedMilliseconds;
     _chunkCount += 1;
     writer.add(pcm);

@@ -106,6 +106,69 @@ void main() {
     expect(result.diagnostics, contains('peak=60'));
   });
 
+  test('双声道跨块混音后，文件和实时流使用相同的单声道采样', () async {
+    final path = await backend.startSession(
+      promptId: 'stereo',
+      streamAudio: true,
+    );
+    await recorder.onConfigChanged!(
+      const RecordConfig(
+        sampleRate: 48000,
+        numChannels: 2,
+        encoder: AudioEncoder.pcm16bits,
+      ),
+    );
+    final pcm = _pcm([20, 40, 30, 30, 60, 0, -20, -40, -30, -30, 0, -60]);
+    recorder.audio.add(pcm.sublist(0, 3));
+    recorder.audio.add(pcm.sublist(3));
+    final result = await backend.stopSession();
+    await pumpEventQueue();
+    expect(result.diagnostics, contains('failure=none'));
+    expect(
+      File(path).readAsBytesSync().sublist(44),
+      _pcm([66, 66, 66, -66, -66, -66]),
+    );
+    expect(
+      events.expand((event) => event.audioChunk ?? <int>[]),
+      _pcm([30, -30]),
+    );
+  });
+
+  test('切回单声道后丢弃旧输入的半帧，仅写文件也能正确混音', () async {
+    final path = await backend.startSession(promptId: 'switch');
+    const stereo = RecordConfig(
+      sampleRate: 48000,
+      numChannels: 2,
+      encoder: AudioEncoder.pcm16bits,
+    );
+    await recorder.onConfigChanged!(stereo);
+    recorder.audio.add(_pcm([100, 200, 999]));
+    await pumpEventQueue();
+    await recorder.onConfigChanged!(stereo.copyWith(numChannels: 1));
+    recorder.audio.add(_pcm([-100, 100]));
+    await backend.stopSession();
+    expect(File(path).readAsBytesSync().sublist(44), _pcm([330, -220, 220]));
+  });
+
+  test('不支持的声道不写入文件也不交给实时识别', () async {
+    await backend.startSession(promptId: 'invalid', streamAudio: true);
+    await recorder.onConfigChanged!(
+      const RecordConfig(
+        sampleRate: 48000,
+        numChannels: 3,
+        encoder: AudioEncoder.pcm16bits,
+      ),
+    );
+    recorder.audio.add(_pcm(List.filled(480, 100)));
+    await expectLater(
+      backend.stopSession(),
+      throwsA(isA<SpeechPracticePlatformException>()),
+    );
+    await pumpEventQueue();
+    expect(events.single.type, SpeechPracticeEventType.error);
+    expect(folder.listSync(), isEmpty);
+  });
+
   test('取消录音会删除未完成的文件', () async {
     final path = await backend.startSession(promptId: 'a');
     recorder.audio.add(_pcm([1, 2, 3]));
