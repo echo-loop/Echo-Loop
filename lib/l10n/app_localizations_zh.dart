@@ -5520,16 +5520,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentIntroListen => '盲听一小段英语';
 
   @override
-  String get levelAssessmentIntroListenDetail => '每段约 5～20 秒，最多听 2 遍';
+  String get levelAssessmentIntroListenDetail => '每段 5～20 秒，最多听两遍';
 
   @override
   String get levelAssessmentIntroAnswer => '回答一道选择题';
 
   @override
-  String get levelAssessmentIntroAnswerDetail => '听不懂就选“没听懂”，不要蒙';
+  String get levelAssessmentIntroAnswerDetail => '听不懂就选“没听懂”，不要猜测';
 
   @override
-  String get levelAssessmentIntroTime => '大约 3～5 分钟';
+  String get levelAssessmentIntroTime => '预计用时 3～5 分钟';
 
   @override
   String get levelAssessmentExampleLabel => '题目示例';
@@ -5645,19 +5645,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonPreparing => '正在挑一句值得精听的话…';
 
   @override
-  String get guidedLessonOfferTitle => '把刚才没听懂的一句，彻底听懂';
+  String get guidedLessonOfferTitle => '精听刚才没听懂的句子';
 
   @override
-  String get guidedLessonOfferMessage => '这是你答错的题里最难的一句。花一分钟把它拆开，你会发现其实听得懂。';
+  String get guidedLessonOfferMessage => '花 1 分钟，彻底听懂它';
 
   @override
-  String get guidedLessonStart => '精听这句话';
+  String get guidedLessonListenTitle => '盲听一遍';
 
   @override
-  String get guidedLessonListenTitle => '先完整听一遍';
-
-  @override
-  String get guidedLessonListenHint => '点播放按钮，没听清也没关系。';
+  String get guidedLessonListenHint => '不看字幕，试着听懂这句话。';
 
   @override
   String get guidedLessonShowGroupsTitle => '把长句拆开听';
@@ -5672,25 +5669,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonGroupHint => '点这个意群，只播放这一小段。';
 
   @override
-  String get guidedLessonGroupNoteTitle => '看看这一段的意思';
-
-  @override
-  String get guidedLessonGroupNoteHint => '点“解析”，了解它的意思和用法。';
-
-  @override
   String get guidedLessonPlayGroup => '播放这个意群';
 
   @override
-  String get guidedLessonGroupNoteUnderstood => '看懂了，继续';
+  String get guidedLessonGroupNoteUnderstood => '听懂了，继续';
 
   @override
-  String get guidedLessonAnalysisTitle => '最后看懂整句话';
+  String get guidedLessonAnalysisTitle => '最后听懂整句话';
 
   @override
   String get guidedLessonAnalysisHint => '点“解析”，查看重点词汇、听力难点和语法。';
 
   @override
-  String get guidedLessonUnderstood => '我看懂了';
+  String get guidedLessonUnderstood => '我听懂了';
 
   @override
   String get guidedLessonPlaybackFailed => '音频播放失败';
@@ -5702,16 +5693,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonCannotSkip => '只差几步，先把这句话听懂吧';
 
   @override
-  String get guidedLessonDoneTitle => '这句话，你已经听懂了';
+  String get guidedLessonDoneTitle => '这句话，你已经听懂了！';
 
   @override
-  String get guidedLessonDoneMessage => '再难的长句，也可以这样一层层拆开。';
+  String get guidedLessonDoneMessage => '再难的长句，也可以这样一步步听懂。';
+
+  @override
+  String get guidedLessonMethodsTitle => '从听懂一句，到听说自如';
 
   @override
   String get guidedLessonMethodListenTitle => '逐句精听';
 
   @override
-  String get guidedLessonMethodListenBody => '按意群拆开，听清每一段';
+  String get guidedLessonMethodListenBody => '拆解长难句，听清每一段';
 
   @override
   String get guidedLessonMethodSpeakTitle => '跟读与复述';
@@ -5726,5 +5720,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonMethodReviewBody => '在快忘记时复习，记得更牢';
 
   @override
-  String get guidedLessonDonePromise => '坚持用科学的方法复习，你就能彻底掌握长难句，面对面沟通不再有压力。';
+  String get guidedLessonStartJourney => '开启听说之旅';
+
+  @override
+  String get guidedLessonDoneEncouragement => '每天练透一点，让听说能力稳步提升。';
 }

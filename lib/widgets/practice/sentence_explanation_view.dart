@@ -7,7 +7,6 @@
 library;
 
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -60,6 +59,7 @@ import 'sentence_annotation_card.dart';
 import 'sense_group_action_bar.dart';
 import '../selection/selection_toolbar.dart';
 import 'sense_group_text.dart';
+import 'transcript_visibility_mask.dart';
 
 /// 用于 AI 自动预加载诊断的页面上下文。
 class SentenceExplanationContext {
@@ -1334,7 +1334,7 @@ class _SentenceExplanationViewState
           behavior: HitTestBehavior.translucent,
           onPointerDown: (event) => _pointerDownPosition = event.position,
           onPointerMove: _dismissActionBarOnDrag,
-          child: _TranscriptVisibilityMask(
+          child: TranscriptVisibilityMask(
             showTranscript: widget.showTranscript,
             child: _AnnotationContentLayout(
               scrollController: _scrollController,
@@ -1565,39 +1565,6 @@ class _AnnotationContentLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [toolbar, content],
       ),
-    );
-  }
-}
-
-class _TranscriptVisibilityMask extends StatelessWidget {
-  const _TranscriptVisibilityMask({
-    required this.showTranscript,
-    required this.child,
-  });
-
-  final bool showTranscript;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (showTranscript) return child;
-    return Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ClipRRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                child: Container(
-                  color: Theme.of(context).colorScheme.onSurface
-                      .withValues(alpha: 0.05),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

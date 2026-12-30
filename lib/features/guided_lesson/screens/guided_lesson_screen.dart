@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -11,10 +10,10 @@ import '../../../models/sense_group_result.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/sense_group_timing.dart';
 import '../../../widgets/app_toast.dart';
-import '../../../widgets/dictionary/dictionary_panel_host.dart';
 import '../../../widgets/guide_flow.dart';
 import '../../../widgets/practice/sense_group_action_bar.dart';
 import '../../../widgets/practice/sentence_annotation_card.dart';
+import '../../../widgets/practice/transcript_visibility_mask.dart';
 import '../../../widgets/selection/selection_toolbar.dart';
 import '../domain/guided_lesson.dart';
 import '../domain/guided_lesson_offer.dart';
@@ -59,20 +58,21 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
   static const _guideDelay = Duration(milliseconds: 400);
 
   /// 需要用户点击的引导提示数，用于显示进度。
-  static const _guideCount = 5;
+  static const _guideCount = 4;
 
   late final AppLifecycleListener _lifecycle;
-  final _panelHostKey = GlobalKey<DictionaryPanelHostState>();
   final _cardKey = GlobalKey<SentenceAnnotationCardState>();
   final _menuController = OverlayPortalController();
 
   final _playKey = GlobalKey();
   final _showGroupsKey = GlobalKey();
   final _groupKey = GlobalKey();
-  final _groupNoteKey = GlobalKey();
   final _analysisKey = GlobalKey();
 
   _GroupMenu? _menu;
+
+  /// 意群解析面板打开时不高亮面板下方的按钮。
+  bool _isGroupNoteOpen = false;
 
   /// 当前显示的粒度对应的意群。
   late List<LessonSenseGroup> _activeGroups = widget.session.lesson.senseGroups;
@@ -117,17 +117,17 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
   }
 
   GlobalKey? _resolveGuideTarget(GuidedLessonState state) {
-    if (state.playback != null || state.failedPlayback != null) return null;
+    if (_isGroupNoteOpen ||
+        state.playback != null ||
+        state.failedPlayback != null) {
+      return null;
+    }
     return switch (state.step) {
       GuidedLessonStep.listen => _playKey,
       GuidedLessonStep.showGroups => _showGroupsKey,
       GuidedLessonStep.playGroup => _groupKey,
-      GuidedLessonStep.openGroupNote =>
-        _menu == null ? _groupKey : _groupNoteKey,
       GuidedLessonStep.openAnalysis => _analysisKey,
-      GuidedLessonStep.readGroupNote ||
-      GuidedLessonStep.readAnalysis ||
-      GuidedLessonStep.completed => null,
+      GuidedLessonStep.readAnalysis || GuidedLessonStep.completed => null,
     };
   }
 
@@ -198,6 +198,7 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
   }
 
   Future<void> _openGroupNote(LessonSenseGroup group) async {
+    _isGroupNoteOpen = true;
     _controller.openGroupNote();
     _hideMenu();
     await SenseGroupNoteSheet.show(
@@ -205,23 +206,28 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
       group: group,
       onPlay: () => unawaited(_controller.tapGroup(group)),
     );
-    if (mounted) _controller.closeGroupNote();
-  }
-
-  void _handleBack(AppLocalizations l10n) {
-    if (_panelHostKey.currentState?.closeIfOpen() ?? false) return;
-    showMessageToast(context, l10n.guidedLessonCannotSkip);
+    if (!mounted) return;
+    _isGroupNoteOpen = false;
+    _controller.closeGroupNote();
+    _syncGuide();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(_provider, (_, _) => _syncGuide());
+    ref.listen(_provider, (previous, next) {
+      // 意群听完就继续引导，收起菜单，避免挡住接下来要点的按钮。
+      if (previous?.step == GuidedLessonStep.playGroup &&
+          next.step != GuidedLessonStep.playGroup) {
+        _hideMenu();
+      }
+      _syncGuide();
+    });
     final l10n = AppLocalizations.of(context)!;
     final state = ref.watch(_provider);
     return PopScope(
       canPop: state.isCompleted,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _handleBack(l10n);
+        if (!didPop) showMessageToast(context, l10n.guidedLessonCannotSkip);
       },
       child: Scaffold(
         appBar: AppBar(
@@ -231,13 +237,10 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
         ),
         body: state.isCompleted
             ? LessonDoneView(onClose: () => Navigator.of(context).pop(true))
-            : DictionaryPanelHost(
-                key: _panelHostKey,
-                child: OverlayPortal(
-                  controller: _menuController,
-                  overlayChildBuilder: (_) => _buildMenu(state, l10n),
-                  child: _buildLesson(state, l10n),
-                ),
+            : OverlayPortal(
+                controller: _menuController,
+                overlayChildBuilder: (_) => _buildMenu(state, l10n),
+                child: _buildLesson(state, l10n),
               ),
       ),
     );
@@ -270,7 +273,14 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: _cardKey.currentState?.buildToolbar(context),
                     ),
-                    _buildCard(state, l10n),
+                    ExcludeSemantics(
+                      excluding: !state.isTranscriptVisible,
+                      child: TranscriptVisibilityMask(
+                        showTranscript: state.isTranscriptVisible,
+                        blurSigma: 9,
+                        child: _buildCard(state, l10n),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -300,6 +310,8 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
       key: _cardKey,
       text: lesson.text,
       showToolbar: false,
+      // 查词的部分来源和收藏需要登录，引导里不提供。
+      isWordLookupEnabled: false,
       onToolbarStateChanged: () => setState(() {}),
       onRequestTranslation: (_, _) => Stream.value(lesson.translation),
       onRequestAnalysis: (_, _) {
@@ -346,14 +358,14 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
       ),
       analysisGuideStep: _guideStep(
         _analysisKey,
-        5,
+        4,
         l10n.guidedLessonAnalysisTitle,
         l10n.guidedLessonAnalysisHint,
       ),
     );
   }
 
-  /// 点意群后出现的快捷菜单，外观与正式讲解页一致，只保留不需要登录的操作。
+  /// 点意群后出现的快捷菜单，外观与正式讲解页一致，只保留可选的「解析」。
   Widget _buildMenu(GuidedLessonState state, AppLocalizations l10n) {
     final menu = _menu;
     if (menu == null) return const SizedBox.shrink();
@@ -364,23 +376,8 @@ class _GuidedLessonScreenState extends ConsumerState<GuidedLessonScreen> {
         anchors: menu.anchors,
         actions: [
           SelectionToolbarAction(
-            label: l10n.chatCopy,
-            onPressed: () {
-              unawaited(
-                Clipboard.setData(ClipboardData(text: menu.group.text)),
-              );
-              if (state.isExploring) _hideMenu();
-            },
-          ),
-          SelectionToolbarAction(
             label: l10n.annotationBtnAnalysis,
             onPressed: () => unawaited(_openGroupNote(menu.group)),
-            guideStep: _guideStep(
-              _groupNoteKey,
-              4,
-              l10n.guidedLessonGroupNoteTitle,
-              l10n.guidedLessonGroupNoteHint,
-            ),
           ),
         ],
       ),

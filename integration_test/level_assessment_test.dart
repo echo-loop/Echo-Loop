@@ -28,6 +28,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:echo_loop/router/app_router.dart' show AppRoutes;
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -104,18 +106,29 @@ void main() {
   Future<ProviderContainer> open(WidgetTester tester) async {
     final dio = Dio(BaseOptions(baseUrl: server.origin));
     addTearDown(() => dio.close(force: true));
-    await tester.pumpWidget(
-      createTestApp(
-        Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const LevelAssessmentScreen(),
-              ),
+    final router = GoRouter(
+      initialLocation: AppRoutes.study,
+      routes: [
+        GoRoute(
+          path: AppRoutes.study,
+          builder: (context, _) => Material(
+            child: TextButton(
+              onPressed: () => context.push(AppRoutes.levelAssessment),
+              child: const Text('打开'),
             ),
-            child: const Text('打开'),
           ),
         ),
+        GoRoute(
+          path: AppRoutes.levelAssessment,
+          builder: (_, _) => const LevelAssessmentScreen(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      createTestScreen(
+        const SizedBox(),
+        router: router,
         locale: const Locale('zh'),
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
@@ -246,9 +259,9 @@ void main() {
       await answer(tester, option);
     }
     await tapText(tester, '查看结果');
-    await waitForText(tester, '精听这句话');
+    await waitForText(tester, '精听刚才没听懂的句子');
     expect(find.text('完成'), findsNothing);
-    await tapText(tester, '精听这句话');
+    await tapText(tester, '精听刚才没听懂的句子');
 
     // 高亮期间点击由遮罩层接收，因此按目标所在位置点击。
     Future<void> tapGuided(String hint, Finder target) async {
@@ -262,7 +275,7 @@ void main() {
       await tester.pump();
     }
 
-    await tapGuided('先完整听一遍', find.byType(PlaybackCenterButton));
+    await tapGuided('盲听一遍', find.byType(PlaybackCenterButton));
     final watch = Stopwatch()..start();
     await waitFor(
       tester,
@@ -276,16 +289,13 @@ void main() {
     );
     await tapGuided('把长句拆开听', find.byKey(const ValueKey('senseGroup')));
     await tapGuided('一段一段听清', find.text('First part,'));
-    await tapGuided(
-      '看看这一段的意思',
-      find.byKey(const ValueKey('selection_toolbar_button_解析')),
-    );
-    await tapText(tester, '看懂了，继续');
-    await tapGuided('最后看懂整句话', find.byKey(const ValueKey('analysis')));
-    await tapText(tester, '我看懂了');
-    await tapText(tester, '完成');
-    await waitForText(tester, '再测几题');
-    expect(find.text('精听这句话'), findsNothing);
+    await tapGuided('最后听懂整句话', find.byKey(const ValueKey('analysis')));
+    await tapText(tester, '我听懂了');
+    await tapText(tester, '开启听说之旅');
+    // 直接回到学习首页，不再停在结果页。
+    await waitForText(tester, '打开');
+    await settle(tester);
+    expect(find.byType(LevelAssessmentScreen), findsNothing);
     expect(preferences.getBool(GuidedLessonStore.completedKey), isTrue);
   });
 

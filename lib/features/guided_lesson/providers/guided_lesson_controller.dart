@@ -133,25 +133,21 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
 
   void showGroups() => _completeStep(GuidedLessonStep.showGroups);
 
+  /// 打开意群解析；看解析是可选的，不必等意群播完。
   void openGroupNote() {
-    // 菜单在意群播放时就已出现，不必等播完。
-    if (state.playback is GroupPlayback) {
-      _completeStep(GuidedLessonStep.playGroup);
-      interruptPlayback();
-    }
-    _completeStep(GuidedLessonStep.openGroupNote);
+    interruptPlayback();
+    _completeStep(GuidedLessonStep.playGroup);
   }
 
   /// 关闭意群解析；面板里没播完或播放失败的意群不影响继续。
   void closeGroupNote() {
     interruptPlayback();
     state = state.copyWith(failedPlayback: () => null);
-    _completeStep(GuidedLessonStep.readGroupNote);
   }
 
   void openAnalysis() => _completeStep(GuidedLessonStep.openAnalysis);
 
-  /// 用户确认看懂解析，引导完成。
+  /// 用户看完解析并确认听懂，引导完成。
   Future<void> finish() async {
     if (state.step != GuidedLessonStep.readAnalysis) return;
     interruptPlayback();

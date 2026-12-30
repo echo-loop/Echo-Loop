@@ -149,6 +149,7 @@ Widget createTestScreen(
   List<NavigatorObserver> navigatorObservers = const [],
   Locale locale = const Locale('en'),
   ThemeMode themeMode = ThemeMode.light,
+  GoRouter? router,
 }) {
   final defaultOverrides = <Override>[
     analyticsOverride(),
@@ -173,10 +174,9 @@ Widget createTestScreen(
     ...(overrides ?? []),
   ]);
 
-  final router = createTestRouter(
-    screen,
-    navigatorObservers: navigatorObservers,
-  );
+  final routerConfig =
+      router ??
+      createTestRouter(screen, navigatorObservers: navigatorObservers);
 
   return ProviderScope(
     retry: (_, __) => null,
@@ -198,7 +198,7 @@ Widget createTestScreen(
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: themeMode,
-          routerConfig: router,
+          routerConfig: routerConfig,
         );
       },
     ),

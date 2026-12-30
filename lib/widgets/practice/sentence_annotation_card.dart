@@ -186,6 +186,9 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
   /// 桌面端右键时请求句子菜单。
   final ValueChanged<Offset>? onContextMenuRequested;
 
+  /// 是否可以点词查词典、选中文字；关闭后句子只供阅读。
+  final bool isWordLookupEnabled;
+
   /// 新手引导步骤：指向句子文本区域（点词查词典、长按复制）
   final GuideStep? sentenceGuideStep;
 
@@ -235,6 +238,7 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
     this.onToolbarStateChanged,
     this.onToolbarButtonTapped,
     this.onContextMenuRequested,
+    this.isWordLookupEnabled = true,
     this.savedGroupTexts = const {},
     this.onTapGroupWithRect,
     this.sentenceGuideStep,
@@ -1031,24 +1035,27 @@ class SentenceAnnotationCardState
               guidedGroupStep: widget.guidedGroupStep,
               guidedGroupIndex: widget.guidedGroupIndex,
             )
-          : SelectableSentenceText(
-              text: widget.text,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                height: subtitleBodyLineHeight,
-                letterSpacing: 0,
-                color: theme.colorScheme.onSurface,
+          : IgnorePointer(
+              ignoring: !widget.isWordLookupEnabled,
+              child: SelectableSentenceText(
+                text: widget.text,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  height: subtitleBodyLineHeight,
+                  letterSpacing: 0,
+                  color: theme.colorScheme.onSurface,
+                ),
+                highlightedSegments: widget.highlightedSegments,
+                activeWordIndex: activeWordIndex,
+                origin: DictionaryLookupOrigin(
+                  audioItemId: widget.audioItemId,
+                  sentenceIndex: widget.sentenceIndex,
+                  sentenceText: widget.text,
+                  sentenceStartMs: widget.sentenceStartMs,
+                  sentenceEndMs: widget.sentenceEndMs,
+                ),
+                onBeforeLookup: () => widget.onToolbarButtonTapped?.call(),
+                onContextMenuRequested: widget.onContextMenuRequested,
               ),
-              highlightedSegments: widget.highlightedSegments,
-              activeWordIndex: activeWordIndex,
-              origin: DictionaryLookupOrigin(
-                audioItemId: widget.audioItemId,
-                sentenceIndex: widget.sentenceIndex,
-                sentenceText: widget.text,
-                sentenceStartMs: widget.sentenceStartMs,
-                sentenceEndMs: widget.sentenceEndMs,
-              ),
-              onBeforeLookup: () => widget.onToolbarButtonTapped?.call(),
-              onContextMenuRequested: widget.onContextMenuRequested,
             ),
     );
 

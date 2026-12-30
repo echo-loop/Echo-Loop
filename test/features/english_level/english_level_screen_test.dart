@@ -71,7 +71,8 @@ void main() {
     expect(find.text('B1～B2'), findsNWidgets(2));
     // 日期只在水平页显示，入口不显示。
     expect(find.text('上次测评：2026年12月25日'), findsOneWidget);
-    expect(find.text('能听懂较复杂的对话和长篇表达'), findsOneWidget);
+    expect(find.text('能听懂熟悉话题的主要内容'), findsOneWidget);
+    expect(find.text('能听懂较复杂的对话和长篇表达'), findsNothing);
     expect(find.text('重新测评'), findsOneWidget);
   });
 

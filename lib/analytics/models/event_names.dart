@@ -217,7 +217,7 @@ abstract class Events {
 
   /// 完成一个步骤，每步最多一次
   /// params: question_id、question_level、
-  /// step（listen / play_group / open_group_note / open_analysis / read_analysis）、
+  /// step（listen / play_group / open_analysis / read_analysis）、
   /// elapsed_seconds（从进入引导算起）
   static const guidedLessonStepCompleted = 'guided_lesson_step_completed';
 

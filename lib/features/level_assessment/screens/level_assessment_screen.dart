@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/short_audio_player_provider.dart';
+import '../../../router/app_router.dart' show AppRoutes;
 import '../../../widgets/app_toast.dart';
 import '../../../widgets/dialogs/confirm_dialog.dart';
 import '../../english_level/domain/english_level.dart';
@@ -124,7 +126,14 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
   Future<void> _openGuidedLesson(GuidedLessonSession session) async {
     final isCompleted = await GuidedLessonScreen.open(context, session);
     if (!mounted || !(isCompleted ?? false)) return;
-    ref.read(guidedLessonOfferProvider.notifier).complete();
+    // 用户已看过结果，引导完直接开始学习，不再回到结果页。
+    // 开发者预览不是路由页面，go 不会移除它，需要先关闭。
+    final router = GoRouter.of(context);
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => route.isFirst || route.settings is Page);
+    router.go(AppRoutes.study);
   }
 
   @override

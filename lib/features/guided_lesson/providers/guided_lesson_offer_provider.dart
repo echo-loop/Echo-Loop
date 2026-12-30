@@ -79,12 +79,6 @@ class GuidedLessonOfferNotifier extends Notifier<GuidedLessonOffer> {
     }
   }
 
-  /// 用户已完成引导，恢复正常的结果页。
-  void complete() {
-    _version++;
-    state = const NoGuidedLesson();
-  }
-
   bool _isCurrent(int version) => ref.mounted && version == _version;
 
   Future<GuidedLessonSession?> _findSession(

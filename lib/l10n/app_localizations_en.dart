@@ -5851,7 +5851,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Didn’t understand? Choose “I didn’t catch it” instead of guessing.';
 
   @override
-  String get levelAssessmentIntroTime => 'About 3–5 minutes';
+  String get levelAssessmentIntroTime => 'Takes about 3–5 minutes';
 
   @override
   String get levelAssessmentExampleLabel => 'Sample question';
@@ -5988,21 +5988,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Finding a sentence worth another listen…';
 
   @override
-  String get guidedLessonOfferTitle => 'Let’s crack one sentence you missed';
+  String get guidedLessonOfferTitle => 'Replay a sentence you missed';
 
   @override
-  String get guidedLessonOfferMessage =>
-      'It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.';
+  String get guidedLessonOfferMessage => 'Take 1 minute to understand it fully';
 
   @override
-  String get guidedLessonStart => 'Listen to this sentence';
-
-  @override
-  String get guidedLessonListenTitle => 'Listen to the whole sentence';
+  String get guidedLessonListenTitle => 'Listen Without Text';
 
   @override
   String get guidedLessonListenHint =>
-      'Tap play. It’s fine if you don’t catch everything.';
+      'Try to understand the sentence without reading.';
 
   @override
   String get guidedLessonShowGroupsTitle => 'Break it into chunks';
@@ -6016,13 +6012,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guidedLessonGroupHint => 'Tap this chunk to hear just that part.';
-
-  @override
-  String get guidedLessonGroupNoteTitle => 'See what it means';
-
-  @override
-  String get guidedLessonGroupNoteHint =>
-      'Tap “Analysis” to learn its meaning and usage.';
 
   @override
   String get guidedLessonPlayGroup => 'Play this chunk';
@@ -6052,18 +6041,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Just a few taps left. Finish this sentence first.';
 
   @override
-  String get guidedLessonDoneTitle => 'You’ve cracked this sentence';
+  String get guidedLessonDoneTitle => 'You’ve cracked this sentence!';
 
   @override
   String get guidedLessonDoneMessage =>
-      'Any long sentence can be broken down this way.';
+      'You can work through any long sentence this way.';
+
+  @override
+  String get guidedLessonMethodsTitle =>
+      'From one sentence to fluent conversation';
 
   @override
   String get guidedLessonMethodListenTitle => 'Listen closely';
 
   @override
   String get guidedLessonMethodListenBody =>
-      'Break it into chunks until you hear every part.';
+      'Break down long sentences and hear every part.';
 
   @override
   String get guidedLessonMethodSpeakTitle => 'Repeat and retell';
@@ -6080,6 +6073,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Review just before you forget, so it sticks.';
 
   @override
-  String get guidedLessonDonePromise =>
-      'Keep reviewing this way and you’ll master long, difficult sentences, and talk face to face without the stress.';
+  String get guidedLessonStartJourney => 'Start Your Learning Journey';
+
+  @override
+  String get guidedLessonDoneEncouragement =>
+      'A little practice each day steadily builds your listening and speaking.';
 }

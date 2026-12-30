@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/common/icon_text_row.dart';
+import 'lesson_primary_button.dart';
 import 'lesson_scaffold.dart';
 
 /// 引导完成：说明接下来用什么方法学习。
@@ -16,16 +18,23 @@ class LessonDoneView extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return LessonScaffold(
-      bottom: FilledButton(onPressed: onClose, child: Text(l10n.done)),
+      bottom: Padding(
+        // 比贴底更高一些，方便看到和点按。
+        padding: const EdgeInsets.only(bottom: AppSpacing.l),
+        child: LessonPrimaryButton(
+          label: l10n.guidedLessonStartJourney,
+          onPressed: onClose,
+        ),
+      ),
       children: [
         const SizedBox(height: AppSpacing.l),
         ExcludeSemantics(
           child: Center(
             child: CircleAvatar(
-              radius: 32,
+              radius: 36,
               backgroundColor: colors.primaryContainer,
               foregroundColor: colors.onPrimaryContainer,
-              child: const Icon(Icons.check_rounded, size: 36),
+              child: const Icon(Icons.check_rounded, size: 32),
             ),
           ),
         ),
@@ -35,7 +44,9 @@ class LessonDoneView extends StatelessWidget {
           child: Text(
             l10n.guidedLessonDoneTitle,
             textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.s),
@@ -50,21 +61,35 @@ class LessonDoneView extends StatelessWidget {
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+            padding: const EdgeInsets.all(AppSpacing.m),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Method(
-                  icon: Icons.headphones_rounded,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.guidedLessonMethodsTitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.l),
+                IconTextRow(
+                  icon: Icons.headphones_outlined,
                   title: l10n.guidedLessonMethodListenTitle,
                   body: l10n.guidedLessonMethodListenBody,
                 ),
-                _Method(
-                  icon: Icons.record_voice_over_rounded,
+                const SizedBox(height: AppSpacing.l),
+                IconTextRow(
+                  icon: Icons.mic_none_rounded,
                   title: l10n.guidedLessonMethodSpeakTitle,
                   body: l10n.guidedLessonMethodSpeakBody,
                 ),
-                _Method(
-                  icon: Icons.event_repeat_rounded,
+                const SizedBox(height: AppSpacing.l),
+                IconTextRow(
+                  icon: Icons.event_repeat_outlined,
                   title: l10n.guidedLessonMethodReviewTitle,
                   body: l10n.guidedLessonMethodReviewBody,
                 ),
@@ -74,26 +99,13 @@ class LessonDoneView extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.l),
         Text(
-          l10n.guidedLessonDonePromise,
+          l10n.guidedLessonDoneEncouragement,
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
         ),
       ],
     );
   }
-}
-
-class _Method extends StatelessWidget {
-  const _Method({required this.icon, required this.title, required this.body});
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(title),
-    subtitle: Text(body),
-  );
 }

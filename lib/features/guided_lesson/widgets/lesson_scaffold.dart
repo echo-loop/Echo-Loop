@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
 
-/// 引导各页共用的版式：内容可滚动，说明与操作固定在底部。
+/// 引导完成页的版式：内容可滚动，操作固定在底部。
 ///
 /// 字号放大或窗口较矮时，底部区域最多占一半高度并可单独滚动，保证内容仍可见。
 class LessonScaffold extends StatelessWidget {
@@ -19,7 +19,6 @@ class LessonScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         children: [
@@ -36,15 +35,11 @@ class LessonScaffold extends StatelessWidget {
           ),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
-            child: Material(
-              color: colors.surfaceContainerLow,
-              shape: Border(top: BorderSide(color: colors.outlineVariant)),
-              child: SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.m),
-                  child: _Centered(child: bottom),
-                ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.m),
+                child: _Centered(child: bottom),
               ),
             ),
           ),

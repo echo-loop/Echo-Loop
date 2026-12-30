@@ -5,6 +5,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/common/playback_controls.dart';
 import '../../../widgets/guide_flow.dart';
 import '../domain/guided_lesson_state.dart';
+import 'lesson_primary_button.dart';
 
 /// 引导页底部：只有播放按钮；按需显示播放失败的处理和完成按钮。
 class LessonFooter extends StatelessWidget {
@@ -31,13 +32,13 @@ class LessonFooter extends StatelessWidget {
     final theme = Theme.of(context);
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: AppSpacing.l),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.m,
           AppSpacing.m,
           AppSpacing.m,
-          0,
+          // 与完成页的按钮离底部一样高。
+          AppSpacing.m + AppSpacing.l,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -78,13 +79,10 @@ class LessonFooter extends StatelessWidget {
               ),
             ),
             if (state.isExploring) ...[
-              const SizedBox(height: AppSpacing.s),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: onFinish,
-                  child: Text(l10n.guidedLessonUnderstood),
-                ),
+              const SizedBox(height: AppSpacing.l),
+              LessonPrimaryButton(
+                label: l10n.guidedLessonUnderstood,
+                onPressed: onFinish,
               ),
             ],
           ],

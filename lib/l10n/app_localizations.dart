@@ -10358,7 +10358,7 @@ abstract class AppLocalizations {
   /// No description provided for @levelAssessmentIntroTime.
   ///
   /// In en, this message translates to:
-  /// **'About 3–5 minutes'**
+  /// **'Takes about 3–5 minutes'**
   String get levelAssessmentIntroTime;
 
   /// No description provided for @levelAssessmentExampleLabel.
@@ -10586,31 +10586,25 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonOfferTitle.
   ///
   /// In en, this message translates to:
-  /// **'Let’s crack one sentence you missed'**
+  /// **'Replay a sentence you missed'**
   String get guidedLessonOfferTitle;
 
   /// No description provided for @guidedLessonOfferMessage.
   ///
   /// In en, this message translates to:
-  /// **'It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.'**
+  /// **'Take 1 minute to understand it fully'**
   String get guidedLessonOfferMessage;
-
-  /// No description provided for @guidedLessonStart.
-  ///
-  /// In en, this message translates to:
-  /// **'Listen to this sentence'**
-  String get guidedLessonStart;
 
   /// No description provided for @guidedLessonListenTitle.
   ///
   /// In en, this message translates to:
-  /// **'Listen to the whole sentence'**
+  /// **'Listen Without Text'**
   String get guidedLessonListenTitle;
 
   /// No description provided for @guidedLessonListenHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap play. It’s fine if you don’t catch everything.'**
+  /// **'Try to understand the sentence without reading.'**
   String get guidedLessonListenHint;
 
   /// No description provided for @guidedLessonShowGroupsTitle.
@@ -10636,18 +10630,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap this chunk to hear just that part.'**
   String get guidedLessonGroupHint;
-
-  /// No description provided for @guidedLessonGroupNoteTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'See what it means'**
-  String get guidedLessonGroupNoteTitle;
-
-  /// No description provided for @guidedLessonGroupNoteHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap “Analysis” to learn its meaning and usage.'**
-  String get guidedLessonGroupNoteHint;
 
   /// No description provided for @guidedLessonPlayGroup.
   ///
@@ -10700,14 +10682,20 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonDoneTitle.
   ///
   /// In en, this message translates to:
-  /// **'You’ve cracked this sentence'**
+  /// **'You’ve cracked this sentence!'**
   String get guidedLessonDoneTitle;
 
   /// No description provided for @guidedLessonDoneMessage.
   ///
   /// In en, this message translates to:
-  /// **'Any long sentence can be broken down this way.'**
+  /// **'You can work through any long sentence this way.'**
   String get guidedLessonDoneMessage;
+
+  /// No description provided for @guidedLessonMethodsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'From one sentence to fluent conversation'**
+  String get guidedLessonMethodsTitle;
 
   /// No description provided for @guidedLessonMethodListenTitle.
   ///
@@ -10718,7 +10706,7 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonMethodListenBody.
   ///
   /// In en, this message translates to:
-  /// **'Break it into chunks until you hear every part.'**
+  /// **'Break down long sentences and hear every part.'**
   String get guidedLessonMethodListenBody;
 
   /// No description provided for @guidedLessonMethodSpeakTitle.
@@ -10745,11 +10733,17 @@ abstract class AppLocalizations {
   /// **'Review just before you forget, so it sticks.'**
   String get guidedLessonMethodReviewBody;
 
-  /// No description provided for @guidedLessonDonePromise.
+  /// No description provided for @guidedLessonStartJourney.
   ///
   /// In en, this message translates to:
-  /// **'Keep reviewing this way and you’ll master long, difficult sentences, and talk face to face without the stress.'**
-  String get guidedLessonDonePromise;
+  /// **'Start Your Learning Journey'**
+  String get guidedLessonStartJourney;
+
+  /// No description provided for @guidedLessonDoneEncouragement.
+  ///
+  /// In en, this message translates to:
+  /// **'A little practice each day steadily builds your listening and speaking.'**
+  String get guidedLessonDoneEncouragement;
 }
 
 class _AppLocalizationsDelegate

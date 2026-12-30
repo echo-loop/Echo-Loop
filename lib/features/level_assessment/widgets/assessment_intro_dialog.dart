@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/common/icon_text_row.dart';
+import '../../english_level/widgets/level_dialog_layout.dart';
 import 'option_letter.dart';
 
 /// 正式答题前说明题型和规则，返回用户是否开始。
@@ -24,38 +26,51 @@ class _AssessmentIntroDialog extends StatelessWidget {
       backgroundColor: theme.brightness == Brightness.light
           ? theme.colorScheme.surface
           : null,
+      insetPadding: LevelDialogLayout.insetPadding,
       title: Text(
         l10n.levelAssessmentIntroTitle,
         textAlign: TextAlign.center,
-        style: theme.textTheme.titleLarge?.copyWith(
+        style: theme.textTheme.headlineSmall?.copyWith(
           fontWeight: FontWeight.w700,
         ),
       ),
       scrollable: true,
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
+      content: SizedBox(
+        width: LevelDialogLayout.contentWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.levelAssessmentIntroTime,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    l10n.levelAssessmentIntroTime,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.l),
-            _Step(
-              icon: Icons.headphones_rounded,
+            IconTextRow(
+              icon: Icons.headphones_outlined,
               title: l10n.levelAssessmentIntroListen,
-              detail: l10n.levelAssessmentIntroListenDetail,
+              body: l10n.levelAssessmentIntroListenDetail,
             ),
-            const SizedBox(height: AppSpacing.m),
-            _Step(
+            const SizedBox(height: AppSpacing.l),
+            IconTextRow(
               icon: Icons.checklist_rounded,
               title: l10n.levelAssessmentIntroAnswer,
-              detail: l10n.levelAssessmentIntroAnswerDetail,
+              body: l10n.levelAssessmentIntroAnswerDetail,
             ),
             const SizedBox(height: AppSpacing.l),
             const _Example(),
@@ -67,6 +82,9 @@ class _AssessmentIntroDialog extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(l10n.levelAssessmentStart),
           ),
@@ -74,58 +92,11 @@ class _AssessmentIntroDialog extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurfaceVariant,
+            ),
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.back),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Step extends StatelessWidget {
-  const _Step({required this.icon, required this.title, required this.detail});
-
-  final IconData icon;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, size: 22, color: colors.onPrimaryContainer),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                detail,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
           ),
         ),
       ],
@@ -145,7 +116,7 @@ class _Example extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.m),
       decoration: BoxDecoration(
-        color: colors.primaryContainer.withValues(alpha: 0.3),
+        color: colors.primary.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -153,19 +124,18 @@ class _Example extends StatelessWidget {
         children: [
           Text(
             l10n.levelAssessmentExampleLabel,
-            style: theme.textTheme.labelMedium?.copyWith(
+            style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.s),
           Text(
             l10n.levelAssessmentExampleQuestion,
-            style: theme.textTheme.titleSmall?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               color: colors.onSurface,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
           for (final (index, option) in [
             l10n.levelAssessmentExampleOptionWalk,
             l10n.levelAssessmentExampleOptionBus,
@@ -176,9 +146,11 @@ class _Example extends StatelessWidget {
               label: option,
             ),
           _ExampleOption(
-            leading: Icon(
-              Icons.help_outline_rounded,
-              color: colors.onSurfaceVariant,
+            leading: CircleAvatar(
+              radius: 14,
+              backgroundColor: colors.primaryContainer.withValues(alpha: 0.5),
+              foregroundColor: colors.onPrimaryContainer,
+              child: const Icon(Icons.help_outline_rounded, size: 18),
             ),
             label: l10n.levelAssessmentUnsure,
           ),
@@ -188,7 +160,7 @@ class _Example extends StatelessWidget {
   }
 }
 
-/// 示例选项：样式与答题页一致，每行一个，但更紧凑且不能点按。
+/// 示例选项：每行一个，不带边框，避免看起来可以点按。
 class _ExampleOption extends StatelessWidget {
   const _ExampleOption({required this.leading, required this.label});
 
@@ -198,24 +170,17 @@ class _ExampleOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(top: AppSpacing.s),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
       child: Row(
         children: [
-          SizedBox(width: 28, height: 28, child: Center(child: leading)),
+          leading,
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurface,
+                color: theme.colorScheme.onSurface,
               ),
             ),
           ),

@@ -10,7 +10,7 @@ import 'assessment_page.dart';
 
 /// 测评结果。结果在显示前已保存。
 ///
-/// 需要精听引导时，开始引导是唯一的操作，完成后才显示「完成」和「再测几题」。
+/// 需要精听引导时，开始引导是唯一的操作，完成后直接进入学习首页。
 class ResultView extends StatelessWidget {
   const ResultView({
     super.key,
@@ -35,23 +35,8 @@ class ResultView extends StatelessWidget {
     final guidedLesson = this.guidedLesson;
     return AssessmentPage(
       actions: switch (guidedLesson) {
-        PreparingGuidedLesson() => [
-          FilledButton.icon(
-            onPressed: null,
-            icon: const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            label: Text(l10n.guidedLessonPreparing),
-          ),
-        ],
-        GuidedLessonReady(:final session) => [
-          FilledButton.icon(
-            onPressed: () => onStartGuidedLesson(session),
-            icon: const Icon(Icons.headphones_rounded),
-            label: Text(l10n.guidedLessonStart),
-          ),
-        ],
+        // 引导入口紧跟在结果下方，不放在底部。
+        PreparingGuidedLesson() || GuidedLessonReady() => const [],
         NoGuidedLesson() => [
           FilledButton(onPressed: onDone, child: Text(l10n.done)),
           if (state.canContinue)
@@ -76,7 +61,7 @@ class ResultView extends StatelessWidget {
               ? l10n.levelAssessmentMoreAccurate
               : null,
         ),
-        const SizedBox(height: AppSpacing.s),
+        const SizedBox(height: AppSpacing.m),
         Text(
           l10n.levelAssessmentSavedNote,
           textAlign: TextAlign.center,
@@ -84,10 +69,24 @@ class ResultView extends StatelessWidget {
             color: colors.onSurfaceVariant,
           ),
         ),
-        if (guidedLesson is GuidedLessonReady) ...[
-          const SizedBox(height: AppSpacing.l),
-          const GuidedLessonOfferCard(),
-        ],
+        ...switch (guidedLesson) {
+          PreparingGuidedLesson() => [
+            const SizedBox(height: AppSpacing.xl),
+            FilledButton.icon(
+              onPressed: null,
+              icon: const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              label: Text(l10n.guidedLessonPreparing),
+            ),
+          ],
+          GuidedLessonReady(:final session) => [
+            const SizedBox(height: AppSpacing.xl),
+            GuidedLessonOfferCard(onTap: () => onStartGuidedLesson(session)),
+          ],
+          NoGuidedLesson() => const <Widget>[],
+        },
       ],
     );
   }
