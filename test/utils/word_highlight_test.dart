@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:echo_loop/models/word_timestamp.dart';
 import 'package:echo_loop/utils/word_highlight.dart';
@@ -63,19 +65,6 @@ void main() {
       expect(resolve(600), isNull);
     });
 
-    test('时间戳词语与句子不完全匹配时整句回退为普通文本', () {
-      expect(
-        resolveActiveWordIndex(
-          text: 'hello brave world',
-          timestamps: timestamps,
-          sentenceStart: Duration.zero,
-          sentenceEnd: const Duration(seconds: 1),
-          position: const Duration(milliseconds: 450),
-        ),
-        isNull,
-      );
-    });
-
     test('只采用中点属于当前句子的时间戳', () {
       final adjoiningSentences = [
         WordTimestamp(
@@ -97,6 +86,132 @@ void main() {
         ),
         1,
       );
+    });
+
+    test('零时长词自身不高亮，同句其他词照常高亮', () {
+      // 来自真机数据：to 的起止时间相同，且与前后词之间没有空隙。
+      int? resolve(int milliseconds) => resolveActiveWordIndex(
+        text: 'going to find,',
+        timestamps: [
+          _word('going', 10880, 11040),
+          _word('to', 11040, 11040),
+          _word('find,', 11040, 11700),
+        ],
+        sentenceStart: const Duration(milliseconds: 7600),
+        sentenceEnd: const Duration(milliseconds: 13120),
+        position: Duration(milliseconds: milliseconds),
+      );
+
+      expect(resolve(10880), 0);
+      expect(resolve(11040), 2);
+    });
+
+    test('缺失或多余的词只影响自身，后续词序号不错位', () {
+      int? resolve(String text, int milliseconds) => resolveActiveWordIndex(
+        text: text,
+        timestamps: timestamps,
+        sentenceStart: Duration.zero,
+        sentenceEnd: const Duration(seconds: 1),
+        position: Duration(milliseconds: milliseconds),
+      );
+
+      expect(resolve('hello brave world', 150), 0);
+      expect(resolve('hello brave world', 450), 2);
+      expect(resolve('world', 150), isNull);
+      expect(resolve('world', 450), 0);
+    });
+
+    test('重复词缺少一个时间戳且无法判断归属时不猜测', () {
+      int? resolve(int milliseconds) => resolveActiveWordIndex(
+        text: 'very very good',
+        timestamps: [_word('very', 0, 100), _word('good', 200, 300)],
+        sentenceStart: Duration.zero,
+        sentenceEnd: const Duration(seconds: 1),
+        position: Duration(milliseconds: milliseconds),
+      );
+
+      expect(resolve(50), isNull);
+      expect(resolve(250), 2);
+    });
+
+    test('个别词时间倒序时只停用相关的词', () {
+      int? resolve(int milliseconds) => resolveActiveWordIndex(
+        text: 'one two three four',
+        timestamps: [
+          _word('one', 100, 200),
+          _word('two', 800, 900),
+          _word('three', 300, 400),
+          _word('four', 400, 500),
+        ],
+        sentenceStart: Duration.zero,
+        sentenceEnd: const Duration(seconds: 1),
+        position: Duration(milliseconds: milliseconds),
+      );
+
+      expect(resolve(150), 0);
+      expect(resolve(850), isNull);
+      expect(resolve(350), isNull);
+      expect(resolve(450), 3);
+    });
+
+    test('结束时间过长的词不遮盖后续词', () {
+      expect(
+        resolveActiveWordIndex(
+          text: 'hello world',
+          timestamps: [_word('hello', 100, 900), _word('world', 400, 600)],
+          sentenceStart: Duration.zero,
+          sentenceEnd: const Duration(seconds: 1),
+          position: const Duration(milliseconds: 450),
+        ),
+        1,
+      );
+    });
+
+    // 以下场景旧实现能正常高亮（无效时间戳被直接过滤），不允许回退。
+    int? resolveNoisy(String text, List<WordTimestamp> words, int ms) =>
+        resolveActiveWordIndex(
+          text: text,
+          timestamps: words,
+          sentenceStart: Duration.zero,
+          sentenceEnd: const Duration(seconds: 1),
+          position: Duration(milliseconds: ms),
+        );
+
+    test('多余的零时长重复词不让真实词变得有歧义', () {
+      final head = [_word('i', 0, 0), _word('i', 0, 100)];
+      final tail = [_word('go', 0, 100), _word('go', 100, 100)];
+
+      expect(resolveNoisy('i', head, 50), 0);
+      expect(resolveNoisy('go', tail, 50), 0);
+    });
+
+    test('缩写中间夹杂零时长词时缩写仍然高亮', () {
+      final words = [
+        _word('let', 0, 100),
+        _word('uh', 100, 100),
+        _word("'", 100, 200),
+        _word('s', 200, 300),
+      ];
+
+      expect(resolveNoisy("let's", words, 50), 0);
+      expect(resolveNoisy("let's", words, 250), 0);
+    });
+
+    test('零时长词的开始时间异常不影响相邻词', () {
+      final words = [
+        _word('one', 100, 200),
+        _word('two', 50, 50),
+        _word('three', 300, 400),
+      ];
+
+      expect(resolveNoisy('one two three', words, 150), 0);
+      expect(resolveNoisy('one two three', words, 350), 2);
+    });
+
+    test('句首的纯标点时间戳归入第一个词', () {
+      final words = [_word('"', 0, 100), _word('hello', 100, 200)];
+
+      expect(resolveNoisy('"hello', words, 50), 0);
     });
 
     test('无效句子区间和无效时间戳不触发高亮', () {
@@ -129,6 +244,43 @@ void main() {
     });
   });
 
+  test('漏词、多词、错词、乱序时高亮不倒退且文字与时间戳一致', () {
+    const vocabulary = ['a', 'the', 'we', 'go', 'to'];
+    for (var seed = 0; seed < 500; seed++) {
+      final random = Random(seed);
+      String pick() => vocabulary[random.nextInt(vocabulary.length)];
+      final textWords = [for (var i = 0; i < 8; i++) pick()];
+      final spoken = [...textWords]
+        ..removeAt(random.nextInt(textWords.length))
+        ..insert(random.nextInt(textWords.length), pick())
+        ..[random.nextInt(textWords.length)] = pick();
+      final a = random.nextInt(spoken.length);
+      final b = random.nextInt(spoken.length);
+      final swapped = spoken[a];
+      spoken[a] = spoken[b];
+      spoken[b] = swapped;
+      final words = [
+        for (var i = 0; i < spoken.length; i++)
+          _word(spoken[i], i * 100, (i + 1) * 100),
+      ];
+
+      var previous = 0;
+      for (var i = 0; i < words.length; i++) {
+        final index = resolveActiveWordIndex(
+          text: textWords.join(' '),
+          timestamps: words,
+          sentenceStart: Duration.zero,
+          sentenceEnd: Duration(milliseconds: words.length * 100),
+          position: Duration(milliseconds: i * 100 + 50),
+        );
+        if (index == null) continue;
+        expect(textWords[index], spoken[i], reason: 'seed=$seed');
+        expect(index, greaterThanOrEqualTo(previous), reason: 'seed=$seed');
+        previous = index;
+      }
+    }
+  });
+
   group('缩写被拆成多个时间戳词', () {
     // 强制对齐会把 let's 拆成 let / ' / s 三段，而字幕仍按空白切成一个词。
     final contractionTimestamps = [
@@ -157,24 +309,6 @@ void main() {
       expect(resolveContraction(6980), 2);
       expect(resolveContraction(7100), 3);
       expect(resolveContraction(8000), 4);
-    });
-
-    test('拆分后词序仍不一致时整句不高亮', () {
-      expect(
-        resolveActiveWordIndex(
-          text: "let's get started.",
-          timestamps: [
-            _word('let', 0, 100),
-            _word("'", 100, 150),
-            _word('s', 150, 200),
-            _word('started.', 200, 400),
-          ],
-          sentenceStart: Duration.zero,
-          sentenceEnd: const Duration(milliseconds: 400),
-          position: const Duration(milliseconds: 250),
-        ),
-        isNull,
-      );
     });
 
     test('句中 don\'t 的拆分片段不影响后续词高亮', () {
@@ -275,23 +409,6 @@ void main() {
           timestamps: [_word('hello', 300, 600), _word('world', 100, 300)],
           sentenceStart: Duration.zero,
           sentenceEnd: const Duration(milliseconds: 600),
-          position: const Duration(milliseconds: 150),
-        ),
-        isNull,
-      );
-    });
-
-    test('句末词与字幕不一致时整句不高亮，不因前面的词命中而部分高亮', () {
-      expect(
-        resolveActiveWordIndex(
-          text: 'hello world brave',
-          timestamps: [
-            _word('hello', 100, 300),
-            _word('world', 300, 600),
-            _word('bye', 600, 900),
-          ],
-          sentenceStart: Duration.zero,
-          sentenceEnd: const Duration(seconds: 1),
           position: const Duration(milliseconds: 150),
         ),
         isNull,
