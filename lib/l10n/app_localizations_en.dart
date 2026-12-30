@@ -5979,4 +5979,116 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get levelAssessmentReminderMessage =>
       'Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes.';
+
+  @override
+  String get guidedLessonTitle => 'Listen closely';
+
+  @override
+  String get guidedLessonPreparing =>
+      'Finding a sentence worth another listen…';
+
+  @override
+  String get guidedLessonOfferTitle => 'Let’s crack one sentence you missed';
+
+  @override
+  String get guidedLessonOfferMessage =>
+      'It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.';
+
+  @override
+  String get guidedLessonStart => 'Listen to this sentence';
+
+  @override
+  String guidedLessonStepLabel(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String get guidedLessonListenTitle => 'Listen to the whole sentence';
+
+  @override
+  String get guidedLessonListenHint =>
+      'Tap “Play sentence”. It’s fine if you don’t catch everything.';
+
+  @override
+  String get guidedLessonPlaySentence => 'Play sentence';
+
+  @override
+  String get guidedLessonGroupTitle => 'Tap a chunk to hear just that part';
+
+  @override
+  String get guidedLessonGroupHint =>
+      'A long sentence is a few short chunks. Start with the highlighted one.';
+
+  @override
+  String get guidedLessonGroupNoteTitle => 'See what this chunk means';
+
+  @override
+  String get guidedLessonGroupNoteHint =>
+      'Tap “Explain chunk” to learn its meaning and usage here.';
+
+  @override
+  String get guidedLessonOpenGroupNote => 'Explain chunk';
+
+  @override
+  String get guidedLessonExample => 'Example';
+
+  @override
+  String get guidedLessonAnalysisTitle =>
+      'Now see how the whole sentence works';
+
+  @override
+  String get guidedLessonAnalysisHint =>
+      'When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.';
+
+  @override
+  String get guidedLessonReadTitle => 'See why it was hard to catch';
+
+  @override
+  String get guidedLessonReadHint =>
+      'Read the analysis, and tap any chunk to hear it again.';
+
+  @override
+  String get guidedLessonUnderstood => 'Got it';
+
+  @override
+  String get guidedLessonPlaybackFailed => 'Couldn’t play the audio.';
+
+  @override
+  String get guidedLessonContinueWithoutAudio => 'Continue without audio';
+
+  @override
+  String get guidedLessonCannotSkip =>
+      'Just a few taps left. Finish this sentence first.';
+
+  @override
+  String get guidedLessonDoneTitle => 'You’ve cracked this sentence';
+
+  @override
+  String get guidedLessonDoneMessage =>
+      'Any long sentence can be broken down this way.';
+
+  @override
+  String get guidedLessonMethodListenTitle => 'Listen closely';
+
+  @override
+  String get guidedLessonMethodListenBody =>
+      'Break it into chunks until you hear every part.';
+
+  @override
+  String get guidedLessonMethodSpeakTitle => 'Repeat and retell';
+
+  @override
+  String get guidedLessonMethodSpeakBody =>
+      'Turn what you understand into what you can say.';
+
+  @override
+  String get guidedLessonMethodReviewTitle => 'Spaced review';
+
+  @override
+  String get guidedLessonMethodReviewBody =>
+      'Review just before you forget, so it sticks.';
+
+  @override
+  String get guidedLessonDonePromise =>
+      'Keep reviewing this way and you’ll master long, difficult sentences, and talk face to face without the stress.';
 }

@@ -1942,6 +1942,8 @@ class FakeStudyTimeService implements StudyTimeService {
   @override
   Future<int> getWeekTotalStudyTime({DateTime? now}) async => 0;
   @override
+  Future<int> getTotalStudyTime() async => 0;
+  @override
   Future<int> getInputWords(DateTime date) async => 0;
   @override
   Future<int> getTodayInputWords() async => 0;

@@ -7,9 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/app_logger.dart';
 import '../../../widgets/app_toast.dart';
 import '../../english_level/providers/english_level_provider.dart';
+import '../../guided_lesson/providers/guided_lesson_providers.dart';
 import '../providers/assessment_providers.dart';
 
-/// 清除本机与服务端的英语水平以及测评提醒记录，便于重新验证首页提醒。
+/// 清除本机与服务端的英语水平、测评提醒和精听引导记录，便于重新验证整个流程。
 ///
 /// 开发者调试用，文案不做国际化。
 class AssessmentResetTile extends ConsumerStatefulWidget {
@@ -31,7 +32,7 @@ class _AssessmentResetTileState extends ConsumerState<AssessmentResetTile> {
     return ListTile(
       leading: widget.leading,
       title: const Text('重置英语水平测评'),
-      subtitle: const Text('清除本机和云端的水平，以及提醒记录'),
+      subtitle: const Text('清除水平、提醒记录和精听引导记录'),
       trailing: _isResetting
           ? const SizedBox(
               width: 20,
@@ -66,10 +67,12 @@ class _AssessmentResetTileState extends ConsumerState<AssessmentResetTile> {
 
     setState(() => _isResetting = true);
     final reminderStore = ref.read(assessmentReminderStoreProvider);
+    final guidedLessonStore = ref.read(guidedLessonStoreProvider);
     String message;
     try {
       await ref.read(englishLevelProvider.notifier).reset();
       await reminderStore.clear();
+      await guidedLessonStore.reset();
       message = '已重置，回到学习页会重新提醒';
     } on Object catch (error, stackTrace) {
       AppLogger.log('LevelAssessment', '重置测评失败: $error\n$stackTrace');

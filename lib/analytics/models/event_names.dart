@@ -201,6 +201,30 @@ abstract class Events {
   /// is_correct、play_count、elapsed_seconds）
   static const levelAssessmentFinished = 'level_assessment_finished';
 
+  // ── 新手精听引导（测评后精听一句错题） ──
+  /// 测评结果页邀请用户精听一句错题
+  /// params: question_id、question_level
+  static const guidedLessonOffered = 'guided_lesson_offered';
+
+  /// 尚未体验过，但这次不邀请
+  /// params: reason（no_mistake 没有错题 / not_new_learner 已不是新用户 /
+  /// no_lesson 错题没有讲解 / timeout / failed）
+  static const guidedLessonUnavailable = 'guided_lesson_unavailable';
+
+  /// 进入引导
+  /// params: question_id、question_level
+  static const guidedLessonStarted = 'guided_lesson_started';
+
+  /// 完成一个步骤，每步最多一次
+  /// params: question_id、question_level、
+  /// step（listen / play_group / open_group_note / open_analysis / read_analysis）、
+  /// elapsed_seconds（从进入引导算起）
+  static const guidedLessonStepCompleted = 'guided_lesson_step_completed';
+
+  /// 完成全部步骤
+  /// params: question_id、question_level、elapsed_seconds、failed_count（播放失败次数）
+  static const guidedLessonCompleted = 'guided_lesson_completed';
+
   // ── 收藏复习按钮 ──
   /// 点击句子复习按钮
   static const bookmarkReviewButtonTapped = 'bookmark_review_button_tapped';
@@ -487,6 +511,9 @@ abstract class EventParams {
   static const playCount = 'play_count';
   static const levelLow = 'level_low';
   static const levelHigh = 'level_high';
+
+  /// 精听引导的步骤
+  static const step = 'step';
 
   /// 用户在问卷中主动填写的补充说明。
   static const comment = 'comment';

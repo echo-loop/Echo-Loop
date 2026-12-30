@@ -11,8 +11,11 @@ import '../../../services/app_logger.dart';
 import '../../../services/pronunciation/local_audio_clip_player.dart';
 import '../../english_level/domain/english_level.dart';
 import '../../english_level/providers/english_level_provider.dart';
+import '../../guided_lesson/domain/guided_lesson.dart';
+import '../../guided_lesson/providers/guided_lesson_offer_provider.dart';
 import '../data/assessment_question_repository.dart';
 import '../domain/assessment_engine.dart';
+import '../domain/assessment_mistake.dart';
 import '../domain/assessment_state.dart';
 import 'assessment_providers.dart';
 
@@ -41,6 +44,9 @@ class AssessmentController extends Notifier<AssessmentState> {
 
   /// 逐题作答情况，结束时一次上报。
   final _answers = <Map<String, Object>>[];
+
+  final _mistakes = <AssessmentMistake>[];
+  late String _locale;
 
   @override
   AssessmentState build() {
@@ -83,6 +89,7 @@ class AssessmentController extends Notifier<AssessmentState> {
     if (_engine != null) return;
     _engine = AssessmentEngine(selfRating: selfRating);
     _source = source;
+    _locale = locale;
     _openQuestions(locale);
     AppLogger.log(
       _logTag,
@@ -201,6 +208,10 @@ class AssessmentController extends Notifier<AssessmentState> {
     if (current.isPlaying) unawaited(ref.read(shortAudioPlayerProvider).stop());
     final isCorrect = selected == question.correctOption;
     engine.recordAnswer(question.level, isCorrect: isCorrect);
+    final audioPath = _audioPath;
+    if (!isCorrect && audioPath != null) {
+      _mistakes.add((question: question, audioPath: audioPath));
+    }
     _answers.add({
       EventParams.questionId: question.id,
       EventParams.questionLevel: question.level.apiValue,
@@ -242,12 +253,25 @@ class AssessmentController extends Notifier<AssessmentState> {
     _questionVersion++;
     _canViewResult = true;
     _saveResult(engine, reason);
+    _prepareGuidedLesson();
     state = ResultState(
       low: engine.level,
       high: engine.upperLevel,
       canContinue: !engine.hasReachedLimit,
     );
   }
+
+  /// 把错题按难度交给精听引导，由它决定是否邀请用户。
+  void _prepareGuidedLesson() => unawaited(
+    ref.read(guidedLessonOfferProvider.notifier).prepare([
+      for (final mistake in hardestFirst(_mistakes))
+        LessonCandidate(
+          questionId: mistake.question.id,
+          level: mistake.question.level.apiValue,
+          audioPath: mistake.audioPath,
+        ),
+    ], locale: _locale),
+  );
 
   void _saveResult(AssessmentEngine engine, String reason) {
     // 继续后没有新的作答时，结果不变，不重复保存。

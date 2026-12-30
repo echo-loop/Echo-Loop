@@ -8,6 +8,9 @@ import '../../../providers/short_audio_player_provider.dart';
 import '../../../widgets/app_toast.dart';
 import '../../../widgets/dialogs/confirm_dialog.dart';
 import '../../english_level/domain/english_level.dart';
+import '../../guided_lesson/domain/guided_lesson_offer.dart';
+import '../../guided_lesson/providers/guided_lesson_offer_provider.dart';
+import '../../guided_lesson/screens/guided_lesson_screen.dart';
 import '../domain/assessment_state.dart';
 import '../providers/assessment_controller.dart';
 import '../widgets/assessment_intro_dialog.dart';
@@ -118,6 +121,12 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
     Navigator.of(context).pop();
   }
 
+  Future<void> _openGuidedLesson(GuidedLessonSession session) async {
+    final isCompleted = await GuidedLessonScreen.open(context, session);
+    if (!mounted || !(isCompleted ?? false)) return;
+    ref.read(guidedLessonOfferProvider.notifier).complete();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(assessmentControllerProvider, (previous, next) {
@@ -130,18 +139,24 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
     final l10n = AppLocalizations.of(context)!;
     final state = ref.watch(assessmentControllerProvider);
     final isAnswering = state is AnsweringState;
+    final guidedLesson = ref.watch(guidedLessonOfferProvider);
+    // 精听引导不可跳过，完成前不能离开结果页。
+    final isGuiding = state is ResultState && guidedLesson.isPending;
     return PopScope(
-      canPop: !isAnswering,
+      canPop: !isAnswering && !isGuiding,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_confirmExit());
+        if (!didPop && isAnswering) unawaited(_confirmExit());
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: () => unawaited(Navigator.of(context).maybePop()),
-          ),
+          automaticallyImplyLeading: false,
+          leading: isGuiding
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: () => unawaited(Navigator.of(context).maybePop()),
+                ),
           title: Text(l10n.levelAssessmentTitle),
           actions: [
             if (isAnswering && state.canViewResult)
@@ -167,6 +182,9 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
           ),
           ResultState() => ResultView(
             state: state,
+            guidedLesson: guidedLesson,
+            onStartGuidedLesson: (session) =>
+                unawaited(_openGuidedLesson(session)),
             onDone: () => Navigator.of(context).pop(),
             onContinue: state.isSelfRating
                 ? () => unawaited(_start(state.low))

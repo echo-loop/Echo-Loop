@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:echo_loop/features/english_level/data/english_level_api.dart';
 import 'package:echo_loop/features/english_level/domain/english_level.dart';
 import 'package:echo_loop/features/english_level/providers/english_level_provider.dart';
+import 'package:echo_loop/features/guided_lesson/data/guided_lesson_store.dart';
 import 'package:echo_loop/features/level_assessment/data/reminder_store.dart';
 import 'package:echo_loop/features/level_assessment/widgets/assessment_reminder.dart';
 import 'package:echo_loop/features/level_assessment/widgets/assessment_reset_tile.dart';
@@ -136,6 +137,11 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(await show(tester), isTrue);
+    expect(
+      GuidedLessonStore(preferences).read(),
+      GuidedLessonRecord.reset,
+      reason: '精听引导也可以重新体验',
+    );
   });
 
   testWidgets('选择开始后进入测评', (tester) async {

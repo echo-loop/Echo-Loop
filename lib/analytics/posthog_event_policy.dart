@@ -44,6 +44,11 @@ abstract final class PostHogEventPolicy {
     Events.ratingPromptRequested,
     Events.levelAssessmentStarted,
     Events.levelAssessmentFinished,
+    Events.guidedLessonOffered,
+    Events.guidedLessonUnavailable,
+    Events.guidedLessonStarted,
+    Events.guidedLessonStepCompleted,
+    Events.guidedLessonCompleted,
   };
 
   /// 判断事件是否允许发送到 PostHog。

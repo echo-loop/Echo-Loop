@@ -12,6 +12,7 @@ import '../../../providers/sense_group_playback_speed_provider.dart'
 import '../../../providers/subtitle_text_prefs_provider.dart'
     show subtitleFontSizePercentKey, subtitleFontWeightPercentKey;
 import '../../../utils/playback_speed.dart';
+import '../../guided_lesson/data/guided_lesson_store.dart';
 import '../../manual_order/collection_list_preferences.dart';
 import '../domain/user_preferences_document.dart';
 
@@ -43,6 +44,10 @@ class LocalUserPreferencesStore {
     LearningSettingsKeys.podcastTranscriptReminderShown:
         'podcastTranscriptReminderShown',
   };
+
+  /// 是否体验过精听引导。只写出已有的记录：引导完成后为 true，开发者重置后为 false；
+  /// 没有记录的新设备不写出，避免覆盖云端的已体验状态。
+  static const _guidedLessonCompletedField = 'guidedLessonCompleted';
 
   /// 播放间隔设置：快照字段名 -> SharedPreferences 键。
   ///
@@ -117,6 +122,10 @@ class LocalUserPreferencesStore {
     for (final key in _explicitOnlyLearningKeys) {
       final stored = _preferences.getBool(key);
       if (stored != null) learning[_learningFieldName(key)] = stored;
+    }
+    final guidedLesson = _preferences.getBool(GuidedLessonStore.completedKey);
+    if (guidedLesson != null) {
+      learning[_guidedLessonCompletedField] = guidedLesson;
     }
     final storedThreshold = _preferences.getInt('silence_threshold_seconds');
     final playback = <String, Object?>{
@@ -232,6 +241,11 @@ class LocalUserPreferencesStore {
     }
     for (final entry in _promptMarkerFieldNames.entries) {
       await _markShownIfTrue(entry.key, learning[entry.value]);
+    }
+    // 云端没有记录时保留本机记录：登录前体验过的用户不需要再体验一次。
+    final guidedLesson = learning[_guidedLessonCompletedField];
+    if (guidedLesson is bool) {
+      await _preferences.setBool(GuidedLessonStore.completedKey, guidedLesson);
     }
 
     final playback = _group(groups, 'playback');

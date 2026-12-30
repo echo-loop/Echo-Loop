@@ -5637,4 +5637,102 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get levelAssessmentReminderMessage => '听几段短音频，回答选择题，大约 3～5 分钟。';
+
+  @override
+  String get guidedLessonTitle => '精听一句话';
+
+  @override
+  String get guidedLessonPreparing => '正在挑一句值得精听的话…';
+
+  @override
+  String get guidedLessonOfferTitle => '把刚才没听懂的一句，彻底听懂';
+
+  @override
+  String get guidedLessonOfferMessage => '这是你答错的题里最难的一句。花一分钟把它拆开，你会发现其实听得懂。';
+
+  @override
+  String get guidedLessonStart => '精听这句话';
+
+  @override
+  String guidedLessonStepLabel(int current, int total) {
+    return '第 $current 步，共 $total 步';
+  }
+
+  @override
+  String get guidedLessonListenTitle => '先完整听一遍';
+
+  @override
+  String get guidedLessonListenHint => '点“播放句子”，没听清也没关系。';
+
+  @override
+  String get guidedLessonPlaySentence => '播放句子';
+
+  @override
+  String get guidedLessonGroupTitle => '点一个意群，只听这一小段';
+
+  @override
+  String get guidedLessonGroupHint => '长句就是几个意群连起来的，先点高亮框里的这一组。';
+
+  @override
+  String get guidedLessonGroupNoteTitle => '看看这个意群是什么意思';
+
+  @override
+  String get guidedLessonGroupNoteHint => '点“意群解析”，了解它在这句话里的意思和用法。';
+
+  @override
+  String get guidedLessonOpenGroupNote => '意群解析';
+
+  @override
+  String get guidedLessonExample => '例句';
+
+  @override
+  String get guidedLessonAnalysisTitle => '再看懂整句话';
+
+  @override
+  String get guidedLessonAnalysisHint => '看完意群，点“解析”，查看重点词汇、听力提示和语法。';
+
+  @override
+  String get guidedLessonReadTitle => '原来难在这里';
+
+  @override
+  String get guidedLessonReadHint => '读一读解析，也可以再点意群反复听。';
+
+  @override
+  String get guidedLessonUnderstood => '我看懂了';
+
+  @override
+  String get guidedLessonPlaybackFailed => '音频播放失败';
+
+  @override
+  String get guidedLessonContinueWithoutAudio => '先不听，继续';
+
+  @override
+  String get guidedLessonCannotSkip => '只差几步，先把这句话听懂吧';
+
+  @override
+  String get guidedLessonDoneTitle => '这句话，你已经听懂了';
+
+  @override
+  String get guidedLessonDoneMessage => '再难的长句，也可以这样一层层拆开。';
+
+  @override
+  String get guidedLessonMethodListenTitle => '逐句精听';
+
+  @override
+  String get guidedLessonMethodListenBody => '按意群拆开，听清每一段';
+
+  @override
+  String get guidedLessonMethodSpeakTitle => '跟读与复述';
+
+  @override
+  String get guidedLessonMethodSpeakBody => '把听懂的变成说得出的';
+
+  @override
+  String get guidedLessonMethodReviewTitle => '间隔复习';
+
+  @override
+  String get guidedLessonMethodReviewBody => '在快忘记时复习，记得更牢';
+
+  @override
+  String get guidedLessonDonePromise => '坚持用科学的方法复习，你就能彻底掌握长难句，面对面沟通不再有压力。';
 }

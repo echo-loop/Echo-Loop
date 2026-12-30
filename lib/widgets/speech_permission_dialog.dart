@@ -155,6 +155,22 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
   late SpeechPracticePermissionState _status;
   late _DialogMode _mode;
   bool _busy = false;
+  bool _closing = false;
+
+  // 退出动画期间仍然 mounted，迟到的权限回调不能关闭下一层页面。
+  void _finish(bool granted, String source) {
+    final current = ModalRoute.isCurrentOf(context) == true;
+    if (_closing || !current) {
+      AppLogger.log(
+        'SpeechPermGate',
+        '忽略关闭请求 source=$source closing=$_closing current=$current',
+      );
+      return;
+    }
+    _closing = true;
+    AppLogger.log('SpeechPermGate', '关闭权限弹窗 source=$source granted=$granted');
+    Navigator.of(context).pop(granted);
+  }
 
   @override
   void initState() {
@@ -179,55 +195,62 @@ class _PermissionGateDialogState extends ConsumerState<_PermissionGateDialog>
   }
 
   Future<void> _recheck() async {
-    if (_busy) return;
-    try {
-      final next = await ref.read(speechPermissionServiceProvider).getStatus();
-      if (!mounted) return;
-      if (_isCovered(next)) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() {
-        _status = next;
-        _mode = _computeMode(next);
-      });
-    } catch (_) {
-      // 查询失败保持当前状态，不破坏 UI。
+    if (_busy || _closing) {
+      AppLogger.log('SpeechPermGate', '跳过恢复前台复查 busy=$_busy closing=$_closing');
+      return;
     }
+    final SpeechPracticePermissionState next;
+    try {
+      next = await ref.read(speechPermissionServiceProvider).getStatus();
+    } catch (error) {
+      AppLogger.log('SpeechPermGate', '恢复前台复查失败 type=${error.runtimeType}');
+      return;
+    }
+    if (!mounted || _busy || _closing) return;
+    AppLogger.log('SpeechPermGate', '恢复前台复查 mic=${next.microphone.name}');
+    if (_isCovered(next)) {
+      _finish(true, 'resumed');
+      return;
+    }
+    setState(() {
+      _status = next;
+      _mode = _computeMode(next);
+    });
   }
 
   Future<void> _onGrant() async {
-    if (_busy) return;
+    if (_busy || _closing) return;
     setState(() => _busy = true);
+    final SpeechPracticePermissionState after;
     try {
-      final after = await ref.read(speechPermissionServiceProvider).request();
-      if (!mounted) return;
-      if (_isCovered(after)) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() {
-        _status = after;
-        // request 之后仍未通过：要么用户拒绝（denied），要么 restricted。
-        _mode = _computeMode(after);
-      });
-    } catch (_) {
-      if (!mounted) return;
-      Navigator.of(context).pop(false);
+      after = await ref.read(speechPermissionServiceProvider).request();
+    } catch (error) {
+      AppLogger.log('SpeechPermGate', '请求麦克风权限失败 type=${error.runtimeType}');
+      if (mounted) _finish(false, 'request_error');
+      return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (!mounted) return;
+    if (_isCovered(after)) {
+      _finish(true, 'request');
+      return;
+    }
+    setState(() {
+      _status = after;
+      _mode = _computeMode(after);
+    });
   }
 
   Future<void> _onOpenSettings() async {
-    if (_busy) return;
+    if (_busy || _closing) return;
     await ref.read(speechPermissionServiceProvider).openAppSettings();
-    // 不主动 pop；didChangeAppLifecycleState.resumed 回到 App 后自动重查。
+    // 从设置回到应用后由 resumed 自动复查。
   }
 
   void _onCancel() {
-    if (_busy) return;
-    Navigator.of(context).pop(false);
+    if (_busy || _closing) return;
+    _finish(false, 'cancel');
   }
 
   @override

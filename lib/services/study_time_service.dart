@@ -381,6 +381,14 @@ class StudyTimeService {
     return total;
   }
 
+  /// 获取全部累计学习时长（秒）
+  Future<int> getTotalStudyTime() async {
+    final records = await _afterWrites(_dao.getAll);
+    return _durationSeconds(
+      records.fold(0, (total, record) => total + record.studyTimeMilliseconds),
+    );
+  }
+
   // ========== 输入词数 ==========
 
   /// 获取指定日期的输入词数

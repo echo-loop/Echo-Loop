@@ -12,6 +12,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:echo_loop/features/english_level/domain/english_level.dart';
 import 'package:echo_loop/features/english_level/providers/english_level_provider.dart';
+import 'package:echo_loop/features/guided_lesson/data/guided_lesson_api.dart';
+import 'package:echo_loop/features/guided_lesson/data/guided_lesson_store.dart';
+import 'package:echo_loop/features/guided_lesson/providers/guided_lesson_providers.dart';
 import 'package:echo_loop/features/level_assessment/data/assessment_question_api.dart';
 import 'package:echo_loop/features/level_assessment/data/assessment_question_repository.dart';
 import 'package:echo_loop/features/level_assessment/data/recent_question_store.dart';
@@ -116,6 +119,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(preferences),
           pauseOtherPlaybackProvider.overrideWithValue(() async {}),
+          guidedLessonApiProvider.overrideWithValue(GuidedLessonApi(dio)),
           assessmentQuestionRepositoryFactoryProvider.overrideWithValue(
             (locale) => AssessmentQuestionRepository(
               api: AssessmentQuestionApi(dio),
@@ -233,6 +237,36 @@ void main() {
     expect(resultLevel(tester), 'B2～C1+');
   });
 
+  testWidgets('错题有讲解时引导精听：播放真实音频片段，走完后回到结果页', (tester) async {
+    server.hasLessons = true;
+    await open(tester);
+    await start(tester, b2);
+    for (final option in ['选项一', '没听懂', '选项一']) {
+      await answer(tester, option);
+    }
+    await tapText(tester, '查看结果');
+    await waitForText(tester, '精听这句话');
+    expect(find.text('完成'), findsNothing);
+    await tapText(tester, '精听这句话');
+
+    await tapText(tester, '播放句子');
+    final watch = Stopwatch()..start();
+    await waitForText(tester, '第 2 步，共 5 步');
+    expect(
+      watch.elapsed,
+      greaterThan(const Duration(milliseconds: 1100)),
+      reason: '整句 1.5 秒，播完才进入下一步',
+    );
+    await tapText(tester, 'second part.');
+    await tapText(tester, '意群解析');
+    await tapText(tester, '解析');
+    await tapText(tester, '我看懂了');
+    await tapText(tester, '完成');
+    await waitForText(tester, '再测几题');
+    expect(find.text('精听这句话'), findsNothing);
+    expect(preferences.getBool(GuidedLessonStore.completedKey), isTrue);
+  });
+
   testWidgets('播放中切到后台会停止播放并退还次数，回来后可以重听', (tester) async {
     await open(tester);
     await start(tester, b1);
@@ -250,6 +284,35 @@ void main() {
     await waitForText(tester, '选项一');
   });
 }
+
+Map<String, Object> _lesson(String questionId) => {
+  'questionId': questionId,
+  'sentence': {
+    'text': 'First part, second part.',
+    'startMs': 200,
+    'endMs': 1700,
+  },
+  'translation': '整句翻译',
+  'senseGroups': [
+    for (final (text, startMs, endMs) in [
+      ('First part,', 200, 900),
+      ('second part.', 900, 1700),
+    ])
+      {
+        'text': text,
+        'startMs': startMs,
+        'endMs': endMs,
+        'meaning': '意思',
+        'note': '用法',
+        'example': {'sentence': 'Example.', 'translation': '例句翻译'},
+      },
+  ],
+  'vocabulary': <Object>[],
+  'listening': <Object>[],
+  'grammar': [
+    {'point': '语法点', 'note': '说明'},
+  ],
+};
 
 /// 提供题目接口和音频的本机服务，正确选项都是第一个。
 class _FakeServer {
@@ -270,6 +333,7 @@ class _FakeServer {
 
   bool isDown = false;
   bool failsChinaAudio = false;
+  bool hasLessons = false;
 
   /// 成功返回的音频次数。
   int audioRequests = 0;
@@ -301,6 +365,16 @@ class _FakeServer {
             'correctOption': 0,
           },
         }),
+      );
+    } else if (path.endsWith('/lesson')) {
+      response.headers.contentType = ContentType.json;
+      if (!hasLessons) response.statusCode = HttpStatus.notFound;
+      response.write(
+        jsonEncode(
+          hasLessons
+              ? {'lesson': _lesson(request.uri.pathSegments[4])}
+              : {'code': 'lesson_not_available'},
+        ),
       );
     } else if (path.startsWith('/china/') && failsChinaAudio) {
       response.statusCode = HttpStatus.notFound;

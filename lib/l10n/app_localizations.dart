@@ -10570,6 +10570,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes.'**
   String get levelAssessmentReminderMessage;
+
+  /// No description provided for @guidedLessonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen closely'**
+  String get guidedLessonTitle;
+
+  /// No description provided for @guidedLessonPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding a sentence worth another listen…'**
+  String get guidedLessonPreparing;
+
+  /// No description provided for @guidedLessonOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let’s crack one sentence you missed'**
+  String get guidedLessonOfferTitle;
+
+  /// No description provided for @guidedLessonOfferMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.'**
+  String get guidedLessonOfferMessage;
+
+  /// No description provided for @guidedLessonStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen to this sentence'**
+  String get guidedLessonStart;
+
+  /// No description provided for @guidedLessonStepLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String guidedLessonStepLabel(int current, int total);
+
+  /// No description provided for @guidedLessonListenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen to the whole sentence'**
+  String get guidedLessonListenTitle;
+
+  /// No description provided for @guidedLessonListenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap “Play sentence”. It’s fine if you don’t catch everything.'**
+  String get guidedLessonListenHint;
+
+  /// No description provided for @guidedLessonPlaySentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Play sentence'**
+  String get guidedLessonPlaySentence;
+
+  /// No description provided for @guidedLessonGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a chunk to hear just that part'**
+  String get guidedLessonGroupTitle;
+
+  /// No description provided for @guidedLessonGroupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A long sentence is a few short chunks. Start with the highlighted one.'**
+  String get guidedLessonGroupHint;
+
+  /// No description provided for @guidedLessonGroupNoteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See what this chunk means'**
+  String get guidedLessonGroupNoteTitle;
+
+  /// No description provided for @guidedLessonGroupNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap “Explain chunk” to learn its meaning and usage here.'**
+  String get guidedLessonGroupNoteHint;
+
+  /// No description provided for @guidedLessonOpenGroupNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain chunk'**
+  String get guidedLessonOpenGroupNote;
+
+  /// No description provided for @guidedLessonExample.
+  ///
+  /// In en, this message translates to:
+  /// **'Example'**
+  String get guidedLessonExample;
+
+  /// No description provided for @guidedLessonAnalysisTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Now see how the whole sentence works'**
+  String get guidedLessonAnalysisTitle;
+
+  /// No description provided for @guidedLessonAnalysisHint.
+  ///
+  /// In en, this message translates to:
+  /// **'When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.'**
+  String get guidedLessonAnalysisHint;
+
+  /// No description provided for @guidedLessonReadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See why it was hard to catch'**
+  String get guidedLessonReadTitle;
+
+  /// No description provided for @guidedLessonReadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the analysis, and tap any chunk to hear it again.'**
+  String get guidedLessonReadHint;
+
+  /// No description provided for @guidedLessonUnderstood.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get guidedLessonUnderstood;
+
+  /// No description provided for @guidedLessonPlaybackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t play the audio.'**
+  String get guidedLessonPlaybackFailed;
+
+  /// No description provided for @guidedLessonContinueWithoutAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without audio'**
+  String get guidedLessonContinueWithoutAudio;
+
+  /// No description provided for @guidedLessonCannotSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Just a few taps left. Finish this sentence first.'**
+  String get guidedLessonCannotSkip;
+
+  /// No description provided for @guidedLessonDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You’ve cracked this sentence'**
+  String get guidedLessonDoneTitle;
+
+  /// No description provided for @guidedLessonDoneMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Any long sentence can be broken down this way.'**
+  String get guidedLessonDoneMessage;
+
+  /// No description provided for @guidedLessonMethodListenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen closely'**
+  String get guidedLessonMethodListenTitle;
+
+  /// No description provided for @guidedLessonMethodListenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Break it into chunks until you hear every part.'**
+  String get guidedLessonMethodListenBody;
+
+  /// No description provided for @guidedLessonMethodSpeakTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat and retell'**
+  String get guidedLessonMethodSpeakTitle;
+
+  /// No description provided for @guidedLessonMethodSpeakBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn what you understand into what you can say.'**
+  String get guidedLessonMethodSpeakBody;
+
+  /// No description provided for @guidedLessonMethodReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Spaced review'**
+  String get guidedLessonMethodReviewTitle;
+
+  /// No description provided for @guidedLessonMethodReviewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Review just before you forget, so it sticks.'**
+  String get guidedLessonMethodReviewBody;
+
+  /// No description provided for @guidedLessonDonePromise.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep reviewing this way and you’ll master long, difficult sentences, and talk face to face without the stress.'**
+  String get guidedLessonDonePromise;
 }
 
 class _AppLocalizationsDelegate

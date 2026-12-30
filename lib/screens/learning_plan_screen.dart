@@ -546,6 +546,9 @@ class LearningPlanScreen extends ConsumerStatefulWidget {
 }
 
 class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
+  /// 准备跟读入口时避免重复启动。
+  bool _isStartingListenAndRepeat = false;
+
   /// autoStart 是否已触发
   bool _autoStartTriggered = false;
 
@@ -601,7 +604,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
             if (ref.read(mediaReadinessProvider(widget.audioItemId))
-                case MediaFailed(error: CloudFailure(requiresReconnect: true))) {
+                case MediaFailed(
+                  error: CloudFailure(requiresReconnect: true),
+                )) {
               unawaited(_connectCloud());
             }
           });
@@ -954,10 +959,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     if (!context.mounted) return;
     final liveDifficulty = await ref
         .read(learningProgressProvider.notifier)
-        .refreshDifficultyFromBookmarks(
-          widget.audioItemId,
-          sentences.length,
-        );
+        .refreshDifficultyFromBookmarks(widget.audioItemId, sentences.length);
     if (!context.mounted) return;
 
     final reviewStage = progress.currentStage;
@@ -1473,6 +1475,16 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
 
   /// 进入难句跟读
   Future<void> _startListenAndRepeat(BuildContext context) async {
+    if (_isStartingListenAndRepeat) return;
+    _isStartingListenAndRepeat = true;
+    try {
+      await _prepareListenAndRepeat(context);
+    } finally {
+      _isStartingListenAndRepeat = false;
+    }
+  }
+
+  Future<void> _prepareListenAndRepeat(BuildContext context) async {
     final allowed = await ensureSpeechReadyForSubStage(
       context,
       ref,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:echo_loop/features/guided_lesson/data/guided_lesson_store.dart';
 import 'package:echo_loop/features/user_preferences/data/local_user_preferences_store.dart';
 import 'package:echo_loop/features/user_preferences/domain/user_preferences_document.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +193,38 @@ void main() {
       capturedLearning()['listenAndRepeatAutoPlaybackPromptShown'],
       isTrue,
     );
+  });
+
+  test('精听引导的体验状态跨设备同步，没有记录的设备不覆盖云端', () async {
+    Future<LocalUserPreferencesStore> device(Map<String, Object> values) async {
+      SharedPreferences.setMockInitialValues(values);
+      return LocalUserPreferencesStore(await SharedPreferences.getInstance());
+    }
+
+    const field = 'guidedLessonCompleted';
+    Object? captured(LocalUserPreferencesStore store) =>
+        (store.capture().preferences['learning'] as Map)[field];
+    UserPreferencesDocument cloud(Object? value) => UserPreferencesDocument({
+      'learning': {field: ?value},
+    });
+
+    // 新设备没有记录：快照不含该字段，应用云端后视为已体验。
+    var store = await device({});
+    expect(
+      (store.capture().preferences['learning'] as Map).containsKey(field),
+      isFalse,
+    );
+    await store.apply(cloud(true));
+    expect(captured(store), isTrue);
+
+    // 登录前体验过：云端没有记录时保留本机状态并上传。
+    store = await device({GuidedLessonStore.completedKey: true});
+    await store.apply(cloud(null));
+    expect(captured(store), isTrue);
+
+    // 开发者重置会同步到其他设备。
+    await store.apply(cloud(false));
+    expect(captured(store), isFalse);
   });
 
   test('syncs the study recommendation visibility preference', () async {

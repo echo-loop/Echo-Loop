@@ -14,10 +14,15 @@ void main() {
     );
   });
 
-  test('允许上报英语水平测评的开始与结束', () {
+  test('允许上报英语水平测评和精听引导', () {
     for (final event in [
       Events.levelAssessmentStarted,
       Events.levelAssessmentFinished,
+      Events.guidedLessonOffered,
+      Events.guidedLessonUnavailable,
+      Events.guidedLessonStarted,
+      Events.guidedLessonStepCompleted,
+      Events.guidedLessonCompleted,
     ]) {
       expect(PostHogEventPolicy.shouldCapture(event), isTrue, reason: event);
     }

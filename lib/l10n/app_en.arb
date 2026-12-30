@@ -2663,5 +2663,47 @@
   "levelAssessmentSavedNote": "Saved as your English level. You can change it anytime in Me.",
   "levelAssessmentContinue": "Answer a few more",
   "levelAssessmentReminderTitle": "Find your English listening level",
-  "levelAssessmentReminderMessage": "Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes."
+  "levelAssessmentReminderMessage": "Listen to a few short clips and answer multiple-choice questions. It takes about 3–5 minutes.",
+  "guidedLessonTitle": "Listen closely",
+  "guidedLessonPreparing": "Finding a sentence worth another listen…",
+  "guidedLessonOfferTitle": "Let’s crack one sentence you missed",
+  "guidedLessonOfferMessage": "It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.",
+  "guidedLessonStart": "Listen to this sentence",
+  "guidedLessonStepLabel": "Step {current} of {total}",
+  "@guidedLessonStepLabel": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "guidedLessonListenTitle": "Listen to the whole sentence",
+  "guidedLessonListenHint": "Tap “Play sentence”. It’s fine if you don’t catch everything.",
+  "guidedLessonPlaySentence": "Play sentence",
+  "guidedLessonGroupTitle": "Tap a chunk to hear just that part",
+  "guidedLessonGroupHint": "A long sentence is a few short chunks. Start with the highlighted one.",
+  "guidedLessonGroupNoteTitle": "See what this chunk means",
+  "guidedLessonGroupNoteHint": "Tap “Explain chunk” to learn its meaning and usage here.",
+  "guidedLessonOpenGroupNote": "Explain chunk",
+  "guidedLessonExample": "Example",
+  "guidedLessonAnalysisTitle": "Now see how the whole sentence works",
+  "guidedLessonAnalysisHint": "When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.",
+  "guidedLessonReadTitle": "See why it was hard to catch",
+  "guidedLessonReadHint": "Read the analysis, and tap any chunk to hear it again.",
+  "guidedLessonUnderstood": "Got it",
+  "guidedLessonPlaybackFailed": "Couldn’t play the audio.",
+  "guidedLessonContinueWithoutAudio": "Continue without audio",
+  "guidedLessonCannotSkip": "Just a few taps left. Finish this sentence first.",
+  "guidedLessonDoneTitle": "You’ve cracked this sentence",
+  "guidedLessonDoneMessage": "Any long sentence can be broken down this way.",
+  "guidedLessonMethodListenTitle": "Listen closely",
+  "guidedLessonMethodListenBody": "Break it into chunks until you hear every part.",
+  "guidedLessonMethodSpeakTitle": "Repeat and retell",
+  "guidedLessonMethodSpeakBody": "Turn what you understand into what you can say.",
+  "guidedLessonMethodReviewTitle": "Spaced review",
+  "guidedLessonMethodReviewBody": "Review just before you forget, so it sticks.",
+  "guidedLessonDonePromise": "Keep reviewing this way and you’ll master long, difficult sentences, and talk face to face without the stress."
 }
