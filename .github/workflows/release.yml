@@ -677,6 +677,11 @@ jobs:
     if: ${{ !cancelled() && (inputs.windows_only || needs.validate.result == 'success') }}
     timeout-minutes: 60
     runs-on: windows-2025
+    # job 级 permissions 会覆盖默认值，contents: read 供 checkout 使用，其余用于生成构建来源证明
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout
@@ -725,6 +730,14 @@ jobs:
           WINDOWS_BUILD_NAME: ${{ needs.validate.outputs.name }}
           WINDOWS_BUILD_NUMBER: ${{ needs.validate.outputs.number }}
         run: scripts/release_windows.sh
+
+      # 安装包未做代码签名，用来源证明让下载者核对它确由本仓库的 CI 构建。
+      # 放在分发之前：证明失败时不发布无法核对的安装包。测试构建不写入公开记录。
+      - name: Attest installer provenance
+        if: ${{ !inputs.windows_only }}
+        uses: actions/attest@v4
+        with:
+          subject-path: build/release/Echo-Loop-*-windows-x64-setup.exe
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
