@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 BUNDLE_ID="top.echo-loop"
-APP_PATH="build/ios/iphonesimulator/Runner.app"
+APP_PATH="build/ios/iphonesimulator/Echo Loop.app"
 # 编译期环境变量统一从 .dev.env 读取（API 地址、Supabase、Google 等）
 ENV_FILE=".dev.env"
 
