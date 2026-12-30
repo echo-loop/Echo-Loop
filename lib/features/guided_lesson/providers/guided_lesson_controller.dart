@@ -21,7 +21,7 @@ final guidedLessonControllerProvider = NotifierProvider.autoDispose
       GuidedLessonController.new,
     );
 
-/// 引导流程：按步骤播放句子和意群、查看解析，并记录完成。
+/// 引导流程：按步骤播放句子、拆分并播放意群、查看解析，并记录完成。
 class GuidedLessonController extends Notifier<GuidedLessonState> {
   GuidedLessonController(this._session);
 
@@ -43,25 +43,25 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
     AppLogger.log(
       _logTag,
       '开始引导 题目=${_session.candidate.questionId} '
-      '意群数=${_lesson.senseGroups.length}',
+      '大意群=${_lesson.senseGroups.length} '
+      '小意群=${_lesson.fineSenseGroups.length}',
     );
     _track(analytics, Events.guidedLessonStarted);
     ref.onDispose(() => unawaited(player.stop()));
     return const GuidedLessonState();
   }
 
-  /// 播放整句；第一次完整听完后进入下一步。
-  Future<void> playSentence() async {
-    if (state.playback is SentencePlayback || state.isCompleted) return;
+  /// 播放整句，播放中再次点击则停止；第一次完整听完后进入下一步。
+  Future<void> toggleSentence() async {
+    if (state.isCompleted) return;
+    if (state.playback != null) return interruptPlayback();
     await _play(const SentencePlayback(), _lesson.start, _lesson.end);
   }
 
-  /// 点击意群：选中并只播放这一段。
-  Future<void> tapGroup(int index) async {
+  /// 点击意群：只播放这一段。
+  Future<void> tapGroup(LessonSenseGroup group) async {
     if (!state.canTapGroups) return;
-    final group = _lesson.senseGroups[index];
-    state = state.copyWith(selectedGroup: index);
-    await _play(GroupPlayback(index), group.start, group.end);
+    await _play(GroupPlayback(group), group.start, group.end);
   }
 
   Future<void> _play(
@@ -98,8 +98,8 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
     switch (playback) {
       case SentencePlayback():
         _completeStep(GuidedLessonStep.listen);
-      case GroupPlayback(:final index):
-        state = state.copyWith(playedGroups: {...state.playedGroups, index});
+      case GroupPlayback(:final group):
+        state = state.copyWith(playedGroups: {...state.playedGroups, group});
         _completeStep(GuidedLessonStep.playGroup);
     }
   }
@@ -108,9 +108,9 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
   Future<void> retryPlayback() async {
     switch (state.failedPlayback) {
       case SentencePlayback():
-        await playSentence();
-      case GroupPlayback(:final index):
-        await tapGroup(index);
+        await toggleSentence();
+      case GroupPlayback(:final group):
+        await tapGroup(group);
       case null:
         break;
     }
@@ -131,7 +131,23 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
     unawaited(ref.read(shortAudioPlayerProvider).stop());
   }
 
-  void openGroupNote() => _completeStep(GuidedLessonStep.openGroupNote);
+  void showGroups() => _completeStep(GuidedLessonStep.showGroups);
+
+  void openGroupNote() {
+    // 菜单在意群播放时就已出现，不必等播完。
+    if (state.playback is GroupPlayback) {
+      _completeStep(GuidedLessonStep.playGroup);
+      interruptPlayback();
+    }
+    _completeStep(GuidedLessonStep.openGroupNote);
+  }
+
+  /// 关闭意群解析；面板里没播完或播放失败的意群不影响继续。
+  void closeGroupNote() {
+    interruptPlayback();
+    state = state.copyWith(failedPlayback: () => null);
+    _completeStep(GuidedLessonStep.readGroupNote);
+  }
 
   void openAnalysis() => _completeStep(GuidedLessonStep.openAnalysis);
 
@@ -147,6 +163,7 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
       EventParams.elapsedSeconds: _elapsed.elapsed.inSeconds,
       EventParams.failedCount: _playbackFailures,
     });
+    if (_session.isPreview) return;
     try {
       await ref.read(guidedLessonStoreProvider).markCompleted();
     } on Object catch (error, stackTrace) {
@@ -177,11 +194,14 @@ class GuidedLessonController extends Notifier<GuidedLessonState> {
     AnalyticsService analytics,
     String event, [
     Map<String, Object> params = const {},
-  ]) => unawaited(
-    analytics.track(event, {
-      EventParams.questionId: _session.candidate.questionId,
-      EventParams.questionLevel: _session.candidate.level,
-      ...params,
-    }),
-  );
+  ]) {
+    if (_session.isPreview) return;
+    unawaited(
+      analytics.track(event, {
+        EventParams.questionId: _session.candidate.questionId,
+        EventParams.questionLevel: _session.candidate.level,
+        ...params,
+      }),
+    );
+  }
 }

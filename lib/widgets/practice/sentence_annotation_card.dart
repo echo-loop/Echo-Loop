@@ -195,6 +195,10 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
   /// 新手引导步骤：指向解析按钮
   final GuideStep? analysisGuideStep;
 
+  /// 新手引导步骤：指向 [guidedGroupIndex] 对应的意群
+  final GuideStep? guidedGroupStep;
+  final int? guidedGroupIndex;
+
   /// 原文与译文的横向内边距；解析面板始终占满可用宽度。
   final double contentHorizontalPadding;
 
@@ -236,6 +240,8 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
     this.sentenceGuideStep,
     this.senseGroupGuideStep,
     this.analysisGuideStep,
+    this.guidedGroupStep,
+    this.guidedGroupIndex,
     this.contentHorizontalPadding = 0,
   });
 
@@ -942,7 +948,11 @@ class SentenceAnnotationCardState
       children: [
         Expanded(
           flex: _toolbarButtonFlex(l10n.annotationBtnAnalysis, context),
-          child: _wrapGuide(widget.analysisGuideStep, analysisBtn),
+          child: _wrapGuide(
+            widget.analysisGuideStep,
+            analysisBtn,
+            onTargetTap: () => unawaited(_onTapAnalysis()),
+          ),
         ),
         const SizedBox(width: AppSpacing.s),
         Expanded(
@@ -952,7 +962,11 @@ class SentenceAnnotationCardState
         const SizedBox(width: AppSpacing.s),
         Expanded(
           flex: _toolbarButtonFlex(senseGroupLabel, context),
-          child: _wrapGuide(widget.senseGroupGuideStep, senseGroupBtn),
+          child: _wrapGuide(
+            widget.senseGroupGuideStep,
+            senseGroupBtn,
+            onTargetTap: () => unawaited(_onTapSenseGroup()),
+          ),
         ),
       ],
     );
@@ -971,8 +985,14 @@ class SentenceAnnotationCardState
   }
 
   /// 可选地包一层 [GuideTarget]。step 为空时直接返回 child。
-  Widget _wrapGuide(GuideStep? step, Widget child) {
-    return step != null ? GuideTarget(step: step, child: child) : child;
+  Widget _wrapGuide(
+    GuideStep? step,
+    Widget child, {
+    VoidCallback? onTargetTap,
+  }) {
+    return step != null
+        ? GuideTarget(step: step, onTargetTap: onTargetTap, child: child)
+        : child;
   }
 
   // -- 构建 --
@@ -1008,6 +1028,8 @@ class SentenceAnnotationCardState
               onTapGroupWithRect: widget.onTapGroupWithRect,
               highlightedSegments: widget.highlightedSegments,
               activeWordIndex: activeWordIndex,
+              guidedGroupStep: widget.guidedGroupStep,
+              guidedGroupIndex: widget.guidedGroupIndex,
             )
           : SelectableSentenceText(
               text: widget.text,

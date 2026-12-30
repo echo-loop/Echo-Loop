@@ -7,12 +7,15 @@ library;
 
 import 'package:flutter/cupertino.dart';
 
+import '../guide_flow.dart';
+
 /// 共享操作栏动作。
 class AnchoredActionBarAction {
   const AnchoredActionBarAction({
     required this.label,
     required this.onPressed,
     this.isSelected = false,
+    this.guideStep,
   });
 
   /// 已本地化的按钮文案。
@@ -23,6 +26,9 @@ class AnchoredActionBarAction {
 
   /// 是否为一组选项中的当前项，选中时以主题色加粗显示。
   final bool isSelected;
+
+  /// 可选：指向这个按钮的新手引导步骤。
+  final GuideStep? guideStep;
 }
 
 /// 围绕指定锚点显示的共享文字操作栏。
@@ -56,17 +62,25 @@ class AnchoredActionBar extends StatelessWidget {
       anchorAbove: anchors.primaryAnchor,
       anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
       toolbarBuilder: _buildPlainToolbar,
-      children: [
-        for (final action in actions)
-          _AnchoredActionBarButton(
-            key: ValueKey('selection_toolbar_button_${action.label}'),
-            text: action.label,
-            width: _buttonWidth(context, action),
-            horizontalPadding: _horizontalPadding,
-            isSelected: action.isSelected,
-            onPressed: action.onPressed,
-          ),
-      ],
+      children: [for (final action in actions) _buildButton(context, action)],
+    );
+  }
+
+  Widget _buildButton(BuildContext context, AnchoredActionBarAction action) {
+    final button = _AnchoredActionBarButton(
+      key: ValueKey('selection_toolbar_button_${action.label}'),
+      text: action.label,
+      width: _buttonWidth(context, action),
+      horizontalPadding: _horizontalPadding,
+      isSelected: action.isSelected,
+      onPressed: action.onPressed,
+    );
+    final guideStep = action.guideStep;
+    if (guideStep == null) return button;
+    return GuideTarget(
+      step: guideStep,
+      onTargetTap: action.onPressed,
+      child: button,
     );
   }
 

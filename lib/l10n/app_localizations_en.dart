@@ -5998,39 +5998,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guidedLessonStart => 'Listen to this sentence';
 
   @override
-  String guidedLessonStepLabel(int current, int total) {
-    return 'Step $current of $total';
-  }
-
-  @override
   String get guidedLessonListenTitle => 'Listen to the whole sentence';
 
   @override
   String get guidedLessonListenHint =>
-      'Tap “Play sentence”. It’s fine if you don’t catch everything.';
+      'Tap play. It’s fine if you don’t catch everything.';
 
   @override
-  String get guidedLessonPlaySentence => 'Play sentence';
+  String get guidedLessonShowGroupsTitle => 'Break it into chunks';
 
   @override
-  String get guidedLessonGroupTitle => 'Tap a chunk to hear just that part';
+  String get guidedLessonShowGroupsHint =>
+      'Tap “Chunks” to split the sentence into short parts.';
 
   @override
-  String get guidedLessonGroupHint =>
-      'A long sentence is a few short chunks. Start with the highlighted one.';
+  String get guidedLessonGroupTitle => 'Listen one chunk at a time';
 
   @override
-  String get guidedLessonGroupNoteTitle => 'See what this chunk means';
+  String get guidedLessonGroupHint => 'Tap this chunk to hear just that part.';
+
+  @override
+  String get guidedLessonGroupNoteTitle => 'See what it means';
 
   @override
   String get guidedLessonGroupNoteHint =>
-      'Tap “Explain chunk” to learn its meaning and usage here.';
+      'Tap “Analysis” to learn its meaning and usage.';
 
   @override
-  String get guidedLessonOpenGroupNote => 'Explain chunk';
+  String get guidedLessonPlayGroup => 'Play this chunk';
 
   @override
-  String get guidedLessonExample => 'Example';
+  String get guidedLessonGroupNoteUnderstood => 'Got it, continue';
 
   @override
   String get guidedLessonAnalysisTitle =>
@@ -6038,14 +6036,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guidedLessonAnalysisHint =>
-      'When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.';
-
-  @override
-  String get guidedLessonReadTitle => 'See why it was hard to catch';
-
-  @override
-  String get guidedLessonReadHint =>
-      'Read the analysis, and tap any chunk to hear it again.';
+      'Tap “Analysis” for vocabulary, listening tips and grammar.';
 
   @override
   String get guidedLessonUnderstood => 'Got it';

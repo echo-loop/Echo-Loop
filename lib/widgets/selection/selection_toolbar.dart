@@ -26,6 +26,7 @@ class SelectionToolbarAction extends AnchoredActionBarAction {
     required super.label,
     required super.onPressed,
     super.isSelected,
+    super.guideStep,
   });
 }
 

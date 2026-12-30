@@ -36,6 +36,21 @@ Map<String, dynamic> lessonJson() => {
       },
     },
   ],
+  'fineSenseGroups': [
+    for (final (text, startMs, endMs, meaning) in [
+      ('If it had been earlier,', 1000, 2500, '如果发生得更早'),
+      ("I'd never have had", 2600, 4200, '我绝不会有'),
+      ('the nerve to try.', 4200, 6000, '尝试的胆量'),
+    ])
+      {
+        'text': text,
+        'startMs': startMs,
+        'endMs': endMs,
+        'meaning': meaning,
+        'note': '小意群的用法',
+        'example': {'sentence': 'Example.', 'translation': '例句翻译'},
+      },
+  ],
   'vocabulary': [
     {'term': 'have the nerve', 'note': '有胆量做某事。'},
   ],

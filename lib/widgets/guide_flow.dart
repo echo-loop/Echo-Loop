@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../utils/provider_override_error.dart';
 
 import 'package:flutter/material.dart';
@@ -27,12 +28,21 @@ class GuideStep {
   /// 传入时取代 [description] 字符串渲染，支持 [Text.rich] + [WidgetSpan] 内联图标。
   final Widget? descriptionWidget;
 
+  /// 必须点击目标本身才能继续：不显示「跳过 / 下一步」，点遮罩也不会关闭。
+  ///
+  /// 目标组件需要向 [GuideTarget.onTargetTap] 提供自己的点击处理。
+  final bool requiresTargetTap;
+
   const GuideStep({
     required this.key,
     this.title,
     required this.description,
     this.descriptionWidget,
-  });
+    this.requiresTargetTap = false,
+  }) : assert(
+         !requiresTargetTap || descriptionWidget == null,
+         '必须点击目标的步骤不支持富文本描述',
+       );
 
   bool get hasTitle => title != null && title!.isNotEmpty;
 }
@@ -344,11 +354,17 @@ class GuideTarget extends StatelessWidget {
   /// 的 icon 槽只含图标，不含 label），通过外扩 padding 把相邻区域一起纳入高亮。
   final EdgeInsets? targetPadding;
 
+  /// 目标自身的点击处理，仅在 [GuideStep.requiresTargetTap] 时使用。
+  ///
+  /// 高亮期间点击由遮罩层接收，不会传到 [child]，因此由这里转交。
+  final VoidCallback? onTargetTap;
+
   const GuideTarget({
     super.key,
     required this.step,
     required this.child,
     this.targetPadding,
+    this.onTargetTap,
   });
 
   @override
@@ -363,6 +379,7 @@ class GuideTarget extends StatelessWidget {
         targetPadding ?? _GuideTooltipStyle.targetPadding;
 
     final semanticsLabel = step.hasTitle ? step.title : step.description;
+    final requiresTargetTap = step.requiresTargetTap;
 
     // 若提供了 descriptionWidget，走 Showcase.withWidget 自定义 container；
     // 按钮在 container 内部渲染，点击时调 ShowcaseView.next() 推进流程，
@@ -413,6 +430,16 @@ class GuideTarget extends StatelessWidget {
       overlayColor: scheme.barrier,
       overlayOpacity: scheme.barrierOpacity,
 
+      // 不用 disposeOnTap: true，否则点说明气泡也会关闭引导。
+      disableBarrierInteraction: requiresTargetTap,
+      disposeOnTap: requiresTargetTap ? false : null,
+      onTargetClick: requiresTargetTap
+          ? () {
+              ShowcaseView.get().dismiss();
+              onTargetTap?.call();
+            }
+          : null,
+
       // 动作按钮——默认 next 行为由 showcaseview 接管，过最后一步自动 onFinish。
       tooltipActionConfig: const TooltipActionConfig(
         alignment: MainAxisAlignment.end,
@@ -420,25 +447,27 @@ class GuideTarget extends StatelessWidget {
         actionGap: 8,
         gapBetweenContentAndAction: 12,
       ),
-      tooltipActions: [
-        TooltipActionButton(
-          type: TooltipDefaultActionType.skip,
-          name: skipName,
-          onTap: () => _skipAllGuides(context),
-          backgroundColor: Colors.transparent,
-          textStyle: _GuideTooltipStyle.action(scheme.description),
-          borderRadius: _GuideTooltipStyle.actionRadius,
-          padding: _GuideTooltipStyle.actionPadding,
-        ),
-        TooltipActionButton(
-          type: TooltipDefaultActionType.next,
-          name: actionName,
-          backgroundColor: scheme.actionBg,
-          textStyle: _GuideTooltipStyle.action(scheme.actionText),
-          borderRadius: _GuideTooltipStyle.actionRadius,
-          padding: _GuideTooltipStyle.actionPadding,
-        ),
-      ],
+      tooltipActions: requiresTargetTap
+          ? const []
+          : [
+              TooltipActionButton(
+                type: TooltipDefaultActionType.skip,
+                name: skipName,
+                onTap: () => _skipAllGuides(context),
+                backgroundColor: Colors.transparent,
+                textStyle: _GuideTooltipStyle.action(scheme.description),
+                borderRadius: _GuideTooltipStyle.actionRadius,
+                padding: _GuideTooltipStyle.actionPadding,
+              ),
+              TooltipActionButton(
+                type: TooltipDefaultActionType.next,
+                name: actionName,
+                backgroundColor: scheme.actionBg,
+                textStyle: _GuideTooltipStyle.action(scheme.actionText),
+                borderRadius: _GuideTooltipStyle.actionRadius,
+                padding: _GuideTooltipStyle.actionPadding,
+              ),
+            ],
       child: Semantics(label: semanticsLabel, child: child),
     );
   }

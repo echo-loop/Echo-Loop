@@ -22,6 +22,7 @@ import '../../utils/saved_text_index.dart';
 import '../../utils/sense_group_timing.dart';
 import '../../utils/text_normalize.dart';
 import '../common/text_context_menu.dart';
+import '../guide_flow.dart';
 import 'sentence_word_selection.dart';
 
 /// 跟读匹配单词的高亮色（与非意群模式 [SentenceAnnotationCard] 保持一致）
@@ -83,6 +84,10 @@ class SenseGroupText extends ConsumerStatefulWidget {
   /// 当前原音播放词在整句中的序号；null 时不显示播放高亮。
   final int? activeWordIndex;
 
+  /// 新手引导步骤及其指向的意群索引，需同时提供
+  final GuideStep? guidedGroupStep;
+  final int? guidedGroupIndex;
+
   const SenseGroupText({
     super.key,
     required this.chunks,
@@ -95,6 +100,8 @@ class SenseGroupText extends ConsumerStatefulWidget {
     this.savedGroupTexts = const {},
     this.highlightedSegments,
     this.activeWordIndex,
+    this.guidedGroupStep,
+    this.guidedGroupIndex,
   });
 
   @override
@@ -389,21 +396,8 @@ class _SenseGroupTextState extends ConsumerState<SenseGroupText> {
     }
     final border = Border.all(color: borderColor, width: 1.5);
 
-    return GestureDetector(
-      onTap: () {
-        widget.onTapGroup(index);
-        // 获取 badge 全局位置，通知父组件显示工具条
-        if (widget.onTapGroupWithRect != null) {
-          final renderBox =
-              _badgeKeys[index].currentContext?.findRenderObject()
-                  as RenderBox?;
-          if (renderBox != null) {
-            final position = renderBox.localToGlobal(Offset.zero);
-            final rect = position & renderBox.size;
-            widget.onTapGroupWithRect!(index, rect);
-          }
-        }
-      },
+    final badge = GestureDetector(
+      onTap: () => _handleTapGroup(index),
       onLongPressStart: (details) =>
           TextContextMenu.show(context, details.globalPosition, chunk.trim()),
       onSecondaryTapDown: (details) =>
@@ -439,5 +433,26 @@ class _SenseGroupTextState extends ConsumerState<SenseGroupText> {
               ),
       ),
     );
+    final guideStep = widget.guidedGroupStep;
+    if (guideStep == null || widget.guidedGroupIndex != index) return badge;
+    return GuideTarget(
+      step: guideStep,
+      onTargetTap: () => _handleTapGroup(index),
+      child: badge,
+    );
+  }
+
+  void _handleTapGroup(int index) {
+    widget.onTapGroup(index);
+    // 获取 badge 全局位置，通知父组件显示工具条
+    if (widget.onTapGroupWithRect != null) {
+      final renderBox =
+          _badgeKeys[index].currentContext?.findRenderObject() as RenderBox?;
+      if (renderBox != null) {
+        final position = renderBox.localToGlobal(Offset.zero);
+        final rect = position & renderBox.size;
+        widget.onTapGroupWithRect!(index, rect);
+      }
+    }
   }
 }

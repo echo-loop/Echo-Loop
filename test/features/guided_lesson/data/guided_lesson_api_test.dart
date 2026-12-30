@@ -53,6 +53,13 @@ void main() {
     expect(lesson.senseGroups.first.exampleTranslation, '如果便宜些，我就买了。');
     expect(lesson.analysis.vocabulary.single.term, 'have the nerve');
     expect(lesson.suggestedGroupIndex, 1);
+    expect(lesson.fineSenseGroups, hasLength(3));
+  });
+
+  test('早期生成的讲解没有小意群，沿用大意群', () async {
+    final json = lessonJson()..remove('fineSenseGroups');
+    final lesson = (await fetch(_Adapter(200, {'lesson': json})))!;
+    expect(lesson.fineSenseGroups, same(lesson.senseGroups));
   });
 
   test('没有讲解时返回 null；旧版后端没有此接口的 404 视为错误', () async {
@@ -69,6 +76,7 @@ void main() {
   test('内容残缺时报错，不会让用户困在无法完成的引导里', () async {
     for (final broken in <Map<String, dynamic>>[
       {'senseGroups': <Object>[]},
+      {'fineSenseGroups': <Object>[]},
       {'grammar': <Object>[]},
       {'translation': ' '},
       {

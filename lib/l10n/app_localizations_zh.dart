@@ -5654,48 +5654,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonStart => '精听这句话';
 
   @override
-  String guidedLessonStepLabel(int current, int total) {
-    return '第 $current 步，共 $total 步';
-  }
-
-  @override
   String get guidedLessonListenTitle => '先完整听一遍';
 
   @override
-  String get guidedLessonListenHint => '点“播放句子”，没听清也没关系。';
+  String get guidedLessonListenHint => '点播放按钮，没听清也没关系。';
 
   @override
-  String get guidedLessonPlaySentence => '播放句子';
+  String get guidedLessonShowGroupsTitle => '把长句拆开听';
 
   @override
-  String get guidedLessonGroupTitle => '点一个意群，只听这一小段';
+  String get guidedLessonShowGroupsHint => '点“意群”，把这句话分成几小段。';
 
   @override
-  String get guidedLessonGroupHint => '长句就是几个意群连起来的，先点高亮框里的这一组。';
+  String get guidedLessonGroupTitle => '一段一段听清';
 
   @override
-  String get guidedLessonGroupNoteTitle => '看看这个意群是什么意思';
+  String get guidedLessonGroupHint => '点这个意群，只播放这一小段。';
 
   @override
-  String get guidedLessonGroupNoteHint => '点“意群解析”，了解它在这句话里的意思和用法。';
+  String get guidedLessonGroupNoteTitle => '看看这一段的意思';
 
   @override
-  String get guidedLessonOpenGroupNote => '意群解析';
+  String get guidedLessonGroupNoteHint => '点“解析”，了解它的意思和用法。';
 
   @override
-  String get guidedLessonExample => '例句';
+  String get guidedLessonPlayGroup => '播放这个意群';
 
   @override
-  String get guidedLessonAnalysisTitle => '再看懂整句话';
+  String get guidedLessonGroupNoteUnderstood => '看懂了，继续';
 
   @override
-  String get guidedLessonAnalysisHint => '看完意群，点“解析”，查看重点词汇、听力提示和语法。';
+  String get guidedLessonAnalysisTitle => '最后看懂整句话';
 
   @override
-  String get guidedLessonReadTitle => '原来难在这里';
-
-  @override
-  String get guidedLessonReadHint => '读一读解析，也可以再点意群反复听。';
+  String get guidedLessonAnalysisHint => '点“解析”，查看重点词汇、听力难点和语法。';
 
   @override
   String get guidedLessonUnderstood => '我看懂了';

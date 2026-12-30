@@ -10601,12 +10601,6 @@ abstract class AppLocalizations {
   /// **'Listen to this sentence'**
   String get guidedLessonStart;
 
-  /// No description provided for @guidedLessonStepLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {current} of {total}'**
-  String guidedLessonStepLabel(int current, int total);
-
   /// No description provided for @guidedLessonListenTitle.
   ///
   /// In en, this message translates to:
@@ -10616,50 +10610,56 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonListenHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap “Play sentence”. It’s fine if you don’t catch everything.'**
+  /// **'Tap play. It’s fine if you don’t catch everything.'**
   String get guidedLessonListenHint;
 
-  /// No description provided for @guidedLessonPlaySentence.
+  /// No description provided for @guidedLessonShowGroupsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Play sentence'**
-  String get guidedLessonPlaySentence;
+  /// **'Break it into chunks'**
+  String get guidedLessonShowGroupsTitle;
+
+  /// No description provided for @guidedLessonShowGroupsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap “Chunks” to split the sentence into short parts.'**
+  String get guidedLessonShowGroupsHint;
 
   /// No description provided for @guidedLessonGroupTitle.
   ///
   /// In en, this message translates to:
-  /// **'Tap a chunk to hear just that part'**
+  /// **'Listen one chunk at a time'**
   String get guidedLessonGroupTitle;
 
   /// No description provided for @guidedLessonGroupHint.
   ///
   /// In en, this message translates to:
-  /// **'A long sentence is a few short chunks. Start with the highlighted one.'**
+  /// **'Tap this chunk to hear just that part.'**
   String get guidedLessonGroupHint;
 
   /// No description provided for @guidedLessonGroupNoteTitle.
   ///
   /// In en, this message translates to:
-  /// **'See what this chunk means'**
+  /// **'See what it means'**
   String get guidedLessonGroupNoteTitle;
 
   /// No description provided for @guidedLessonGroupNoteHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap “Explain chunk” to learn its meaning and usage here.'**
+  /// **'Tap “Analysis” to learn its meaning and usage.'**
   String get guidedLessonGroupNoteHint;
 
-  /// No description provided for @guidedLessonOpenGroupNote.
+  /// No description provided for @guidedLessonPlayGroup.
   ///
   /// In en, this message translates to:
-  /// **'Explain chunk'**
-  String get guidedLessonOpenGroupNote;
+  /// **'Play this chunk'**
+  String get guidedLessonPlayGroup;
 
-  /// No description provided for @guidedLessonExample.
+  /// No description provided for @guidedLessonGroupNoteUnderstood.
   ///
   /// In en, this message translates to:
-  /// **'Example'**
-  String get guidedLessonExample;
+  /// **'Got it, continue'**
+  String get guidedLessonGroupNoteUnderstood;
 
   /// No description provided for @guidedLessonAnalysisTitle.
   ///
@@ -10670,20 +10670,8 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonAnalysisHint.
   ///
   /// In en, this message translates to:
-  /// **'When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.'**
+  /// **'Tap “Analysis” for vocabulary, listening tips and grammar.'**
   String get guidedLessonAnalysisHint;
-
-  /// No description provided for @guidedLessonReadTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'See why it was hard to catch'**
-  String get guidedLessonReadTitle;
-
-  /// No description provided for @guidedLessonReadHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Read the analysis, and tap any chunk to hear it again.'**
-  String get guidedLessonReadHint;
 
   /// No description provided for @guidedLessonUnderstood.
   ///

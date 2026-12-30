@@ -23,6 +23,7 @@ import 'package:echo_loop/features/level_assessment/screens/level_assessment_scr
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'package:echo_loop/providers/pause_other_playback_provider.dart';
 import 'package:echo_loop/services/reliable_http_downloader.dart';
+import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -249,17 +250,38 @@ void main() {
     expect(find.text('完成'), findsNothing);
     await tapText(tester, '精听这句话');
 
-    await tapText(tester, '播放句子');
+    // 高亮期间点击由遮罩层接收，因此按目标所在位置点击。
+    Future<void> tapGuided(String hint, Finder target) async {
+      await waitFor(
+        tester,
+        () => find.textContaining(hint).evaluate().isNotEmpty,
+        hint,
+      );
+      await settle(tester);
+      await tester.tap(target, warnIfMissed: false);
+      await tester.pump();
+    }
+
+    await tapGuided('先完整听一遍', find.byType(PlaybackCenterButton));
     final watch = Stopwatch()..start();
-    await waitForText(tester, '第 2 步，共 5 步');
+    await waitFor(
+      tester,
+      () => find.textContaining('把长句拆开听').evaluate().isNotEmpty,
+      '听完整句后引导点意群',
+    );
     expect(
       watch.elapsed,
       greaterThan(const Duration(milliseconds: 1100)),
       reason: '整句 1.5 秒，播完才进入下一步',
     );
-    await tapText(tester, 'second part.');
-    await tapText(tester, '意群解析');
-    await tapText(tester, '解析');
+    await tapGuided('把长句拆开听', find.byKey(const ValueKey('senseGroup')));
+    await tapGuided('一段一段听清', find.text('First part,'));
+    await tapGuided(
+      '看看这一段的意思',
+      find.byKey(const ValueKey('selection_toolbar_button_解析')),
+    );
+    await tapText(tester, '看懂了，继续');
+    await tapGuided('最后看懂整句话', find.byKey(const ValueKey('analysis')));
     await tapText(tester, '我看懂了');
     await tapText(tester, '完成');
     await waitForText(tester, '再测几题');

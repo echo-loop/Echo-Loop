@@ -2669,30 +2669,18 @@
   "guidedLessonOfferTitle": "Let’s crack one sentence you missed",
   "guidedLessonOfferMessage": "It’s the hardest one you got wrong. Take about a minute to break it down, and you’ll hear it clearly.",
   "guidedLessonStart": "Listen to this sentence",
-  "guidedLessonStepLabel": "Step {current} of {total}",
-  "@guidedLessonStepLabel": {
-    "placeholders": {
-      "current": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "guidedLessonListenTitle": "Listen to the whole sentence",
-  "guidedLessonListenHint": "Tap “Play sentence”. It’s fine if you don’t catch everything.",
-  "guidedLessonPlaySentence": "Play sentence",
-  "guidedLessonGroupTitle": "Tap a chunk to hear just that part",
-  "guidedLessonGroupHint": "A long sentence is a few short chunks. Start with the highlighted one.",
-  "guidedLessonGroupNoteTitle": "See what this chunk means",
-  "guidedLessonGroupNoteHint": "Tap “Explain chunk” to learn its meaning and usage here.",
-  "guidedLessonOpenGroupNote": "Explain chunk",
-  "guidedLessonExample": "Example",
+  "guidedLessonListenHint": "Tap play. It’s fine if you don’t catch everything.",
+  "guidedLessonShowGroupsTitle": "Break it into chunks",
+  "guidedLessonShowGroupsHint": "Tap “Chunks” to split the sentence into short parts.",
+  "guidedLessonGroupTitle": "Listen one chunk at a time",
+  "guidedLessonGroupHint": "Tap this chunk to hear just that part.",
+  "guidedLessonGroupNoteTitle": "See what it means",
+  "guidedLessonGroupNoteHint": "Tap “Analysis” to learn its meaning and usage.",
+  "guidedLessonPlayGroup": "Play this chunk",
+  "guidedLessonGroupNoteUnderstood": "Got it, continue",
   "guidedLessonAnalysisTitle": "Now see how the whole sentence works",
-  "guidedLessonAnalysisHint": "When you’re done with the chunk, tap “Analysis” for the vocabulary, listening tips and grammar.",
-  "guidedLessonReadTitle": "See why it was hard to catch",
-  "guidedLessonReadHint": "Read the analysis, and tap any chunk to hear it again.",
+  "guidedLessonAnalysisHint": "Tap “Analysis” for vocabulary, listening tips and grammar.",
   "guidedLessonUnderstood": "Got it",
   "guidedLessonPlaybackFailed": "Couldn’t play the audio.",
   "guidedLessonContinueWithoutAudio": "Continue without audio",

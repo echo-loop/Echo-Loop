@@ -61,6 +61,7 @@ class GuidedLesson {
     required this.end,
     required this.translation,
     required this.senseGroups,
+    required this.fineSenseGroups,
     required this.analysis,
   });
 
@@ -68,7 +69,12 @@ class GuidedLesson {
   final Duration start;
   final Duration end;
   final String translation;
+
+  /// 大意群。
   final List<LessonSenseGroup> senseGroups;
+
+  /// 小意群；讲解没有提供时与大意群相同。
+  final List<LessonSenseGroup> fineSenseGroups;
   final SentenceAnalysis analysis;
 
   /// 引导用户先点的意群：词最多的一组通常最难听清，相同时取靠前的。
@@ -89,10 +95,8 @@ class GuidedLesson {
     final object = _object(json, 'lesson');
     final sentence = _object(object['sentence'], 'sentence');
     final (:start, :end) = _timeRange(sentence);
-    final groups = object['senseGroups'];
-    if (groups is! List || groups.isEmpty) {
-      throw const FormatException('讲解缺少意群');
-    }
+    final senseGroups = _senseGroups(object['senseGroups']);
+    final fine = object['fineSenseGroups'];
     final analysis = SentenceAnalysis.fromJson({
       for (final key in ['vocabulary', 'listening', 'grammar'])
         key: object[key],
@@ -105,10 +109,19 @@ class GuidedLesson {
       start: start,
       end: end,
       translation: _text(object, 'translation'),
-      senseGroups: List.unmodifiable(groups.map(LessonSenseGroup.fromJson)),
+      senseGroups: senseGroups,
+      // 早期生成的讲解没有小意群。
+      fineSenseGroups: fine == null ? senseGroups : _senseGroups(fine),
       analysis: analysis,
     );
   }
+}
+
+List<LessonSenseGroup> _senseGroups(Object? json) {
+  if (json is! List || json.isEmpty) {
+    throw const FormatException('讲解缺少意群');
+  }
+  return List.unmodifiable(json.map(LessonSenseGroup.fromJson));
 }
 
 Map<String, dynamic> _object(Object? value, String name) =>

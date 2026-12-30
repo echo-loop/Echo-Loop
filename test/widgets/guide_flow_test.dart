@@ -402,4 +402,46 @@ void main() {
     expect(ShowcaseView.get().isShowcaseRunning, isFalse);
     expect(await registry.isSeen('flow_b'), isFalse);
   });
+
+  testWidgets('必须点击目标的步骤没有跳过按钮，只有点目标才会继续', (tester) async {
+    _registerTestShowcaseView();
+    final step = GuideStep(
+      key: GlobalKey(),
+      title: '点这里',
+      description: '说明',
+      requiresTargetTap: true,
+    );
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    var taps = 0;
+    await tester.pumpWidget(
+      _wrap(
+        container: container,
+        child: Center(
+          child: GuideTarget(
+            step: step,
+            onTargetTap: () => taps++,
+            child: const Text('目标'),
+          ),
+        ),
+      ),
+    );
+    ShowcaseView.get().startShowCase([step.key]);
+    await _pumpGuideStart(tester);
+    expect(find.text('点这里'), findsOneWidget);
+    expect(find.text('Skip'), findsNothing);
+    expect(find.text('Next'), findsNothing);
+
+    await tester.tapAt(const Offset(5, 5));
+    await _pumpGuideStart(tester);
+    await tester.tap(find.text('点这里'));
+    await _pumpGuideStart(tester);
+    expect(ShowcaseView.get().isShowcaseRunning, isTrue);
+    expect(taps, 0);
+
+    await tester.tap(find.text('目标'), warnIfMissed: false);
+    await _pumpGuideStart(tester);
+    expect(ShowcaseView.get().isShowcaseRunning, isFalse);
+    expect(taps, 1);
+  });
 }

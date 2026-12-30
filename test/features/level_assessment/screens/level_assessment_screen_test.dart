@@ -12,10 +12,12 @@ import 'package:echo_loop/features/level_assessment/data/assessment_question_rep
 import 'package:echo_loop/features/level_assessment/data/recent_question_store.dart';
 import 'package:echo_loop/features/level_assessment/providers/assessment_providers.dart';
 import 'package:echo_loop/features/level_assessment/screens/level_assessment_screen.dart';
+import 'package:echo_loop/features/level_assessment/widgets/assessment_result_preview_tile.dart';
 import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart';
 import 'package:echo_loop/providers/pause_other_playback_provider.dart';
 import 'package:echo_loop/providers/short_audio_player_provider.dart';
 import 'package:echo_loop/services/pronunciation/local_audio_clip_player.dart';
+import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +87,7 @@ void main() {
           analyticsServiceProvider.overrideWithValue(analytics),
           pauseOtherPlaybackProvider.overrideWithValue(() async {}),
           guidedLessonApiProvider.overrideWithValue(lessonApi),
+          sampleLessonAudioProvider.overrideWith((ref) => 'sample.m4a'),
           assessmentQuestionRepositoryFactoryProvider.overrideWithValue(
             (locale) => _InMemoryRepository(api, preferences, temp, locale),
           ),
@@ -806,12 +809,29 @@ void main() {
       });
     });
 
+    /// 引导气泡有循环动画，不能用 pumpAndSettle。
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> tapFinder(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder, warnIfMissed: false);
+      await settle(tester);
+    }
+
     Future<void> tap(WidgetTester tester, String text) async {
       await tester.ensureVisible(find.text(text));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(text));
-      await tester.pumpAndSettle();
+      await tapFinder(tester, find.text(text));
     }
+
+    final playButton = find.byType(PlaybackCenterButton);
+    final groupsButton = find.byKey(const ValueKey('senseGroup'));
+    final analysisButton = find.byKey(const ValueKey('analysis'));
+    final groupAnalysis = find.byKey(
+      const ValueKey('selection_toolbar_button_解析'),
+    );
 
     /// 答错一道 C1 后得到结果，C1 是最难的错题。
     Future<void> reachResult(WidgetTester tester) async {
@@ -829,9 +849,17 @@ void main() {
       expect(find.byType(screen), findsOneWidget);
     }
 
-    const firstGroup = 'If it had been earlier,';
+    /// 讲解界面会查询收藏，卸载后留出时间清理查询。
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
 
-    testWidgets('按步骤完成后恢复正常结果页，之后不再出现；完成前不能离开', (tester) async {
+    // 词数最多的意群，引导用户先点它。
+    const guidedGroup = "I'd never have had the nerve to try.";
+    const otherGroup = 'If it had been earlier,';
+
+    testWidgets('依次高亮真实按钮，走完后恢复正常结果页，之后不再出现', (tester) async {
       await open(tester);
       await reachResult(tester);
       expect(find.text('精听这句话'), findsOneWidget);
@@ -842,35 +870,66 @@ void main() {
 
       await tap(tester, '精听这句话');
       expect(find.byType(BackButton), findsNothing);
-      await expectCannotLeave(tester, GuidedLessonScreen);
-      expect(find.text('只差几步，先把这句话听懂吧'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(GuidedLessonScreen), findsOneWidget);
 
-      // 听完整句前，不能点意群和解析。
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
-      expect(find.text(firstGroup), findsNothing);
-      expect(find.text('解析'), findsNothing);
+      // 只能点高亮的播放按钮：没有跳过，点其他按钮和气泡都不生效。
+      expect(find.text('1/5  先完整听一遍'), findsOneWidget);
+      expect(find.text('跳过'), findsNothing);
+      await tapFinder(tester, analysisButton);
+      await tapFinder(tester, find.text('1/5  先完整听一遍'));
+      expect(find.textContaining('过去虚拟条件句'), findsNothing);
+      expect(find.text('1/5  先完整听一遍'), findsOneWidget);
 
-      await tap(tester, '播放句子');
+      await tapFinder(tester, playButton);
       expect(played.single, (
         const Duration(seconds: 1),
         const Duration(seconds: 6),
       ));
-      expect(find.text('第 2 步，共 5 步'), findsOneWidget);
 
-      await tap(tester, firstGroup);
-      expect(played.last.$2, const Duration(milliseconds: 2500));
-      expect(find.text('如果发生得更早'), findsNothing);
+      expect(find.text('2/5  把长句拆开听'), findsOneWidget);
+      expect(find.text(guidedGroup), findsNothing);
+      await tapFinder(tester, groupsButton);
 
-      await tap(tester, '意群解析');
-      expect(find.text('如果发生得更早'), findsOneWidget);
-      expect(find.text('过去虚拟条件句'), findsNothing);
+      expect(find.text('3/5  一段一段听清'), findsOneWidget);
+      await tapFinder(tester, find.text(guidedGroup));
+      expect(played.last, (
+        const Duration(milliseconds: 2600),
+        const Duration(seconds: 6),
+      ));
 
-      await tap(tester, '解析');
-      expect(find.text('如果更早一些，我绝不会有胆量去尝试。'), findsOneWidget);
-      expect(find.textContaining('过去虚拟条件句'), findsOneWidget);
-      // 已看过解析后，点其他意群会直接换成那一组的讲解。
-      await tap(tester, "I'd never have had the nerve to try.");
+      expect(find.text('4/5  看看这一段的意思'), findsOneWidget);
+      await tapFinder(tester, groupAnalysis);
       expect(find.text('我绝不会有胆量去尝试'), findsOneWidget);
+      await tap(tester, '看懂了，继续');
+      expect(find.text('我绝不会有胆量去尝试'), findsNothing);
+
+      expect(find.text('5/5  最后看懂整句话'), findsOneWidget);
+      await tapFinder(tester, analysisButton);
+      expect(find.textContaining('过去虚拟条件句'), findsOneWidget);
+
+      // 引导操作走完后，其他功能都可以自由使用。
+      await tapFinder(tester, find.byKey(const ValueKey('translation')));
+      expect(find.text('如果更早一些，我绝不会有胆量去尝试。'), findsOneWidget);
+      await tapFinder(tester, find.text(otherGroup));
+      await tapFinder(tester, groupAnalysis);
+      expect(find.text('如果发生得更早'), findsOneWidget);
+      await tap(tester, '看懂了，继续');
+
+      // 再点「意群」切到小意群，播放和解析都对应这一小段。
+      expect(find.text('大意群'), findsOneWidget);
+      await tapFinder(tester, groupsButton);
+      expect(find.text('小意群'), findsOneWidget);
+      expect(find.text(guidedGroup), findsNothing);
+      await tapFinder(tester, find.text('the nerve to try.'));
+      expect(played.last, (
+        const Duration(milliseconds: 4200),
+        const Duration(seconds: 6),
+      ));
+      await tapFinder(tester, groupAnalysis);
+      expect(find.text('尝试的胆量'), findsOneWidget);
+      await tap(tester, '看懂了，继续');
       expect(preferences.getBool(GuidedLessonStore.completedKey), isNull);
 
       await tap(tester, '我看懂了');
@@ -890,8 +949,10 @@ void main() {
           Events.guidedLessonOffered,
           Events.guidedLessonStarted,
           'listen',
+          'show_groups',
           'play_group',
           'open_group_note',
+          'read_group_note',
           'open_analysis',
           'read_analysis',
           Events.guidedLessonCompleted,
@@ -905,7 +966,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('精听这句话'), findsNothing);
       expect(lessonApi.requests, ['C1-0']);
-      await drainToast(tester);
+      await close(tester);
+    });
+
+    testWidgets('开发者入口从测评结果页走完引导，不保存也不上报', (tester) async {
+      await open(tester);
+      final context = tester.element(find.byType(LevelAssessmentScreen));
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Material(
+              child: AssessmentResultPreviewTile(leading: SizedBox()),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await tap(tester, '体验测评结果与精听引导');
+      expect(find.text(resultTitle), findsOneWidget);
+      await expectCannotLeave(tester, LevelAssessmentScreen);
+      await tap(tester, '精听这句话');
+      for (final target in [
+        playButton,
+        groupsButton,
+        find.text('about getting a grant for my new book,'),
+        groupAnalysis,
+        find.text('看懂了，继续'),
+        analysisButton,
+        find.text('我看懂了'),
+        find.text('完成'),
+      ]) {
+        await tapFinder(tester, target);
+      }
+      expect(find.byType(GuidedLessonScreen), findsNothing);
+      expect(find.text(resultTitle), findsOneWidget);
+      expect(find.text('再测几题'), findsOneWidget);
+      await tap(tester, '完成');
+      expect(find.text('体验测评结果与精听引导'), findsOneWidget);
+      expect(preferences.getBool(GuidedLessonStore.completedKey), isNull);
+      expect(analytics.events, isEmpty);
+      await close(tester);
     });
 
     testWidgets('音频无法播放时可以重试，也可以不听继续，不会卡住', (tester) async {
@@ -913,28 +1013,49 @@ void main() {
       await reachResult(tester);
       await tap(tester, '精听这句话');
       rangeResult = AudioPlaybackResult.failed;
-      await tap(tester, '播放句子');
+      await tapFinder(tester, playButton);
       expect(find.text('音频播放失败'), findsOneWidget);
+      expect(find.text('1/5  先完整听一遍'), findsNothing);
       await tap(tester, '重试');
       expect(played, hasLength(2));
       await tap(tester, '先不听，继续');
-      expect(find.text('第 2 步，共 5 步'), findsOneWidget);
-      await tap(tester, firstGroup);
+      await tapFinder(tester, groupsButton);
+      await tapFinder(tester, find.text(guidedGroup));
       await tap(tester, '先不听，继续');
-      expect(find.text('意群解析'), findsOneWidget);
+      expect(find.text('4/5  看看这一段的意思'), findsOneWidget);
+      await close(tester);
     });
 
-    testWidgets('播放被打断时停在当前步骤，可以重新播放', (tester) async {
+    testWidgets('播放被打断时重新高亮播放按钮，可以重新播放', (tester) async {
       await open(tester);
       await reachResult(tester);
       await tap(tester, '精听这句话');
       rangeResult = AudioPlaybackResult.cancelled;
-      await tap(tester, '播放句子');
-      expect(find.text('第 1 步，共 5 步'), findsOneWidget);
+      await tapFinder(tester, playButton);
+      expect(find.text('1/5  先完整听一遍'), findsOneWidget);
       expect(find.text('音频播放失败'), findsNothing);
       rangeResult = AudioPlaybackResult.completed;
-      await tap(tester, '播放句子');
-      expect(find.text('第 2 步，共 5 步'), findsOneWidget);
+      await tapFinder(tester, playButton);
+      expect(find.text('2/5  把长句拆开听'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('旋转屏幕后菜单位置失效，重新引导点意群', (tester) async {
+      await open(tester);
+      await reachResult(tester);
+      await tap(tester, '精听这句话');
+      await tapFinder(tester, playButton);
+      await tapFinder(tester, groupsButton);
+      await tapFinder(tester, find.text(guidedGroup));
+      expect(groupAnalysis, findsOneWidget);
+      tester.view.physicalSize = const Size(1400, 390);
+      await settle(tester);
+      expect(groupAnalysis, findsNothing);
+      expect(find.text('3/5  一段一段听清'), findsOneWidget);
+      await tapFinder(tester, find.text(guidedGroup));
+      await tapFinder(tester, groupAnalysis);
+      expect(find.text('我绝不会有胆量去尝试'), findsOneWidget);
+      await close(tester);
     });
 
     testWidgets('讲解获取失败时照常显示结果，可以离开', (tester) async {
@@ -953,11 +1074,21 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       await tester.pumpAndSettle();
       await tap(tester, '精听这句话');
-      for (final target in ['播放句子', firstGroup, '意群解析', '解析', '我看懂了', '完成']) {
-        await tap(tester, target);
-        expect(tester.takeException(), isNull, reason: target);
+      for (final target in [
+        playButton,
+        groupsButton,
+        find.text(guidedGroup),
+        groupAnalysis,
+        find.text('看懂了，继续'),
+        analysisButton,
+        find.text('我看懂了'),
+        find.text('完成'),
+      ]) {
+        await tapFinder(tester, target);
+        expect(tester.takeException(), isNull, reason: '$target');
       }
       expect(find.byType(GuidedLessonScreen), findsNothing);
+      await close(tester);
     });
   });
 

@@ -2,10 +2,17 @@ import 'guided_lesson.dart';
 
 /// 一次可以开始的引导：讲解内容及其音频。
 class GuidedLessonSession {
-  const GuidedLessonSession({required this.candidate, required this.lesson});
+  const GuidedLessonSession({
+    required this.candidate,
+    required this.lesson,
+    this.isPreview = false,
+  });
 
   final LessonCandidate candidate;
   final GuidedLesson lesson;
+
+  /// 从开发者选项打开：不上报埋点，也不记为已体验。
+  final bool isPreview;
 }
 
 /// 测评结束后是否邀请用户精听一句错题。
