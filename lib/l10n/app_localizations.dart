@@ -1352,7 +1352,7 @@ abstract class AppLocalizations {
   /// No description provided for @singleSentenceMode.
   ///
   /// In en, this message translates to:
-  /// **'Intensive Listening'**
+  /// **'Sentence Mode'**
   String get singleSentenceMode;
 
   /// No description provided for @singleSentenceModeDesc.
@@ -1439,6 +1439,12 @@ abstract class AppLocalizations {
   /// **'saved'**
   String get bookmarked;
 
+  /// No description provided for @savedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Only'**
+  String get savedOnly;
+
   /// No description provided for @noBookmarkedSentences.
   ///
   /// In en, this message translates to:
@@ -1466,7 +1472,7 @@ abstract class AppLocalizations {
   /// No description provided for @listMode.
   ///
   /// In en, this message translates to:
-  /// **'List Mode'**
+  /// **'Full Text Mode'**
   String get listMode;
 
   /// No description provided for @copy.

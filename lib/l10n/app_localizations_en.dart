@@ -711,7 +711,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get seconds => 'seconds';
 
   @override
-  String get singleSentenceMode => 'Intensive Listening';
+  String get singleSentenceMode => 'Sentence Mode';
 
   @override
   String get singleSentenceModeDesc => 'Show only current sentence';
@@ -764,6 +764,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bookmarked => 'saved';
 
   @override
+  String get savedOnly => 'Saved Only';
+
+  @override
   String get noBookmarkedSentences => 'No saved sentences';
 
   @override
@@ -778,7 +781,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'No bookmarked sentences remain. Switched to Full Text.';
 
   @override
-  String get listMode => 'List Mode';
+  String get listMode => 'Full Text Mode';
 
   @override
   String get copy => 'Copy';

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+	<!-- 22 网格对齐按钮显示尺寸，横线落在整像素上，避免粗细不均 -->
+	<path fill="currentColor" d="M3 4h16v2H3zm0 4h16v2H3zm0 4h16v2H3zm0 4h11v2H3z" />
+</svg>

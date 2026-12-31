@@ -677,7 +677,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seconds => '秒';
 
   @override
-  String get singleSentenceMode => '精听模式';
+  String get singleSentenceMode => '单句模式';
 
   @override
   String get singleSentenceModeDesc => '只展示当前播放的句子';
@@ -730,6 +730,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookmarked => '收藏';
 
   @override
+  String get savedOnly => '仅收藏';
+
+  @override
   String get noBookmarkedSentences => '没有收藏的句子';
 
   @override
@@ -742,7 +745,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bookmarksEmptyReturned => '已无收藏句子，已切回全文';
 
   @override
-  String get listMode => '列表模式';
+  String get listMode => '全文模式';
 
   @override
   String get copy => '复制';
