@@ -1337,7 +1337,7 @@ void main() {
       expect(pagerRect.right, lessThanOrEqualTo(screenWidth - AppSpacing.m));
 
       final subtitleRegionRect = tester.getRect(
-        find.byKey(PracticeNormalModeView.subtitleMainRegionKey),
+        find.byKey(PracticeNormalModeView.subtitleRegionKey),
       );
       expect(subtitleRegionRect.left, closeTo(pagerRect.left, 1));
       expect(subtitleRegionRect.right, closeTo(pagerRect.right, 1));

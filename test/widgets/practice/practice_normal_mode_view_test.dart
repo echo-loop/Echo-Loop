@@ -1,3 +1,4 @@
+import 'package:echo_loop/theme/app_theme.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/widgets/practice/practice_normal_mode_view.dart';
 import 'package:flutter/material.dart';
@@ -178,20 +179,19 @@ void main() {
     );
 
     final mainRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleMainRegionKey),
+      find.byKey(PracticeNormalModeView.subtitleRegionKey),
     );
     final contentGroup = tester.getRect(
       find.byKey(PracticeNormalModeView.subtitleContentGroupKey),
     );
-    final labelRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleLabelRegionKey),
-    );
     final label = tester.getRect(
       find.byKey(PracticeNormalModeView.peekLabelKey),
     );
-    expect(contentGroup.center.dy, closeTo(mainRegion.center.dy, 0.5));
-    expect(label.center.dy, closeTo(labelRegion.center.dy, 0.5));
-    expect(labelRegion.top, closeTo(mainRegion.bottom, 0.5));
+    expect(label.top, closeTo(contentGroup.bottom + AppSpacing.l, 0.5));
+    expect(
+      (contentGroup.top + label.bottom) / 2,
+      closeTo(mainRegion.center.dy, 0.5),
+    );
   });
 
   testWidgets('视频画面可见时可隐藏灰线但保留居中的耳朵与偷看入口', (tester) async {
@@ -244,19 +244,19 @@ void main() {
     );
     final ear = tester.getRect(find.byIcon(Icons.hearing));
     final mainRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleMainRegionKey),
+      find.byKey(PracticeNormalModeView.subtitleRegionKey),
     );
     final contentGroup = tester.getRect(
       find.byKey(PracticeNormalModeView.subtitleContentGroupKey),
     );
-    final labelRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleLabelRegionKey),
-    );
 
     // 提示在耳朵下方，通过内容间距排版，不能与图标重叠。
     expect(peekLabel.top, greaterThan(ear.bottom));
-    expect(contentGroup.center.dy, closeTo(mainRegion.center.dy, 0.5));
-    expect(peekLabel.center.dy, closeTo(labelRegion.center.dy, 0.5));
+    expect(peekLabel.top, closeTo(contentGroup.bottom + AppSpacing.l, 0.5));
+    expect(
+      (contentGroup.top + peekLabel.bottom) / 2,
+      closeTo(mainRegion.center.dy, 0.5),
+    );
   });
 
   testWidgets('视频精听显示字幕后将隐藏入口排在正文下方', (tester) async {
@@ -294,15 +294,14 @@ void main() {
       find.byKey(PracticeNormalModeView.peekLabelKey),
     );
     final mainRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleMainRegionKey),
-    );
-    final labelRegion = tester.getRect(
-      find.byKey(PracticeNormalModeView.subtitleLabelRegionKey),
+      find.byKey(PracticeNormalModeView.subtitleRegionKey),
     );
 
-    expect(sentence.center.dy, closeTo(mainRegion.center.dy, 0.5));
-    expect(hideLabel.center.dy, closeTo(labelRegion.center.dy, 0.5));
-    expect(hideLabel.top, greaterThan(sentence.bottom));
+    expect(hideLabel.top, closeTo(sentence.bottom + AppSpacing.l, 0.5));
+    expect(
+      (sentence.top + hideLabel.bottom) / 2,
+      closeTo(mainRegion.center.dy, 0.5),
+    );
   });
 
   testWidgets('长字幕在较小可利用区域内不溢出并可滚动', (tester) async {
@@ -341,6 +340,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+    // 长字幕时显隐入口仍固定可见，不随正文滚出区域。
+    final region = tester.getRect(
+      find.byKey(PracticeNormalModeView.subtitleRegionKey),
+    );
+    final label = tester.getRect(
+      find.byKey(PracticeNormalModeView.peekLabelKey),
+    );
+    expect(label.bottom, lessThanOrEqualTo(region.bottom + 0.5));
     expect(
       find.descendant(
         of: find.byKey(PracticeNormalModeView.subtitleRegionKey),
@@ -387,5 +394,44 @@ void main() {
     await tester.pump();
 
     expect(toggleCount, 1);
+  });
+
+  testWidgets('矮空间的紧凑排布中偷看入口同样紧跟耳朵', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 280));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: PracticeNormalModeView(
+              l10n: AppLocalizations.of(context)!,
+              theme: ThemeData.light(),
+              isTextRevealed: false,
+              showHiddenTextPlaceholderLines: false,
+              onPeekToggle: () {},
+              onUnclear: () {},
+              onToggleMark: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final content = tester.getRect(
+      find.byKey(PracticeNormalModeView.subtitleContentGroupKey),
+    );
+    final label = tester.getRect(
+      find.byKey(PracticeNormalModeView.peekLabelKey),
+    );
+    expect(tester.takeException(), isNull);
+    expect(label.top, closeTo(content.bottom + AppSpacing.l, 0.5));
   });
 }

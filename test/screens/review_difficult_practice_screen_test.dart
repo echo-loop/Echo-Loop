@@ -523,7 +523,7 @@ void main() {
       );
       final screenRect = tester.getRect(find.byType(Scaffold));
       final subtitleRect = tester.getRect(
-        find.byKey(PracticeNormalModeView.subtitleMainRegionKey),
+        find.byKey(PracticeNormalModeView.subtitleRegionKey),
       );
 
       expect(pageViewRect.left, closeTo(screenRect.left + AppSpacing.m, 1));

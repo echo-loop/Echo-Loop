@@ -26,17 +26,7 @@ class PracticeNormalModeView extends StatelessWidget {
   /// 字幕交互区，用于布局回归测试验证提示与占位内容不会重叠。
   static const subtitleRegionKey = ValueKey('practice-subtitle-region');
 
-  /// 耳朵/灰线或字幕正文所在的主要内容区。
-  static const subtitleMainRegionKey = ValueKey(
-    'practice-subtitle-main-region',
-  );
-
-  /// 偷看/隐藏字幕所在的辅助操作区。
-  static const subtitleLabelRegionKey = ValueKey(
-    'practice-subtitle-label-region',
-  );
-
-  /// 标签区下方、操作按钮上方的预留点击区。
+  /// 字幕交互区下方、操作按钮上方的预留点击区。
   static const subtitleTrailingTapRegionKey = ValueKey(
     'practice-subtitle-trailing-tap-region',
   );
@@ -187,10 +177,11 @@ class PracticeNormalModeView extends StatelessWidget {
     return Padding(
       padding: horizontalPadding,
       child: LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxHeight < compactLayoutMaxHeight
-            ? _buildCompactLayout(subtitleContent, peekLabel)
-            : _buildRegularLayout(subtitleContent, peekLabel),
+        builder: (context, constraints) => _buildLayout(
+          subtitleContent,
+          peekLabel,
+          isCompact: constraints.maxHeight < compactLayoutMaxHeight,
+        ),
       ),
     );
   }
@@ -198,140 +189,63 @@ class PracticeNormalModeView extends StatelessWidget {
   /// 可用高度低于该值时切换为紧凑排布（如视频被拉高后学习区变矮）。
   static const compactLayoutMaxHeight = 300.0;
 
-  /// 紧凑排布中偷看入口所在行。
-  static const compactPeekRowKey = ValueKey('practice-compact-peek-row');
-
-  /// 紧凑排布：正文区可滚动，压缩上下留白，
-  /// 保证「听不懂」等按钮在矮空间内仍完整可用。
-  Widget _buildCompactLayout(Widget subtitleContent, Widget peekLabel) {
+  /// 紧凑排布只压缩上下留白，保证「听不懂」等按钮在矮空间内仍完整可用。
+  Widget _buildLayout(
+    Widget subtitleContent,
+    Widget peekLabel, {
+    required bool isCompact,
+  }) {
     return Column(
       children: [
-        if (showBookmarkRow) _buildBookmarkRow(),
-        Expanded(
-          child: GestureDetector(
-            key: subtitleRegionKey,
-            behavior: HitTestBehavior.opaque,
-            onTap: onPeekToggle,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Center(
-                    child: KeyedSubtree(
-                      key: subtitleContentGroupKey,
-                      child: subtitleContent,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        GestureDetector(
-          key: compactPeekRowKey,
-          behavior: HitTestBehavior.opaque,
-          onTap: onPeekToggle,
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // 左右等宽占位，使偷看入口保持水平居中。
-                const SizedBox(width: 56),
-                const SizedBox(width: AppSpacing.s),
-                peekLabel,
-                const SizedBox(width: AppSpacing.s),
-                const SizedBox(width: 56, height: 56),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        _buildActionButtons(),
-        const SizedBox(height: AppSpacing.s),
-      ],
-    );
-  }
-
-  Widget _buildRegularLayout(Widget subtitleContent, Widget peekLabel) {
-    return Column(
-      children: [
-        const SizedBox(height: AppSpacing.s),
+        if (!isCompact) const SizedBox(height: AppSpacing.s),
 
         // 难句/收藏标记行
         if (showBookmarkRow) _buildBookmarkRow(),
 
-        // 字幕交互区分为互不影响的两个语义区域：主要内容占上方 2/3，
-        // 显隐入口占下方 1/3。正文高度和标签位置不再互相牵动。
+        // 主要内容与显隐入口作为一组居中，入口紧跟内容，避免悬在大块空白中。
+        // 入口位于滚动区之外，长字幕时仍然可见。
         Expanded(
           child: SizedBox(
             key: subtitleRegionKey,
+            width: double.infinity,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onPeekToggle,
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    flex: 2,
-                    child: SizedBox(
-                      key: subtitleMainRegionKey,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            SingleChildScrollView(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: constraints.maxHeight,
-                                ),
-                                child: Center(
-                                  child: KeyedSubtree(
-                                    key: subtitleContentGroupKey,
-                                    child: subtitleContent,
-                                  ),
-                                ),
-                              ),
-                            ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Center(
+                        child: KeyedSubtree(
+                          key: subtitleContentGroupKey,
+                          child: subtitleContent,
+                        ),
                       ),
                     ),
                   ),
-                  Expanded(
-                    child: SizedBox(
-                      key: subtitleLabelRegionKey,
-                      child: Center(child: peekLabel),
-                    ),
-                  ),
+                  const SizedBox(height: AppSpacing.l),
+                  peekLabel,
                 ],
               ),
             ),
           ),
         ),
 
-        // 底部固定区：占位 + 按钮行
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 预留区与其下方间距属于字幕显隐入口，避免视觉上连续的大块空白无法点击。
-            GestureDetector(
-              key: subtitleTrailingTapRegionKey,
-              behavior: HitTestBehavior.opaque,
-              onTap: onPeekToggle,
-              child: SizedBox(
-                width: double.infinity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 固定 56 高度占位，保持字幕区高度稳定。
-                    const SizedBox(height: 56),
-                    const SizedBox(height: AppSpacing.m),
-                  ],
-                ),
-              ),
-            ),
-            _buildActionButtons(),
-          ],
+        // 按钮上方的留白同样属于字幕显隐入口，避免大块空白无法点击。
+        // 常规排布预留 56 高度，使按钮与跟读录音按钮位置一致。
+        GestureDetector(
+          key: subtitleTrailingTapRegionKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: onPeekToggle,
+          child: SizedBox(
+            width: double.infinity,
+            height: isCompact ? AppSpacing.xs : 56 + AppSpacing.m,
+          ),
         ),
+        _buildActionButtons(),
 
-        const SizedBox(height: AppSpacing.l),
+        SizedBox(height: isCompact ? AppSpacing.s : AppSpacing.l),
       ],
     );
   }
