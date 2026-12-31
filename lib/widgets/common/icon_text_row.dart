@@ -9,11 +9,15 @@ class IconTextRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
+    this.bodyColor,
   });
 
   final IconData icon;
   final String title;
   final String body;
+
+  /// 需要提醒用户留意说明时使用的颜色，同时加粗。
+  final Color? bodyColor;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +50,8 @@ class IconTextRow extends StatelessWidget {
                 Text(
                   body,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+                    color: bodyColor ?? colors.onSurfaceVariant,
+                    fontWeight: bodyColor == null ? null : FontWeight.w600,
                   ),
                 ),
               ],

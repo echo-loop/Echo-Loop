@@ -16,6 +16,7 @@ class LevelSummary extends StatelessWidget {
     required this.low,
     required this.high,
     this.note,
+    this.footer,
   });
 
   final String title;
@@ -25,12 +26,16 @@ class LevelSummary extends StatelessWidget {
   /// 刻度下方的补充说明。
   final String? note;
 
+  /// 卡片底部的操作区。
+  final Widget? footer;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final note = this.note;
+    final footer = this.footer;
     final secondaryStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -78,6 +83,10 @@ class LevelSummary extends StatelessWidget {
             if (note != null) ...[
               const SizedBox(height: AppSpacing.m),
               Text(note, textAlign: TextAlign.center, style: secondaryStyle),
+            ],
+            if (footer != null) ...[
+              const SizedBox(height: AppSpacing.l),
+              footer,
             ],
           ],
         ),

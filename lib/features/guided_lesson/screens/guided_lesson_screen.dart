@@ -23,7 +23,7 @@ import '../widgets/lesson_done_view.dart';
 import '../widgets/lesson_footer.dart';
 import '../widgets/sense_group_note_sheet.dart';
 
-/// 用正式的单句讲解界面，引导新用户精听一句错题。
+/// 用正式的单句讲解界面，引导用户精听一句错题。
 ///
 /// 每一步高亮一个真实按钮，点了才继续。一次性体验，完成前不能返回；
 /// 完成后关闭页面并返回 true。

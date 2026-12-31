@@ -71,6 +71,7 @@ class _AssessmentIntroDialog extends StatelessWidget {
               icon: Icons.checklist_rounded,
               title: l10n.levelAssessmentIntroAnswer,
               body: l10n.levelAssessmentIntroAnswerDetail,
+              bodyColor: AppTheme.assessmentUnsureColor(theme.brightness),
             ),
             const SizedBox(height: AppSpacing.l),
             const _Example(),
@@ -113,6 +114,7 @@ class _Example extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final unsureColor = AppTheme.assessmentUnsureColor(theme.brightness);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.m),
       decoration: BoxDecoration(
@@ -148,11 +150,12 @@ class _Example extends StatelessWidget {
           _ExampleOption(
             leading: CircleAvatar(
               radius: 14,
-              backgroundColor: colors.primaryContainer.withValues(alpha: 0.5),
-              foregroundColor: colors.onPrimaryContainer,
+              backgroundColor: unsureColor.withValues(alpha: 0.14),
+              foregroundColor: unsureColor,
               child: const Icon(Icons.help_outline_rounded, size: 18),
             ),
             label: l10n.levelAssessmentUnsure,
+            accentColor: unsureColor,
           ),
         ],
       ),
@@ -162,10 +165,17 @@ class _Example extends StatelessWidget {
 
 /// 示例选项：每行一个，不带边框，避免看起来可以点按。
 class _ExampleOption extends StatelessWidget {
-  const _ExampleOption({required this.leading, required this.label});
+  const _ExampleOption({
+    required this.leading,
+    required this.label,
+    this.accentColor,
+  });
 
   final Widget leading;
   final String label;
+
+  /// 需要提醒用户留意的选项。
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +190,8 @@ class _ExampleOption extends StatelessWidget {
             child: Text(
               label,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+                color: accentColor ?? theme.colorScheme.onSurface,
+                fontWeight: accentColor == null ? null : FontWeight.w700,
               ),
             ),
           ),

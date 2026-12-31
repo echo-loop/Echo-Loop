@@ -289,7 +289,7 @@ void main() {
     );
     await tapGuided('把长句拆开听', find.byKey(const ValueKey('senseGroup')));
     await tapGuided('一段一段听清', find.text('First part,'));
-    await tapGuided('最后听懂整句话', find.byKey(const ValueKey('analysis')));
+    await tapGuided('查看解析', find.byKey(const ValueKey('analysis')));
     await tapText(tester, '我听懂了');
     await tapText(tester, '开启听说之旅');
     // 直接回到学习首页，不再停在结果页。

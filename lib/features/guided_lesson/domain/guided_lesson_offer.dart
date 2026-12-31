@@ -23,7 +23,7 @@ sealed class GuidedLessonOffer {
   bool get isPending => this is! NoGuidedLesson;
 }
 
-/// 不需要引导：不是新用户、已体验过、没有错题或讲解不可用。
+/// 不需要引导：已体验过、没有错题或讲解不可用。
 class NoGuidedLesson extends GuidedLessonOffer {
   const NoGuidedLesson();
 }

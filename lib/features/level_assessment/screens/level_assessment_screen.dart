@@ -114,8 +114,6 @@ class _LevelAssessmentScreenState extends ConsumerState<LevelAssessmentScreen> {
       overlayState: Overlay.of(context, rootOverlay: true),
       message: switch (outcome) {
         AssessmentExit.resultSaved => l10n.levelAssessmentExitResultSaved,
-        AssessmentExit.selfRatingSaved =>
-          l10n.levelAssessmentExitSelfRatingSaved,
         AssessmentExit.levelKept => l10n.levelAssessmentExitLevelKept,
         AssessmentExit.notFinished => l10n.levelAssessmentExitNotFinished,
       },

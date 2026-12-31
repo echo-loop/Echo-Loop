@@ -207,7 +207,7 @@ abstract class Events {
   static const guidedLessonOffered = 'guided_lesson_offered';
 
   /// 尚未体验过，但这次不邀请
-  /// params: reason（no_mistake 没有错题 / not_new_learner 已不是新用户 /
+  /// params: reason（no_mistake 没有错题 /
   /// no_lesson 错题没有讲解 / timeout / failed）
   static const guidedLessonUnavailable = 'guided_lesson_unavailable';
 

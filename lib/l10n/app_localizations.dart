@@ -10196,7 +10196,7 @@ abstract class AppLocalizations {
   /// No description provided for @englishLevelNotSetHint.
   ///
   /// In en, this message translates to:
-  /// **'Take a listening test (about 3–5 minutes), or set your level yourself.'**
+  /// **'Test your listening level to find material that suits you.'**
   String get englishLevelNotSetHint;
 
   /// No description provided for @englishLevelSourceAssessment.
@@ -10226,7 +10226,7 @@ abstract class AppLocalizations {
   /// No description provided for @englishLevelSetManually.
   ///
   /// In en, this message translates to:
-  /// **'Set level myself'**
+  /// **'Set manually'**
   String get englishLevelSetManually;
 
   /// No description provided for @englishLevelManualTitle.
@@ -10300,6 +10300,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start test'**
   String get levelAssessmentStart;
+
+  /// No description provided for @levelAssessmentDurationShort.
+  ///
+  /// In en, this message translates to:
+  /// **'3–5 min'**
+  String get levelAssessmentDurationShort;
 
   /// No description provided for @levelAssessmentRestart.
   ///
@@ -10517,12 +10523,6 @@ abstract class AppLocalizations {
   /// **'Test result saved'**
   String get levelAssessmentExitResultSaved;
 
-  /// No description provided for @levelAssessmentExitSelfRatingSaved.
-  ///
-  /// In en, this message translates to:
-  /// **'Test not finished. Using your own estimate for now.'**
-  String get levelAssessmentExitSelfRatingSaved;
-
   /// No description provided for @levelAssessmentExitLevelKept.
   ///
   /// In en, this message translates to:
@@ -10646,13 +10646,13 @@ abstract class AppLocalizations {
   /// No description provided for @guidedLessonAnalysisTitle.
   ///
   /// In en, this message translates to:
-  /// **'Now see how the whole sentence works'**
+  /// **'View Analysis'**
   String get guidedLessonAnalysisTitle;
 
   /// No description provided for @guidedLessonAnalysisHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap “Analysis” for vocabulary, listening tips and grammar.'**
+  /// **'Explore key vocabulary, listening challenges, and grammar.'**
   String get guidedLessonAnalysisHint;
 
   /// No description provided for @guidedLessonUnderstood.

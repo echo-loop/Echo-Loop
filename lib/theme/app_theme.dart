@@ -75,6 +75,12 @@ class AppTheme {
       ? const Color(0xFF245D35)
       : const Color(0xFFBCE7C6);
 
+  /// 语义色：听力测评中“没听懂”的提醒色（橙），与蓝色选中态区分；深色主题提亮。
+  static Color assessmentUnsureColor(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? const Color(0xFFFFB77A)
+      : const Color(0xFFB45309);
+
   /// 语义色：成功/完成（用于完成对话框的勾选徽章，清新绿）
   static const Color successColor = Color(0xFF2E9E5B);
 

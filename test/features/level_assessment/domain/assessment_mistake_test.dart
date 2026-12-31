@@ -1,31 +1,48 @@
+import 'package:echo_loop/features/english_level/domain/english_level.dart';
 import 'package:echo_loop/features/level_assessment/domain/assessment_mistake.dart';
 import 'package:echo_loop/features/level_assessment/domain/assessment_question.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers.dart';
+
 void main() {
-  test('错题按等级从高到低排列，等级相同时音频长的在前', () {
-    AssessmentMistake mistake(String id, QuestionLevel level, int seconds) => (
-      question: AssessmentQuestion(
-        id: id,
-        level: level,
-        audioUrl: Uri.parse('https://cdn.test/$id.m4a'),
-        audioUrlChina: null,
-        duration: Duration(seconds: seconds),
-        text: '',
-        options: const ['', '', ''],
-        correctOption: 0,
-      ),
-      audioPath: '',
-    );
-    final sorted = hardestFirst([
-      mistake('b1', QuestionLevel.b1, 30),
-      mistake('c1-short', QuestionLevel.c1, 8),
-      mistake('c1-long', QuestionLevel.c1, 20),
-      mistake('b2', QuestionLevel.b2, 25),
-    ]);
+  /// 参数为按作答顺序排列的错题编号，编号前缀是难度。
+  List<String> order(List<String> ids, EnglishLevel result) => [
+    for (final mistake in closestToLevel([
+      for (final id in ids)
+        (
+          question: questionOf(
+            QuestionLevel.values.byName(id.split('-').first),
+            id,
+          ),
+          audioPath: '',
+        ),
+    ], result))
+      mistake.question.id,
+  ];
+
+  test('依次取同级、高一级、低一级、高两级，同一难度保持作答顺序', () {
     expect(
-      [for (final item in sorted) item.question.id],
-      ['c1-long', 'c1-short', 'b2', 'b1'],
+      order([
+        'c1-0',
+        'a2-0',
+        'b2-0',
+        'b1-0',
+        'b2-1',
+        'a1-0',
+        'b1-1',
+      ], EnglishLevel.b1),
+      ['b1-0', 'b1-1', 'b2-0', 'b2-1', 'a2-0', 'c1-0', 'a1-0'],
     );
+  });
+
+  test('用户先答错高难度题时，仍选接近测评结果的题', () {
+    expect(order(['c1-0', 'b2-0'], EnglishLevel.b1), ['b2-0', 'c1-0']);
+  });
+
+  test('结果为最低档或最高档时取最近的难度', () {
+    expect(order(['b1-0', 'a1-0'], EnglishLevel.preA1), ['a1-0', 'b1-0']);
+    expect(order(['a1-0', 'b2-0'], EnglishLevel.c1Plus), ['b2-0', 'a1-0']);
+    expect(order([], EnglishLevel.b1), isEmpty);
   });
 }

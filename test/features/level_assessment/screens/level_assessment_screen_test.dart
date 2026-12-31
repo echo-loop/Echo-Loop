@@ -167,6 +167,22 @@ void main() {
     expect(find.text(resultTitle), findsOneWidget);
   }
 
+  testWidgets('全部答对时没有精听邀请，可以直接点完成离开结果页', (tester) async {
+    await open(tester);
+    await start(tester, b1);
+    while (find.text(offer).evaluate().isEmpty) {
+      await answer(tester, '选项一');
+    }
+    await viewOfferedResult(tester);
+
+    expect(find.text('精听刚才没听懂的句子'), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(lessonApi.requests, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LevelAssessmentScreen), findsNothing);
+  });
+
   testWidgets('首次确认后只询问一次；一直答对得到 C1+，满 10 题自动结束', (tester) async {
     final container = await open(tester);
     await start(tester, b1);
@@ -461,8 +477,12 @@ void main() {
     expect(find.byTooltip('播放音频'), findsOneWidget);
   });
 
-  Future<void> exit(WidgetTester tester) async {
-    await tester.tap(find.byIcon(Icons.close_rounded));
+  Future<void> exit(WidgetTester tester, {bool useSystemBack = false}) async {
+    if (useSystemBack) {
+      await tester.binding.handlePopRoute();
+    } else {
+      await tester.tap(find.byIcon(Icons.close_rounded));
+    }
     await tester.pumpAndSettle();
     expect(find.text('退出测评？'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, '退出'));
@@ -477,12 +497,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('未完成退出时暂用自评，但不覆盖已有的手动设置', (tester) async {
+  testWidgets('未得出结果就退出时不用自评代替，已有水平保持不变', (tester) async {
     final container = await open(tester);
     await start(tester, b1);
+    await answer(tester, '选项一');
     await exit(tester);
-    expect(find.text('测评未完成，暂用你的自评水平'), findsOneWidget);
-    expect(container.read(englishLevelProvider)?.low, EnglishLevel.b1);
+    expect(find.text('测评未完成，尚未得出英语水平'), findsOneWidget);
+    expect(container.read(englishLevelProvider), isNull);
     await drainToast(tester);
 
     container
@@ -507,6 +528,17 @@ void main() {
     expect(find.byTooltip('播放音频'), findsOneWidget);
     await exit(tester);
     expect(find.text('测评未完成，尚未得出英语水平'), findsOneWidget);
+    expect(container.read(englishLevelProvider), isNull);
+    await drainToast(tester);
+  });
+
+  testWidgets('系统返回键同样要确认，未得出结果时不保存', (tester) async {
+    final container = await open(tester);
+    await start(tester, b1);
+    await answer(tester, '选项一');
+
+    await exit(tester, useSystemBack: true);
+
     expect(container.read(englishLevelProvider), isNull);
     await drainToast(tester);
   });
@@ -687,7 +719,7 @@ void main() {
     gate.complete();
     await drainToast(tester);
     expect(tester.takeException(), isNull);
-    expect(container.read(englishLevelProvider)?.low, EnglishLevel.b1);
+    expect(container.read(englishLevelProvider), isNull);
   });
 
   testWidgets('看过结果后继续但没有再作答就退出，不重复保存', (tester) async {
@@ -855,7 +887,7 @@ void main() {
         .widget<TranscriptVisibilityMask>(find.byType(TranscriptVisibilityMask))
         .showTranscript;
 
-    /// 答错一道 C1 后得到结果，C1 是最难的错题。
+    /// 得到结果时错题里只有 C1-0 有讲解。
     Future<void> reachResult(WidgetTester tester) async {
       lessonApi.availableIds.add('C1-0');
       await start(tester, b2);
@@ -926,7 +958,7 @@ void main() {
 
       // 听完意群就进入下一步，不要求先看意群解析。
       expect(groupAnalysis, findsNothing);
-      expect(find.text('4/4  最后听懂整句话'), findsOneWidget);
+      expect(find.text('4/4  查看解析'), findsOneWidget);
       await tapFinder(tester, analysisButton);
       expect(find.textContaining('过去虚拟条件句'), findsOneWidget);
 
@@ -997,6 +1029,21 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('优先取难度最接近测评结果的错题，而不是最早答错的', (tester) async {
+      await open(tester);
+      await start(tester, b2);
+      await answer(tester, '没听懂');
+      await answer(tester, '没听懂');
+      while (find.text(offer).evaluate().isEmpty) {
+        await answer(tester, '选项一');
+      }
+      await viewOfferedResult(tester);
+
+      // 先错 B2、再错 B1，测评结果低于 B2，因此先取 B1。
+      expect(lessonApi.requests, ['B1-0', 'B2-0']);
+      await close(tester);
+    });
+
     testWidgets('开发者入口从测评结果页走完引导，不保存也不上报', (tester) async {
       await open(tester);
       Navigator.of(tester.element(find.byType(LevelAssessmentScreen))).pop();
@@ -1050,7 +1097,7 @@ void main() {
       await tapFinder(tester, groupsButton);
       await tapFinder(tester, find.text(guidedGroup));
       await tap(tester, '先不听，继续');
-      expect(find.text('4/4  最后听懂整句话'), findsOneWidget);
+      expect(find.text('4/4  查看解析'), findsOneWidget);
       await close(tester);
     });
 
@@ -1096,9 +1143,9 @@ void main() {
       pending.complete(AudioPlaybackResult.cancelled);
       await settle(tester);
       expect(find.text('我绝不会有胆量去尝试'), findsOneWidget);
-      expect(find.text('4/4  最后听懂整句话'), findsNothing);
+      expect(find.text('4/4  查看解析'), findsNothing);
       await tap(tester, '听懂了，继续');
-      expect(find.text('4/4  最后听懂整句话'), findsOneWidget);
+      expect(find.text('4/4  查看解析'), findsOneWidget);
       await close(tester);
     });
 

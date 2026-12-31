@@ -76,6 +76,7 @@ class QuestionView extends StatelessWidget {
     AssessmentQuestion question,
   ) {
     final theme = Theme.of(context);
+    final unsureColor = AppTheme.assessmentUnsureColor(theme.brightness);
     return AssessmentPage(
       actions: [
         FilledButton(
@@ -112,10 +113,8 @@ class QuestionView extends StatelessWidget {
             onTap: () => onSelect(index),
           ),
         ChoiceTile(
-          leading: Icon(
-            Icons.help_outline_rounded,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          leading: Icon(Icons.help_outline_rounded, color: unsureColor),
+          accentColor: unsureColor,
           label: l10n.levelAssessmentUnsure,
           isSelected: state.selectedOption == AnsweringState.unsureOption,
           onTap: () => onSelect(AnsweringState.unsureOption),

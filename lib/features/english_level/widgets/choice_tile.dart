@@ -11,10 +11,14 @@ class ChoiceTile extends StatelessWidget {
     required this.onTap,
     this.caption,
     this.leading,
+    this.accentColor,
   });
 
   /// 左侧的装饰，例如选项字母或水平图示；提供时未选中不显示圆圈。
   final Widget? leading;
+
+  /// 需要提醒用户留意的选项；未选中时只改变文字颜色，底色和边框保持不变，避免看起来像已选中。
+  final Color? accentColor;
 
   /// 显示在 [label] 上方的简短标识，例如等级名称。
   final String? caption;
@@ -29,8 +33,11 @@ class ChoiceTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isEnabled = onTap != null;
+    final accentColor = this.accentColor;
     final foreground = isSelected
         ? colors.onPrimaryContainer
+        : accentColor != null
+        ? accentColor
         : isEnabled
         ? colors.onSurface
         : colors.onSurfaceVariant;
@@ -84,6 +91,9 @@ class ChoiceTile extends StatelessWidget {
                               label,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 color: foreground,
+                                fontWeight: accentColor == null
+                                    ? null
+                                    : FontWeight.w700,
                               ),
                             ),
                           ],

@@ -27,6 +27,7 @@ class EnglishLevelScreen extends ConsumerWidget {
       remoteFeatureEnabledProvider(RemoteFeature.levelAssessment),
     );
     void pickLevel() => unawaited(_pickLevel(context, ref));
+    void startTest() => unawaited(context.push(AppRoutes.levelAssessment));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.englishLevelTitle)),
       body: SafeArea(
@@ -38,33 +39,21 @@ class EnglishLevelScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(AppSpacing.m),
               children: [
                 if (level == null)
-                  _NotSetCard(canAssess: canAssess)
+                  _NotSetCard(
+                    onStartTest: canAssess ? startTest : null,
+                    onSetManually: pickLevel,
+                  )
                 else
                   LevelSummary(
                     title: l10n.englishLevelCurrent,
                     low: level.low,
                     high: level.high,
                     note: englishLevelSourceText(context, level),
-                  ),
-                const SizedBox(height: AppSpacing.m),
-                if (canAssess) ...[
-                  FilledButton(
-                    onPressed: () => context.push(AppRoutes.levelAssessment),
-                    child: Text(
-                      level?.assessedAt == null
-                          ? l10n.levelAssessmentStart
-                          : l10n.levelAssessmentRestart,
+                    footer: _LevelActions(
+                      startLabel: l10n.levelAssessmentRestart,
+                      onStartTest: canAssess ? startTest : null,
+                      onSetManually: pickLevel,
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.s),
-                  OutlinedButton(
-                    onPressed: pickLevel,
-                    child: Text(l10n.englishLevelSetManually),
-                  ),
-                ] else
-                  FilledButton(
-                    onPressed: pickLevel,
-                    child: Text(l10n.englishLevelSetManually),
                   ),
               ],
             ),
@@ -92,26 +81,35 @@ class EnglishLevelScreen extends ConsumerWidget {
 
 /// 尚未设置水平时，说明可以怎么设置。
 class _NotSetCard extends StatelessWidget {
-  const _NotSetCard({required this.canAssess});
+  const _NotSetCard({required this.onStartTest, required this.onSetManually});
 
-  final bool canAssess;
+  /// 为 null 时测评不可用，只能手动设置。
+  final VoidCallback? onStartTest;
+  final VoidCallback onSetManually;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.m,
-          vertical: AppSpacing.xl,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.m,
+          AppSpacing.xl,
+          AppSpacing.m,
+          AppSpacing.m,
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.headphones_rounded,
-              size: 48,
-              color: theme.colorScheme.primary,
+            Center(
+              child: CircleAvatar(
+                radius: 36,
+                backgroundColor: colors.primaryContainer.withValues(alpha: 0.5),
+                foregroundColor: colors.onPrimaryContainer,
+                child: const Icon(Icons.headphones_outlined, size: 32),
+              ),
             ),
             const SizedBox(height: AppSpacing.m),
             Text(
@@ -123,17 +121,84 @@ class _NotSetCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.s),
             Text(
-              canAssess
-                  ? l10n.englishLevelNotSetHint
-                  : l10n.englishLevelManualHint,
+              onStartTest == null
+                  ? l10n.englishLevelManualHint
+                  : l10n.englishLevelNotSetHint,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: AppSpacing.l),
+            _LevelActions(
+              startLabel: l10n.levelAssessmentStart,
+              onStartTest: onStartTest,
+              onSetManually: onSetManually,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 水平卡片底部的操作：以测评为主要操作，手动设置为次要操作。
+class _LevelActions extends StatelessWidget {
+  const _LevelActions({
+    required this.startLabel,
+    required this.onStartTest,
+    required this.onSetManually,
+  });
+
+  final String startLabel;
+
+  /// 为 null 时测评不可用，只能手动设置。
+  final VoidCallback? onStartTest;
+  final VoidCallback onSetManually;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
+    final onStartTest = this.onStartTest;
+    final buttonStyle = FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(50),
+    );
+    if (onStartTest == null) {
+      return FilledButton(
+        style: buttonStyle,
+        onPressed: onSetManually,
+        child: Text(l10n.englishLevelSetManually),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton(
+          style: buttonStyle,
+          onPressed: onStartTest,
+          child: Text.rich(
+            TextSpan(
+              text: startLabel,
+              children: [
+                TextSpan(
+                  text: ' · ${l10n.levelAssessmentDurationShort}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w400,
+                    color: colors.onPrimary.withValues(alpha: 0.8),
+                  ),
+                ),
+              ],
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        TextButton(
+          onPressed: onSetManually,
+          child: Text(l10n.englishLevelSetManually),
+        ),
+      ],
     );
   }
 }

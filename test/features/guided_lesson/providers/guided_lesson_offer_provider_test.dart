@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:echo_loop/analytics/analytics_providers.dart';
 import 'package:echo_loop/analytics/models/event_names.dart';
-import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/guided_lesson/data/guided_lesson_store.dart';
 import 'package:echo_loop/features/guided_lesson/domain/guided_lesson.dart';
 import 'package:echo_loop/features/guided_lesson/domain/guided_lesson_offer.dart';
@@ -14,16 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../helpers/mock_providers.dart';
 import '../../level_assessment/helpers.dart' show RecordingAnalytics;
 import '../helpers.dart';
-
-class _StudyTime extends TestStudyTimeService {
-  int seconds = 0;
-
-  @override
-  Future<int> getTotalStudyTime() async => seconds;
-}
 
 LessonCandidate _candidate(String id) =>
     LessonCandidate(questionId: id, level: 'C1', audioPath: '/tmp/$id.m4a');
@@ -32,7 +23,6 @@ void main() {
   late SharedPreferences preferences;
   late FakeLessonApi api;
   late RecordingAnalytics analytics;
-  late _StudyTime studyTime;
   late ProviderContainer container;
 
   setUp(() async {
@@ -40,12 +30,10 @@ void main() {
     preferences = await SharedPreferences.getInstance();
     api = FakeLessonApi()..availableIds.addAll(['a', 'b', 'c', 'd']);
     analytics = RecordingAnalytics();
-    studyTime = _StudyTime();
     container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
         analyticsServiceProvider.overrideWithValue(analytics),
-        studyTimeServiceProvider.overrideWithValue(studyTime),
         guidedLessonApiProvider.overrideWithValue(api),
       ],
     );
@@ -87,27 +75,19 @@ void main() {
     expect(analytics.events, isEmpty);
   });
 
-  test('没有错题、已不是新用户、题目都没有讲解时不邀请', () async {
+  test('没有错题、题目都没有讲解时不邀请', () async {
     await prepare([]);
     expect(offer(), isA<NoGuidedLesson>());
-    studyTime.seconds = newLearnerStudyLimit.inSeconds;
-    await prepare();
-    expect(offer(), isA<NoGuidedLesson>());
     expect(api.requests, isEmpty);
-    studyTime.seconds = newLearnerStudyLimit.inSeconds - 1;
     api.availableIds.clear();
     await prepare();
     expect(offer(), isA<NoGuidedLesson>());
     expect(api.requests, ['a', 'b', 'c'], reason: '最多尝试三道题');
-    expect(unavailableReasons(), [
-      'no_mistake',
-      'not_new_learner',
-      'no_lesson',
-    ]);
+    expect(unavailableReasons(), ['no_mistake', 'no_lesson']);
   });
 
-  test('开发者重置后，老用户也能再次体验', () async {
-    studyTime.seconds = 100000;
+  test('开发者重置后能再次体验', () async {
+    await preferences.setBool(GuidedLessonStore.completedKey, true);
     await container.read(guidedLessonStoreProvider).reset();
     await prepare();
     expect(offer(), isA<GuidedLessonReady>());

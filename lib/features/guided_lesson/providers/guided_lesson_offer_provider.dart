@@ -4,22 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../analytics/analytics_providers.dart';
 import '../../../analytics/models/event_names.dart';
-import '../../../database/providers.dart' show studyTimeServiceProvider;
 import '../../../services/app_logger.dart';
-import '../data/guided_lesson_store.dart';
 import '../domain/guided_lesson.dart';
 import '../domain/guided_lesson_offer.dart';
 import 'guided_lesson_providers.dart';
 
 const _logTag = 'GuidedLesson';
 
-/// 累计学习不到这么久才算新用户；老用户已熟悉这些功能，不再打扰。
-const newLearnerStudyLimit = Duration(minutes: 30);
-
 /// 获取讲解最多等待的时间，超时后直接显示正常的测评结果。
 const lessonPrepareTimeout = Duration(seconds: 6);
 
-/// 最难的题没有讲解时，最多再尝试的题数包含在内。
+/// 新题可能还没有讲解，最多依次尝试这么多道错题。
 const _maxCandidates = 3;
 
 final guidedLessonOfferProvider =
@@ -42,8 +37,7 @@ class GuidedLessonOfferNotifier extends Notifier<GuidedLessonOffer> {
     required String locale,
   }) async {
     final version = ++_version;
-    final record = ref.read(guidedLessonStoreProvider).read();
-    if (record == GuidedLessonRecord.completed) return;
+    if (ref.read(guidedLessonStoreProvider).isCompleted) return;
     if (candidates.isEmpty) {
       _reportUnavailable('no_mistake');
       return;
@@ -53,7 +47,6 @@ class GuidedLessonOfferNotifier extends Notifier<GuidedLessonOffer> {
       final session = await _findSession(
         candidates,
         locale: locale,
-        isForced: record == GuidedLessonRecord.reset,
       ).timeout(lessonPrepareTimeout);
       if (!_isCurrent(version)) return;
       if (session == null) {
@@ -84,13 +77,8 @@ class GuidedLessonOfferNotifier extends Notifier<GuidedLessonOffer> {
   Future<GuidedLessonSession?> _findSession(
     List<LessonCandidate> candidates, {
     required String locale,
-    required bool isForced,
   }) async {
     final api = ref.read(guidedLessonApiProvider);
-    if (!isForced && !await _isNewLearner()) {
-      if (ref.mounted) _reportUnavailable('not_new_learner');
-      return null;
-    }
     for (final candidate in candidates.take(_maxCandidates)) {
       final lesson = await api.fetch(
         questionId: candidate.questionId,
@@ -103,13 +91,6 @@ class GuidedLessonOfferNotifier extends Notifier<GuidedLessonOffer> {
     }
     if (ref.mounted) _reportUnavailable('no_lesson');
     return null;
-  }
-
-  Future<bool> _isNewLearner() async {
-    final seconds = await ref
-        .read(studyTimeServiceProvider)
-        .getTotalStudyTime();
-    return seconds < newLearnerStudyLimit.inSeconds;
   }
 
   void _reportUnavailable(String reason) {

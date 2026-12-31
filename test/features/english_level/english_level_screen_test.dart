@@ -58,10 +58,10 @@ void main() {
 
   testWidgets('未设置时提示去测评，得出结果后显示范围和日期', (tester) async {
     final container = await pump(tester);
-    expect(find.text('还没有设置英语水平'), findsOneWidget);
+    expect(find.text('尚未设置英语水平'), findsOneWidget);
     expect(find.text('去测评'), findsOneWidget);
-    expect(find.text('开始测评'), findsOneWidget);
-    expect(find.text('自行设置'), findsOneWidget);
+    expect(find.textContaining('开始测评'), findsOneWidget);
+    expect(find.text('手动设置'), findsOneWidget);
     expect(find.text('几乎听不懂英语'), findsNothing, reason: '选项只在弹窗中显示');
 
     container
@@ -73,10 +73,10 @@ void main() {
     expect(find.text('上次测评：2026年12月25日'), findsOneWidget);
     expect(find.text('能听懂熟悉话题的主要内容'), findsOneWidget);
     expect(find.text('能听懂较复杂的对话和长篇表达'), findsNothing);
-    expect(find.text('重新测评'), findsOneWidget);
+    expect(find.textContaining('再次测评'), findsOneWidget);
   });
 
-  testWidgets('在弹窗中自行设置：取消不改动，确定后生效', (tester) async {
+  testWidgets('在弹窗中手动设置：取消不改动，确定后生效', (tester) async {
     final container = await pump(tester);
     container
         .read(englishLevelProvider.notifier)
@@ -84,7 +84,7 @@ void main() {
     await tester.pump();
     final assessed = container.read(englishLevelProvider);
 
-    await tester.tap(find.text('自行设置'));
+    await tester.tap(find.text('手动设置'));
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, '确认');
     expect(tester.widget<FilledButton>(confirm).enabled, isFalse);
@@ -94,13 +94,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(englishLevelProvider), same(assessed));
 
-    await tester.tap(find.text('自行设置'));
+    await tester.tap(find.text('手动设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('能听懂慢速、简单的日常对话'));
     await tester.pump();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(find.text('由你自行设置'), findsOneWidget);
+    expect(find.text('由你手动设置'), findsOneWidget);
     expect(find.text('英语水平已设为 A2'), findsOneWidget);
     expect(container.read(englishLevelProvider)?.low, EnglishLevel.a2);
     await tester.pump(const Duration(seconds: 5));
@@ -114,18 +114,18 @@ void main() {
         .saveAssessment(low: EnglishLevel.c1Plus, high: EnglishLevel.c1Plus);
     await tester.pump();
     final assessed = container.read(englishLevelProvider);
-    await tester.tap(find.text('自行设置'));
+    await tester.tap(find.text('手动设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '确认'));
     await tester.pumpAndSettle();
     expect(container.read(englishLevelProvider), same(assessed));
   });
 
-  testWidgets('测评关闭时仍可自行设置', (tester) async {
+  testWidgets('测评关闭时仍可手动设置', (tester) async {
     final container = await pump(tester, canAssess: false);
-    expect(find.text('开始测评'), findsNothing);
+    expect(find.textContaining('开始测评'), findsNothing);
     expect(find.text('去测评'), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, '自行设置'));
+    await tester.tap(find.widgetWithText(FilledButton, '手动设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('几乎听不懂英语'));
     await tester.pump();
@@ -138,9 +138,9 @@ void main() {
 
   testWidgets('弹窗内容可滚动时，选项与按钮之间保留间距', (tester) async {
     await pump(tester, size: const Size(390, 600));
-    await tester.ensureVisible(find.text('自行设置'));
+    await tester.ensureVisible(find.text('手动设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('自行设置'));
+    await tester.tap(find.text('手动设置'));
     await tester.pumpAndSettle();
 
     final scrollable = find.descendant(
@@ -170,13 +170,13 @@ void main() {
         .saveAssessment(low: EnglishLevel.b2, high: EnglishLevel.c1Plus);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('自行设置'),
+      find.text('手动设置'),
       80,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text('自行设置'));
+    await tester.ensureVisible(find.text('手动设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('自行设置'));
+    await tester.tap(find.text('手动设置'));
     await tester.pumpAndSettle();
     expect(find.text('选择你的英语水平'), findsOneWidget);
     expect(tester.takeException(), isNull);

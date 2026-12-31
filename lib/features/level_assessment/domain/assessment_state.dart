@@ -100,4 +100,4 @@ class ResultState extends AssessmentState {
 }
 
 /// 中途退出时的处理结果，用于告知用户。
-enum AssessmentExit { resultSaved, selfRatingSaved, levelKept, notFinished }
+enum AssessmentExit { resultSaved, levelKept, notFinished }

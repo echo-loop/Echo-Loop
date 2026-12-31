@@ -125,3 +125,47 @@ class _SampleOfferNotifier extends GuidedLessonOfferNotifier {
   @override
   GuidedLessonOffer build() => GuidedLessonReady(_session);
 }
+
+// 临时调试入口：验收全部答对的结果页后，连同设置页中的引用一起删除。
+class AllCorrectResultPreviewTile extends StatelessWidget {
+  const AllCorrectResultPreviewTile({super.key, required this.leading});
+
+  final Widget leading;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: leading,
+    title: const Text('体验全对结果页（临时）'),
+    subtitle: const Text('示例 C1+，不保存；「再测几题」不可用'),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => unawaited(
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ProviderScope(
+            overrides: [
+              assessmentControllerProvider.overrideWith(
+                _AllCorrectResultController.new,
+              ),
+              guidedLessonOfferProvider.overrideWith(_NoOfferNotifier.new),
+            ],
+            child: const LevelAssessmentScreen(),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AllCorrectResultController extends AssessmentController {
+  @override
+  AssessmentState build() => const ResultState(
+    low: EnglishLevel.c1Plus,
+    high: EnglishLevel.c1Plus,
+    canContinue: true,
+  );
+}
+
+class _NoOfferNotifier extends GuidedLessonOfferNotifier {
+  @override
+  GuidedLessonOffer build() => const NoGuidedLesson();
+}

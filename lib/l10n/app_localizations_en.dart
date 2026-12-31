@@ -5756,7 +5756,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get englishLevelNotSetHint =>
-      'Take a listening test (about 3–5 minutes), or set your level yourself.';
+      'Test your listening level to find material that suits you.';
 
   @override
   String get englishLevelSourceAssessment => 'From your listening test';
@@ -5773,7 +5773,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get englishLevelSetManually => 'Set level myself';
+  String get englishLevelSetManually => 'Set manually';
 
   @override
   String get englishLevelManualTitle => 'Choose your level';
@@ -5819,6 +5819,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get levelAssessmentStart => 'Start test';
+
+  @override
+  String get levelAssessmentDurationShort => '3–5 min';
 
   @override
   String get levelAssessmentRestart => 'Retake test';
@@ -5947,10 +5950,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get levelAssessmentExitResultSaved => 'Test result saved';
 
   @override
-  String get levelAssessmentExitSelfRatingSaved =>
-      'Test not finished. Using your own estimate for now.';
-
-  @override
   String get levelAssessmentExitLevelKept =>
       'Test not finished. Your level is unchanged.';
 
@@ -6020,12 +6019,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guidedLessonGroupNoteUnderstood => 'Got it, continue';
 
   @override
-  String get guidedLessonAnalysisTitle =>
-      'Now see how the whole sentence works';
+  String get guidedLessonAnalysisTitle => 'View Analysis';
 
   @override
   String get guidedLessonAnalysisHint =>
-      'Tap “Analysis” for vocabulary, listening tips and grammar.';
+      'Explore key vocabulary, listening challenges, and grammar.';
 
   @override
   String get guidedLessonUnderstood => 'Got it';

@@ -138,8 +138,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(await show(tester), isTrue);
     expect(
-      GuidedLessonStore(preferences).read(),
-      GuidedLessonRecord.reset,
+      GuidedLessonStore(preferences).isCompleted,
+      isFalse,
       reason: '精听引导也可以重新体验',
     );
   });

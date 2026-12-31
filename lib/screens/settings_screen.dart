@@ -816,8 +816,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: Text(l10n.resetOnboarding),
           onTap: () => _resetOnboarding(context, ref, l10n),
         ),
-        AssessmentResetTile(leading: _emojiIcon('🎧')),
-        AssessmentResultPreviewTile(leading: _emojiIcon('🧩')),
+        ExpansionTile(
+          leading: _emojiIcon('🎧'),
+          title: const Text('听力水平测评'),
+          // 展开后不画上下分隔线，与相邻行保持一致。
+          shape: const Border(),
+          children: [
+            AssessmentResetTile(leading: _emojiIcon('🧹')),
+            AssessmentResultPreviewTile(leading: _emojiIcon('🧩')),
+            AllCorrectResultPreviewTile(leading: _emojiIcon('💯')),
+          ],
+        ),
         ListTile(
           leading: _emojiIcon('🎭'),
           title: Text(l10n.demoMode),

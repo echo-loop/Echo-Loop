@@ -5441,16 +5441,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get englishLevelNotSet => '未设置';
 
   @override
-  String get englishLevelNotSetTitle => '还没有设置英语水平';
+  String get englishLevelNotSetTitle => '尚未设置英语水平';
 
   @override
-  String get englishLevelNotSetHint => '做一次约 3～5 分钟的听力测评，或自行设置。';
+  String get englishLevelNotSetHint => '测一测听力水平，找到适合你的学习材料。';
 
   @override
   String get englishLevelSourceAssessment => '来自听力测评';
 
   @override
-  String get englishLevelSourceManual => '由你自行设置';
+  String get englishLevelSourceManual => '由你手动设置';
 
   @override
   String get englishLevelSourceSelfAssessment => '根据你的自评';
@@ -5461,7 +5461,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get englishLevelSetManually => '自行设置';
+  String get englishLevelSetManually => '手动设置';
 
   @override
   String get englishLevelManualTitle => '选择你的英语水平';
@@ -5502,7 +5502,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentStart => '开始测评';
 
   @override
-  String get levelAssessmentRestart => '重新测评';
+  String get levelAssessmentDurationShort => '约 3～5 分钟';
+
+  @override
+  String get levelAssessmentRestart => '再次测评';
 
   @override
   String get levelAssessmentSelfRatingTitle => '开始前，先自评一下';
@@ -5612,9 +5615,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get levelAssessmentExitResultSaved => '测评结果已保存';
 
   @override
-  String get levelAssessmentExitSelfRatingSaved => '测评未完成，暂用你的自评水平';
-
-  @override
   String get levelAssessmentExitLevelKept => '测评未完成，英语水平保持不变';
 
   @override
@@ -5675,10 +5675,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guidedLessonGroupNoteUnderstood => '听懂了，继续';
 
   @override
-  String get guidedLessonAnalysisTitle => '最后听懂整句话';
+  String get guidedLessonAnalysisTitle => '查看解析';
 
   @override
-  String get guidedLessonAnalysisHint => '点“解析”，查看重点词汇、听力难点和语法。';
+  String get guidedLessonAnalysisHint => '了解重点词汇、听力难点和语法。';
 
   @override
   String get guidedLessonUnderstood => '我听懂了';

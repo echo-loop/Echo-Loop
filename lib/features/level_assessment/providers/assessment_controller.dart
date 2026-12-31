@@ -261,10 +261,11 @@ class AssessmentController extends Notifier<AssessmentState> {
     );
   }
 
-  /// 把错题按难度交给精听引导，由它决定是否邀请用户。
+  /// 把错题按与测评结果的接近程度交给精听引导，避免选到明显超出水平的句子。
+  /// 结果为范围时以低档为准。
   void _prepareGuidedLesson() => unawaited(
     ref.read(guidedLessonOfferProvider.notifier).prepare([
-      for (final mistake in hardestFirst(_mistakes))
+      for (final mistake in closestToLevel(_mistakes, _engine!.level))
         LessonCandidate(
           questionId: mistake.question.id,
           level: mistake.question.level.apiValue,
@@ -289,7 +290,9 @@ class AssessmentController extends Notifier<AssessmentState> {
     );
   }
 
-  /// 答题途中退出：水平已确认过时保存结果，否则暂用自评，但不覆盖已有的测评或手动设置。
+  /// 答题途中退出：水平已确认过时保存结果，否则什么都不保存。
+  ///
+  /// 自评只决定第一题，不能在没有结果时当作用户的水平。
   AssessmentExit exit() {
     final engine = _engine!;
     if (_canViewResult) {
@@ -297,15 +300,9 @@ class AssessmentController extends Notifier<AssessmentState> {
       return AssessmentExit.resultSaved;
     }
     AppLogger.log(_logTag, '中途退出测评 题数=${engine.answeredCount}');
-    final current = ref.read(englishLevelProvider);
-    if (current != null &&
-        current.source != EnglishLevelSource.selfAssessment) {
-      return AssessmentExit.levelKept;
-    }
-    final selfRating = engine.selfRating;
-    if (selfRating == null) return AssessmentExit.notFinished;
-    ref.read(englishLevelProvider.notifier).saveSelfAssessment(selfRating);
-    return AssessmentExit.selfRatingSaved;
+    return ref.read(englishLevelProvider) == null
+        ? AssessmentExit.notFinished
+        : AssessmentExit.levelKept;
   }
 
   /// 离开测评时上报一次完整的作答与结果，没有开始答题时不上报。
