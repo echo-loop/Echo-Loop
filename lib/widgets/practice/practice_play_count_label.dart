@@ -30,6 +30,9 @@ class PracticePlayCountLabel extends StatelessWidget {
   /// 是否为手动模式
   final bool isManualMode;
 
+  /// 替代“自动/手动”的模式名称；控制模式在当前练习中不生效时提供。
+  final String? modeLabel;
+
   /// 预格式化的遍数文本（如 "第 1/3 遍" / "第 2/∞ 遍"）
   final String playCountText;
 
@@ -45,6 +48,7 @@ class PracticePlayCountLabel extends StatelessWidget {
   const PracticePlayCountLabel({
     super.key,
     required this.isManualMode,
+    this.modeLabel,
     required this.playCountText,
     this.statusSuffixText,
     required this.l10n,
@@ -53,9 +57,11 @@ class PracticePlayCountLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final modeLabel = isManualMode
-        ? l10n.practiceControlModeManual
-        : l10n.practiceControlModeAuto;
+    final modeLabel =
+        this.modeLabel ??
+        (isManualMode
+            ? l10n.practiceControlModeManual
+            : l10n.practiceControlModeAuto);
     final suffix = statusSuffixText;
     final label = '$modeLabel · $playCountText';
     return Text(

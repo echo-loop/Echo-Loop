@@ -464,7 +464,7 @@ void main() {
   testWidgets('词组过长显示提示且无重试按钮', (tester) async {
     await tester.pumpWidget(_wrap(view(const LookupPhraseTooLong())));
     expect(
-      find.text('The phrase is too long. Select up to 8 words.'),
+      find.text('The selected text is too long to look up. Try a shorter selection.'),
       findsOneWidget,
     );
     expect(find.text('Retry'), findsNothing);

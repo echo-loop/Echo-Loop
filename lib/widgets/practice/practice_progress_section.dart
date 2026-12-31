@@ -298,6 +298,10 @@ class _SeekableProgressBarState extends State<_SeekableProgressBar> {
 
     return SliderTheme(
       data: SliderTheme.of(context).copyWith(
+        // 不显示数值气泡：Flutter 在 500ms 计时器到点时才收起它，若此时动画尚未走完
+        // （主线程卡顿时可能发生），计时器会跳过收起且不再重试，气泡便一直残留。
+        // 句序已由下方的句子信息行显示。
+        showValueIndicator: ShowValueIndicator.never,
         // 轨道高度由自定义 shape 保持两段一致，避免 Material 3 默认把
         // active track 额外加粗 2px。
         trackHeight: 2,
@@ -313,7 +317,6 @@ class _SeekableProgressBarState extends State<_SeekableProgressBar> {
         max: widget.total.toDouble(),
         divisions: widget.total - 1,
         value: value,
-        label: '${value.round()}',
         padding: EdgeInsets.zero,
         onChanged: (v) => setState(() => _dragValue = v),
         onChangeEnd: (v) {

@@ -1391,6 +1391,81 @@ class AppLocalizationsZh extends AppLocalizations {
   String get intensiveListenNoSubtitleMessage => '该音频没有字幕，请先上传字幕文件。';
 
   @override
+  String get practiceModeTitle => '精听模式';
+
+  @override
+  String get practiceModeDragHint => '上下滑动 · 松手应用';
+
+  @override
+  String get practiceModeBlindListening => '盲听';
+
+  @override
+  String get practiceModeFullDictation => '整句听写';
+
+  @override
+  String get practiceModeTypedCloze => '填空听写';
+
+  @override
+  String get practiceModeWordBankCloze => '选词听写';
+
+  @override
+  String get practiceModeBlindListeningDesc => '不看字幕逐句听，需要时可以偷看';
+
+  @override
+  String get practiceModeFullDictationDesc => '写出整句，播完停在当前句';
+
+  @override
+  String get practiceModeTypedClozeDesc => '写出空缺的单词，播完停在当前句';
+
+  @override
+  String get practiceModeWordBankClozeDesc => '从候选词中选词填空，播完停在当前句';
+
+  @override
+  String get practiceModeWordBankClozeCaution => '选词听写易产生听懂的错觉，建议优先使用填空或整句听写。';
+
+  @override
+  String get dictationBlankRatio => '挖空比例';
+
+  @override
+  String dictationBlankRatioHint(int count) {
+    return '每句最多 $count 个空';
+  }
+
+  @override
+  String get dictationInputHint => '写下你听到的句子';
+
+  @override
+  String dictationBlankLabel(int index) {
+    return '第 $index 空';
+  }
+
+  @override
+  String get dictationCheck => '检查';
+
+  @override
+  String get dictationShowAnswer => '显示答案';
+
+  @override
+  String get dictationRestart => '重做';
+
+  @override
+  String dictationScore(int correct, int total) {
+    return '$correct/$total 个词正确';
+  }
+
+  @override
+  String get dictationAllCorrect => '全部正确';
+
+  @override
+  String get dictationYourAnswer => '你的答案';
+
+  @override
+  String get dictationCorrectAnswer => '正确答案';
+
+  @override
+  String get dictationNoWords => '这句话没有可听写的单词';
+
+  @override
   String get intensiveListenSettings => '精听设置';
 
   @override
@@ -4540,7 +4615,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiSignInRequired => '登录后可使用 AI 词典';
 
   @override
-  String get dictPhraseTooLong => '词组过长，最多选择 8 个单词';
+  String get dictPhraseTooLong => '选中的内容过长，无法查询，请缩短后再试';
 
   @override
   String get dictAiSynonyms => '近义词';

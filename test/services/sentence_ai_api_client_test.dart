@@ -698,6 +698,27 @@ void main() {
       },
     );
 
+    test('400 + 长度超限（无 code，仅 error 文案）→ DictionaryPhraseTooLongException', () async {
+      when(
+        () => mockDio.post<ResponseBody>(
+          '/api/v1/stream/lookup-phrase',
+          data: any(named: 'data'),
+          options: any(named: 'options'),
+          cancelToken: any(named: 'cancelToken'),
+        ),
+      ).thenAnswer(
+        (_) async => ndjsonResponse(
+          jsonEncode({'error': 'Query exceeds maximum length of 100 characters'}),
+          status: 400,
+        ),
+      );
+
+      await expectLater(
+        client.lookupPhraseStream('a b c', accessToken: 'tok').toList(),
+        throwsA(isA<DictionaryPhraseTooLongException>()),
+      );
+    });
+
     test('401 → DictionaryAuthRequiredException', () async {
       when(
         () => mockDio.post<ResponseBody>(

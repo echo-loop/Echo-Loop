@@ -12,6 +12,8 @@ import '../common/setting_labeled_row.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/dictation/widgets/sentence_practice_mode_hint.dart';
+import '../../features/dictation/widgets/sentence_practice_mode_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/intensive_listen_settings.dart';
 import '../../models/repeat_count_options.dart';
@@ -51,9 +53,32 @@ class _IntensiveListenSettingsSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 控制模式
-          _buildControlModeSection(l10n, theme, settings, ref),
+          // 练习模式与挖空比例（与底部快捷按钮共用同一份设置）
+          SentencePracticeModeSettings(
+            mode: settings.practiceMode,
+            blankRatioPercent: settings.blankRatioPercent,
+            onModeChanged: (value) {
+              showPracticeModeSwitchHint(
+                context,
+                previous: settings.practiceMode,
+                selected: value,
+              );
+              ref
+                  .read(intensiveListenPlayerProvider.notifier)
+                  .updateSettings(settings.copyWith(practiceMode: value));
+            },
+            onBlankRatioChanged: (value) => ref
+                .read(intensiveListenPlayerProvider.notifier)
+                .updateSettings(settings.copyWith(blankRatioPercent: value)),
+          ),
           const SizedBox(height: AppSpacing.l),
+
+          // 听写总是等用户作答后再切句，控制模式不生效，因此隐藏；
+          // 用户原来的选择保留，切回盲听后继续使用。
+          if (!settings.practiceMode.isDictation) ...[
+            _buildControlModeSection(l10n, theme, settings, ref),
+            const SizedBox(height: AppSpacing.l),
+          ],
 
           // 播放速度（手动/自动模式下都生效）
           _buildPlaybackSpeedSection(l10n, theme, settings, ref),

@@ -433,7 +433,7 @@ class SentenceAiApiClient {
         status: status,
         errorMap: errorMap,
       );
-      if (status == 400 && errorMap?['code'] == 'phrase_too_long') {
+      if (status == 400 && _isPhraseTooLong(errorMap)) {
         throw const DictionaryPhraseTooLongException();
       }
       if (status == 401) {
@@ -477,6 +477,16 @@ class SentenceAiApiClient {
     } catch (_) {
       return null;
     }
+  }
+
+  /// 判定 400 是否为词组超长。
+  ///
+  /// 后端超长时目前只返回英文 `error` 文案、不带 `code`，所以同时按文案匹配；
+  /// 后端统一返回 `phrase_too_long` 后，文案匹配可以删除。
+  bool _isPhraseTooLong(Map<String, dynamic>? errorMap) {
+    if (errorMap?['code'] == 'phrase_too_long') return true;
+    final error = errorMap?['error'];
+    return error is String && error.contains('exceeds maximum length');
   }
 
   /// 流式非 2xx 响应需在消费错误 JSON 后补日志，公共拦截器不能提前读取响应流。

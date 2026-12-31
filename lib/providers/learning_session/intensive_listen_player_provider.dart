@@ -12,6 +12,7 @@ import '../../analytics/analytics_providers.dart';
 import '../../analytics/audio_event_params.dart';
 import '../../analytics/models/event_names.dart';
 import '../../database/providers.dart';
+import '../../features/dictation/domain/sentence_practice_mode.dart';
 import '../../models/intensive_listen_settings.dart';
 import '../../models/sentence.dart';
 import '../../models/sense_group_range_playback.dart';
@@ -298,7 +299,9 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       'event=initialized itemId=${ref.read(learningSessionProvider).audioItemId} '
           'mediaType=${hasVideo ? 'video' : 'audio'} totalSentences=${_sentences.length} '
           'startIndex=$safeIndex speed=${settings.playbackSpeed} '
-          'repeatCount=${settings.repeatCount} manual=${settings.isManualMode}',
+          'repeatCount=${settings.repeatCount} manual=${settings.isManualMode} '
+          'practiceMode=${settings.practiceMode.name} '
+          'blankRatio=${settings.blankRatioPercent}',
     );
 
     ref.read(analyticsServiceProvider).track(Events.intensiveListenStart, {
@@ -754,6 +757,17 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       currentPlayCount: clampedPlayCount,
     );
 
+    if (newSettings.blankRatioPercent != oldSettings.blankRatioPercent) {
+      AppLogger.log(
+        'IntensivePlayer',
+        'event=blank-ratio-changed from=${oldSettings.blankRatioPercent} '
+            'to=${newSettings.blankRatioPercent}',
+      );
+    }
+    if (newSettings.practiceMode != oldSettings.practiceMode) {
+      _handlePracticeModeChanged(from: oldSettings.practiceMode);
+    }
+
     if (state.annotationState != null) {
       return;
     }
@@ -773,6 +787,42 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     if (modeChanged || repeatChanged) {
       _blindEngine.stopSession();
       unawaited(_startBlindFlow());
+    }
+  }
+
+  /// 切换练习模式后调整当前句：正在播放时不打断，也不主动开始播放。
+  void _handlePracticeModeChanged({required SentencePracticeMode from}) {
+    final mode = state.settings.practiceMode;
+    final phase = state.blindFlowState?.phase;
+    final wasInAnnotation = state.annotationState != null;
+    AppLogger.log(
+      'IntensivePlayer',
+      'event=practice-mode-changed from=${from.name} to=${mode.name} '
+          'sentenceIndex=${state.currentSentenceIndex} '
+          'annotation=$wasInAnnotation phase=${phase.runtimeType}',
+    );
+    // 偷看状态不能带入新模式，否则切回盲听时字幕直接可见。
+    state = state.copyWith(isTextRevealed: false);
+
+    if (wasInAnnotation) {
+      // 讲解页没有作答区，回到当前句的练习界面才能看到所选模式。
+      _clearPlaybackResumePositions();
+      _cleanupAnnotationSession();
+      state = state.copyWith(
+        currentPlayCount: 1,
+        annotationState: null,
+        isAnnotationMode: false,
+        playingSenseGroupIndex: null,
+        playedSenseGroupIndices: const {},
+      );
+      unawaited(_startBlindFlow(autoplay: false));
+      return;
+    }
+    // 句间倒计时结束会切到下一句，听写需要留在当前句。
+    if (mode.isDictation &&
+        phase is BlindWaitingInterval &&
+        phase.isBetweenSentences) {
+      _blindEngine.enterWaitingForUser();
     }
   }
 
@@ -931,7 +981,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
             calculatePauseDuration(sentence.duration, state.settings),
         getSentenceIntervalDuration: (sentence) =>
             calculatePauseDuration(sentence.duration, state.settings),
-        isManualMode: () => state.settings.isManualMode,
+        isManualMode: () => state.settings.waitsForUserToAdvance,
       ),
     );
   }

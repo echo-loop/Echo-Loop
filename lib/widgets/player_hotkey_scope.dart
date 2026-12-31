@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 /// - Left Arrow：上一句/上一段
 /// - Right Arrow：下一句/下一段
 ///
+/// 焦点在输入框内时不响应，按键交给输入框处理。
+///
 /// 各页面通过回调传入自己的逻辑，不绑定任何具体 Provider。
 class LearningHotkeyScope extends StatelessWidget {
   /// 播放/暂停回调
@@ -29,12 +31,19 @@ class LearningHotkeyScope extends StatelessWidget {
     required this.child,
   });
 
+  /// 当前焦点是否在文本输入框内。
+  static bool _isEditingText() =>
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>() !=
+      null;
+
   @override
   Widget build(BuildContext context) {
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        if (_isEditingText()) return KeyEventResult.ignored;
 
         final key = event.logicalKey;
 

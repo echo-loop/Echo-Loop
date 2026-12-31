@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../models/intensive_listen_prefs.dart';
 import '../models/intensive_listen_settings.dart';
 import '../models/slot_prefs.dart';
@@ -97,6 +98,12 @@ class IntensiveListenPrefsNotifier
         prefsFor(slot).copyWith(annotationReplayUsesRepeatCount: value),
       );
 
+  Future<void> setPracticeMode(String slot, SentencePracticeMode value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(practiceMode: value));
+
+  Future<void> setBlankRatioPercent(String slot, int value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(blankRatioPercent: value));
+
   /// 读取难句跟读入口范围；缺省时保持既有“仅难句”行为。
   ListenAndRepeatScope listenAndRepeatScopeFor(String slot) =>
       prefsFor(slot).listenAndRepeatScope ?? ListenAndRepeatScope.difficultOnly;
@@ -142,6 +149,12 @@ void persistIntensiveSettingsDiff(
       slot,
       next.annotationReplayUsesRepeatCount,
     );
+  }
+  if (next.practiceMode != old.practiceMode) {
+    notifier.setPracticeMode(slot, next.practiceMode);
+  }
+  if (next.blankRatioPercent != old.blankRatioPercent) {
+    notifier.setBlankRatioPercent(slot, next.blankRatioPercent);
   }
 }
 

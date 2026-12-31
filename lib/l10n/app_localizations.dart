@@ -2669,6 +2669,144 @@ abstract class AppLocalizations {
   /// **'This audio has no subtitles. Please upload a subtitle file first.'**
   String get intensiveListenNoSubtitleMessage;
 
+  /// No description provided for @practiceModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice mode'**
+  String get practiceModeTitle;
+
+  /// No description provided for @practiceModeDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide to choose · Release to apply'**
+  String get practiceModeDragHint;
+
+  /// No description provided for @practiceModeBlindListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen Only'**
+  String get practiceModeBlindListening;
+
+  /// No description provided for @practiceModeFullDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'Full Dictation'**
+  String get practiceModeFullDictation;
+
+  /// No description provided for @practiceModeTypedCloze.
+  ///
+  /// In en, this message translates to:
+  /// **'Gap-fill Dictation'**
+  String get practiceModeTypedCloze;
+
+  /// No description provided for @practiceModeWordBankCloze.
+  ///
+  /// In en, this message translates to:
+  /// **'Word Selection'**
+  String get practiceModeWordBankCloze;
+
+  /// No description provided for @practiceModeBlindListeningDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen without the text. Peek whenever you need to.'**
+  String get practiceModeBlindListeningDesc;
+
+  /// No description provided for @practiceModeFullDictationDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the whole sentence. Playback stays on the current sentence.'**
+  String get practiceModeFullDictationDesc;
+
+  /// No description provided for @practiceModeTypedClozeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the missing words. Playback stays on the current sentence.'**
+  String get practiceModeTypedClozeDesc;
+
+  /// No description provided for @practiceModeWordBankClozeDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the missing words. Playback stays on the current sentence.'**
+  String get practiceModeWordBankClozeDesc;
+
+  /// No description provided for @practiceModeWordBankClozeCaution.
+  ///
+  /// In en, this message translates to:
+  /// **'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.'**
+  String get practiceModeWordBankClozeCaution;
+
+  /// No description provided for @dictationBlankRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank ratio'**
+  String get dictationBlankRatio;
+
+  /// No description provided for @dictationBlankRatioHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} blanks per sentence'**
+  String dictationBlankRatioHint(int count);
+
+  /// No description provided for @dictationInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type what you hear'**
+  String get dictationInputHint;
+
+  /// No description provided for @dictationBlankLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank {index}'**
+  String dictationBlankLabel(int index);
+
+  /// No description provided for @dictationCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get dictationCheck;
+
+  /// No description provided for @dictationShowAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Show answer'**
+  String get dictationShowAnswer;
+
+  /// No description provided for @dictationRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get dictationRestart;
+
+  /// No description provided for @dictationScore.
+  ///
+  /// In en, this message translates to:
+  /// **'{correct}/{total} words correct'**
+  String dictationScore(int correct, int total);
+
+  /// No description provided for @dictationAllCorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'All correct'**
+  String get dictationAllCorrect;
+
+  /// No description provided for @dictationYourAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get dictationYourAnswer;
+
+  /// No description provided for @dictationCorrectAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct answer'**
+  String get dictationCorrectAnswer;
+
+  /// No description provided for @dictationNoWords.
+  ///
+  /// In en, this message translates to:
+  /// **'No words to write in this sentence'**
+  String get dictationNoWords;
+
   /// No description provided for @intensiveListenSettings.
   ///
   /// In en, this message translates to:
@@ -8480,7 +8618,7 @@ abstract class AppLocalizations {
   /// AI 词典查询词组超过单词数上限时的提示
   ///
   /// In en, this message translates to:
-  /// **'The phrase is too long. Select up to 8 words.'**
+  /// **'The selected text is too long to look up. Try a shorter selection.'**
   String get dictPhraseTooLong;
 
   /// No description provided for @dictAiSynonyms.

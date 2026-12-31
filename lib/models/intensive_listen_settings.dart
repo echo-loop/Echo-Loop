@@ -4,6 +4,7 @@
 /// 控制精听播放器的每句循环次数和句间停顿行为。
 library;
 
+import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../utils/playback_speed.dart';
 
 /// 跟读控制模式
@@ -52,6 +53,12 @@ class IntensiveListenSettings {
   /// 难句跟读 / 逐句精听 入口弹窗均会写入此字段，会话内每次播音前生效。
   final double playbackSpeed;
 
+  /// 练习模式（默认盲听）
+  final SentencePracticeMode practiceMode;
+
+  /// 填空类听写的挖空比例（百分比，默认 40）
+  final int blankRatioPercent;
+
   /// 入口弹窗使用的离散速度选项
   ///
   /// 与 [BlindListenSettings.briefingPlaybackSpeedOptions] / [RetellSettings.briefingPlaybackSpeedOptions] 保持一致。
@@ -97,10 +104,17 @@ class IntensiveListenSettings {
     this.pauseMultiplier = 2.0,
     this.controlMode = ShadowingControlMode.auto,
     this.playbackSpeed = 1.0,
+    this.practiceMode = SentencePracticeMode.blindListening,
+    this.blankRatioPercent = kDefaultBlankRatioPercent,
   });
 
   /// 是否为手动控制模式
   bool get isManualMode => controlMode == ShadowingControlMode.manual;
+
+  /// 播完当前句后是否等待用户切句。
+  ///
+  /// 听写需要时间作答，因此即使是自动模式也不自动切到下一句。
+  bool get waitsForUserToAdvance => isManualMode || practiceMode.isDictation;
 
   IntensiveListenSettings copyWith({
     int? repeatCount,
@@ -110,6 +124,8 @@ class IntensiveListenSettings {
     double? pauseMultiplier,
     ShadowingControlMode? controlMode,
     double? playbackSpeed,
+    SentencePracticeMode? practiceMode,
+    int? blankRatioPercent,
   }) {
     return IntensiveListenSettings(
       repeatCount: repeatCount ?? this.repeatCount,
@@ -121,6 +137,8 @@ class IntensiveListenSettings {
       pauseMultiplier: pauseMultiplier ?? this.pauseMultiplier,
       controlMode: controlMode ?? this.controlMode,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+      practiceMode: practiceMode ?? this.practiceMode,
+      blankRatioPercent: blankRatioPercent ?? this.blankRatioPercent,
     );
   }
 
@@ -132,6 +150,8 @@ class IntensiveListenSettings {
     'pauseMultiplier': pauseMultiplier,
     'controlMode': controlMode.name,
     'playbackSpeed': playbackSpeed,
+    'practiceMode': practiceMode.name,
+    'blankRatioPercent': blankRatioPercent,
   };
 
   /// 防御性解析：非法值回退默认
@@ -146,6 +166,12 @@ class IntensiveListenSettings {
       pauseMultiplier: _parsePauseMultiplier(json['pauseMultiplier']),
       controlMode: _parseControlMode(json['controlMode']),
       playbackSpeed: _parsePlaybackSpeed(json['playbackSpeed']),
+      practiceMode:
+          SentencePracticeMode.tryParse(json['practiceMode']) ??
+          SentencePracticeMode.blindListening,
+      blankRatioPercent:
+          tryParseBlankRatioPercent(json['blankRatioPercent']) ??
+          kDefaultBlankRatioPercent,
     );
   }
 

@@ -46,6 +46,9 @@ class PracticePlaybackFooter extends StatelessWidget {
   /// 是否为手动模式
   final bool isManualMode;
 
+  /// 可选：替代“自动/手动”的模式名称，透传给 [PracticePlayCountLabel.modeLabel]。
+  final String? modeLabel;
+
   /// 预格式化的遍数文本。为空时（如句子讲解页没有遍数概念）标签不显示内容，
   /// 但仍保留同样的高度，使各页按钮与屏幕底边的距离保持一致。
   final String? playCountText;
@@ -68,6 +71,9 @@ class PracticePlaybackFooter extends StatelessWidget {
   /// 可选：选定新速度后的回调。
   final ValueChanged<double>? onPlaybackSpeedChanged;
 
+  /// 可选：下一句右侧的附加按钮，透传给 [PlaybackControls.trailingControl]。
+  final Widget? trailingControl;
+
   /// 可选：绕在中间按钮外侧的环形倒计时，透传给 [PlaybackControls.centerRing]。
   final Widget? centerRing;
 
@@ -84,6 +90,7 @@ class PracticePlaybackFooter extends StatelessWidget {
     required this.onNext,
     required this.onCenter,
     required this.isManualMode,
+    this.modeLabel,
     this.playCountText,
     this.statusSuffixText,
     required this.l10n,
@@ -91,6 +98,7 @@ class PracticePlaybackFooter extends StatelessWidget {
     this.centerGuideStep,
     this.playbackSpeed,
     this.onPlaybackSpeedChanged,
+    this.trailingControl,
     this.centerRing,
     this.studyElapsed,
   });
@@ -122,6 +130,7 @@ class PracticePlaybackFooter extends StatelessWidget {
               centerGuideStep: centerGuideStep,
               playbackSpeed: playbackSpeed,
               onPlaybackSpeedChanged: onPlaybackSpeedChanged,
+              trailingControl: trailingControl,
               centerRing: centerRing,
             ),
             const SizedBox(height: AppSpacing.s),
@@ -144,6 +153,7 @@ class PracticePlaybackFooter extends StatelessWidget {
         : PracticePlayCountLabel(
             key: kPracticePlaybackFooterLabelKey,
             isManualMode: isManualMode,
+            modeLabel: modeLabel,
             playCountText: countText,
             statusSuffixText: statusSuffixText,
             l10n: l10n,

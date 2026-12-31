@@ -186,6 +186,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('3 次').last);
       await tester.pumpAndSettle();
+      // 面板内容可滚动，固定选项在视口底部之外，先滚动到可见再点击。
+      await tester.ensureVisible(find.text('固定'));
       await tester.tap(find.text('固定'));
       await tester.pumpAndSettle();
 
@@ -322,6 +324,58 @@ void main() {
       await tester.tap(closeButton);
       await tester.pumpAndSettle();
       expect(closeButton, findsNothing);
+    });
+
+    testWidgets('听写时隐藏控制模式，切回盲听后保留原来的选择', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          playerState: const IntensiveListenState(
+            settings: IntensiveListenSettings(
+              controlMode: ShadowingControlMode.manual,
+            ),
+          ),
+        ),
+      );
+      await openSheet(tester);
+      expect(find.text('控制模式'), findsOneWidget);
+
+      await tester.tap(find.text('整句听写'));
+      await tester.pumpAndSettle();
+      expect(find.text('控制模式'), findsNothing);
+
+      await tester.tap(find.text('盲听'));
+      await tester.pumpAndSettle();
+      expect(find.text('控制模式'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('控制模式')),
+      );
+      expect(
+        container.read(intensiveListenPlayerProvider).settings.isManualMode,
+        isTrue,
+      );
+    });
+
+    testWidgets('选择填空类模式后显示挖空比例，切回盲听后隐藏', (tester) async {
+      await tester.pumpWidget(createTestWidget());
+      await openSheet(tester);
+      final slider = find.byKey(
+        const ValueKey('dictation-blank-ratio-slider'),
+      );
+      expect(slider, findsNothing);
+
+      await tester.tap(find.text('填空听写'));
+      await tester.pumpAndSettle();
+      expect(slider, findsOneWidget);
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.text('每句最多 10 个空'), findsOneWidget);
+
+      tester.widget<Slider>(slider).onChanged!(60);
+      await tester.pumpAndSettle();
+      expect(find.text('60%'), findsOneWidget);
+
+      await tester.tap(find.text('盲听'));
+      await tester.pumpAndSettle();
+      expect(slider, findsNothing);
     });
   });
 }

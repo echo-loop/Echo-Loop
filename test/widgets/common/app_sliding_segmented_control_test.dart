@@ -7,6 +7,8 @@ enum _Option { first, second, third }
 Widget _host({
   required _Option selected,
   required ValueChanged<_Option> onSelected,
+  AppSlidingSegmentIconPlacement iconPlacement =
+      AppSlidingSegmentIconPlacement.leading,
 }) => MaterialApp(
   home: Scaffold(
     body: Center(
@@ -14,6 +16,7 @@ Widget _host({
         width: 360,
         child: AppSlidingSegmentedControl<_Option>(
           semanticsLabel: '选项',
+          iconPlacement: iconPlacement,
           segments: const [
             AppSlidingSegment(
               key: Key('segment-first'),
@@ -73,6 +76,27 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(tester.getRect(thumb), second);
+  });
+
+  testWidgets('图标在上时各段同一行，图标位于文案上方', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        selected: _Option.first,
+        onSelected: (_) {},
+        iconPlacement: AppSlidingSegmentIconPlacement.top,
+      ),
+    );
+
+    final first = tester.getRect(find.byKey(const Key('segment-first')));
+    final second = tester.getRect(find.byKey(const Key('segment-second')));
+    final third = tester.getRect(find.byKey(const Key('segment-third')));
+    expect(second.top, first.top);
+    expect(third.top, first.top);
+    expect(first.height, 60);
+    expect(
+      tester.getCenter(find.byIcon(Icons.bolt_rounded)).dy,
+      lessThan(tester.getCenter(find.text('A')).dy),
+    );
   });
 
   testWidgets('选中状态通过无障碍语义暴露', (tester) async {

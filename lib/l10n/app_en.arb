@@ -687,6 +687,45 @@
   },
   "intensiveListenNoSubtitle": "No Subtitles Available",
   "intensiveListenNoSubtitleMessage": "This audio has no subtitles. Please upload a subtitle file first.",
+  "practiceModeTitle": "Practice mode",
+  "practiceModeDragHint": "Slide to choose · Release to apply",
+  "practiceModeBlindListening": "Listen Only",
+  "practiceModeFullDictation": "Full Dictation",
+  "practiceModeTypedCloze": "Gap-fill Dictation",
+  "practiceModeWordBankCloze": "Word Selection",
+  "practiceModeBlindListeningDesc": "Listen without the text. Peek whenever you need to.",
+  "practiceModeFullDictationDesc": "Type the whole sentence. Playback stays on the current sentence.",
+  "practiceModeTypedClozeDesc": "Type the missing words. Playback stays on the current sentence.",
+  "practiceModeWordBankClozeDesc": "Pick the missing words. Playback stays on the current sentence.",
+  "practiceModeWordBankClozeCaution": "Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.",
+  "dictationBlankRatio": "Blank ratio",
+  "dictationBlankRatioHint": "Up to {count} blanks per sentence",
+  "@dictationBlankRatioHint": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "dictationInputHint": "Type what you hear",
+  "dictationBlankLabel": "Blank {index}",
+  "@dictationBlankLabel": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "dictationCheck": "Check",
+  "dictationShowAnswer": "Show answer",
+  "dictationRestart": "Redo",
+  "dictationScore": "{correct}/{total} words correct",
+  "@dictationScore": {
+    "placeholders": {
+      "correct": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "dictationAllCorrect": "All correct",
+  "dictationYourAnswer": "Your answer",
+  "dictationCorrectAnswer": "Correct answer",
+  "dictationNoWords": "No words to write in this sentence",
   "intensiveListenSettings": "Settings",
   "intensiveListenRepeatCount": "Repeat per sentence",
   "intensiveListenAnnotationReplayUsesRepeatCount": "Repeat on explanation page",
@@ -2187,7 +2226,7 @@
   "dictCambridgeOpenInBrowser": "Open in browser",
   "aiNoAnalysis": "No AI analysis available",
   "aiSignInRequired": "Sign in to use the AI dictionary",
-  "dictPhraseTooLong": "The phrase is too long. Select up to 8 words.",
+  "dictPhraseTooLong": "The selected text is too long to look up. Try a shorter selection.",
   "@dictPhraseTooLong": {
     "description": "AI 词典查询词组超过单词数上限时的提示"
   },

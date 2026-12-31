@@ -1,0 +1,53 @@
+# 逐句精听：从底部菜单切换三种听写模式，作答并检查，最后恢复盲听。
+# 不清除应用数据，不完成任务；会产生少量学习时长。
+appId: ${APP_ID}
+---
+- runFlow: ../shared/open_example_plan.yaml
+- tapOn: '(逐句精听|Intensive Listening)[\s\S]*'
+- tapOn: '开始练习|Start Practicing'
+- extendedWaitUntil:
+    visible:
+      id: 'practice-mode-button'
+    timeout: 40000
+# 整句听写：输入后检查，展示正确答案，再进入下一句。
+- tapOn:
+    id: 'practice-mode-button'
+- tapOn: '整句听写|Full Dictation'
+- tapOn:
+    id: 'dictation-input'
+- inputText: 'good morning everyone'
+- tapOn: '检查|Check'
+- extendedWaitUntil:
+    visible: '[\s\S]*(正确答案|Correct answer)[\s\S]*'
+    timeout: 5000
+- tapOn: '下一句|Next Sentence'
+- extendedWaitUntil:
+    visible: '显示答案|Show answer'
+    timeout: 5000
+# 填空听写：在第一个空输入。
+- tapOn:
+    id: 'practice-mode-button'
+- tapOn: '填空听写|Gap-fill Dictation'
+- tapOn:
+    id: 'dictation-blank-0'
+- inputText: 'test'
+- tapOn: '检查|Check'
+- extendedWaitUntil:
+    visible: '[\s\S]*(个词正确|words correct|全部正确|All correct)[\s\S]*'
+    timeout: 5000
+# 选词听写：不作答时可直接查看答案，之后可以重做。
+- tapOn:
+    id: 'practice-mode-button'
+- tapOn: '选词听写|Word Selection'
+- tapOn: '显示答案|Show answer'
+- tapOn: '重做|Redo'
+- extendedWaitUntil:
+    visible: '显示答案|Show answer'
+    timeout: 5000
+# 恢复默认模式，避免影响设备上后续的练习。
+- tapOn:
+    id: 'practice-mode-button'
+- tapOn: '盲听|Listen Only'
+- extendedWaitUntil:
+    visible: '[\s\S]*(偷看|Peek)[\s\S]*'
+    timeout: 5000

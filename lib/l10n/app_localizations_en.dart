@@ -1457,6 +1457,86 @@ class AppLocalizationsEn extends AppLocalizations {
       'This audio has no subtitles. Please upload a subtitle file first.';
 
   @override
+  String get practiceModeTitle => 'Practice mode';
+
+  @override
+  String get practiceModeDragHint => 'Slide to choose · Release to apply';
+
+  @override
+  String get practiceModeBlindListening => 'Listen Only';
+
+  @override
+  String get practiceModeFullDictation => 'Full Dictation';
+
+  @override
+  String get practiceModeTypedCloze => 'Gap-fill Dictation';
+
+  @override
+  String get practiceModeWordBankCloze => 'Word Selection';
+
+  @override
+  String get practiceModeBlindListeningDesc =>
+      'Listen without the text. Peek whenever you need to.';
+
+  @override
+  String get practiceModeFullDictationDesc =>
+      'Type the whole sentence. Playback stays on the current sentence.';
+
+  @override
+  String get practiceModeTypedClozeDesc =>
+      'Type the missing words. Playback stays on the current sentence.';
+
+  @override
+  String get practiceModeWordBankClozeDesc =>
+      'Pick the missing words. Playback stays on the current sentence.';
+
+  @override
+  String get practiceModeWordBankClozeCaution =>
+      'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.';
+
+  @override
+  String get dictationBlankRatio => 'Blank ratio';
+
+  @override
+  String dictationBlankRatioHint(int count) {
+    return 'Up to $count blanks per sentence';
+  }
+
+  @override
+  String get dictationInputHint => 'Type what you hear';
+
+  @override
+  String dictationBlankLabel(int index) {
+    return 'Blank $index';
+  }
+
+  @override
+  String get dictationCheck => 'Check';
+
+  @override
+  String get dictationShowAnswer => 'Show answer';
+
+  @override
+  String get dictationRestart => 'Redo';
+
+  @override
+  String dictationScore(int correct, int total) {
+    return '$correct/$total words correct';
+  }
+
+  @override
+  String get dictationAllCorrect => 'All correct';
+
+  @override
+  String get dictationYourAnswer => 'Your answer';
+
+  @override
+  String get dictationCorrectAnswer => 'Correct answer';
+
+  @override
+  String get dictationNoWords => 'No words to write in this sentence';
+
+  @override
   String get intensiveListenSettings => 'Settings';
 
   @override
@@ -4798,7 +4878,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dictPhraseTooLong =>
-      'The phrase is too long. Select up to 8 words.';
+      'The selected text is too long to look up. Try a shorter selection.';
 
   @override
   String get dictAiSynonyms => 'Synonyms';

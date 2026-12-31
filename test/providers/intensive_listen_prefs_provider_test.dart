@@ -8,6 +8,7 @@ import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/models/stage_settings_overrides.dart'
     show StageSettingsSlots, stageSlotKey;
+import 'package:echo_loop/features/dictation/domain/sentence_practice_mode.dart';
 import 'package:echo_loop/providers/intensive_listen_prefs_provider.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart'
     show sharedPreferencesProvider;
@@ -185,6 +186,40 @@ void main() {
         identical(container.read(intensiveListenPrefsProvider), before),
         isTrue,
       );
+    });
+
+    test('练习模式与挖空比例写入精听槽位并可读回，非法值回退默认', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = makeContainer(prefs);
+      addTearDown(container.dispose);
+
+      final notifier = container.read(intensiveListenPrefsProvider.notifier);
+      const old = IntensiveListenSettings();
+      expect(old.practiceMode, SentencePracticeMode.blindListening);
+      expect(old.blankRatioPercent, 40);
+      persistIntensiveSettingsDiff(
+        notifier,
+        intensiveSlot,
+        old,
+        old.copyWith(
+          practiceMode: SentencePracticeMode.typedCloze,
+          blankRatioPercent: 60,
+        ),
+      );
+
+      final resolved = intensiveListenPrefsFromPrefsSync(
+        prefs,
+      ).maybe(intensiveSlot)!.resolve(smartSpeed: 1);
+      expect(resolved.practiceMode, SentencePracticeMode.typedCloze);
+      expect(resolved.blankRatioPercent, 60);
+      expect(notifier.prefsFor(repeatSlot).practiceMode, isNull);
+
+      final invalid = IntensiveListenPrefs.fromJson({
+        'practiceMode': 'unknown',
+        'blankRatioPercent': 45,
+      });
+      expect(invalid, const IntensiveListenPrefs.empty());
     });
   });
 }

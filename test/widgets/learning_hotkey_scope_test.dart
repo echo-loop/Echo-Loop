@@ -144,5 +144,28 @@ void main() {
 
       expect(find.text('test child'), findsOneWidget);
     });
+
+    testWidgets('焦点在输入框内时不触发快捷键', (tester) async {
+      var callCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LearningHotkeyScope(
+              onPlayPause: () => callCount++,
+              onPrevious: () => callCount++,
+              onNext: () => callCount++,
+              child: const TextField(),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+
+      await sendKeyDown(tester, LogicalKeyboardKey.space);
+      await sendKeyDown(tester, LogicalKeyboardKey.arrowLeft);
+      await sendKeyDown(tester, LogicalKeyboardKey.arrowRight);
+      expect(callCount, 0);
+    });
   });
 }

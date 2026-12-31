@@ -13,6 +13,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -74,6 +75,9 @@ class DictionaryLookupOrigin {
   );
 }
 
+/// 句中一段文字的附加样式，[start]、[end] 为左闭右开的字符偏移。
+typedef StyledTextRange = ({int start, int end, TextStyle style});
+
 /// 可点词句子文本
 class SelectableSentenceText extends ConsumerStatefulWidget {
   /// 句子文本（无 [highlightedSegments] 时的渲染与分词来源）
@@ -84,6 +88,9 @@ class SelectableSentenceText extends ConsumerStatefulWidget {
 
   /// 高亮片段（跟读评分染色）；非空时渲染文本 = 片段拼接
   final List<SpeechTranscriptSegment>? highlightedSegments;
+
+  /// 叠加在默认样式之上的局部样式（如听写批改），按起点升序且互不重叠。
+  final List<StyledTextRange> styledRanges;
 
   /// 当前播放词在句内的序号；null 时不显示播放高亮。
   final int? activeWordIndex;
@@ -103,6 +110,7 @@ class SelectableSentenceText extends ConsumerStatefulWidget {
     required this.text,
     this.style,
     this.highlightedSegments,
+    this.styledRanges = const [],
     this.activeWordIndex,
     this.origin = const DictionaryLookupOrigin(),
     this.onBeforeLookup,
@@ -404,24 +412,48 @@ class _SelectableSentenceTextState
         t.end,
         savedMask,
       )) {
-        spans.add(
-          TextSpan(
-            text: text.substring(subStart, subEnd),
-            style: TextStyle(
-              color: color,
-              backgroundColor: isActiveWord
-                  ? AppTheme.wordHighlightBackgroundColor(theme.colorScheme)
-                  : null,
-              decoration: saved ? TextDecoration.underline : null,
-              decorationStyle: saved ? TextDecorationStyle.dotted : null,
-              decorationColor: saved ? savedColor : null,
-              decorationThickness: saved ? 2 : null,
-            ),
-          ),
+        final style = TextStyle(
+          color: color,
+          backgroundColor: isActiveWord
+              ? AppTheme.wordHighlightBackgroundColor(theme.colorScheme)
+              : null,
+          decoration: saved ? TextDecoration.underline : null,
+          decorationStyle: saved ? TextDecorationStyle.dotted : null,
+          decorationColor: saved ? savedColor : null,
+          decorationThickness: saved ? 2 : null,
         );
+        for (final (start, end, extra) in _splitByStyledRanges(
+          subStart,
+          subEnd,
+        )) {
+          spans.add(
+            TextSpan(
+              text: text.substring(start, end),
+              style: extra == null ? style : style.merge(extra),
+            ),
+          );
+        }
       }
     }
     return spans;
+  }
+
+  /// 按 [SelectableSentenceText.styledRanges] 的边界切分一段文字。
+  Iterable<(int, int, TextStyle?)> _splitByStyledRanges(
+    int start,
+    int end,
+  ) sync* {
+    var cursor = start;
+    for (final range in widget.styledRanges) {
+      if (range.end <= cursor) continue;
+      if (range.start >= end) break;
+      if (range.start > cursor) yield (cursor, range.start, null);
+      final from = math.max(cursor, range.start);
+      final to = math.min(end, range.end);
+      yield (from, to, range.style);
+      cursor = to;
+    }
+    if (cursor < end) yield (cursor, end, null);
   }
 
   /// 评分片段颜色查询：字符偏移 → 文字色（无片段时恒 null）

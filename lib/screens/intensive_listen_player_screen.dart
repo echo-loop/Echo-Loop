@@ -24,6 +24,12 @@ import '../utils/wakelock_mixin.dart';
 import '../utils/difficulty_from_ratio.dart';
 import '../database/providers.dart';
 import '../features/chatbot/widgets/sentence_chat_button.dart';
+import '../features/dictation/domain/sentence_practice_mode.dart';
+import '../features/dictation/providers/dictation_session_provider.dart';
+import '../features/dictation/widgets/dictation_practice_view.dart';
+import '../features/dictation/widgets/sentence_practice_mode_button.dart';
+import '../features/dictation/widgets/sentence_practice_mode_hint.dart';
+import '../features/dictation/widgets/sentence_practice_mode_labels.dart';
 import '../features/chatbot/sentence_passage.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../l10n/app_localizations.dart';
@@ -119,12 +125,18 @@ class _IntensiveListenPlayerScreenState
   bool _isShowingDialog = false;
 
   ProviderSubscription<IntensiveListenState>? _playerSubscription;
+  ProviderSubscription<DictationSession>? _dictationSubscription;
   bool _mediaStartupReady = false;
   bool _autoPlayScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    // 作答只由可见句子订阅；页面持有订阅，切句或切换模式时才不会被自动释放。
+    _dictationSubscription = ref.listenManual(
+      dictationSessionProvider(widget.audioItemId),
+      (_, _) {},
+    );
     _playerSubscription = ref.listenManual<IntensiveListenState>(
       intensiveListenPlayerProvider,
       (prev, next) {
@@ -195,6 +207,7 @@ class _IntensiveListenPlayerScreenState
   @override
   void dispose() {
     _playerSubscription?.close();
+    _dictationSubscription?.close();
     super.dispose();
   }
 
@@ -683,6 +696,11 @@ class _IntensiveListenPlayerScreenState
     final player = ref.read(intensiveListenPlayerProvider.notifier);
 
     final currentSentence = player.currentSentence;
+    // 听写时键盘会占去大半屏幕，收起进度信息，把空间留给作答区。
+    // 盲听不订阅键盘状态，布局与重建时机保持不变。
+    final isKeyboardOpen =
+        playerState.settings.practiceMode.isDictation &&
+        MediaQuery.viewInsetsOf(context).bottom > 0;
 
     // 句子时长（如 "3.5s"）和时间戳（如 "00:32.1 - 00:35.6"）分开传递，
     // 由 _ProgressSection 用不同样式渲染以建立视觉层级。
@@ -790,41 +808,44 @@ class _IntensiveListenPlayerScreenState
                           ),
                           content: Column(
                             children: [
-                              PracticeProgressBar(
-                                current: playerState.currentSentenceIndex + 1,
-                                total: playerState.totalSentences,
-                                elapsed: currentSentence?.startTime,
-                                remaining:
-                                    currentSentence == null ||
-                                        player.sentences.isEmpty
-                                    ? null
-                                    : player.sentences.last.endTime -
-                                          currentSentence.startTime,
-                                onSeek: (i) => ref
-                                    .read(
-                                      intensiveListenPlayerProvider.notifier,
-                                    )
-                                    .goToSentence(i),
-                              ),
-                              PracticeSentenceInfoRow(
-                                progressText: l10n.intensiveListenProgress(
-                                  playerState.currentSentenceIndex + 1,
-                                  playerState.totalSentences,
+                              if (!isKeyboardOpen) ...[
+                                PracticeProgressBar(
+                                  current: playerState.currentSentenceIndex + 1,
+                                  total: playerState.totalSentences,
+                                  elapsed: currentSentence?.startTime,
+                                  remaining:
+                                      currentSentence == null ||
+                                          player.sentences.isEmpty
+                                      ? null
+                                      : player.sentences.last.endTime -
+                                            currentSentence.startTime,
+                                  onSeek: (i) => ref
+                                      .read(
+                                        intensiveListenPlayerProvider.notifier,
+                                      )
+                                      .goToSentence(i),
                                 ),
-                                durationText: durationText,
-                                trailing: BookmarkToggleRow(
-                                  isDifficult: playerState.difficultSentences
-                                      .contains(
-                                        playerState.currentSentenceIndex,
-                                      ),
-                                  isAutoMarked:
-                                      playerState.isCurrentSentenceAutoMarked,
-                                  onTap: _toggleAndSaveDifficult,
+                                PracticeSentenceInfoRow(
+                                  progressText: l10n.intensiveListenProgress(
+                                    playerState.currentSentenceIndex + 1,
+                                    playerState.totalSentences,
+                                  ),
+                                  durationText: durationText,
+                                  trailing: BookmarkToggleRow(
+                                    isDifficult: playerState.difficultSentences
+                                        .contains(
+                                          playerState.currentSentenceIndex,
+                                        ),
+                                    isAutoMarked:
+                                        playerState.isCurrentSentenceAutoMarked,
+                                    onTap: _toggleAndSaveDifficult,
+                                  ),
                                 ),
-                              ),
+                              ],
 
-                              // 主体内容
+                              // 主体内容。固定 key：上方进度信息收起时保留分页与输入状态。
                               Expanded(
+                                key: const ValueKey('intensive-content'),
                                 child: PracticeSentencePager(
                                   controller: _sentencePager,
                                   pageViewKey: const ValueKey(
@@ -862,6 +883,17 @@ class _IntensiveListenPlayerScreenState
                                     final showAnnotationContent =
                                         isActivePage &&
                                         playerState.isAnnotationMode;
+                                    final practiceMode =
+                                        playerState.settings.practiceMode;
+                                    final lookupOrigin = DictionaryLookupOrigin(
+                                      audioItemId: widget.audioItemId,
+                                      sentenceIndex: sentence.index,
+                                      sentenceText: sentence.text,
+                                      sentenceStartMs:
+                                          sentence.startTime.inMilliseconds,
+                                      sentenceEndMs:
+                                          sentence.endTime.inMilliseconds,
+                                    );
                                     final content = showAnnotationContent
                                         ? _AnnotationContent(
                                             child: SentenceExplanationView(
@@ -900,6 +932,31 @@ class _IntensiveListenPlayerScreenState
                                                   ),
                                             ),
                                           )
+                                        : practiceMode.isDictation
+                                        ? DictationPracticeView(
+                                            sessionId: widget.audioItemId,
+                                            exerciseKey: (
+                                              sentenceIndex: sentenceIndex,
+                                              text: sentence.text,
+                                              mode: practiceMode,
+                                              blankRatioPercent: playerState
+                                                  .settings
+                                                  .blankRatioPercent,
+                                            ),
+                                            isActive: isActivePage,
+                                            isLast:
+                                                sentenceIndex >=
+                                                playerState.totalSentences - 1,
+                                            lookupOrigin: lookupOrigin,
+                                            onAnswerChanged:
+                                                player.markStudyActivity,
+                                            onChecked: player
+                                                .enterWaitingForUserInBlindMode,
+                                            onNext: _handleNext,
+                                            onUnclear: _handleUnclear,
+                                            onBeforeLookup: player
+                                                .enterWaitingForUserInBlindMode,
+                                          )
                                         : PracticeNormalModeView(
                                             l10n: l10n,
                                             theme: theme,
@@ -930,19 +987,7 @@ class _IntensiveListenPlayerScreenState
                                             sentenceText: sentence.text,
                                             wordHighlightBinding:
                                                 wordHighlightBinding,
-                                            lookupOrigin:
-                                                DictionaryLookupOrigin(
-                                                  audioItemId:
-                                                      widget.audioItemId,
-                                                  sentenceIndex: sentence.index,
-                                                  sentenceText: sentence.text,
-                                                  sentenceStartMs: sentence
-                                                      .startTime
-                                                      .inMilliseconds,
-                                                  sentenceEndMs: sentence
-                                                      .endTime
-                                                      .inMilliseconds,
-                                                ),
+                                            lookupOrigin: lookupOrigin,
                                             onBeforeLookup: () => player
                                                 .enterWaitingForUserInBlindMode(),
                                             onContextMenuRequested:
@@ -957,7 +1002,11 @@ class _IntensiveListenPlayerScreenState
                                     return KeyedSubtree(
                                       key: ValueKey(
                                         'intensive-sentence-mode-$sentenceIndex-'
-                                        '${showAnnotationContent ? 'annotation' : 'blind'}',
+                                        '${showAnnotationContent
+                                            ? 'annotation'
+                                            : practiceMode.isDictation
+                                            ? practiceMode.name
+                                            : 'blind'}',
                                       ),
                                       child: Column(
                                         children: [Expanded(child: content)],
@@ -992,6 +1041,15 @@ class _IntensiveListenPlayerScreenState
                                       studyElapsed: () => player.elapsed,
                                       isManualMode:
                                           playerState.settings.isManualMode,
+                                      // 听写不受控制模式影响，改为显示练习模式。
+                                      modeLabel:
+                                          playerState
+                                              .settings
+                                              .practiceMode
+                                              .isDictation
+                                          ? playerState.settings.practiceMode
+                                                .label(l10n)
+                                          : null,
                                       playCountText: formatPracticePlayCount(
                                         l10n,
                                         currentCount:
@@ -1009,6 +1067,14 @@ class _IntensiveListenPlayerScreenState
                                           showPlaybackSpeedButton
                                           ? _handlePlaybackSpeedSelected
                                           : null,
+                                      trailingControl:
+                                          SentencePracticeModeButton(
+                                            mode: playerState
+                                                .settings
+                                                .practiceMode,
+                                            onChanged:
+                                                _handlePracticeModeSelected,
+                                          ),
                                       l10n: l10n,
                                       theme: theme,
                                     ),
@@ -1113,6 +1179,21 @@ extension on _IntensiveListenPlayerScreenState {
     ref
         .read(intensiveListenPlayerProvider.notifier)
         .updateSettings(currentSettings.copyWith(playbackSpeed: speed));
+  }
+
+  /// 与设置面板共用同一份设置，持久化与同步由 `updateSettings` 负责。
+  void _handlePracticeModeSelected(SentencePracticeMode mode) {
+    // 查词会话绑定在当前内容上，切换模式后原内容会被替换。
+    _dictPanelHostKey.currentState?.closeIfOpen();
+    final currentSettings = ref.read(intensiveListenPlayerProvider).settings;
+    showPracticeModeSwitchHint(
+      context,
+      previous: currentSettings.practiceMode,
+      selected: mode,
+    );
+    ref
+        .read(intensiveListenPlayerProvider.notifier)
+        .updateSettings(currentSettings.copyWith(practiceMode: mode));
   }
 
   void _handleCenter() {

@@ -9,7 +9,8 @@
 ///
 /// 组件与具体业务无关：选项的文字由 [CapsuleSelector.labelOf] 生成，
 /// 当前值对应的高亮下标由 [CapsuleSelector.highlightIndexOf] 决定。
-/// 选项文字应保持简短，因为浮层宽度固定。
+/// 提供 [CapsuleSelector.iconOf] 时，胶囊只显示图标，浮层显示图标与文字。
+/// 选项文字应保持简短；较长时用 [CapsuleSelector.panelWidth] 加宽浮层。
 library;
 
 import 'dart:async';
@@ -24,7 +25,6 @@ import 'package:flutter/services.dart';
 const double _pillHeight = 36;
 
 /// 浮层中单个选项的尺寸
-const double _panelWidth = 120;
 const double _optionHeight = 36;
 const double _optionSpacing = 4;
 const double _optionRadius = 14;
@@ -55,7 +55,9 @@ class CapsuleSelector<T> extends StatefulWidget {
     required this.title,
     required this.dragHint,
     this.highlightIndexOf,
+    this.iconOf,
     this.size = 56,
+    this.panelWidth = 120,
   });
 
   /// 当前值，胶囊上显示 [labelOf] 生成的文字
@@ -80,8 +82,14 @@ class CapsuleSelector<T> extends StatefulWidget {
   /// 默认取 `options.indexOf(value)`，找不到时高亮第一项。
   final int Function(T value)? highlightIndexOf;
 
+  /// 选项图标；提供时胶囊用图标代替文字，适合放不下文字的窄胶囊。
+  final IconData Function(T value)? iconOf;
+
   /// 胶囊点击区域的边长；胶囊宽度与之相同，高度固定
   final double size;
+
+  /// 浮层宽度
+  final double panelWidth;
 
   @override
   State<CapsuleSelector<T>> createState() => _CapsuleSelectorState<T>();
@@ -236,7 +244,7 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
     final buttonTopLeft = buttonBox.localToGlobal(Offset.zero);
     final screenSize = MediaQuery.sizeOf(context);
     final panelWidth = math.min(
-      _panelWidth,
+      widget.panelWidth,
       screenSize.width - _screenMargin * 2,
     );
     final optionWidth = panelWidth - _panelHorizontalPadding * 2;
@@ -263,6 +271,10 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
     final labels = [
       for (final option in widget.options) widget.labelOf(option),
     ];
+    final iconOf = widget.iconOf;
+    final icons = iconOf == null
+        ? null
+        : [for (final option in widget.options) iconOf(option)];
 
     _highlightedIndex.value = _indexOfValue();
     _panelEntry = OverlayEntry(
@@ -287,6 +299,7 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
               optionWidth: optionWidth,
               rowKey: _rowKey,
               labels: labels,
+              icons: icons,
               highlightedIndex: _highlightedIndex,
               onSelect: _selectOption,
             ),
@@ -318,6 +331,7 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
     final Color textColor = isActive
         ? colorScheme.onPrimary
         : colorScheme.onSurface.withValues(alpha: 0.6);
+    final icon = widget.iconOf?.call(widget.value);
 
     return Listener(
       behavior: HitTestBehavior.opaque,
@@ -328,6 +342,8 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
       child: Semantics(
         button: true,
         label: widget.title,
+        // 只显示图标时，读屏仍需读出当前值。
+        value: icon == null ? null : widget.labelOf(widget.value),
         hint: widget.dragHint,
         child: SizedBox.square(
           key: _buttonKey,
@@ -342,14 +358,16 @@ class _CapsuleSelectorState<T> extends State<CapsuleSelector<T>> {
                 width: widget.size,
                 height: _pillHeight,
                 child: Center(
-                  child: Text(
-                    widget.labelOf(widget.value),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: textColor,
-                    ),
-                  ),
+                  child: icon != null
+                      ? Icon(icon, size: 24, color: textColor)
+                      : Text(
+                          widget.labelOf(widget.value),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: textColor,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -368,6 +386,7 @@ class _CapsulePanel extends StatelessWidget {
     required this.optionWidth,
     required this.rowKey,
     required this.labels,
+    required this.icons,
     required this.highlightedIndex,
     required this.onSelect,
   });
@@ -377,6 +396,7 @@ class _CapsulePanel extends StatelessWidget {
   final double optionWidth;
   final GlobalKey rowKey;
   final List<String> labels;
+  final List<IconData>? icons;
   final ValueListenable<int> highlightedIndex;
   final ValueChanged<int> onSelect;
 
@@ -416,6 +436,7 @@ class _CapsulePanel extends StatelessWidget {
                       itemBuilder: (context, index) => _CapsuleOption(
                         width: optionWidth,
                         label: labels[index],
+                        icon: icons?[index],
                         isHighlighted: index == highlighted,
                         onTap: () => onSelect(index),
                       ),
@@ -435,12 +456,14 @@ class _CapsuleOption extends StatelessWidget {
   const _CapsuleOption({
     required this.width,
     required this.label,
+    required this.icon,
     required this.isHighlighted,
     required this.onTap,
   });
 
   final double width;
   final String label;
+  final IconData? icon;
   final bool isHighlighted;
   final VoidCallback onTap;
 
@@ -451,6 +474,14 @@ class _CapsuleOption extends StatelessWidget {
         ? colorScheme.onPrimary
         : colorScheme.onSurface;
     final borderRadius = BorderRadius.circular(_optionRadius);
+    final text = Text(
+      label,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: foreground,
+      ),
+    );
     // Ink 承载选中态的填充，InkWell 的悬浮 / 按压高亮叠在其上，选中项同样有反馈。
     return Ink(
       decoration: BoxDecoration(
@@ -465,16 +496,18 @@ class _CapsuleOption extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: _optionHeight,
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: foreground,
-              ),
-            ),
-          ),
+          child: icon == null
+              ? Center(child: text)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 18, color: foreground),
+                      const SizedBox(width: 10),
+                      Expanded(child: text),
+                    ],
+                  ),
+                ),
         ),
       ),
     );

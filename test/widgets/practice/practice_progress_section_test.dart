@@ -99,6 +99,23 @@ void main() {
       );
     });
 
+    testWidgets('拖动时不显示数值气泡，松手后不会残留', (tester) async {
+      await tester.pumpWidget(
+        _buildTestWidget(current: 3, total: 10, onSeek: (_) {}),
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(Slider)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.up();
+      // 一次 pump 跨过 500ms 隐藏计时器且中间没有帧，模拟主线程卡顿时动画尚未走完的情形。
+      await tester.pump(const Duration(seconds: 1));
+
+      final sliderTheme = SliderTheme.of(tester.element(find.byType(Slider)));
+      expect(sliderTheme.showValueIndicator, ShowValueIndicator.never);
+    });
+
     testWidgets('整篇音频时长与进度条保持单行显示', (tester) async {
       await tester.pumpWidget(
         _buildTestWidget(

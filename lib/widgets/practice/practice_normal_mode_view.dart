@@ -17,6 +17,7 @@ import '../../models/word_highlight_binding.dart';
 import '../../utils/text_normalize.dart';
 import '../../widgets/common/tappable_wrapper.dart';
 import '../../widgets/common/word_highlight_builder.dart';
+import 'practice_action_button.dart';
 import 'selectable_sentence_text.dart';
 
 final _sentenceWordPattern = RegExp(r'\S+');
@@ -363,24 +364,14 @@ class PracticeNormalModeView extends StatelessWidget {
     );
   }
 
-  /// 听不太懂按钮（始终为 tonal 填充，形状与内边距来自主题）
+  /// 听不太懂按钮
   Widget _buildUnclearButton() {
-    return FilledButton.tonal(
+    return PracticeActionButton(
       key: _unclearButtonKey,
+      icon: Icons.question_mark,
+      iconSize: 16,
+      label: l10n.intensiveListenUnclear,
       onPressed: onUnclear,
-      style: FilledButton.styleFrom(
-        shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-        minimumSize: const Size(0, 48),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.question_mark, size: 16),
-          const SizedBox(width: 6),
-          Text(l10n.intensiveListenUnclear, style: theme.textTheme.titleSmall),
-        ],
-      ),
     );
   }
 }
