@@ -2683,13 +2683,11 @@ class _FirstStudySection extends ConsumerWidget {
               } else if (subStage == SubStageType.intensiveListen) {
                 // 精听：仅当前或已完成步骤显示统计
                 if (isCompleted || isCurrent) {
-                  subtitle = _buildIntensiveListenSubtitle(ref, l10n);
+                  subtitle = _buildIntensiveListenSubtitle(l10n);
                 }
               } else if (subStage == SubStageType.listenAndRepeat) {
-                // 跟读：统一显示难句数量和已练习遍数，零难句也保留练习记录。
-                if (isCompleted || isCurrent) {
-                  subtitle = _buildShadowingSubtitle(ref, l10n);
-                }
+                // 跟读：难句数量决定练习内容，不论步骤状态都显示
+                subtitle = _buildShadowingSubtitle(ref, l10n);
               } else if (subStage == SubStageType.retell) {
                 // 复述：仅当前或已完成步骤显示统计
                 if (isCompleted || isCurrent) {
@@ -2755,33 +2753,22 @@ class _FirstStudySection extends ConsumerWidget {
     );
   }
 
-  /// 构建精听卡片副标题（实时难句数 + 总完成遍数）
-  String? _buildIntensiveListenSubtitle(WidgetRef ref, AppLocalizations l10n) {
-    final parts = <String>[];
-
-    // 实时查询书签数量（难句数）
-    final bookmarkCount =
-        ref.watch(_bookmarkCountProvider(audioItemId)).value ?? 0;
-    if (bookmarkCount > 0) {
-      parts.add(l10n.difficultSentenceCount(bookmarkCount));
-    }
-
-    // 精听总完成遍数
-    if (progress?.intensiveListenPassCount case final count? when count > 0) {
-      parts.add(l10n.intensiveListenPassInfo(count));
-    }
-
-    return parts.isNotEmpty ? parts.join(' · ') : null;
+  /// 构建精听卡片副标题（总完成遍数）
+  String? _buildIntensiveListenSubtitle(AppLocalizations l10n) {
+    final count = progress?.intensiveListenPassCount ?? 0;
+    return count > 0 ? l10n.intensiveListenPassInfo(count) : null;
   }
 
   /// 构建跟读卡片副标题（实时难句数 + 总完成遍数）
   String? _buildShadowingSubtitle(WidgetRef ref, AppLocalizations l10n) {
     final parts = <String>[];
 
-    // 实时查询书签数量（难句数）
+    // 实时查询书签数量（难句数），没有难句时不显示
     final bookmarkCount =
         ref.watch(_bookmarkCountProvider(audioItemId)).value ?? 0;
-    parts.add(l10n.listenAndRepeatBriefingDifficultCount(bookmarkCount));
+    if (bookmarkCount > 0) {
+      parts.add(l10n.listenAndRepeatBriefingDifficultCount(bookmarkCount));
+    }
 
     // 跟读总完成遍数
     if (progress?.shadowingPassCount case final count? when count > 0) {

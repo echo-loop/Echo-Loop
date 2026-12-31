@@ -68,6 +68,19 @@ class _EmptyBookmarkDao implements BookmarkDao {
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }
 
+class _FixedBookmarkDao extends _EmptyBookmarkDao {
+  _FixedBookmarkDao(this.indices);
+
+  final Set<int> indices;
+
+  @override
+  Future<Set<int>> getBookmarkedIndices(String audioItemId) async => indices;
+
+  @override
+  Stream<Set<int>> watchBookmarkedIndices(String audioItemId) =>
+      Stream.value(indices);
+}
+
 class _DelayedBookmarkDao extends _EmptyBookmarkDao {
   final Completer<Set<int>> result = Completer<Set<int>>();
   bool requested = false;
@@ -2509,18 +2522,22 @@ void main() {
       expect(find.textContaining('1x'), findsWidgets);
     });
 
-    testWidgets('无难句时跟读状态复用 saved sentences 数量文案', (tester) async {
-      await tester.pumpWidget(createTestWidget());
+    testWidgets('跟读步骤未开始时也显示难句数，精听步骤不显示', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          extraOverrides: [
+            bookmarkDaoProvider.overrideWithValue(_FixedBookmarkDao({0, 1})),
+          ],
+        ),
+      );
       await tester.pumpAndSettle();
 
-      final context = tester.element(find.byType(LearningPlanScreen));
-      expect(
-        AppLocalizations.of(context)!.listenAndRepeatBriefingDifficultCount(0),
-        '0 saved sentences',
-      );
+      // 仅跟读卡片显示一次
+      expect(find.text('2 saved sentences'), findsOneWidget);
+      expect(find.text('2 challenging sentences'), findsNothing);
     });
 
-    testWidgets('逐句精听零收藏时不显示难句数，仍显示已练习遍数', (tester) async {
+    testWidgets('零难句时不显示难句数，仍显示已练习遍数', (tester) async {
       final progressState = LearningProgressState(
         progressMap: {
           'test-1': LearningProgress(
@@ -2542,7 +2559,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('0 challenging sentences'), findsNothing);
+      expect(find.text('0 saved sentences'), findsNothing);
       expect(find.textContaining('Practiced 2x'), findsOneWidget);
     });
 
