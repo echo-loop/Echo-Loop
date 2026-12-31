@@ -12,7 +12,6 @@ import '../common/setting_labeled_row.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../features/dictation/widgets/sentence_practice_mode_hint.dart';
 import '../../features/dictation/widgets/sentence_practice_mode_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/intensive_listen_settings.dart';
@@ -57,16 +56,9 @@ class _IntensiveListenSettingsSheet extends ConsumerWidget {
           SentencePracticeModeSettings(
             mode: settings.practiceMode,
             blankRatioPercent: settings.blankRatioPercent,
-            onModeChanged: (value) {
-              showPracticeModeSwitchHint(
-                context,
-                previous: settings.practiceMode,
-                selected: value,
-              );
-              ref
-                  .read(intensiveListenPlayerProvider.notifier)
-                  .updateSettings(settings.copyWith(practiceMode: value));
-            },
+            onModeChanged: (value) => ref
+                .read(intensiveListenPlayerProvider.notifier)
+                .updateSettings(settings.copyWith(practiceMode: value)),
             onBlankRatioChanged: (value) => ref
                 .read(intensiveListenPlayerProvider.notifier)
                 .updateSettings(settings.copyWith(blankRatioPercent: value)),

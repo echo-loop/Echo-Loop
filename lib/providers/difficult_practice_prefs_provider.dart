@@ -16,16 +16,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/misc.dart';
 
+import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../models/difficult_practice_prefs.dart';
 import '../models/difficult_practice_settings.dart';
 import '../models/intensive_listen_settings.dart';
 import '../models/slot_prefs.dart';
+import '../models/stage_settings_overrides.dart';
 import 'slot_prefs_notifier.dart';
 
 export '../models/difficult_practice_prefs.dart';
 
 /// 整份偏好表的 SharedPreferences key。
 const _spKey = 'difficult_practice_prefs_v1';
+
+/// 难句补练跨轮次共享槽位。
+///
+/// 练习模式、挖空比例和字幕遮蔽是使用习惯，换复习轮次不应重置。
+final String kDifficultPracticeSharedSlot = stageSlotKey(
+  StageSettingsSlots.reviewDifficultPractice,
+  null,
+);
 
 /// 同步从 SP 预读整份按槽位偏好,供 main() 启动期 override 注入。
 SlotPrefs<DifficultPracticePrefs> difficultPracticePrefsFromPrefsSync(
@@ -99,6 +109,15 @@ class DifficultPracticePrefsNotifier
 
   Future<void> setPlaybackSpeed(String slot, double value) =>
       updateSlot(slot, prefsFor(slot).copyWith(playbackSpeed: value));
+
+  Future<void> setPracticeMode(String slot, SentencePracticeMode value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(practiceMode: value));
+
+  Future<void> setBlankRatioPercent(String slot, int value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(blankRatioPercent: value));
+
+  Future<void> setSubtitleMasked(String slot, bool value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(isSubtitleMasked: value));
 }
 
 /// 把 [old]→[next] 的设置改动按槽位写入偏好(只写**真正变化**的字段)。
@@ -131,6 +150,15 @@ void persistDifficultSettingsDiff(
   }
   if (next.playbackSpeed != old.playbackSpeed) {
     notifier.setPlaybackSpeed(slot, next.playbackSpeed);
+  }
+  if (next.practiceMode != old.practiceMode) {
+    notifier.setPracticeMode(kDifficultPracticeSharedSlot, next.practiceMode);
+  }
+  if (next.blankRatioPercent != old.blankRatioPercent) {
+    notifier.setBlankRatioPercent(
+      kDifficultPracticeSharedSlot,
+      next.blankRatioPercent,
+    );
   }
 }
 

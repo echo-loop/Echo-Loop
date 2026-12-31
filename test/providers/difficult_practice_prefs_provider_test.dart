@@ -6,6 +6,7 @@
 library;
 
 import 'package:echo_loop/database/enums.dart';
+import 'package:echo_loop/features/dictation/domain/sentence_practice_mode.dart';
 import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/models/stage_settings_overrides.dart'
     show StageSettingsSlots, stageSlotKey;
@@ -15,6 +16,7 @@ import 'package:echo_loop/providers/learning_settings_provider.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../helpers/mock_providers.dart';
 
 void main() {
@@ -52,8 +54,7 @@ void main() {
 
     test('SP 已写入时按槽位同步注入', () async {
       SharedPreferences.setMockInitialValues({
-        'difficult_practice_prefs_v1':
-            '{"reviewDifficultPractice:review2":{"pauseMode":"fixed","fixedPauseSeconds":5}}',
+        'difficult_practice_prefs_v1': '{"reviewDifficultPractice:review2":{"pauseMode":"fixed","fixedPauseSeconds":5}}',
       });
       final prefs = await SharedPreferences.getInstance();
       final container = makeContainer(prefs);
@@ -137,6 +138,31 @@ void main() {
         notifier.resolve(difficultSlot, smartSpeed: 1.0).playbackSpeed,
         1.0,
       );
+    });
+
+    test('练习模式、挖空比例与字幕遮蔽落盘可读回，非法值视作未设', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = makeContainer(prefs);
+      addTearDown(container.dispose);
+
+      final notifier = container.read(difficultPracticePrefsProvider.notifier);
+      final slot = kDifficultPracticeSharedSlot;
+      await notifier.setPracticeMode(slot, SentencePracticeMode.wordBankCloze);
+      await notifier.setBlankRatioPercent(slot, 60);
+      await notifier.setSubtitleMasked(slot, true);
+
+      final reloaded = difficultPracticePrefsFromPrefsSync(prefs).maybe(slot);
+      expect(reloaded?.practiceMode, SentencePracticeMode.wordBankCloze);
+      expect(reloaded?.blankRatioPercent, 60);
+      expect(reloaded?.isSubtitleMasked, isTrue);
+
+      final invalid = DifficultPracticePrefs.fromJson({
+        'practiceMode': 'x',
+        'blankRatioPercent': 33,
+        'isSubtitleMasked': 'yes',
+      });
+      expect(invalid, const DifficultPracticePrefs.empty());
     });
 
     test('值未变化时不重复写 state', () async {

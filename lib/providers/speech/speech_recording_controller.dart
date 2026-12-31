@@ -102,6 +102,17 @@ class SpeechRecordingState {
       (phase == SpeechRecordingPhase.awaitingSpeech ||
           phase == SpeechRecordingPhase.speaking);
 
+  /// 指定 promptId 的录音是否已分析出最终结果。
+  ///
+  /// 跟读页遮蔽原文时据此揭开字幕；下一遍或切句会清除录音，随之重新遮蔽。
+  bool hasFinalFeedbackFor(String id) {
+    final attempt = currentAttempt;
+    return phase == SpeechRecordingPhase.idle &&
+        attempt != null &&
+        attempt.promptId == id &&
+        attempt.hasFinalFeedback;
+  }
+
   SpeechRecordingState copyWith({
     SpeechRecordingPhase? phase,
     String? promptId,

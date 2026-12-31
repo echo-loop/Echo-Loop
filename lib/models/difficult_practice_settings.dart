@@ -6,13 +6,14 @@ library;
 
 import 'dart:math' as math;
 
+import '../features/dictation/domain/sentence_practice_mode.dart';
 import 'intensive_listen_settings.dart';
 import '../utils/playback_speed.dart';
 
 /// 难句补练/收藏复习设置
 ///
 /// 包含控制模式、盲听循环次数、跟读循环次数和句间停顿配置。
-/// 设置仅对当次练习有效，不持久化。
+/// 本类不直接落盘，跨会话记忆见 [DifficultPracticePrefs]。
 class DifficultPracticeSettings {
   /// 控制模式（默认 auto），复用跟读页已有枚举
   final ShadowingControlMode controlMode;
@@ -35,6 +36,12 @@ class DifficultPracticeSettings {
   /// 播放速度（0.5x-2.0x，默认 1.0x），难句补练和收藏复习共用。
   final double playbackSpeed;
 
+  /// 盲听阶段的练习模式（盲听或某种听写）
+  final SentencePracticeMode practiceMode;
+
+  /// 填空、选词听写的挖空比例（百分比）
+  final int blankRatioPercent;
+
   /// 入口弹窗使用的离散速度选项
   ///
   /// 与 [BlindListenSettings.briefingPlaybackSpeedOptions] / [RetellSettings.briefingPlaybackSpeedOptions] 保持一致。
@@ -49,6 +56,8 @@ class DifficultPracticeSettings {
     this.fixedPauseSeconds = 3,
     this.pauseMultiplier = 2.0,
     this.playbackSpeed = 1.0,
+    this.practiceMode = SentencePracticeMode.blindListening,
+    this.blankRatioPercent = kDefaultBlankRatioPercent,
   });
 
   /// 是否为手动控制模式
@@ -62,6 +71,8 @@ class DifficultPracticeSettings {
     int? fixedPauseSeconds,
     double? pauseMultiplier,
     double? playbackSpeed,
+    SentencePracticeMode? practiceMode,
+    int? blankRatioPercent,
   }) {
     return DifficultPracticeSettings(
       controlMode: controlMode ?? this.controlMode,
@@ -73,6 +84,8 @@ class DifficultPracticeSettings {
       fixedPauseSeconds: fixedPauseSeconds ?? this.fixedPauseSeconds,
       pauseMultiplier: pauseMultiplier ?? this.pauseMultiplier,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+      practiceMode: practiceMode ?? this.practiceMode,
+      blankRatioPercent: blankRatioPercent ?? this.blankRatioPercent,
     );
   }
 
@@ -103,6 +116,8 @@ class DifficultPracticeSettings {
     'fixedPauseSeconds': fixedPauseSeconds,
     'pauseMultiplier': pauseMultiplier,
     'playbackSpeed': playbackSpeed,
+    'practiceMode': practiceMode.name,
+    'blankRatioPercent': blankRatioPercent,
   };
 
   /// 防御性解析：非法值回退默认
@@ -120,6 +135,12 @@ class DifficultPracticeSettings {
       fixedPauseSeconds: _parseFixedPause(json['fixedPauseSeconds']),
       pauseMultiplier: _parseMultiplier(json['pauseMultiplier']),
       playbackSpeed: _parsePlaybackSpeed(json['playbackSpeed']),
+      practiceMode:
+          SentencePracticeMode.tryParse(json['practiceMode']) ??
+          SentencePracticeMode.blindListening,
+      blankRatioPercent:
+          tryParseBlankRatioPercent(json['blankRatioPercent']) ??
+          kDefaultBlankRatioPercent,
     );
   }
 

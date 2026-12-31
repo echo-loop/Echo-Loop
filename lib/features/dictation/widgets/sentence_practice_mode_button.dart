@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../widgets/common/capsule_selector.dart';
 import '../../../widgets/common/playback_controls.dart';
 import '../domain/sentence_practice_mode.dart';
+import 'sentence_practice_mode_hint.dart';
 import 'sentence_practice_mode_labels.dart';
 
 /// 按钮显示当前模式的图标，点击后弹出模式菜单，交互与播放速度按钮一致。
@@ -33,7 +34,14 @@ class SentencePracticeModeButton extends StatelessWidget {
         options: SentencePracticeMode.values,
         labelOf: (mode) => mode.label(l10n),
         iconOf: (mode) => mode.icon,
-        onChanged: onChanged,
+        onChanged: (selected) {
+          showPracticeModeSwitchHint(
+            context,
+            previous: mode,
+            selected: selected,
+          );
+          onChanged(selected);
+        },
         size: PlaybackControls.controlButtonSize,
         panelWidth: _panelWidth,
         title: l10n.practiceModeTitle,

@@ -34,6 +34,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
 import '../models/stage_settings_overrides.dart';
+import '../widgets/practice/subtitle_mask_button.dart';
 import '../providers/intensive_listen_prefs_provider.dart';
 import '../providers/learning_settings_provider.dart';
 import '../providers/learning_session/learning_session_provider.dart';
@@ -587,11 +588,7 @@ class _ListenAndRepeatPlayerScreenState
     final isProcessing =
         turnState.promptId == currentPromptId &&
         turnState.phase == SpeechRecordingPhase.processing;
-    // 当前句录音分析出结果后揭开字幕；下一遍或切句会清除录音，随之重新遮蔽。
-    final hasRecordingResult =
-        turnState.phase == SpeechRecordingPhase.idle &&
-        currentAttempt?.promptId == currentPromptId &&
-        (currentAttempt?.hasFinalFeedback ?? false);
+    final hasRecordingResult = turnState.hasFinalFeedbackFor(currentPromptId);
 
     // 句子时长（如 "2.8秒"）
     final hasDuration =
@@ -888,22 +885,12 @@ class _ListenAndRepeatPlayerScreenState
                                 onPlaybackSpeedChanged: showPlaybackSpeedButton
                                     ? _handlePlaybackSpeedSelected
                                     : null,
-                                trailingControl: Tooltip(
-                                  message: isSubtitleMasked
-                                      ? l10n.showTranscript
-                                      : l10n.hideTranscript,
-                                  child: PlaybackNavButton(
-                                    key: const ValueKey(
-                                      'listen-and-repeat-subtitle-mask-button',
-                                    ),
-                                    icon: isSubtitleMasked
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    iconSize: 24,
-                                    enabled: true,
-                                    onTap: () =>
-                                        _setSubtitleMasked(!isSubtitleMasked),
+                                trailingControl: SubtitleMaskButton(
+                                  key: const ValueKey(
+                                    'listen-and-repeat-subtitle-mask-button',
                                   ),
+                                  isMasked: isSubtitleMasked,
+                                  onChanged: _setSubtitleMasked,
                                 ),
                                 l10n: l10n,
                                 theme: theme,

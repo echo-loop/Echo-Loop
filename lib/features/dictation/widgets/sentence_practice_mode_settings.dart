@@ -8,6 +8,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/common/app_sliding_segmented_control.dart';
 import '../../../widgets/common/setting_labeled_row.dart';
 import '../domain/sentence_practice_mode.dart';
+import 'sentence_practice_mode_hint.dart';
 import 'sentence_practice_mode_labels.dart';
 
 /// 只负责展示与回调，值由使用方的设置状态持有，因此可用于任意练习的设置面板。
@@ -51,7 +52,14 @@ class SentencePracticeModeSettings extends StatelessWidget {
               ),
           ],
           selected: mode,
-          onSelected: onModeChanged,
+          onSelected: (selected) {
+            showPracticeModeSwitchHint(
+              context,
+              previous: mode,
+              selected: selected,
+            );
+            onModeChanged(selected);
+          },
           semanticsLabel: l10n.practiceModeTitle,
           iconPlacement: AppSlidingSegmentIconPlacement.top,
         ),

@@ -1,7 +1,7 @@
 /// 难句补练/收藏复习设置底部弹窗
 ///
 /// 支持配置盲听循环次数、跟读循环次数和句间停顿模式。
-/// 所有修改即时生效，设置仅对当次练习有效。
+/// 所有修改即时生效并记住。
 /// 提供两个入口函数分别对应难句补练和收藏复习 Provider。
 library;
 
@@ -12,6 +12,7 @@ import '../common/app_sliding_segmented_control.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/dictation/widgets/sentence_practice_mode_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/difficult_practice_settings.dart';
 import '../../models/intensive_listen_settings.dart';
@@ -65,6 +66,17 @@ class _DifficultPracticeSettingsSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 练习模式与挖空比例（与底部快捷按钮共用同一份设置）
+          SentencePracticeModeSettings(
+            mode: settings.practiceMode,
+            blankRatioPercent: settings.blankRatioPercent,
+            onModeChanged: (value) =>
+                onUpdate(ref, settings.copyWith(practiceMode: value)),
+            onBlankRatioChanged: (value) =>
+                onUpdate(ref, settings.copyWith(blankRatioPercent: value)),
+          ),
+          const SizedBox(height: AppSpacing.l),
+
           // 控制模式
           _buildControlModeSection(l10n, theme, settings, ref),
           const SizedBox(height: AppSpacing.l),
@@ -100,23 +112,26 @@ class _DifficultPracticeSettingsSheet extends ConsumerWidget {
                 settings.copyWith(shadowReadingRepeatCount: value),
               ),
             ),
-            const SizedBox(height: AppSpacing.l),
+            // 听写总是等用户作答后再切句，句间停顿不生效。
+            if (!settings.practiceMode.isDictation) ...[
+              const SizedBox(height: AppSpacing.l),
 
-            // 句间停顿
-            Text(
-              l10n.intensiveListenPauseLabel,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+              // 句间停顿
+              Text(
+                l10n.intensiveListenPauseLabel,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.s),
+              const SizedBox(height: AppSpacing.s),
 
-            // 模式切换
-            _buildPauseModeSelector(l10n, settings, ref),
-            const SizedBox(height: AppSpacing.m),
+              // 模式切换
+              _buildPauseModeSelector(l10n, settings, ref),
+              const SizedBox(height: AppSpacing.m),
 
-            // 模式详情
-            _buildPauseModeDetail(l10n, theme, settings, ref),
+              // 模式详情
+              _buildPauseModeDetail(l10n, theme, settings, ref),
+            ],
           ],
         ],
       ),

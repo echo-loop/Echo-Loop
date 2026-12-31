@@ -27,7 +27,6 @@ import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../features/dictation/providers/dictation_session_provider.dart';
 import '../features/dictation/widgets/dictation_practice_view.dart';
 import '../features/dictation/widgets/sentence_practice_mode_button.dart';
-import '../features/dictation/widgets/sentence_practice_mode_hint.dart';
 import '../features/dictation/widgets/sentence_practice_mode_labels.dart';
 import '../features/chatbot/sentence_passage.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
@@ -1182,11 +1181,6 @@ extension on _IntensiveListenPlayerScreenState {
     // 查词会话绑定在当前内容上，切换模式后原内容会被替换。
     _dictPanelHostKey.currentState?.closeIfOpen();
     final currentSettings = ref.read(intensiveListenPlayerProvider).settings;
-    showPracticeModeSwitchHint(
-      context,
-      previous: currentSettings.practiceMode,
-      selected: mode,
-    );
     ref
         .read(intensiveListenPlayerProvider.notifier)
         .updateSettings(currentSettings.copyWith(practiceMode: mode));

@@ -338,8 +338,9 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     state = ReviewDifficultPracticeState(
       currentSentenceIndex: validIndex,
       totalSentences: _sentences.length,
-      // [settings] 已由调用方从按槽位偏好 resolve 出(默认+记忆),直接 seed。
-      settings: settings,
+      // [settings] 已由调用方从按槽位偏好 resolve 出(默认+记忆);
+      // 练习模式与挖空比例跨轮次共享，在此叠加。
+      settings: _withSharedPracticePrefs(settings),
       hasVideo: hasVideo,
     );
     _prepareBlindFlow(startIndex: validIndex);
@@ -376,6 +377,20 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       'ReviewDifficultPracticeStats',
       'session.ready sentenceCount=${_sentences.length} '
           'hasVideo=$hasVideo',
+    );
+  }
+
+  /// 叠加跨轮次共享的练习模式与挖空比例。
+  DifficultPracticeSettings _withSharedPracticePrefs(
+    DifficultPracticeSettings settings,
+  ) {
+    if (_settingsSlot == null) return settings;
+    final shared = ref
+        .read(difficultPracticePrefsProvider.notifier)
+        .prefsFor(kDifficultPracticeSharedSlot);
+    return settings.copyWith(
+      practiceMode: shared.practiceMode,
+      blankRatioPercent: shared.blankRatioPercent,
     );
   }
 
@@ -424,6 +439,11 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     // 速度变化无需重启会话：直接推给 MediaEngine 即可。
     // 其它字段变化沿用现有重启逻辑。
     final old = state.settings;
+    if (newSettings.practiceMode != old.practiceMode ||
+        newSettings.blankRatioPercent != old.blankRatioPercent) {
+      await _applyPracticeSettings(newSettings);
+      return;
+    }
     final speedOnly =
         newSettings.playbackSpeed != old.playbackSpeed &&
         newSettings.controlMode == old.controlMode &&
@@ -473,6 +493,51 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       _startRepeatFlow(autoplay: !annotationWaitingForUser);
     } else {
       await _startBlindFlow(autoplay: !blindWaitingForUser);
+    }
+  }
+
+  /// 应用练习模式或挖空比例：停在当前句，不打断正在播放的原句。
+  Future<void> _applyPracticeSettings(
+    DifficultPracticeSettings newSettings,
+  ) async {
+    final from = state.settings.practiceMode;
+    final modeChanged = newSettings.practiceMode != from;
+    final wasAnnotation = state.isAnnotationMode;
+    final phase = state.blindFlowState?.phase;
+    AppLogger.log(
+      'RDP-Practice',
+      'event=practice-settings-changed from=${from.name} '
+          'to=${newSettings.practiceMode.name} '
+          'blankRatio=${newSettings.blankRatioPercent} '
+          'sentenceIndex=${state.currentSentenceIndex} '
+          'annotation=$wasAnnotation phase=${phase.runtimeType}',
+    );
+    state = state.copyWith(
+      settings: newSettings,
+      // 偷看状态不能带入新模式，否则切回盲听时字幕直接可见。
+      isTextRevealed: modeChanged ? false : state.isTextRevealed,
+    );
+    if (!modeChanged) return;
+
+    if (wasAnnotation) {
+      // 跟读页没有作答区，回到当前句的练习界面才能看到所选模式。
+      unawaited(_playback.invalidateSession());
+      _exitAnnotationMode();
+      state = state.copyWith(
+        isAnnotationMode: false,
+        currentPlayCount: 1,
+        isPlaying: false,
+        isPauseBetweenPlays: false,
+        clearRepeatFlowState: true,
+      );
+      await _startBlindFlow(autoplay: false);
+      return;
+    }
+    // 句间倒计时结束会切到下一句，听写需要留在当前句。
+    if (newSettings.practiceMode.isDictation &&
+        phase is BlindWaitingInterval &&
+        phase.isBetweenSentences) {
+      _blindEngine.enterWaitingForUser();
     }
   }
 
@@ -1233,7 +1298,9 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
         getSentenceIntervalDuration: (sentence) =>
             state.settings.calculateInterSentencePause(sentence.duration),
         onSentencePlayed: _recordSentencePlayback,
-        isManualMode: () => state.isManualMode,
+        // 听写要等用户作答后再切句；跟读页的控制模式不受影响。
+        isManualMode: () =>
+            state.isManualMode || state.settings.practiceMode.isDictation,
       ),
     );
   }

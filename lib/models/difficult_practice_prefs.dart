@@ -12,6 +12,7 @@
 /// fixedPause/multiplier 的合法档位复用 [IntensiveListenSettings] 的选项列表。
 library;
 
+import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../utils/playback_speed.dart';
 import 'difficult_practice_settings.dart';
 import 'intensive_listen_settings.dart';
@@ -41,6 +42,15 @@ class DifficultPracticePrefs {
   /// 播放速度覆盖(`null`=用智能默认,见 [resolve])。
   final double? playbackSpeed;
 
+  /// 练习模式覆盖(`null`=盲听)。只存于难句补练的跨轮次共享槽位。
+  final SentencePracticeMode? practiceMode;
+
+  /// 挖空比例覆盖(`null`=默认)。只存于跨轮次共享槽位。
+  final int? blankRatioPercent;
+
+  /// 跟读页是否遮蔽原文(`null`=不遮蔽)。只存于跨轮次共享槽位。
+  final bool? isSubtitleMasked;
+
   const DifficultPracticePrefs({
     this.controlMode,
     this.blindListenRepeatCount,
@@ -49,6 +59,9 @@ class DifficultPracticePrefs {
     this.fixedPauseSeconds,
     this.pauseMultiplier,
     this.playbackSpeed,
+    this.practiceMode,
+    this.blankRatioPercent,
+    this.isSubtitleMasked,
   });
 
   /// 空偏好(用户未改动任何字段)。
@@ -59,7 +72,10 @@ class DifficultPracticePrefs {
       pauseMode = null,
       fixedPauseSeconds = null,
       pauseMultiplier = null,
-      playbackSpeed = null;
+      playbackSpeed = null,
+      practiceMode = null,
+      blankRatioPercent = null,
+      isSubtitleMasked = null;
 
   /// 把偏好叠加到默认值,得到本次会话生效的完整 [DifficultPracticeSettings]。
   ///
@@ -74,6 +90,8 @@ class DifficultPracticePrefs {
         fixedPauseSeconds: fixedPauseSeconds ?? 3,
         pauseMultiplier: pauseMultiplier ?? 2.0,
         playbackSpeed: playbackSpeed ?? smartSpeed,
+        practiceMode: practiceMode ?? SentencePracticeMode.blindListening,
+        blankRatioPercent: blankRatioPercent ?? kDefaultBlankRatioPercent,
       );
 
   /// 返回叠加 [other] 非空字段后的新偏好(用于细粒度 setter:只改传入的字段)。
@@ -88,6 +106,9 @@ class DifficultPracticePrefs {
     int? fixedPauseSeconds,
     double? pauseMultiplier,
     double? playbackSpeed,
+    SentencePracticeMode? practiceMode,
+    int? blankRatioPercent,
+    bool? isSubtitleMasked,
   }) => DifficultPracticePrefs(
     controlMode: controlMode ?? this.controlMode,
     blindListenRepeatCount:
@@ -98,6 +119,9 @@ class DifficultPracticePrefs {
     fixedPauseSeconds: fixedPauseSeconds ?? this.fixedPauseSeconds,
     pauseMultiplier: pauseMultiplier ?? this.pauseMultiplier,
     playbackSpeed: playbackSpeed ?? this.playbackSpeed,
+    practiceMode: practiceMode ?? this.practiceMode,
+    blankRatioPercent: blankRatioPercent ?? this.blankRatioPercent,
+    isSubtitleMasked: isSubtitleMasked ?? this.isSubtitleMasked,
   );
 
   /// 序列化为稀疏 JSON(只写非空字段:缺省即「用默认」)。
@@ -111,6 +135,9 @@ class DifficultPracticePrefs {
     if (fixedPauseSeconds != null) 'fixedPauseSeconds': fixedPauseSeconds,
     if (pauseMultiplier != null) 'pauseMultiplier': pauseMultiplier,
     if (playbackSpeed != null) 'playbackSpeed': playbackSpeed,
+    if (practiceMode != null) 'practiceMode': practiceMode!.name,
+    if (blankRatioPercent != null) 'blankRatioPercent': blankRatioPercent,
+    if (isSubtitleMasked != null) 'isSubtitleMasked': isSubtitleMasked,
   };
 
   /// 防御性解析:字段缺失/类型错/越档一律视作未设(`null`),回退各自默认。
@@ -127,6 +154,11 @@ class DifficultPracticePrefs {
         fixedPauseSeconds: _parseFixedPauseSeconds(json['fixedPauseSeconds']),
         pauseMultiplier: _parsePauseMultiplier(json['pauseMultiplier']),
         playbackSpeed: _parseSpeed(json['playbackSpeed']),
+        practiceMode: SentencePracticeMode.tryParse(json['practiceMode']),
+        blankRatioPercent: tryParseBlankRatioPercent(json['blankRatioPercent']),
+        isSubtitleMasked: json['isSubtitleMasked'] is bool
+            ? json['isSubtitleMasked'] as bool
+            : null,
       );
 
   /// 速度:归一化到统一档位;非 num 视作未设。
@@ -177,7 +209,10 @@ class DifficultPracticePrefs {
           pauseMode == other.pauseMode &&
           fixedPauseSeconds == other.fixedPauseSeconds &&
           pauseMultiplier == other.pauseMultiplier &&
-          playbackSpeed == other.playbackSpeed;
+          playbackSpeed == other.playbackSpeed &&
+          practiceMode == other.practiceMode &&
+          blankRatioPercent == other.blankRatioPercent &&
+          isSubtitleMasked == other.isSubtitleMasked;
 
   @override
   int get hashCode => Object.hash(
@@ -188,5 +223,8 @@ class DifficultPracticePrefs {
     fixedPauseSeconds,
     pauseMultiplier,
     playbackSpeed,
+    practiceMode,
+    blankRatioPercent,
+    isSubtitleMasked,
   );
 }

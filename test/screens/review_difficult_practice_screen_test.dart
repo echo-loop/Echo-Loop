@@ -49,6 +49,8 @@ import 'package:echo_loop/widgets/common/playback_controls.dart';
 import 'package:echo_loop/widgets/practice/sentence_annotation_card.dart';
 import 'package:echo_loop/widgets/practice/practice_normal_mode_view.dart';
 import 'package:echo_loop/widgets/common/recording_button.dart';
+import 'package:echo_loop/features/dictation/widgets/sentence_practice_mode_button.dart';
+import 'package:echo_loop/widgets/practice/sentence_explanation_view.dart';
 import 'package:flutter_riverpod/misc.dart';
 
 import '../helpers/mock_providers.dart';
@@ -887,6 +889,33 @@ void main() {
   });
 
   group('ReviewDifficultPracticeScreen — 跟读模式', () {
+    testWidgets('盲听页显示模式按钮，跟读页显示字幕按钮并可遮蔽原文', (tester) async {
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+      const maskKey = ValueKey('review-difficult-subtitle-mask-button');
+      expect(find.byType(SentencePracticeModeButton), findsOneWidget);
+      expect(find.byKey(maskKey), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        createTestWidget(
+          playerState: createPlayerState(isAnnotationMode: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SentencePracticeModeButton), findsNothing);
+
+      bool showsSentence() => tester
+          .widget<SentenceExplanationView>(
+            find.byType(SentenceExplanationView).first,
+          )
+          .showSentenceText;
+      expect(showsSentence(), isTrue);
+      await tester.tap(find.byKey(maskKey));
+      await tester.pump();
+      expect(showsSentence(), isFalse);
+    });
+
     testWidgets('跟读模式显示系统可选的句子文本', (tester) async {
       await tester.pumpWidget(
         createTestWidget(
