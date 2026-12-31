@@ -293,36 +293,36 @@ void main() {
   });
 
   testWidgets('阶段明细与学习计划使用一致的任务文案和图标', (tester) async {
-    const stages = [
+    final stages = [
       (
         stage: StudyStage.blindListen,
         name: '全文盲听',
-        icon: Icons.headphones,
-        color: Colors.blue,
+        icon: Icons.headphones_outlined,
+        color: Colors.blue.shade600,
       ),
       (
         stage: StudyStage.intensiveListen,
         name: '逐句精听',
-        icon: Icons.hearing,
-        color: Colors.indigo,
+        icon: Icons.hearing_outlined,
+        color: Colors.deepPurple.shade400,
       ),
       (
         stage: StudyStage.listenAndRepeat,
         name: '难句跟读',
-        icon: Icons.record_voice_over,
-        color: Colors.orange,
+        icon: Icons.mic_none,
+        color: Colors.orange.shade800,
       ),
       (
         stage: StudyStage.retell,
         name: '段落复述',
-        icon: Icons.chat,
-        color: Colors.teal,
+        icon: Icons.chat_bubble_outline,
+        color: Colors.teal.shade600,
       ),
       (
         stage: StudyStage.reviewDifficultPractice,
         name: '难句补练',
         icon: Icons.fitness_center,
-        color: Colors.orange,
+        color: Colors.orange.shade800,
       ),
     ];
 
@@ -369,7 +369,7 @@ void main() {
     expect(find.text('精听'), findsNothing);
     expect(find.text('跟读'), findsNothing);
     expect(find.text('复述'), findsNothing);
-    expect(find.byIcon(Icons.chat_bubble_outline), findsNothing);
+    expect(find.byIcon(Icons.chat), findsNothing);
   });
 
   testWidgets('首次渲染从最新周期开始且视觉顺序保持时间正序', (tester) async {

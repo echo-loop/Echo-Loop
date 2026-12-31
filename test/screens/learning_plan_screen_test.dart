@@ -2123,8 +2123,7 @@ void main() {
       expect(find.textContaining('Completed '), findsAtLeast(1));
     });
 
-    testWidgets('已完成步骤圆形背景使用较深绿色（非 shade50）', (tester) async {
-      // v2：currentSubStage=listenAndRepeat 时精听已完成（有完成步骤）
+    testWidgets('步骤列表：已完成打勾，未完成可进入，不显示序号', (tester) async {
       final progressState = LearningProgressState(
         progressMap: {
           'test-1': LearningProgress(
@@ -2134,37 +2133,20 @@ void main() {
             updatedAt: DateTime(2026, 1, 1),
           ),
         },
+        completionsByAudio: {
+          'test-1': seedCompletedKeys(
+            LearningStage.firstLearn,
+            SubStageType.listenAndRepeat,
+          ),
+        },
       );
 
       await tester.pumpWidget(createTestWidget(progressState: progressState));
       await tester.pumpAndSettle();
 
-      // 盲听步骤已完成，其圆形背景应使用浅绿色
-      final containers = tester.widgetList<Container>(find.byType(Container));
-      final greenContainers = containers.where((c) {
-        final decoration = c.decoration;
-        if (decoration is BoxDecoration &&
-            decoration.shape == BoxShape.circle) {
-          return decoration.color == Colors.green.shade50;
-        }
-        return false;
-      });
-      expect(
-        greenContainers,
-        isNotEmpty,
-        reason: '已完成步骤应使用 Colors.green.shade50 作为背景',
-      );
-
-      // 已完成步骤应显示边框
-      final borderedContainers = containers.where((c) {
-        final decoration = c.decoration;
-        if (decoration is BoxDecoration &&
-            decoration.shape == BoxShape.circle) {
-          return decoration.border != null;
-        }
-        return false;
-      });
-      expect(borderedContainers, isNotEmpty, reason: '已完成步骤应显示绿色边框');
+      expect(find.byIcon(Icons.check_circle), findsWidgets);
+      expect(find.byIcon(Icons.chevron_right), findsWidgets);
+      expect(find.text('1'), findsNothing);
     });
 
     testWidgets('已完成状态显示正确', (tester) async {
@@ -2257,7 +2239,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 验证精听步骤显示完成标记（绿色勾图标）
-      expect(find.byIcon(Icons.check), findsWidgets);
+      expect(find.byIcon(Icons.check_circle), findsWidgets);
 
       // 验证底部按钮文案为"Continue practicing"
       expect(find.text('Continue practicing'), findsOneWidget);
@@ -2535,6 +2517,32 @@ void main() {
       // 仅跟读卡片显示一次
       expect(find.text('2 saved sentences'), findsOneWidget);
       expect(find.text('2 challenging sentences'), findsNothing);
+    });
+
+    testWidgets('跳过的跟读步骤仍显示难句数', (tester) async {
+      final progressState = LearningProgressState(
+        progressMap: {
+          'test-1': LearningProgress(
+            audioItemId: 'test-1',
+            currentStage: LearningStage.firstLearn,
+            currentSubStage: SubStageType.intensiveListen,
+            skippedSubStageKeys: const {'firstLearn:listenAndRepeat'},
+            updatedAt: DateTime(2026, 5, 1),
+          ),
+        },
+      );
+
+      await tester.pumpWidget(
+        createTestWidget(
+          progressState: progressState,
+          extraOverrides: [
+            bookmarkDaoProvider.overrideWithValue(_FixedBookmarkDao({0, 1})),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Skipped · 2 saved sentences'), findsOneWidget);
     });
 
     testWidgets('零难句时不显示难句数，仍显示已练习遍数', (tester) async {

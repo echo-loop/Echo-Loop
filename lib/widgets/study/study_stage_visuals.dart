@@ -28,28 +28,28 @@ class StudyStageVisual {
 StudyStageVisual studyStageVisual(StudyStage stage, AppLocalizations l10n) =>
     switch (stage) {
       StudyStage.blindListen => StudyStageVisual(
-        icon: Icons.headphones,
-        iconColor: Colors.blue,
+        icon: Icons.headphones_outlined,
+        iconColor: Colors.blue.shade600,
         name: l10n.stepBlindListening,
       ),
       StudyStage.intensiveListen => StudyStageVisual(
-        icon: Icons.hearing,
-        iconColor: Colors.indigo,
+        icon: Icons.hearing_outlined,
+        iconColor: Colors.deepPurple.shade400,
         name: l10n.stepIntensiveListening,
       ),
       StudyStage.listenAndRepeat => StudyStageVisual(
-        icon: Icons.record_voice_over,
-        iconColor: Colors.orange,
+        icon: Icons.mic_none,
+        iconColor: Colors.orange.shade800,
         name: l10n.stepShadowing,
       ),
       StudyStage.retell => StudyStageVisual(
-        icon: Icons.chat,
-        iconColor: Colors.teal,
+        icon: Icons.chat_bubble_outline,
+        iconColor: Colors.teal.shade600,
         name: l10n.stepRetelling,
       ),
       StudyStage.reviewDifficultPractice => StudyStageVisual(
         icon: Icons.fitness_center,
-        iconColor: Colors.orange,
+        iconColor: Colors.orange.shade800,
         name: l10n.reviewDifficultPracticeTitle,
       ),
       StudyStage.savedSentencesReview => StudyStageVisual(
@@ -70,6 +70,6 @@ StudyStageVisual studyStageVisual(StudyStage stage, AppLocalizations l10n) =>
 StudyStageVisual studyRetellSummaryVisual(AppLocalizations l10n) =>
     StudyStageVisual(
       icon: Icons.summarize,
-      iconColor: Colors.cyan,
+      iconColor: Colors.cyan.shade700,
       name: l10n.stepFullTextRetelling,
     );

@@ -2374,9 +2374,7 @@ class _StageHeaderRow extends StatelessWidget {
   final Color? titleColor;
   final Widget statusIcon;
   final String? statusText;
-  final Color statusTextColor;
   final String progressText;
-  final Color progressColor;
   final bool isExpanded;
   final VoidCallback onTap;
 
@@ -2387,9 +2385,7 @@ class _StageHeaderRow extends StatelessWidget {
     this.titleColor,
     required this.statusIcon,
     this.statusText,
-    required this.statusTextColor,
     required this.progressText,
-    required this.progressColor,
     required this.isExpanded,
     required this.onTap,
   });
@@ -2465,7 +2461,7 @@ class _StageHeaderRow extends StatelessWidget {
                   child: Text(
                     statusText ?? '',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: statusTextColor,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -2480,7 +2476,7 @@ class _StageHeaderRow extends StatelessWidget {
                     progressText,
                     textAlign: TextAlign.right,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: progressColor,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -2550,7 +2546,7 @@ class _FirstStudySection extends ConsumerWidget {
     final visual = studyStageVisual(stage, l10n);
     return _StepData(
       icon: visual.icon,
-      iconColor: visual.iconColor,
+      iconColor: visual.iconColor!,
       name: visual.name,
       description: description,
     );
@@ -2620,7 +2616,6 @@ class _FirstStudySection extends ConsumerWidget {
             height: 20,
           ),
           title: l10n.firstStudy,
-          titleColor: isFirstLearnCompleted ? Colors.green : null,
           statusIcon: isFirstLearnCompleted
               ? SvgPicture.asset(
                   _checkCircleIconAsset,
@@ -2643,19 +2638,15 @@ class _FirstStudySection extends ConsumerWidget {
                   ),
                 ),
           statusText: firstLearnStatusText,
-          statusTextColor: Colors.green,
           progressText: l10n.stepProgress(completedCount, subStages.length),
-          progressColor: isFirstLearnCompleted
-              ? Colors.green
-              : theme.colorScheme.onSurfaceVariant,
           isExpanded: isExpanded,
           onTap: onToggle,
         ),
         // 展开的步骤列表（无动画，直接切换）
         if (isExpanded) ...[
           const SizedBox(height: AppSpacing.s),
-          Column(
-            children: List.generate(subStages.length, (index) {
+          _StepList(
+            tiles: List.generate(subStages.length, (index) {
               final subStage = subStages[index];
               final stepData = stepDataMap[subStage]!;
               final isCompleted =
@@ -2732,8 +2723,7 @@ class _FirstStudySection extends ConsumerWidget {
                 onTap = () => onStartSubStage!(firstLearnStage, subStage);
               }
 
-              return _StepCard(
-                stepNumber: index + 1,
+              return _StepTile(
                 icon: stepData.icon,
                 iconColor: stepData.iconColor,
                 name: stepData.name,
@@ -2741,9 +2731,11 @@ class _FirstStudySection extends ConsumerWidget {
                 isCompleted: isCompleted,
                 isCurrent: isCurrent,
                 isSkipped: isSkipped,
-                isFirst: index == 0,
-                isLast: index == subStages.length - 1,
                 subtitle: subtitle,
+                // 难句数量决定跟读内容，跳过后仍要显示
+                skippedDetail: subStage == SubStageType.listenAndRepeat
+                    ? subtitle
+                    : null,
                 onTap: onTap,
               );
             }),
@@ -3141,13 +3133,13 @@ class _FirstStudySection extends ConsumerWidget {
 /// 步骤数据模型（内部使用）
 class _StepData {
   final IconData icon;
-  final Color? iconColor;
+  final Color iconColor;
   final String name;
   final String description;
 
   const _StepData({
     required this.icon,
-    this.iconColor,
+    required this.iconColor,
     required this.name,
     required this.description,
   });
@@ -3307,197 +3299,155 @@ class _WarmUpCard extends StatelessWidget {
   }
 }
 
-/// 单个步骤卡片 — 支持三态：已完成、当前、未开始
-class _StepCard extends StatelessWidget {
-  final int stepNumber;
+/// 子步骤分组列表：同一大阶段内不限顺序，用单卡片 + 分隔线呈现，不暗示先后。
+class _StepList extends StatelessWidget {
+  final List<_StepTile> tiles;
+
+  const _StepList({required this.tiles});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (index, tile) in tiles.indexed) ...[
+            if (index > 0)
+              Divider(
+                indent: AppSpacing.m,
+                endIndent: AppSpacing.m,
+                color: Theme.of(context).colorScheme.outlineVariant
+                    .withValues(alpha: 0.4),
+              ),
+            tile,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 单个步骤行：左侧图标块，右侧状态（已完成 / 已跳过 / 可进入）。
+class _StepTile extends StatelessWidget {
   final IconData icon;
-  final Color? iconColor;
+
+  /// 任务类型色：只用于区分任务，完成状态由右侧图标表达。
+  final Color iconColor;
   final String name;
   final String description;
   final bool isCompleted;
-  final bool isCurrent;
-  final bool isFirst;
-  final bool isLast;
 
-  /// 已跳过状态：与 [isCompleted] 互斥（持久化层保证）；显示 ⏭ 灰色图标，
-  /// 文案后缀「已跳过」。
+  /// 底部按钮将开始的步骤；仅可点击时高亮。
+  final bool isCurrent;
+
+  /// 已跳过状态：与 [isCompleted] 互斥（持久化层保证）。
   final bool isSkipped;
 
-  /// 可选的附加信息（如"已听 X 遍"）
+  /// 练习统计（如"已练习 X 遍"），有值时替代描述
   final String? subtitle;
+
+  /// 跳过后仍需展示的信息（如难句数量），接在「已跳过」之后
+  final String? skippedDetail;
 
   /// 点击回调（如已完成的盲听步骤可点击进入自由练习）
   final VoidCallback? onTap;
 
-  const _StepCard({
-    required this.stepNumber,
+  const _StepTile({
     required this.icon,
-    this.iconColor,
+    required this.iconColor,
     required this.name,
     required this.description,
     required this.isCompleted,
     required this.isCurrent,
-    required this.isFirst,
-    required this.isLast,
     this.isSkipped = false,
     this.subtitle,
+    this.skippedDetail,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isHighlighted =
+        isCurrent && !isCompleted && !isSkipped && onTap != null;
+    final isDark = theme.brightness == Brightness.dark;
+    final completedColor = isDark
+        ? Colors.green.shade300
+        : Colors.green.shade600;
+    // 未解锁（未处理且不可点击）的步骤整行置灰
+    final isLocked = !isCompleted && !isSkipped && onTap == null;
+    final isMuted = isSkipped || isLocked;
+    // 深色主题提亮类型色，保证在深色卡片上的对比度
+    final tone = isMuted
+        ? colors.outline
+        : isDark
+        ? Color.lerp(iconColor, Colors.white, 0.35)!
+        : iconColor;
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 左侧时间线（圆形指示器垂直居中）
-          SizedBox(
-            width: 40,
-            child: Column(
-              children: [
-                // 上方竖线（第一个卡片用透明占位）
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    color: isFirst
-                        ? Colors.transparent
-                        : theme.colorScheme.surfaceContainerHighest,
-                  ),
-                ),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: isCompleted
-                        ? (theme.brightness == Brightness.dark
-                              ? Colors.transparent
-                              : Colors.green.shade50)
-                        : isSkipped
-                        ? theme.colorScheme.surfaceContainerHighest
-                        : isCurrent
-                        ? null
-                        : theme.colorScheme.surfaceContainerHighest,
-                    border: isCompleted
-                        ? Border.all(
-                            color: theme.brightness == Brightness.dark
-                                ? Colors.green.shade400
-                                : Colors.green,
-                            width: 1.5,
-                          )
-                        : isCurrent && !isSkipped
-                        ? Border.all(color: theme.colorScheme.primary, width: 2)
-                        : null,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: isCompleted
-                        ? Icon(
-                            Icons.check,
-                            size: 16,
-                            color: theme.brightness == Brightness.dark
-                                ? Colors.green.shade300
-                                : Colors.green.shade700,
-                          )
-                        : isSkipped
-                        ? Icon(
-                            Icons.remove,
-                            size: 16,
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.7),
-                          )
-                        : Text(
-                            '$stepNumber',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: isCurrent
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                  ),
-                ),
-                // 下方竖线（最后一个卡片用透明占位）
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    color: isLast
-                        ? Colors.transparent
-                        : theme.colorScheme.surfaceContainerHighest,
-                  ),
-                ),
-              ],
+    final Widget? trailing = isCompleted
+        ? Icon(Icons.check_circle, size: 20, color: completedColor)
+        : isSkipped
+        ? Icon(Icons.remove_circle_outline, size: 20, color: colors.outline)
+        : onTap != null
+        ? Icon(
+            Icons.chevron_right,
+            size: 22,
+            color: isHighlighted ? colors.primary : colors.outline,
+          )
+        : null;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.m),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: isDark ? 0.18 : 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 22, color: tone),
             ),
-          ),
-          // 右侧卡片内容
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.s),
-              child: Card(
-                clipBehavior: onTap != null ? Clip.antiAlias : Clip.none,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.m),
-                    child: Row(
-                      children: [
-                        Icon(
-                          icon,
-                          color: isCompleted
-                              ? (iconColor ?? theme.colorScheme.primary)
-                                    .withAlpha(100)
-                              : isSkipped
-                              ? theme.colorScheme.outline
-                              : iconColor ?? theme.colorScheme.primary,
-                          size: 24,
-                        ),
-                        const SizedBox(width: AppSpacing.m),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isSkipped
-                                    ? '$name · ${AppLocalizations.of(context)!.retellSkippedSuffix}'
-                                    : name,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: isCompleted || isSkipped
-                                      ? theme.colorScheme.outline
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                description,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: isCompleted
-                                      ? theme.colorScheme.outline
-                                      : theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              if (subtitle != null) ...[
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  subtitle!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
+            const SizedBox(width: AppSpacing.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: isMuted ? colors.outline : null,
                     ),
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    isSkipped
+                        ? [
+                            AppLocalizations.of(context)!.retellSkippedSuffix,
+                            ?skippedDetail,
+                          ].join(' · ')
+                        : subtitle ?? description,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isLocked
+                          ? colors.outline
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.s),
+              trailing,
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -3553,7 +3503,7 @@ class _ReviewRoundSection extends ConsumerWidget {
     final visual = studyStageVisual(stage, l10n);
     return _StepData(
       icon: visual.icon,
-      iconColor: visual.iconColor,
+      iconColor: visual.iconColor!,
       name: visual.name,
       description: description,
     );
@@ -3650,7 +3600,7 @@ class _ReviewRoundSection extends ConsumerWidget {
       ),
       SubStageType.reviewRetellSummary => _StepData(
         icon: retellSummaryVisual.icon,
-        iconColor: retellSummaryVisual.iconColor,
+        iconColor: retellSummaryVisual.iconColor!,
         name: retellSummaryVisual.name,
         description: l10n.reviewRetellSummaryDesc,
       ),
@@ -3954,19 +3904,9 @@ class _ReviewRoundSection extends ConsumerWidget {
               ? null
               : formatCompletedStageTimeLabel(context, completedAt))
         : timingText;
-    // 标题颜色：已完成→绿色，当前→默认，未来→弱化
-    final titleColor = isCompleted
-        ? Colors.green
-        : isFuture
-        ? theme.colorScheme.onSurfaceVariant
-        : null;
-    // 状态文案颜色：已完成→绿色，其余状态→弱化前景色。
-    final statusColor = isCompleted
-        ? Colors.green
-        : theme.colorScheme.onSurfaceVariant;
-    final reviewIconColor = isCompleted
-        ? Colors.green
-        : isFuture
+    // 完成状态只由对勾表达；仅未来轮次弱化标题与图标
+    final titleColor = isFuture ? theme.colorScheme.onSurfaceVariant : null;
+    final reviewIconColor = isFuture
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.onSurface;
     // 当前轮次锁定且未暂停 → 显示可点解锁药丸（倒计时并入药丸，不再挤在标题行）
@@ -4015,11 +3955,7 @@ class _ReviewRoundSection extends ConsumerWidget {
             // 状态文案内联到标题行：已完成显示完成时间，当前显示真实状态，
             // 未来轮次不显示固定“After X days”，但仍保留状态文案列宽。
             statusText: statusText,
-            statusTextColor: statusColor,
             progressText: l10n.stepProgress(completedCount, subStages.length),
-            progressColor: isCompleted
-                ? Colors.green
-                : theme.colorScheme.onSurfaceVariant,
             isExpanded: isExpanded,
             onTap: onToggle,
           ),
@@ -4074,8 +4010,8 @@ class _ReviewRoundSection extends ConsumerWidget {
           ),
         if (isExpanded) ...[
           const SizedBox(height: AppSpacing.s),
-          Column(
-            children: List.generate(subStages.length, (index) {
+          _StepList(
+            tiles: List.generate(subStages.length, (index) {
               final subStage = subStages[index];
               final subStageData = _subStageData(subStage);
               final isCompleted =
@@ -4156,8 +4092,7 @@ class _ReviewRoundSection extends ConsumerWidget {
                 onTap = () => onStartSubStage!(review.stage, subStage);
               }
 
-              return _StepCard(
-                stepNumber: index + 1,
+              return _StepTile(
                 icon: subStageData.icon,
                 iconColor: subStageData.iconColor,
                 name: subStageData.name,
@@ -4165,8 +4100,6 @@ class _ReviewRoundSection extends ConsumerWidget {
                 isCompleted: isCompleted,
                 isCurrent: isCurrent,
                 isSkipped: isSkipped,
-                isFirst: index == 0,
-                isLast: index == subStages.length - 1,
                 subtitle: subtitle,
                 onTap: onTap,
               );
