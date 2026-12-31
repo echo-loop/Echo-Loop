@@ -26,6 +26,7 @@ import '../../utils/keyword_extraction.dart';
 import '../../utils/text_normalize.dart';
 import '../guide_flow.dart';
 import '../practice/sentence_word_selection.dart';
+import '../practice/transcript_visibility_mask.dart';
 import 'word_highlight_builder.dart';
 import 'sentence_action_icons.dart';
 
@@ -155,7 +156,18 @@ class MaskedSentenceTile extends ConsumerWidget {
               activeWordIndex,
             ),
           );
-    final secondaryText = secondaryTextBuilder?.call(textStyle);
+    // 原文未完整显示时译文一起遮蔽而不是移除，切换时列表高度不变。
+    final secondary = secondaryTextBuilder?.call(textStyle);
+    final isSecondaryVisible = displayMode == RetellDisplayMode.showAll;
+    final secondaryText = secondary == null
+        ? null
+        : TranscriptVisibilityMask(
+            showTranscript: isSecondaryVisible,
+            child: IgnorePointer(
+              ignoring: !isSecondaryVisible,
+              child: secondary,
+            ),
+          );
     final Widget sentenceText = secondaryText == null
         ? primaryText
         : Column(
@@ -461,6 +473,9 @@ class _SentenceBookmarkHitArea extends StatelessWidget {
 
 /// 统一词块：可见或遮盖，统一 padding 保证等高
 ///
+/// 遮盖样式与 [TranscriptVisibilityMask] 一致（模糊文字 + 浅色底）。这里用字形自身的
+/// 模糊而非 BackdropFilter：列表里逐词叠加滤镜图层开销过大。
+///
 /// 遮盖模式下，通过 [isPrevMasked]/[isNextMasked] 控制：
 /// - 连接侧圆角置零
 /// - 向后溢出绘制桥接色块，填充 Wrap spacing 间隙
@@ -495,7 +510,7 @@ class _WordBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maskColor = theme.colorScheme.surfaceContainerHighest;
+    final maskColor = theme.colorScheme.onSurface.withValues(alpha: 0.05);
 
     final child = Container(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -536,21 +551,26 @@ class _WordBlock extends StatelessWidget {
     return child;
   }
 
-  /// 词文本：无收藏命中或被遮盖时普通 [Text]；否则按子段渲染点状下划线。
+  /// 词文本：被遮盖时只绘制模糊字形；无收藏命中时普通 [Text]；否则按子段渲染点状下划线。
   ///
   /// 下划线必须显式设 decorationColor（默认会跟随文字色）。
   Widget _buildText() {
-    final baseStyle = textStyle.copyWith(
-      color: isMasked ? Colors.transparent : null,
-    );
-    final segments = savedSegments;
-    if (isMasked || segments == null) {
-      return Text(text, style: baseStyle);
+    if (isMasked) {
+      return Text(
+        text,
+        style: textStyle.copyWith(
+          foreground: Paint()
+            ..color = theme.colorScheme.onSurface
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ),
+      );
     }
+    final segments = savedSegments;
+    if (segments == null) return Text(text, style: textStyle);
     final savedColor = AppTheme.savedTextMarkColor(theme.brightness);
     return Text.rich(
       TextSpan(
-        style: baseStyle,
+        style: textStyle,
         children: [
           for (final (start, end, saved) in segments)
             TextSpan(

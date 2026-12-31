@@ -702,6 +702,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showTranscript => 'Show subtitles';
 
   @override
+  String get hideTranscript => 'Hide subtitles';
+
+  @override
   String get shortcutKey => 'Shortcut';
 
   @override

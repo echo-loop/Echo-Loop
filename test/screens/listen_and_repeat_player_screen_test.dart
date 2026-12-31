@@ -47,6 +47,7 @@ import 'package:echo_loop/widgets/common/repeat_recording_review_mixin.dart';
 import 'package:echo_loop/providers/learning_settings_provider.dart';
 import 'package:echo_loop/services/audio_playback_service.dart';
 import 'package:echo_loop/services/audio_preview_controller.dart';
+import 'package:echo_loop/widgets/practice/selectable_sentence_text.dart';
 import 'package:echo_loop/widgets/practice/sentence_explanation_view.dart';
 import 'package:flutter_riverpod/misc.dart';
 
@@ -718,9 +719,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // 验证 PlaybackNavButton 的 SizedBox 尺寸正确
+      // 验证 PlaybackNavButton 的 SizedBox 尺寸正确（上一句、下一句、字幕遮蔽）
       final navButtons = find.byType(PlaybackNavButton);
-      expect(navButtons, findsNWidgets(2));
+      expect(navButtons, findsNWidgets(3));
 
       // 每个 PlaybackNavButton 内部有一个 56x56 的 SizedBox
       final controlSizedBoxes = find.byWidgetPredicate(
@@ -871,6 +872,66 @@ void main() {
 
       expect(find.text('Tap to record'), findsNothing);
       expect(find.text('Recording...'), findsNothing);
+    });
+
+    testWidgets('字幕默认显示，点击按钮后遮蔽，分析出结果后揭开', (tester) async {
+      final controller = _TestListenAndRepeatController(
+        createState(),
+        createTestSentences(count: 3),
+        startPlayingNoop: true,
+      );
+
+      await tester.pumpWidget(_createTestWidget(controller: controller));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      bool showsTranscript() => tester
+          .widget<SentenceExplanationView>(
+            find.byType(SentenceExplanationView).first,
+          )
+          .showSentenceText;
+      expect(showsTranscript(), isTrue);
+
+      await tester.tap(
+        find.byKey(const ValueKey('listen-and-repeat-subtitle-mask-button')),
+      );
+      await tester.pump();
+      expect(showsTranscript(), isFalse);
+      // 遮蔽的原文不响应点击和选词
+      expect(
+        find.byType(SelectableSentenceText).hitTestable(),
+        findsNothing,
+      );
+
+      final recording = ProviderScope.containerOf(
+        tester.element(find.byType(RecordingButton)),
+      ).read(speechRecordingControllerProvider.notifier);
+      const attempt = SpeechPracticeAttempt(
+        promptId: 'lar:test-audio:0',
+        status: SpeechPracticeAttemptStatus.passed,
+      );
+
+      // 分析中仍遮蔽
+      recording.state = const SpeechRecordingState(
+        phase: SpeechRecordingPhase.processing,
+        promptId: 'lar:test-audio:0',
+        currentAttempt: attempt,
+      );
+      await tester.pump();
+      expect(showsTranscript(), isFalse);
+
+      recording.state = const SpeechRecordingState(currentAttempt: attempt);
+      await tester.pump();
+      expect(showsTranscript(), isTrue);
+      expect(
+        find.byType(SelectableSentenceText).hitTestable(),
+        findsOneWidget,
+      );
+
+      // 下一遍清除录音后重新遮蔽
+      recording.state = const SpeechRecordingState();
+      await tester.pump();
+      expect(showsTranscript(), isFalse);
     });
 
     testWidgets('播放原句阶段显示提示而不显示录音按钮', (tester) async {

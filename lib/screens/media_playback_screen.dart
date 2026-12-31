@@ -523,9 +523,8 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
     );
     final resolvedPlayingLocalIndex =
         playingLocalIndex ?? currentSentenceIndex ?? -1;
-    // 显示字幕时，收藏句原文下方附弱化译文；未登录不显示。
-    final showsBookmarkedTranslation =
-        state.settings.showTranscript && ref.watch(isAuthenticatedProvider);
+    // 收藏句原文下方附弱化译文（隐藏字幕时随原文一起遮蔽）；未登录不显示。
+    final showsBookmarkedTranslation = ref.watch(isAuthenticatedProvider);
 
     final singleSentencePane = FreePlayerSentencePager(
       key: PageStorageKey('media-single-sentence-${audioItem.id}-${mode.name}'),

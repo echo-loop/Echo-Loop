@@ -304,6 +304,7 @@
   "singleSentenceLoop": "Single-sentence loop",
   "displaySettings": "Display Settings",
   "showTranscript": "Show subtitles",
+  "hideTranscript": "Hide subtitles",
   "shortcutKey": "Shortcut",
   "seconds": "seconds",
   "singleSentenceMode": "Intensive Listening",

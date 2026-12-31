@@ -28,6 +28,7 @@ import 'sense_group_text.dart';
 import 'sentence_analysis_content.dart';
 import '../common/word_highlight_builder.dart';
 import '../app_toast.dart';
+import 'transcript_visibility_mask.dart';
 
 /// 句子 AI 请求来源。
 enum SentenceAiRequestSource { automatic, userTap }
@@ -205,6 +206,9 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
   /// 原文与译文的横向内边距；解析面板始终占满可用宽度。
   final double contentHorizontalPadding;
 
+  /// 是否显示原句；为 false 时仅遮蔽原句，工具栏、译文和解析保持可见。
+  final bool showSentenceText;
+
   const SentenceAnnotationCard({
     super.key,
     required this.text,
@@ -247,6 +251,7 @@ class SentenceAnnotationCard extends ConsumerStatefulWidget {
     this.guidedGroupStep,
     this.guidedGroupIndex,
     this.contentHorizontalPadding = 0,
+    this.showSentenceText = true,
   });
 
   @override
@@ -1019,7 +1024,8 @@ class SentenceAnnotationCardState
         : widget.text;
     final Widget sentenceBody = WordHighlightBuilder(
       text: playbackText,
-      binding: widget.wordHighlightBinding,
+      // 原文遮蔽时不逐词高亮，否则移动的色块会透过模糊层暴露单词位置。
+      binding: widget.showSentenceText ? widget.wordHighlightBinding : null,
       builder: (context, activeWordIndex) => showSenseGroupBlocks
           ? SenseGroupText(
               chunks: _activeSenseGroups!,
@@ -1073,7 +1079,14 @@ class SentenceAnnotationCardState
               top: _sentenceTopPadding,
               bottom: _sentenceBottomPadding,
             ),
-            child: sentenceBody,
+            child: TranscriptVisibilityMask(
+              showTranscript: widget.showSentenceText,
+              // 遮蔽时禁止点词、选词和点意群，避免从弹出的内容看到原文。
+              child: IgnorePointer(
+                ignoring: !widget.showSentenceText,
+                child: sentenceBody,
+              ),
+            ),
           ),
         ),
 

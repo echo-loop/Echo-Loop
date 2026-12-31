@@ -141,6 +141,9 @@ class SentenceExplanationView extends ConsumerStatefulWidget {
   final SentenceExplanationContext? explanationContext;
   final bool showTranscript;
 
+  /// 是否显示原句；与 [showTranscript] 遮蔽整个讲解区不同，这里只遮蔽原句。
+  final bool showSentenceText;
+
   /// 当前页面是否是用户正在查看的句子。
   ///
   /// 分页器会保活相邻页面；从离屏页重新进入时，讲解滚动区必须回到顶部，
@@ -192,6 +195,7 @@ class SentenceExplanationView extends ConsumerStatefulWidget {
     this.diagnosticFlowPhase,
     this.explanationContext,
     this.showTranscript = true,
+    this.showSentenceText = true,
     this.isActiveSentence = true,
     this.autoShowAiExplanation,
     this.autoShowAiAnalysis,
@@ -1363,6 +1367,7 @@ class _SentenceExplanationViewState
                 text: _text,
                 wordHighlightBinding: _wordHighlightBinding,
                 contentHorizontalPadding: widget.contentHorizontalPadding,
+                showSentenceText: widget.showSentenceText,
                 showToolbar: false,
                 onToolbarStateChanged: _toolbarNotifier.notify,
                 onRequestTranslation: ai != null

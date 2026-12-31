@@ -50,6 +50,12 @@ class IntensiveListenPrefs {
   /// 难句跟读入口范围覆盖（`null`=默认仅难句）。
   final ListenAndRepeatScope? listenAndRepeatScope;
 
+  /// 难句跟读是否遮蔽原文（`null`=不遮蔽）。
+  ///
+  /// 与 [listenAndRepeatScope] 一样只存于 `listenAndRepeat:*` 槽位、不进入运行时设置，
+  /// 避免切换时触发跟读流程重建。
+  final bool? isSubtitleMasked;
+
   /// 练习模式覆盖（`null`=盲听）。
   final SentencePracticeMode? practiceMode;
 
@@ -65,6 +71,7 @@ class IntensiveListenPrefs {
     this.repeatCount,
     this.annotationReplayUsesRepeatCount,
     this.listenAndRepeatScope,
+    this.isSubtitleMasked,
     this.practiceMode,
     this.blankRatioPercent,
   });
@@ -79,6 +86,7 @@ class IntensiveListenPrefs {
       repeatCount = null,
       annotationReplayUsesRepeatCount = null,
       listenAndRepeatScope = null,
+      isSubtitleMasked = null,
       practiceMode = null,
       blankRatioPercent = null;
 
@@ -114,6 +122,7 @@ class IntensiveListenPrefs {
     int? repeatCount,
     bool? annotationReplayUsesRepeatCount,
     ListenAndRepeatScope? listenAndRepeatScope,
+    bool? isSubtitleMasked,
     SentencePracticeMode? practiceMode,
     int? blankRatioPercent,
   }) => IntensiveListenPrefs(
@@ -126,6 +135,7 @@ class IntensiveListenPrefs {
     annotationReplayUsesRepeatCount:
         annotationReplayUsesRepeatCount ?? this.annotationReplayUsesRepeatCount,
     listenAndRepeatScope: listenAndRepeatScope ?? this.listenAndRepeatScope,
+    isSubtitleMasked: isSubtitleMasked ?? this.isSubtitleMasked,
     practiceMode: practiceMode ?? this.practiceMode,
     blankRatioPercent: blankRatioPercent ?? this.blankRatioPercent,
   );
@@ -142,6 +152,7 @@ class IntensiveListenPrefs {
       'annotationReplayUsesRepeatCount': annotationReplayUsesRepeatCount,
     if (listenAndRepeatScope != null)
       'listenAndRepeatScope': listenAndRepeatScope!.name,
+    if (isSubtitleMasked != null) 'isSubtitleMasked': isSubtitleMasked,
     if (practiceMode != null) 'practiceMode': practiceMode!.name,
     if (blankRatioPercent != null) 'blankRatioPercent': blankRatioPercent,
   };
@@ -161,6 +172,7 @@ class IntensiveListenPrefs {
         listenAndRepeatScope: _parseListenAndRepeatScope(
           json['listenAndRepeatScope'],
         ),
+        isSubtitleMasked: _parseBool(json['isSubtitleMasked']),
         practiceMode: SentencePracticeMode.tryParse(json['practiceMode']),
         blankRatioPercent: tryParseBlankRatioPercent(json['blankRatioPercent']),
       );
@@ -224,6 +236,7 @@ class IntensiveListenPrefs {
           annotationReplayUsesRepeatCount ==
               other.annotationReplayUsesRepeatCount &&
           listenAndRepeatScope == other.listenAndRepeatScope &&
+          isSubtitleMasked == other.isSubtitleMasked &&
           practiceMode == other.practiceMode &&
           blankRatioPercent == other.blankRatioPercent;
 
@@ -237,6 +250,7 @@ class IntensiveListenPrefs {
     repeatCount,
     annotationReplayUsesRepeatCount,
     listenAndRepeatScope,
+    isSubtitleMasked,
     practiceMode,
     blankRatioPercent,
   );

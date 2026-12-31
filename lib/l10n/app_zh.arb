@@ -296,6 +296,7 @@
   "singleSentenceLoop": "单句循环",
   "displaySettings": "显示设置",
   "showTranscript": "显示字幕",
+  "hideTranscript": "隐藏字幕",
   "shortcutKey": "快捷键",
   "seconds": "秒",
   "singleSentenceMode": "精听模式",

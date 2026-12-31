@@ -95,6 +95,25 @@ void main() {
         ListenAndRepeatScope.fullText,
       );
     });
+    test('难句跟读的原文遮蔽开关写盘后可读回，关闭时保留 false', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = makeContainer(prefs);
+      addTearDown(container.dispose);
+      final notifier = container.read(intensiveListenPrefsProvider.notifier);
+
+      // 关闭也要写出 false，否则同步合并会把缺失当作未修改
+      for (final value in [true, false]) {
+        await notifier.setSubtitleMasked(intensiveSlot, value);
+        expect(
+          intensiveListenPrefsFromPrefsSync(
+            prefs,
+          ).maybe(intensiveSlot)?.isSubtitleMasked,
+          value,
+        );
+      }
+    });
+
     test('更新 state + 写 SP,可被新实例读回', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();

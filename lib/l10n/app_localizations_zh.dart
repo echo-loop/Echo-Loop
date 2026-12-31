@@ -668,6 +668,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showTranscript => '显示字幕';
 
   @override
+  String get hideTranscript => '隐藏字幕';
+
+  @override
   String get shortcutKey => '快捷键';
 
   @override

@@ -113,6 +113,10 @@ class IntensiveListenPrefsNotifier
     String slot,
     ListenAndRepeatScope value,
   ) => updateSlot(slot, prefsFor(slot).copyWith(listenAndRepeatScope: value));
+
+  /// 记录难句跟读是否遮蔽原文。
+  Future<void> setSubtitleMasked(String slot, bool value) =>
+      updateSlot(slot, prefsFor(slot).copyWith(isSubtitleMasked: value));
 }
 
 /// 把 [old]→[next] 的设置改动按槽位写入偏好(只写**真正变化**的字段)。

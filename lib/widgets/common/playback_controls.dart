@@ -229,6 +229,8 @@ class PlaybackControls extends StatelessWidget {
     );
     final nextRegionChild = PlaybackNavButton(
       icon: isLast ? Icons.check_circle_rounded : Icons.skip_next_rounded,
+      // 实心圆的视觉面积远大于线性图标，缩小一档以免抢过其它按钮。
+      iconSize: isLast ? 24 : 32,
       enabled: canGoNext,
       onTap: canGoNext ? onNext : null,
     );
@@ -337,11 +339,15 @@ class PlaybackNavButton extends StatelessWidget {
   /// 点击回调
   final VoidCallback? onTap;
 
+  /// 图标尺寸；下一句右侧的附加按钮用 24，与其它附加按钮一致。
+  final double iconSize;
+
   const PlaybackNavButton({
     super.key,
     required this.icon,
     required this.enabled,
     this.onTap,
+    this.iconSize = 32,
   });
 
   @override
@@ -350,12 +356,12 @@ class PlaybackNavButton extends StatelessWidget {
     final iconWidget = enabled
         ? Opacity(
             opacity: 0.6,
-            child: Icon(icon, size: 32, color: colorScheme.onSurface),
+            child: Icon(icon, size: iconSize, color: colorScheme.onSurface),
           )
         : AnimatedOpacity(
             opacity: 0.15,
             duration: const Duration(milliseconds: 150),
-            child: Icon(icon, size: 32, color: colorScheme.onSurface),
+            child: Icon(icon, size: iconSize, color: colorScheme.onSurface),
           );
 
     return SizedBox.square(

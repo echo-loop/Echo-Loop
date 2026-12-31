@@ -1630,6 +1630,16 @@ void main() {
         isAuthenticated ? findsOneWidget : findsNothing,
       );
       expect(find.text('译文:0'), findsNothing);
+
+      // 隐藏字幕后译文仍占位（随原文遮蔽），列表不跳动
+      if (isAuthenticated) {
+        final position = tester.getRect(find.text('译文:1'));
+        await tester.tap(find.byIcon(Icons.visibility));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getRect(find.text('译文:1')), position);
+        expect(find.text('译文:1').hitTestable(), findsNothing);
+      }
     });
   }
 

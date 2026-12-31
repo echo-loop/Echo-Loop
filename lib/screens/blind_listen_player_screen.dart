@@ -748,10 +748,8 @@ class _BlindListenPlayerScreenState
               onSentenceExplanationTap: _handleSentenceDetail,
               onSentencePlayFrom: _handleSentencePlayFrom,
               onSentenceBookmarkToggle: _handleSentenceBookmarkToggle,
-              // 显示字幕时，收藏句原文下方附弱化译文；未登录不显示。
-              sentenceSecondaryTextBuilder:
-                  playerState.displayMode == BlindListenDisplayMode.showAll &&
-                      ref.watch(isAuthenticatedProvider)
+              // 收藏句原文下方附弱化译文（隐藏字幕时随原文一起遮蔽）；未登录不显示。
+              sentenceSecondaryTextBuilder: ref.watch(isAuthenticatedProvider)
                   ? bookmarkedSentenceTranslationBuilder(
                       theme: theme,
                       audioItemId: widget.audioItemId,

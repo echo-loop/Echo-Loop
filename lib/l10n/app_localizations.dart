@@ -1331,6 +1331,12 @@ abstract class AppLocalizations {
   /// **'Show subtitles'**
   String get showTranscript;
 
+  /// No description provided for @hideTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide subtitles'**
+  String get hideTranscript;
+
   /// No description provided for @shortcutKey.
   ///
   /// In en, this message translates to:
