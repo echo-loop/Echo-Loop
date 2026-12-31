@@ -19,7 +19,7 @@ class SentencePracticeModeButton extends StatelessWidget {
   });
 
   /// 菜单要容纳图标与英文名称，比速度菜单宽。
-  static const double _panelWidth = 184;
+  static const double _panelWidth = 200;
 
   final SentencePracticeMode mode;
   final ValueChanged<SentencePracticeMode> onChanged;

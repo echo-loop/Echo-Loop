@@ -2663,6 +2663,18 @@ abstract class AppLocalizations {
   /// **'Listen sentence by sentence. Tap \'Unclear\' to view transcript and analysis.'**
   String get intensiveListenBriefingTip;
 
+  /// No description provided for @intensiveListenScopeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening Scope'**
+  String get intensiveListenScopeLabel;
+
+  /// No description provided for @exitWithoutResumePointMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This practice scope keeps no resume point. Next time starts from the beginning.'**
+  String get exitWithoutResumePointMessage;
+
   /// No description provided for @intensiveListenBriefingSentenceCount.
   ///
   /// In en, this message translates to:
@@ -2714,7 +2726,7 @@ abstract class AppLocalizations {
   /// No description provided for @practiceModeWordBankCloze.
   ///
   /// In en, this message translates to:
-  /// **'Word Selection'**
+  /// **'Word Bank Dictation'**
   String get practiceModeWordBankCloze;
 
   /// No description provided for @practiceModeBlindListeningDesc.
@@ -2744,7 +2756,7 @@ abstract class AppLocalizations {
   /// No description provided for @practiceModeWordBankClozeCaution.
   ///
   /// In en, this message translates to:
-  /// **'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.'**
+  /// **'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.'**
   String get practiceModeWordBankClozeCaution;
 
   /// No description provided for @dictationBlankRatio.

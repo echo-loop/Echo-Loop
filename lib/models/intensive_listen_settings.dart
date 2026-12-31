@@ -16,6 +16,12 @@ enum ShadowingControlMode {
   manual,
 }
 
+/// 逐句精听入口的练习范围；仅本次进入生效，不持久化、不同步。
+enum IntensiveListenScope { fullText, savedOnly }
+
+/// 难句跟读入口的练习范围；仅本次进入生效，不持久化、不同步。
+enum ListenAndRepeatScope { fullText, difficultOnly }
+
 /// 停顿模式
 enum PauseMode {
   /// 智能间隔：2 倍句子时长，最短 2 秒

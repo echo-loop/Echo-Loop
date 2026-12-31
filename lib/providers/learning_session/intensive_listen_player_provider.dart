@@ -1,6 +1,6 @@
 /// 精听专用播放器 Provider
 ///
-/// 盲听部分复用 [BlindPracticeFlowEngine]，
+/// 逐句练习部分复用 [SentencePracticeFlowEngine]，
 /// “看不懂后”的详情部分使用精听专用 annotation phase 状态机。
 library;
 
@@ -23,9 +23,9 @@ import '../../services/study_session_timer.dart';
 import '../../services/study_time_service.dart';
 import '../../utils/sense_group_timing.dart';
 import '../media_engine/media_engine_provider.dart';
-import '../blind_flow/blind_practice_flow_engine.dart';
-import '../blind_flow/blind_practice_flow_phase.dart';
-import '../blind_flow/blind_practice_flow_state.dart';
+import '../sentence_practice_flow/sentence_practice_flow_engine.dart';
+import '../sentence_practice_flow/sentence_practice_flow_phase.dart';
+import '../sentence_practice_flow/sentence_practice_flow_state.dart';
 import '../intensive_annotation/intensive_annotation_phase.dart';
 import '../intensive_annotation/intensive_annotation_state.dart';
 import '../intensive_listen_prefs_provider.dart';
@@ -80,7 +80,7 @@ class IntensiveListenState {
 
   /// 当前材料是否有视频画面；音频和视频都通过 MediaEngine 播放。
   final bool hasVideo;
-  final BlindPracticeFlowState? blindFlowState;
+  final SentencePracticeFlowState? sentenceFlowState;
   final IntensiveAnnotationState? annotationState;
 
   const IntensiveListenState({
@@ -103,7 +103,7 @@ class IntensiveListenState {
     this.playingSenseGroupIndex,
     this.playedSenseGroupIndices = const {},
     this.hasVideo = false,
-    this.blindFlowState,
+    this.sentenceFlowState,
     this.annotationState,
   });
 
@@ -131,7 +131,7 @@ class IntensiveListenState {
     Object? playingSenseGroupIndex = _sentinel,
     Set<int>? playedSenseGroupIndices,
     bool? hasVideo,
-    Object? blindFlowState = _sentinel,
+    Object? sentenceFlowState = _sentinel,
     Object? annotationState = _sentinel,
   }) {
     return IntensiveListenState(
@@ -160,9 +160,9 @@ class IntensiveListenState {
       playedSenseGroupIndices:
           playedSenseGroupIndices ?? this.playedSenseGroupIndices,
       hasVideo: hasVideo ?? this.hasVideo,
-      blindFlowState: blindFlowState == _sentinel
-          ? this.blindFlowState
-          : blindFlowState as BlindPracticeFlowState?,
+      sentenceFlowState: sentenceFlowState == _sentinel
+          ? this.sentenceFlowState
+          : sentenceFlowState as SentencePracticeFlowState?,
       annotationState: annotationState == _sentinel
           ? this.annotationState
           : annotationState as IntensiveAnnotationState?,
@@ -176,7 +176,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       const SentencePlaybackRanges.disabled();
 
   List<Sentence> _sentences = [];
-  late BlindPracticeFlowEngine _blindEngine;
+  late SentencePracticeFlowEngine _sentenceEngine;
   final CountdownController _annotationCountdown = CountdownController();
   late IntensiveListenPlaybackDriver _playbackDriver;
   late StudyTimeService _studyTimeService;
@@ -185,9 +185,9 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
   Future<void>? _disposePlayerInFlight;
 
   int _annotationSessionId = -1;
-  bool _refreshBlindConfigWhenWaiting = false;
+  bool _refreshSentenceConfigWhenWaiting = false;
   bool _annotationWaitAfterCurrentPlayback = false;
-  Duration? _blindResumePosition;
+  Duration? _sentenceResumePosition;
   Duration? _annotationResumePosition;
   int? _annotationResumePlayCount;
 
@@ -198,15 +198,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
   /// 逐句精听=`intensiveListen:firstLearn`、难句跟读=`listenAndRepeat:firstLearn`。
   String? _settingsSlot;
 
-  BlindPracticeFlowEngine _createBlindEngine() {
-    return BlindPracticeFlowEngine(
-      onStateChanged: _onBlindFlowStateChanged,
-      callbacks: BlindPracticeFlowCallbacks(
+  SentencePracticeFlowEngine _createSentenceEngine() {
+    return SentencePracticeFlowEngine(
+      onStateChanged: _onSentenceFlowStateChanged,
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: _playbackDriver.pause,
-        playSentence: _playSentenceForBlind,
-        resumeSentence: _resumeSentenceForBlind,
+        playSentence: _playSentenceForFlow,
+        resumeSentence: _resumeSentenceForFlow,
       ),
-      logTag: 'IntensiveBlind',
+      logTag: 'IntensiveSentence',
     );
   }
 
@@ -216,12 +216,12 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     _playbackDriver = MediaSentencePlaybackDriver(
       ref.read(mediaEngineProvider.notifier),
     );
-    _blindEngine = _createBlindEngine();
+    _sentenceEngine = _createSentenceEngine();
 
     // 页面状态变化（自动推进、快捷键操作等）都算学习活动，空闲时长从最后一次变化起算。
     listenSelf((previous, next) => markStudyActivity());
     ref.onDispose(() {
-      _blindEngine.dispose();
+      _sentenceEngine.dispose();
       _annotationCountdown.cancel();
       _annotationSessionId = -1;
       unawaited(_disposeStudySessionTimer());
@@ -247,8 +247,8 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     _senseGroupRangePlayback = senseGroupRangePlayback;
     _playbackRanges = playbackRanges;
     _settingsSlot = settingsSlot;
-    _blindEngine.dispose();
-    _blindEngine = _createBlindEngine();
+    _sentenceEngine.dispose();
+    _sentenceEngine = _createSentenceEngine();
     _cleanupAnnotationSession();
 
     _sentences = sentences.map((s) => s.copyWith()).toList();
@@ -282,7 +282,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     );
     _studySessionTimer = timer;
     timer.start();
-    _prepareBlindFlow(startIndex: safeIndex);
+    _prepareSentenceFlow(startIndex: safeIndex);
 
     // 锁屏控制：每任务绑定一次（回调为稳定的 notifier 方法），整段任务期间锁屏
     // 上一句/下一句始终可用；避免「按活跃 phase 条件 bind」在等待/切换瞬间留下
@@ -341,7 +341,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       'event=start-request sentenceIndex=${state.currentSentenceIndex} '
           'totalSentences=${state.totalSentences}',
     );
-    await _startBlindFlow();
+    await _startSentenceFlow();
   }
 
   Future<void> pause() async {
@@ -374,7 +374,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       return;
     }
 
-    _blindResumePosition = null;
+    _sentenceResumePosition = null;
     final sentence = currentSentence;
     final position = _playbackDriver.currentPosition;
     AppLogger.log(
@@ -388,11 +388,11 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       final resumeFromSentenceStart = ref
           .read(appSettingsProvider)
           .resumeFromSentenceStartEnabled;
-      _blindResumePosition = resumeFromSentenceStart
+      _sentenceResumePosition = resumeFromSentenceStart
           ? sentence.startTime
           : position;
     }
-    _blindEngine.enterWaitingForUser();
+    _sentenceEngine.enterWaitingForUser();
     state = state.copyWith(
       isPlaying: false,
       isPauseBetweenPlays: false,
@@ -421,19 +421,19 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       );
       return;
     }
-    final resumePosition = _blindResumePosition;
-    _blindResumePosition = null;
+    final resumePosition = _sentenceResumePosition;
+    _sentenceResumePosition = null;
     if (resumePosition != null) {
-      await _blindEngine.resumeCurrentSentence(resumePosition);
+      await _sentenceEngine.resumeCurrentSentence(resumePosition);
     } else {
-      await _blindEngine.replayCurrentSentence();
+      await _sentenceEngine.replayCurrentSentence();
     }
   }
 
   /// 当前播放模式自己的暂停位置，避免跨模式的旧检查点误导播放按钮分支。
   bool get hasPausedPlaybackPosition => state.annotationState != null
       ? _annotationResumePosition != null
-      : _blindResumePosition != null;
+      : _sentenceResumePosition != null;
 
   Future<void> goToNext() async => goToSentence(state.currentSentenceIndex + 1);
 
@@ -475,7 +475,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
     // 进入讲解页后，盲听断点不再代表讲解回放的暂停位置。
     _clearPlaybackResumePositions();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _cleanupAnnotationSession();
     _playbackDriver.pause();
 
@@ -503,10 +503,10 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     _setAnnotationPhase(const InspectingAnnotation());
   }
 
-  /// 盲听模式下用户接管流程。
-  void enterWaitingForUserInBlindMode() {
+  /// 逐句练习页用户接管流程。
+  void enterWaitingForUserInSentenceFlow() {
     if (state.annotationState != null) return;
-    _blindEngine.enterWaitingForUser(afterCurrentPrompt: true);
+    _sentenceEngine.enterWaitingForUser(afterCurrentPrompt: true);
   }
 
   /// 详情模式下用户接管流程。
@@ -667,7 +667,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       }
       return;
     }
-    _blindEngine.pauseInterval();
+    _sentenceEngine.pauseInterval();
   }
 
   void resumeCountdown() {
@@ -679,7 +679,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       }
       return;
     }
-    _blindEngine.resumeInterval();
+    _sentenceEngine.resumeInterval();
   }
 
   void toggleCountdownFastForward() {
@@ -704,12 +704,12 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
     final isFF = !state.isCountdownFastForward;
     if (isFF) {
-      _blindEngine.fastForwardInterval();
+      _sentenceEngine.fastForwardInterval();
     } else {
-      _blindEngine.setIntervalSpeed(1.0);
+      _sentenceEngine.setIntervalSpeed(1.0);
     }
     if (state.isCountdownPaused) {
-      _blindEngine.resumeInterval();
+      _sentenceEngine.resumeInterval();
     }
     state = state.copyWith(
       isCountdownFastForward: isFF,
@@ -723,7 +723,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
   Future<void> replayDuringCountdown() async {
     if (state.annotationState != null) return;
 
-    await _blindEngine.replayCurrentSentence();
+    await _sentenceEngine.replayCurrentSentence();
   }
 
   /// 把 🔧 面板的改动持久化到用户偏好(与入口弹窗同一份 store)。
@@ -772,28 +772,28 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       return;
     }
 
-    if (_blindEngine.willEnterWaitingAfterCurrentPrompt) {
-      _refreshBlindConfigWhenWaiting = true;
+    if (_sentenceEngine.willEnterWaitingAfterCurrentPrompt) {
+      _refreshSentenceConfigWhenWaiting = true;
       return;
     }
 
-    if (state.blindFlowState?.phase is BlindWaitingForUser) {
-      unawaited(_refreshBlindFlowWaitingState());
+    if (state.sentenceFlowState?.phase is SentencePracticeWaitingForUser) {
+      unawaited(_refreshSentenceFlowWaitingState());
       return;
     }
 
     final modeChanged = newSettings.isManualMode != oldSettings.isManualMode;
     final repeatChanged = newSettings.repeatCount != oldSettings.repeatCount;
     if (modeChanged || repeatChanged) {
-      _blindEngine.stopSession();
-      unawaited(_startBlindFlow());
+      _sentenceEngine.stopSession();
+      unawaited(_startSentenceFlow());
     }
   }
 
   /// 切换练习模式后调整当前句：正在播放时不打断，也不主动开始播放。
   void _handlePracticeModeChanged({required SentencePracticeMode from}) {
     final mode = state.settings.practiceMode;
-    final phase = state.blindFlowState?.phase;
+    final phase = state.sentenceFlowState?.phase;
     final wasInAnnotation = state.annotationState != null;
     AppLogger.log(
       'IntensivePlayer',
@@ -815,14 +815,14 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
         playingSenseGroupIndex: null,
         playedSenseGroupIndices: const {},
       );
-      unawaited(_startBlindFlow(autoplay: false));
+      unawaited(_startSentenceFlow(autoplay: false));
       return;
     }
     // 句间倒计时结束会切到下一句，听写需要留在当前句。
     if (mode.isDictation &&
-        phase is BlindWaitingInterval &&
+        phase is SentencePracticeWaitingInterval &&
         phase.isBetweenSentences) {
-      _blindEngine.enterWaitingForUser();
+      _sentenceEngine.enterWaitingForUser();
     }
   }
 
@@ -833,7 +833,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
           'isStepFinished=${state.stepFinished}',
     );
     _clearPlaybackResumePositions();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _cleanupAnnotationSession();
     state = state.copyWith(
       isPlaying: false,
@@ -843,7 +843,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       isCountdownPaused: false,
       isCountdownFastForward: false,
       stepFinished: false,
-      blindFlowState: null,
+      sentenceFlowState: null,
       annotationState: null,
       playingSenseGroupIndex: null,
       playedSenseGroupIndices: const {},
@@ -852,7 +852,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
   Future<void> resetToStart() async {
     _clearPlaybackResumePositions();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _cleanupAnnotationSession();
     state = state.copyWith(
       currentSentenceIndex: 0,
@@ -866,12 +866,12 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       isCountdownPaused: false,
       isCountdownFastForward: false,
       stepFinished: false,
-      blindFlowState: null,
+      sentenceFlowState: null,
       annotationState: null,
       playingSenseGroupIndex: null,
       playedSenseGroupIndices: const {},
     );
-    await _startBlindFlow();
+    await _startSentenceFlow();
   }
 
   /// 标记逐句精听页面仍有用户活动，使页面级学习计时器恢复计时。
@@ -928,7 +928,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       );
     }
     _playbackDriver.unbindLockScreen();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _cleanupAnnotationSession();
 
     final timer = _studySessionTimer;
@@ -971,47 +971,47 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     );
   }
 
-  void _prepareBlindFlow({int? startIndex}) {
-    _blindEngine.prepare(
+  void _prepareSentenceFlow({int? startIndex}) {
+    _sentenceEngine.prepare(
       sentences: _sentences,
       startIndex: startIndex ?? state.currentSentenceIndex,
-      config: BlindPracticeFlowConfig(
+      config: SentencePracticeFlowConfig(
         getRepeatCount: (_) => state.settings.repeatCount,
         getRepeatIntervalDuration: (sentence) =>
             calculatePauseDuration(sentence.duration, state.settings),
         getSentenceIntervalDuration: (sentence) =>
             calculatePauseDuration(sentence.duration, state.settings),
-        isManualMode: () => state.settings.waitsForUserToAdvance,
+        waitsForUserToAdvance: () => state.settings.waitsForUserToAdvance,
       ),
     );
   }
 
-  Future<void> _startBlindFlow({bool autoplay = true}) async {
+  Future<void> _startSentenceFlow({bool autoplay = true}) async {
     if (_sentences.isEmpty) return;
-    _prepareBlindFlow();
+    _prepareSentenceFlow();
     if (autoplay) {
-      await _blindEngine.startPlaying();
+      await _sentenceEngine.startPlaying();
       return;
     }
-    await _blindEngine.restartCurrentSentence(autoplay: false);
+    await _sentenceEngine.restartCurrentSentence(autoplay: false);
   }
 
-  Future<void> _refreshBlindFlowWaitingState() async {
+  Future<void> _refreshSentenceFlowWaitingState() async {
     if (_sentences.isEmpty) return;
-    _prepareBlindFlow(startIndex: state.currentSentenceIndex);
-    await _blindEngine.restartCurrentSentence(autoplay: false);
+    _prepareSentenceFlow(startIndex: state.currentSentenceIndex);
+    await _sentenceEngine.restartCurrentSentence(autoplay: false);
   }
 
-  void _onBlindFlowStateChanged(BlindPracticeFlowState flowState) {
+  void _onSentenceFlowStateChanged(SentencePracticeFlowState flowState) {
     final phase = flowState.phase;
-    final interval = phase is BlindWaitingInterval ? phase : null;
-    final previousFlow = state.blindFlowState;
+    final interval = phase is SentencePracticeWaitingInterval ? phase : null;
+    final previousFlow = state.sentenceFlowState;
     final previousPhase = previousFlow?.phase;
     final sentenceChanged =
         flowState.sentenceIndex != state.currentSentenceIndex;
 
-    if (phase is BlindWaitingInterval &&
-        (previousPhase is! BlindWaitingInterval ||
+    if (phase is SentencePracticeWaitingInterval &&
+        (previousPhase is! SentencePracticeWaitingInterval ||
             previousFlow?.sentenceIndex != flowState.sentenceIndex ||
             previousFlow?.repeatIndex != flowState.repeatIndex ||
             previousPhase.isPaused != phase.isPaused ||
@@ -1023,15 +1023,15 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
             'kind=${phase.isBetweenSentences ? 'sentence' : 'repeat'} '
             'durationMs=${phase.total.inMilliseconds} paused=${phase.isPaused}',
       );
-    } else if (phase is BlindWaitingForUser &&
-        previousPhase is! BlindWaitingForUser) {
+    } else if (phase is SentencePracticeWaitingForUser &&
+        previousPhase is! SentencePracticeWaitingForUser) {
       AppLogger.log(
         'IntensivePlayer',
         'event=wait-user sentenceIndex=${flowState.sentenceIndex} '
             'reason=${phase.reason}',
       );
-    } else if (phase is BlindSessionCompleted &&
-        previousPhase is! BlindSessionCompleted) {
+    } else if (phase is SentencePracticeSessionCompleted &&
+        previousPhase is! SentencePracticeSessionCompleted) {
       AppLogger.log(
         'IntensivePlayer',
         'event=completed totalSentences=${state.totalSentences} '
@@ -1040,10 +1040,10 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     }
 
     state = state.copyWith(
-      blindFlowState: flowState,
+      sentenceFlowState: flowState,
       currentSentenceIndex: flowState.sentenceIndex,
       currentPlayCount: flowState.repeatIndex + 1,
-      isPlaying: phase is BlindPlayingPrompt,
+      isPlaying: phase is SentencePracticePlayingPrompt,
       isPauseBetweenPlays: interval != null,
       isPauseBetweenSentences: interval?.isBetweenSentences ?? false,
       pauseDuration: interval?.total ?? Duration.zero,
@@ -1055,28 +1055,31 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       isAnnotationMode: false,
       annotationState: null,
       isTextRevealed: sentenceChanged ? false : state.isTextRevealed,
-      stepFinished: phase is BlindSessionCompleted,
+      stepFinished: phase is SentencePracticeSessionCompleted,
       playingSenseGroupIndex: null,
       playedSenseGroupIndices: const {},
     );
 
     // 会话活跃度：播放中或停顿倒计时即活跃 → 保活（iOS 静音轨）+ 锁屏图标显示「播放中」；
     // 等待用户/完成时不活跃 → 停保活、图标转暂停。回调槽已在 initialize 绑定一次，此处不再动。
-    final active = phase is BlindPlayingPrompt || phase is BlindWaitingInterval;
+    final active =
+        phase is SentencePracticePlayingPrompt ||
+        phase is SentencePracticeWaitingInterval;
     _playbackDriver.setSessionActive(active);
 
     // 句间停顿倒计时期间冻结锁屏进度条：保活会话仍活跃（图标显示播放中），但音频不
     // 前进，进度条应停在句尾而非按 playbackRate 继续外推（见 §7.16，与全文盲听同源）。
-    // 实际播放（BlindPlayingPrompt）时解冻，进度随播放前进。
+    // 实际播放（SentencePracticePlayingPrompt）时解冻，进度随播放前进。
     _playbackDriver.setProgressFrozen(interval != null);
 
-    if (phase is BlindWaitingForUser && _refreshBlindConfigWhenWaiting) {
-      _refreshBlindConfigWhenWaiting = false;
-      unawaited(_refreshBlindFlowWaitingState());
+    if (phase is SentencePracticeWaitingForUser &&
+        _refreshSentenceConfigWhenWaiting) {
+      _refreshSentenceConfigWhenWaiting = false;
+      unawaited(_refreshSentenceFlowWaitingState());
       return;
     }
 
-    if (phase is BlindSessionCompleted) {
+    if (phase is SentencePracticeSessionCompleted) {
       ref.read(analyticsServiceProvider).track(Events.intensiveListenComplete, {
         ...ref.audioEventParams(ref.read(learningSessionProvider).audioItemId),
         EventParams.totalSentences: state.totalSentences,
@@ -1085,7 +1088,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     }
   }
 
-  Future<SentencePlaybackResult> _playSentenceForBlind(
+  Future<SentencePlaybackResult> _playSentenceForFlow(
     Sentence sentence,
     int flowToken,
   ) async {
@@ -1118,7 +1121,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
     return result;
   }
 
-  Future<SentencePlaybackResult> _resumeSentenceForBlind(
+  Future<SentencePlaybackResult> _resumeSentenceForFlow(
     Sentence sentence,
     int flowToken,
     Duration startAt,
@@ -1142,7 +1145,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
 
   Future<void> _goToSentence(int sentenceIndex) async {
     _clearPlaybackResumePositions();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _cleanupAnnotationSession();
 
     state = state.copyWith(
@@ -1155,14 +1158,14 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       isCurrentSentenceAutoMarked: false,
       isCountdownPaused: false,
       isCountdownFastForward: false,
-      blindFlowState: null,
+      sentenceFlowState: null,
       annotationState: null,
       playingSenseGroupIndex: null,
       playedSenseGroupIndices: const {},
       stepFinished: false,
     );
 
-    await _startBlindFlow();
+    await _startSentenceFlow();
   }
 
   /// 讲解页按指定次数播放当前句，播完后停留在讲解页等待用户操作。
@@ -1262,7 +1265,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
   void _persistCurrentSentenceIndexAsync() {
     final session = ref.read(learningSessionProvider);
     final itemId = session.audioItemId;
-    if (itemId == null) return;
+    if (itemId == null || session.savedScopeFullTextCount != null) return;
 
     unawaited(
       ref
@@ -1284,7 +1287,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
   }
 
   void _clearPlaybackResumePositions() {
-    _blindResumePosition = null;
+    _sentenceResumePosition = null;
     _annotationResumePosition = null;
     _annotationResumePlayCount = null;
   }
@@ -1323,7 +1326,7 @@ class IntensiveListenPlayer extends _$IntensiveListenPlayer {
       isCountdownFastForward: waitingInterval == null
           ? false
           : state.isCountdownFastForward,
-      blindFlowState: null,
+      sentenceFlowState: null,
       stepFinished: false,
     );
   }

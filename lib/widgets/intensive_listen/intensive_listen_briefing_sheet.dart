@@ -28,10 +28,16 @@ import '../study/study_stage_visuals.dart';
 Future<void> showIntensiveListenBriefingSheet({
   required BuildContext context,
   required int sentenceCount,
+  required int savedCount,
   Duration? estimatedDuration,
+  Duration? savedEstimatedDuration,
   double defaultPlaybackSpeed = 1.0,
   BriefingPauseChoice defaultPause = const BriefingPauseChoice.smart(),
-  required void Function(double playbackSpeed, BriefingPauseChoice pause)
+  required void Function(
+    double playbackSpeed,
+    BriefingPauseChoice pause,
+    IntensiveListenScope scope,
+  )
   onStartPractice,
   void Function(double playbackSpeed, BriefingPauseChoice pause)?
   onSelectionChanged,
@@ -45,7 +51,9 @@ Future<void> showIntensiveListenBriefingSheet({
     ),
     builder: (context) => IntensiveListenBriefingSheet(
       sentenceCount: sentenceCount,
+      savedCount: savedCount,
       estimatedDuration: estimatedDuration,
+      savedEstimatedDuration: savedEstimatedDuration,
       defaultPlaybackSpeed: defaultPlaybackSpeed,
       defaultPause: defaultPause,
       onStartPractice: onStartPractice,
@@ -59,8 +67,14 @@ class IntensiveListenBriefingSheet extends StatefulWidget {
   /// 句子总数
   final int sentenceCount;
 
+  /// 收藏句子数
+  final int savedCount;
+
   /// 预估练习时长
   final Duration? estimatedDuration;
+
+  /// 仅收藏范围下的预估练习时长
+  final Duration? savedEstimatedDuration;
 
   /// 默认播放速度
   final double defaultPlaybackSpeed;
@@ -68,8 +82,12 @@ class IntensiveListenBriefingSheet extends StatefulWidget {
   /// 默认句间停顿(自动/固定间隔/句长倍数)。用于回显已记忆值。
   final BriefingPauseChoice defaultPause;
 
-  /// 开始练习回调（带回最终选定的速度 + 句间停顿）
-  final void Function(double playbackSpeed, BriefingPauseChoice pause)
+  /// 开始练习回调（带回最终选定的速度 + 句间停顿 + 精听范围）
+  final void Function(
+    double playbackSpeed,
+    BriefingPauseChoice pause,
+    IntensiveListenScope scope,
+  )
   onStartPractice;
 
   /// 用户改动速度/停顿时即时回调(带回当前完整选择),供调用方即时持久化——
@@ -83,7 +101,9 @@ class IntensiveListenBriefingSheet extends StatefulWidget {
   const IntensiveListenBriefingSheet({
     super.key,
     required this.sentenceCount,
+    required this.savedCount,
     this.estimatedDuration,
+    this.savedEstimatedDuration,
     this.defaultPlaybackSpeed = 1.0,
     this.defaultPause = const BriefingPauseChoice.smart(),
     required this.onStartPractice,
@@ -100,6 +120,24 @@ class _IntensiveListenBriefingSheetState
     extends State<IntensiveListenBriefingSheet> {
   late double _playbackSpeed = widget.defaultPlaybackSpeed;
   late BriefingPauseChoice _pause = widget.defaultPause;
+  IntensiveListenScope _scope = IntensiveListenScope.fullText;
+
+  Duration? get _selectedEstimatedDuration => switch (_scope) {
+    IntensiveListenScope.fullText => widget.estimatedDuration,
+    IntensiveListenScope.savedOnly => widget.savedEstimatedDuration,
+  };
+
+  String _selectedSentenceCountLabel(AppLocalizations l10n) => switch (_scope) {
+    IntensiveListenScope.fullText => l10n.intensiveListenBriefingSentenceCount(
+      widget.sentenceCount,
+    ),
+    IntensiveListenScope.savedOnly =>
+      l10n.listenAndRepeatBriefingDifficultCount(widget.savedCount),
+  };
+
+  /// 仅收藏范围没有内容时禁用开始操作。
+  bool get _canStartPractice =>
+      _scope == IntensiveListenScope.fullText || widget.savedCount > 0;
 
   /// 格式化预估时长
   String _formatEstimatedDuration(AppLocalizations l10n, Duration duration) {
@@ -178,6 +216,38 @@ class _IntensiveListenBriefingSheetState
           ),
           const SizedBox(height: AppSpacing.m),
 
+          // 精听范围只在入口选择，不进入任务内设置面板。
+          SettingLabeledRow(
+            trailingWidth: null,
+            label: Text(
+              l10n.intensiveListenScopeLabel,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            trailing: AppDropdown<IntensiveListenScope>(
+              value: _scope,
+              isDense: true,
+              alignment: AlignmentDirectional.center,
+              items: [
+                DropdownMenuItem(
+                  value: IntensiveListenScope.fullText,
+                  child: Center(child: Text(l10n.listenAndRepeatScopeFullText)),
+                ),
+                DropdownMenuItem(
+                  value: IntensiveListenScope.savedOnly,
+                  child: Center(
+                    child: Text(l10n.listenAndRepeatScopeDifficultOnly),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _scope = value);
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.m),
+
           // 句间停顿（分组:自动 / 固定间隔 / 句长倍数,与 🔧 面板一致）
           SettingLabeledRow(
             label: Text(
@@ -233,12 +303,12 @@ class _IntensiveListenBriefingSheetState
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                l10n.intensiveListenBriefingSentenceCount(widget.sentenceCount),
+                _selectedSentenceCountLabel(l10n),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              if (widget.estimatedDuration != null) ...[
+              if (_selectedEstimatedDuration != null) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s),
                   child: Text(
@@ -255,7 +325,7 @@ class _IntensiveListenBriefingSheetState
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  _formatEstimatedDuration(l10n, widget.estimatedDuration!),
+                  _formatEstimatedDuration(l10n, _selectedEstimatedDuration!),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -267,10 +337,13 @@ class _IntensiveListenBriefingSheetState
 
           // 开始练习按钮（+ 可选跳过）
           BriefingActionRow(
-            startLabel: l10n.startPractice,
+            startLabel: _canStartPractice
+                ? l10n.startPractice
+                : l10n.listenAndRepeatNoSavedSentencesNoNeed,
+            isStartEnabled: _canStartPractice,
             onStart: () {
               Navigator.of(context).pop();
-              widget.onStartPractice(_playbackSpeed, _pause);
+              widget.onStartPractice(_playbackSpeed, _pause, _scope);
             },
             skipLabel: widget.onSkip != null ? l10n.retellSkip : null,
             onSkip: widget.onSkip == null

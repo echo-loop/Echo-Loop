@@ -1451,6 +1451,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Listen sentence by sentence. Tap \'Unclear\' to view transcript and analysis.';
 
   @override
+  String get intensiveListenScopeLabel => 'Listening Scope';
+
+  @override
+  String get exitWithoutResumePointMessage =>
+      'This practice scope keeps no resume point. Next time starts from the beginning.';
+
+  @override
   String intensiveListenBriefingSentenceCount(int count) {
     return '$count sentences';
   }
@@ -1478,7 +1485,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get practiceModeTypedCloze => 'Gap-fill Dictation';
 
   @override
-  String get practiceModeWordBankCloze => 'Word Selection';
+  String get practiceModeWordBankCloze => 'Word Bank Dictation';
 
   @override
   String get practiceModeBlindListeningDesc =>
@@ -1498,7 +1505,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get practiceModeWordBankClozeCaution =>
-      'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.';
+      'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.';
 
   @override
   String get dictationBlankRatio => 'Blank ratio';

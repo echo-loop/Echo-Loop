@@ -42,12 +42,12 @@ void main() {
           home: Scaffold(
             body: DictionaryPanelHost(
               child: DictationPracticeView(
-                sessionId: 'item-1',
+                itemId: 'item-1',
                 exerciseKey: key,
                 isActive: true,
                 isLast: isLast,
                 lookupOrigin: const DictionaryLookupOrigin(),
-                onAnswerChanged: () => events.add('changed'),
+                onInputChanged: () => events.add('changed'),
                 onChecked: () => events.add('checked'),
                 onNext: () => events.add('next'),
                 onUnclear: () => events.add('unclear'),
@@ -63,7 +63,7 @@ void main() {
     );
   }
 
-  testWidgets('完整听写：输入后检查，展示得分与原句，可继续下一句', (tester) async {
+  testWidgets('整句听写：输入后检查，展示得分与原句，可继续下一句', (tester) async {
     await pumpView(
       tester,
       keyFor(SentencePracticeMode.fullDictation, 'I went home early.'),
@@ -86,7 +86,7 @@ void main() {
     expect(events, ['changed', 'checked', 'next']);
   });
 
-  testWidgets('完整听写：键盘完成键直接检查，全对时只展示原句', (tester) async {
+  testWidgets('整句听写：键盘完成键直接检查，全对时只展示原句', (tester) async {
     await pumpView(
       tester,
       keyFor(SentencePracticeMode.fullDictation, 'Go home.'),
@@ -156,7 +156,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(attempt().isChecked, isTrue);
-    expect(attempt().answers, [answers[0], 'wrong']);
+    expect(attempt().inputs, [answers[0], 'wrong']);
     expect(find.text('1/2 个词正确'), findsOneWidget);
     expect(find.textContaining(answers[1], findRichText: true), findsOneWidget);
   });
@@ -178,12 +178,12 @@ void main() {
     final first = find.byKey(const ValueKey('dictation-blank-0'));
     await tester.enterText(first, 'one ');
     await tester.pump();
-    expect(attempt().answers, ['one', '']);
+    expect(attempt().inputs, ['one', '']);
     expect(hasFocus(1), isTrue);
 
     tester.testTextInput.enterText('two ');
     await tester.pump();
-    expect(attempt().answers, ['one', 'two']);
+    expect(attempt().inputs, ['one', 'two']);
     expect(hasFocus(1), isTrue);
     expect(attempt().isChecked, isFalse);
   });
@@ -249,7 +249,7 @@ void main() {
     }
   });
 
-  testWidgets('选词填空：点选、取回、检查', (tester) async {
+  testWidgets('选词听写：点选、取回、检查', (tester) async {
     final key = keyFor(
       SentencePracticeMode.wordBankCloze,
       'Purple elephants quietly climb mountains',

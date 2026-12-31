@@ -1,4 +1,4 @@
-// 听写领域逻辑测试：分词归一化、完整听写判分、挖空与作答。
+// 听写领域逻辑测试：分词归一化、整句听写判分、挖空与作答。
 import 'package:echo_loop/features/dictation/domain/cloze_exercise.dart';
 import 'package:echo_loop/features/dictation/domain/dictation_attempt.dart';
 import 'package:echo_loop/features/dictation/domain/dictation_grader.dart';
@@ -56,7 +56,7 @@ void main() {
     });
   });
 
-  group('完整听写判分', () {
+  group('整句听写判分', () {
     test('漏写一个词只影响该词', () {
       final grade = gradeDictation(
         reference: 'I went to the market.',
@@ -131,14 +131,14 @@ void main() {
         'Brown foxes jump',
       ) as TypedClozeAttempt;
       final blanks = attempt.exercise.blanks;
-      attempt = attempt.withAnswer(0, ' ${blanks[0].text.toUpperCase()} ');
+      attempt = attempt.withInputAt(0, ' ${blanks[0].text.toUpperCase()} ');
       expect(attempt.isCorrectAt(0), isTrue);
       expect(attempt.isCorrectAt(1), isFalse);
       expect(attempt.correctCount, 1);
 
       final restarted = attempt.checked().restarted();
       expect(restarted.isChecked, isFalse);
-      expect(restarted.isBlank, isTrue);
+      expect(restarted.isUnanswered, isTrue);
       expect(restarted.exercise, same(attempt.exercise));
     });
 
@@ -157,7 +157,7 @@ void main() {
       expect(attempt.withOptionPlaced(1).placements, [1, 0, null]);
     });
 
-    test('选词填空：可先填后面的空，填完后回到前面的空位', () {
+    test('选词听写：可先填后面的空，填完后回到前面的空位', () {
       final attempt = (start(
         SentencePracticeMode.wordBankCloze,
         'big cat sat big',

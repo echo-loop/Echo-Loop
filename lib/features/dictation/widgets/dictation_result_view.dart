@@ -61,10 +61,10 @@ class DictationResultView extends StatelessWidget {
     final grade = attempt.grade;
     final answerCard = _ResultCard(
       // 没有作答时页面标题已写明是正确答案。
-      label: attempt.isBlank ? null : l10n.dictationCorrectAnswer,
+      label: attempt.isUnanswered ? null : l10n.dictationCorrectAnswer,
       child: _buildSentence(attempt.reference, [
         // 没有作答时只展示答案，不逐词标注。
-        if (!attempt.isBlank)
+        if (!attempt.isUnanswered)
           for (final (index, word) in grade.referenceWords.indexed)
             (
               start: word.start,
@@ -76,7 +76,7 @@ class DictationResultView extends StatelessWidget {
       ]),
     );
     // 全对时两段内容相同，只显示原句。
-    if (attempt.isBlank || attempt.isPerfect) return answerCard;
+    if (attempt.isUnanswered || attempt.isPerfect) return answerCard;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -110,10 +110,10 @@ class DictationResultView extends StatelessWidget {
     var cursor = 0;
     for (final (index, blank) in attempt.exercise.blanks.indexed) {
       text.write(source.substring(cursor, blank.start));
-      final answer = attempt.answerAt(index).trim();
+      final input = attempt.inputAt(index).trim();
       final isCorrect = attempt.isCorrectAt(index);
-      if (!isCorrect && answer.isNotEmpty) {
-        write(answer, wrongStyle);
+      if (!isCorrect && input.isNotEmpty) {
+        write(input, wrongStyle);
         // 间隔不带删除线。
         text.write(' ');
       }

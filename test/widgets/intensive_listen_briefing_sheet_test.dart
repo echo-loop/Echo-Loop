@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/models/stage_settings_overrides.dart'
     show BriefingPauseChoice;
 import 'package:echo_loop/widgets/intensive_listen/intensive_listen_briefing_sheet.dart';
@@ -25,7 +26,8 @@ void main() {
             onPressed: () => showIntensiveListenBriefingSheet(
               context: context,
               sentenceCount: 10,
-              onStartPractice: (_, _) {},
+              savedCount: 0,
+              onStartPractice: (_, _, _) {},
             ),
             child: const Text('Open'),
           ),
@@ -48,7 +50,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, _) {},
+                savedCount: 0,
+                onStartPractice: (_, _, _) {},
               );
             },
             child: const Text('Open'),
@@ -82,8 +85,9 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
+                savedCount: 0,
                 defaultPlaybackSpeed: 0.9,
-                onStartPractice: (_, _) {},
+                onStartPractice: (_, _, _) {},
               );
             },
             child: const Text('Open'),
@@ -108,7 +112,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (speed, _) {
+                savedCount: 0,
+                onStartPractice: (speed, _, _) {
                   selectedSpeed = speed;
                 },
               );
@@ -149,7 +154,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, pause) {
+                savedCount: 0,
+                onStartPractice: (_, pause, _) {
                   selectedPause = pause;
                 },
               );
@@ -181,7 +187,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, _) {},
+                savedCount: 0,
+                onStartPractice: (_, _, _) {},
               );
             },
             child: const Text('Open'),
@@ -206,7 +213,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, _) {},
+                savedCount: 0,
+                onStartPractice: (_, _, _) {},
                 onSkip: () => skipped = true,
               );
             },
@@ -237,7 +245,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, pause) {
+                savedCount: 0,
+                onStartPractice: (_, pause, _) {
                   selectedPause = pause;
                 },
               );
@@ -278,7 +287,8 @@ void main() {
               showIntensiveListenBriefingSheet(
                 context: context,
                 sentenceCount: 10,
-                onStartPractice: (_, _) {},
+                savedCount: 0,
+                onStartPractice: (_, _, _) {},
                 onSelectionChanged: (_, pause) {
                   changedPause = pause;
                 },
@@ -306,5 +316,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(changedPause, const BriefingPauseChoice.fixed(2));
+  });
+
+  testWidgets('精听范围默认全文，无收藏时切到仅收藏后禁用开始', (tester) async {
+    IntensiveListenScope? selectedScope;
+    await tester.pumpWidget(
+      createTestApp(
+        Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => showIntensiveListenBriefingSheet(
+              context: context,
+              sentenceCount: 10,
+              savedCount: 0,
+              onStartPractice: (_, _, scope) => selectedScope = scope,
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('10 sentences'), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButton<IntensiveListenScope>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saved Only').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 saved sentences'), findsOneWidget);
+    final startButton = tester.widget<FilledButton>(
+      find.descendant(
+        of: find.byType(BriefingActionRow),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(startButton.onPressed, isNull);
+    expect(selectedScope, isNull);
   });
 }

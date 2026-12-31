@@ -154,16 +154,16 @@ class _SettingsSpyReviewDifficultPractice extends TestReviewDifficultPractice {
   }
 }
 
-class _BlindWaitingSpyReviewDifficultPractice
+class _FlowWaitingSpyReviewDifficultPractice
     extends TestReviewDifficultPractice {
-  bool enteredBlindWaitingForUser = false;
+  bool enteredFlowWaitingForUser = false;
 
-  _BlindWaitingSpyReviewDifficultPractice(super.initialState, super.sentences);
+  _FlowWaitingSpyReviewDifficultPractice(super.initialState, super.sentences);
 
   @override
-  void enterWaitingForUserInBlindMode() {
-    enteredBlindWaitingForUser = true;
-    super.enterWaitingForUserInBlindMode();
+  void enterWaitingForUserInSentenceFlow() {
+    enteredFlowWaitingForUser = true;
+    super.enterWaitingForUserInSentenceFlow();
   }
 }
 
@@ -697,7 +697,7 @@ void main() {
     });
 
     testWidgets('盲听模式打开设置会进入 WaitingForUser', (tester) async {
-      final player = _BlindWaitingSpyReviewDifficultPractice(
+      final player = _FlowWaitingSpyReviewDifficultPractice(
         createPlayerState(isPlaying: true),
         createTestSentences(count: 5),
       );
@@ -712,7 +712,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();
 
-      expect(player.enteredBlindWaitingForUser, isTrue);
+      expect(player.enteredFlowWaitingForUser, isTrue);
     });
 
     testWidgets('第一句时上一句按钮禁用', (tester) async {

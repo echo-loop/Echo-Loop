@@ -143,7 +143,7 @@ class TypedClozeInput extends StatefulWidget {
 
   /// 是否为当前句；分页会预先构建相邻句。
   final bool isActive;
-  final void Function(int blankIndex, String answer) onChanged;
+  final void Function(int blankIndex, String input) onChanged;
   final VoidCallback onSubmitted;
 
   @override
@@ -159,8 +159,8 @@ class _TypedClozeInputState extends State<TypedClozeInput> {
   static const double _blankExtraWidth = 24;
 
   late final List<TextEditingController> _controllers = [
-    for (final answer in widget.initialAttempt.answers)
-      TextEditingController(text: answer),
+    for (final input in widget.initialAttempt.inputs)
+      TextEditingController(text: input),
   ];
   late final List<FocusNode> _focusNodes = [
     for (var i = 0; i < _controllers.length; i++)
@@ -229,12 +229,12 @@ class _TypedClozeInputState extends State<TypedClozeInput> {
       widget.onChanged(index, value);
       return;
     }
-    final answer = value.replaceAll(_whitespace, '');
+    final input = value.replaceAll(_whitespace, '');
     controller.value = TextEditingValue(
-      text: answer,
-      selection: TextSelection.collapsed(offset: answer.length),
+      text: input,
+      selection: TextSelection.collapsed(offset: input.length),
     );
-    widget.onChanged(index, answer);
+    widget.onChanged(index, input);
     _focusNextBlank(index);
   }
 

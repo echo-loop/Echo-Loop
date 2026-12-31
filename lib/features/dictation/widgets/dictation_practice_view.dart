@@ -22,20 +22,20 @@ import 'word_bank_cloze_input.dart';
 class DictationPracticeView extends ConsumerStatefulWidget {
   const DictationPracticeView({
     super.key,
-    required this.sessionId,
+    required this.itemId,
     required this.exerciseKey,
     required this.isActive,
     required this.isLast,
     required this.lookupOrigin,
-    required this.onAnswerChanged,
+    required this.onInputChanged,
     required this.onChecked,
     required this.onNext,
     required this.onUnclear,
     this.onBeforeLookup,
   });
 
-  /// 作答所属的练习会话，见 [dictationSessionProvider]。
-  final String sessionId;
+  /// 作答所属的素材 id，见 [dictationSessionProvider]。
+  final String itemId;
 
   final DictationExerciseKey exerciseKey;
 
@@ -49,7 +49,7 @@ class DictationPracticeView extends ConsumerStatefulWidget {
   final DictionaryLookupOrigin lookupOrigin;
 
   /// 作答内容变化。键盘输入不会产生触摸事件，使用方可据此记录用户仍在学习。
-  final VoidCallback onAnswerChanged;
+  final VoidCallback onInputChanged;
 
   final VoidCallback onChecked;
   final VoidCallback onNext;
@@ -78,7 +78,7 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
   );
 
   DictationSessionNotifier get _session =>
-      ref.read(dictationSessionProvider(widget.sessionId).notifier);
+      ref.read(dictationSessionProvider(widget.itemId).notifier);
 
   @override
   void dispose() {
@@ -95,16 +95,16 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
     });
   }
 
-  void _handleAnswerChanged(void Function() update) {
+  void _handleInputChanged(void Function() update) {
     update();
-    widget.onAnswerChanged();
+    widget.onInputChanged();
   }
 
   @override
   Widget build(BuildContext context) {
     final key = widget.exerciseKey;
     final attempt = ref.watch(
-      dictationSessionProvider(widget.sessionId)
+      dictationSessionProvider(widget.itemId)
           .select((session) => session.attemptFor(key)),
     );
     final baseStyle =
@@ -157,7 +157,7 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
           style: style,
           isActive: widget.isActive,
           onChanged: (input) =>
-              _handleAnswerChanged(() => _session.updateInput(key, input)),
+              _handleInputChanged(() => _session.updateInput(key, input)),
           onSubmitted: _handleCheck,
         ),
       ),
@@ -174,8 +174,8 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
           initialAttempt: attempt,
           style: style,
           isActive: widget.isActive,
-          onChanged: (index, answer) => _handleAnswerChanged(
-            () => _session.updateBlank(key, index, answer),
+          onChanged: (index, input) => _handleInputChanged(
+            () => _session.updateBlankInput(key, index, input),
           ),
           onSubmitted: _handleCheck,
         ),
@@ -184,9 +184,9 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
         attempt: attempt,
         style: style,
         onOptionSelected: (index) =>
-            _handleAnswerChanged(() => _session.placeOption(key, index)),
+            _handleInputChanged(() => _session.placeOption(key, index)),
         onBlankSelected: (index) =>
-            _handleAnswerChanged(() => _session.selectBlank(key, index)),
+            _handleInputChanged(() => _session.selectBlank(key, index)),
       ),
     };
   }
@@ -246,10 +246,10 @@ class _DictationPracticeViewState extends ConsumerState<DictationPracticeView> {
           // 没有作答时检查等于直接看答案，按钮如实说明。
           PracticeActionButton(
             key: const ValueKey('dictation-check-button'),
-            icon: attempt.isBlank
+            icon: attempt.isUnanswered
                 ? Icons.visibility_outlined
                 : Icons.spellcheck_rounded,
-            label: attempt.isBlank
+            label: attempt.isUnanswered
                 ? l10n.dictationShowAnswer
                 : l10n.dictationCheck,
             isPrimary: true,
@@ -291,7 +291,7 @@ class _ResultHeader extends StatelessWidget {
               !hasWords
                   ? l10n.dictationNoWords
                   // 没有作答时是直接看答案，不显示得分。
-                  : attempt.isBlank
+                  : attempt.isUnanswered
                   ? l10n.dictationCorrectAnswer
                   : isPerfect
                   ? l10n.dictationAllCorrect

@@ -1,6 +1,6 @@
-/// 盲听练习流程引擎
+/// 逐句练习流程引擎
 ///
-/// 封装盲听模式核心流程：play -> repeat interval -> sentence interval -> next sentence。
+/// 封装逐句练习核心流程：play -> repeat interval -> sentence interval -> next sentence。
 library;
 
 import 'dart:async';
@@ -9,11 +9,11 @@ import '../../models/sentence.dart';
 import '../../models/sentence_playback_result.dart';
 import '../../services/app_logger.dart';
 import '../learning_session/countdown_controller.dart';
-import 'blind_practice_flow_phase.dart';
-import 'blind_practice_flow_state.dart';
+import 'sentence_practice_flow_phase.dart';
+import 'sentence_practice_flow_state.dart';
 
-/// 盲听流程配置
-class BlindPracticeFlowConfig {
+/// 逐句练习流程配置
+class SentencePracticeFlowConfig {
   /// 获取指定句子的目标遍数
   final int Function(Sentence sentence) getRepeatCount;
 
@@ -29,21 +29,22 @@ class BlindPracticeFlowConfig {
   /// 每成功播放一遍后的回调
   final void Function(Sentence sentence)? onSentencePlayed;
 
-  /// 是否为手动模式。手动模式完成设置的循环后等待用户切句。
-  final bool Function() isManualMode;
+  /// 播完设定遍数后是否等待用户切句（手动模式，或听写需要时间作答）。
+  /// 为 true 时不启动句间倒计时，重播从第一遍开始。
+  final bool Function() waitsForUserToAdvance;
 
-  const BlindPracticeFlowConfig({
+  const SentencePracticeFlowConfig({
     required this.getRepeatCount,
     required this.getRepeatIntervalDuration,
     required this.getSentenceIntervalDuration,
     this.onBeforeSentenceStart,
     this.onSentencePlayed,
-    required this.isManualMode,
+    required this.waitsForUserToAdvance,
   });
 }
 
-/// 盲听流程引擎回调
-class BlindPracticeFlowCallbacks {
+/// 逐句练习流程引擎回调
+class SentencePracticeFlowCallbacks {
   /// 暂停音频播放
   final void Function() pauseAudio;
 
@@ -62,34 +63,34 @@ class BlindPracticeFlowCallbacks {
   )?
   resumeSentence;
 
-  const BlindPracticeFlowCallbacks({
+  const SentencePracticeFlowCallbacks({
     required this.pauseAudio,
     required this.playSentence,
     this.resumeSentence,
   });
 }
 
-/// 盲听练习流程引擎
-class BlindPracticeFlowEngine {
-  final void Function(BlindPracticeFlowState state) onStateChanged;
-  final BlindPracticeFlowCallbacks callbacks;
+/// 逐句练习流程引擎
+class SentencePracticeFlowEngine {
+  final void Function(SentencePracticeFlowState state) onStateChanged;
+  final SentencePracticeFlowCallbacks callbacks;
   final String logTag;
 
   final CountdownController _countdown = CountdownController();
 
   List<Sentence> _sentences = [];
-  late BlindPracticeFlowConfig _config;
-  BlindPracticeFlowState _state = const BlindPracticeFlowState();
+  late SentencePracticeFlowConfig _config;
+  SentencePracticeFlowState _state = const SentencePracticeFlowState();
   bool _disposed = false;
   bool _waitAfterCurrentPrompt = false;
 
-  BlindPracticeFlowEngine({
+  SentencePracticeFlowEngine({
     required this.onStateChanged,
     required this.callbacks,
-    this.logTag = 'BlindFlow',
+    this.logTag = 'SentenceFlow',
   });
 
-  BlindPracticeFlowState get state => _state;
+  SentencePracticeFlowState get state => _state;
 
   /// 当前句播完后是否应转入等待用户状态。
   bool get willEnterWaitingAfterCurrentPrompt => _waitAfterCurrentPrompt;
@@ -101,7 +102,7 @@ class BlindPracticeFlowEngine {
 
   void prepare({
     required List<Sentence> sentences,
-    required BlindPracticeFlowConfig config,
+    required SentencePracticeFlowConfig config,
     int startIndex = 0,
   }) {
     _waitAfterCurrentPrompt = false;
@@ -115,8 +116,8 @@ class BlindPracticeFlowEngine {
     final sentence = _sentences.isNotEmpty ? _sentences[safeIndex] : null;
 
     _updateState(
-      BlindPracticeFlowState(
-        phase: const BlindIdle(),
+      SentencePracticeFlowState(
+        phase: const SentencePracticeIdle(),
         sentenceIndex: safeIndex,
         totalSentences: _sentences.length,
         totalRepeats: sentence != null ? config.getRepeatCount(sentence) : 1,
@@ -134,13 +135,13 @@ class BlindPracticeFlowEngine {
   void enterWaitingForUser({bool afterCurrentPrompt = false}) {
     if (_disposed) return;
     final phase = _state.phase;
-    if (phase is BlindIdle ||
-        phase is BlindWaitingForUser ||
-        phase is BlindSessionCompleted) {
+    if (phase is SentencePracticeIdle ||
+        phase is SentencePracticeWaitingForUser ||
+        phase is SentencePracticeSessionCompleted) {
       return;
     }
 
-    if (afterCurrentPrompt && phase is BlindPlayingPrompt) {
+    if (afterCurrentPrompt && phase is SentencePracticePlayingPrompt) {
       _waitAfterCurrentPrompt = true;
       AppLogger.log(logTag, '-> WaitingForUser (after current prompt)');
       return;
@@ -150,7 +151,9 @@ class BlindPracticeFlowEngine {
     _waitAfterCurrentPrompt = false;
     _updateState(
       _state.copyWith(
-        phase: const BlindWaitingForUser(BlindWaitingReason.userInteraction),
+        phase: const SentencePracticeWaitingForUser(
+          SentencePracticeWaitingReason.userInteraction,
+        ),
         // 主动暂停会取消当前播放；递增 token，避免取消结果被误判为不可播放。
         flowToken: _state.flowToken + 1,
       ),
@@ -158,7 +161,7 @@ class BlindPracticeFlowEngine {
     AppLogger.log(logTag, '-> WaitingForUser (from ${phase.runtimeType})');
   }
 
-  /// 重播当前句；手动模式从本轮第一遍重新开始。
+  /// 重播当前句；需等用户切句时从本轮第一遍重新开始。
   Future<void> replayCurrentSentence() async {
     if (_disposed) return;
     final sentence = currentSentence;
@@ -166,8 +169,8 @@ class BlindPracticeFlowEngine {
     _stopActiveResources();
     _updateState(
       _state.copyWith(
-        phase: const BlindIdle(),
-        repeatIndex: _config.isManualMode() ? 0 : _state.repeatIndex,
+        phase: const SentencePracticeIdle(),
+        repeatIndex: _config.waitsForUserToAdvance() ? 0 : _state.repeatIndex,
         totalRepeats: sentence == null
             ? _state.totalRepeats
             : _config.getRepeatCount(sentence),
@@ -184,7 +187,7 @@ class BlindPracticeFlowEngine {
     _stopActiveResources();
     _updateState(
       _state.copyWith(
-        phase: const BlindIdle(),
+        phase: const SentencePracticeIdle(),
         flowToken: _state.flowToken + 1,
       ),
     );
@@ -206,7 +209,7 @@ class BlindPracticeFlowEngine {
   void pauseInterval() {
     if (_disposed) return;
     final phase = _state.phase;
-    if (phase is! BlindWaitingInterval || _countdown.isPaused) {
+    if (phase is! SentencePracticeWaitingInterval || _countdown.isPaused) {
       return;
     }
     _countdown.pause();
@@ -216,7 +219,7 @@ class BlindPracticeFlowEngine {
   void resumeInterval() {
     if (_disposed) return;
     final phase = _state.phase;
-    if (phase is! BlindWaitingInterval || !_countdown.isPaused) {
+    if (phase is! SentencePracticeWaitingInterval || !_countdown.isPaused) {
       return;
     }
     _countdown.resume();
@@ -225,7 +228,7 @@ class BlindPracticeFlowEngine {
 
   void setIntervalSpeed(double speed) {
     if (_disposed) return;
-    if (_state.phase is! BlindWaitingInterval) return;
+    if (_state.phase is! SentencePracticeWaitingInterval) return;
     _countdown.setSpeed(speed);
   }
 
@@ -234,7 +237,7 @@ class BlindPracticeFlowEngine {
   /// 返回实际速度倍率，供调用方同步 UI。
   double fastForwardInterval() {
     if (_disposed) return 1.0;
-    if (_state.phase is! BlindWaitingInterval) return 1.0;
+    if (_state.phase is! SentencePracticeWaitingInterval) return 1.0;
     return _countdown.fastForward();
   }
 
@@ -248,8 +251,10 @@ class BlindPracticeFlowEngine {
     _updateState(
       _state.copyWith(
         phase: autoplay
-            ? const BlindIdle()
-            : const BlindWaitingForUser(BlindWaitingReason.userInteraction),
+            ? const SentencePracticeIdle()
+            : const SentencePracticeWaitingForUser(
+                SentencePracticeWaitingReason.userInteraction,
+              ),
         repeatIndex: 0,
         totalRepeats: _config.getRepeatCount(sentence),
         flowToken: _state.flowToken + 1,
@@ -267,7 +272,7 @@ class BlindPracticeFlowEngine {
     _stopActiveResources();
     _updateState(
       _state.copyWith(
-        phase: const BlindIdle(),
+        phase: const SentencePracticeIdle(),
         flowToken: _state.flowToken + 1,
       ),
     );
@@ -302,7 +307,7 @@ class BlindPracticeFlowEngine {
       return;
     }
 
-    _updateState(_state.copyWith(phase: const BlindPlayingPrompt()));
+    _updateState(_state.copyWith(phase: const SentencePracticePlayingPrompt()));
     final token = _state.flowToken;
     AppLogger.log(
       logTag,
@@ -356,13 +361,16 @@ class BlindPracticeFlowEngine {
 
   /// 当前流程的播放被取消时保留句子，等待用户重新播放或切换。
   void _handlePromptCancelled(int token) {
-    if (token != _state.flowToken || _state.phase is! BlindPlayingPrompt) {
+    if (token != _state.flowToken ||
+        _state.phase is! SentencePracticePlayingPrompt) {
       return;
     }
     _waitAfterCurrentPrompt = false;
     _updateState(
       _state.copyWith(
-        phase: const BlindWaitingForUser(BlindWaitingReason.userInteraction),
+        phase: const SentencePracticeWaitingForUser(
+          SentencePracticeWaitingReason.userInteraction,
+        ),
         flowToken: _state.flowToken + 1,
       ),
     );
@@ -376,7 +384,7 @@ class BlindPracticeFlowEngine {
   void _onPromptFinished(int token) {
     if (_disposed) return;
     if (token != _state.flowToken) return;
-    if (_state.phase is! BlindPlayingPrompt) return;
+    if (_state.phase is! SentencePracticePlayingPrompt) return;
 
     final sentence = currentSentence;
     if (sentence == null) return;
@@ -393,19 +401,21 @@ class BlindPracticeFlowEngine {
         _state.copyWith(
           repeatIndex: 0,
           totalRepeats: _config.getRepeatCount(sentence),
-          phase: const BlindWaitingForUser(BlindWaitingReason.userInteraction),
+          phase: const SentencePracticeWaitingForUser(
+            SentencePracticeWaitingReason.userInteraction,
+          ),
         ),
       );
       return;
     }
 
     if (_state.isLastRepeat) {
-      if (_config.isManualMode()) {
-        // 手动模式完成所有循环后停在当前句，不触发句间倒计时或自动推进。
+      if (_config.waitsForUserToAdvance()) {
+        // 完成所有遍数后停在当前句，不触发句间倒计时或自动推进。
         _updateState(
           _state.copyWith(
-            phase: const BlindWaitingForUser(
-              BlindWaitingReason.userInteraction,
+            phase: const SentencePracticeWaitingForUser(
+              SentencePracticeWaitingReason.userInteraction,
             ),
           ),
         );
@@ -443,7 +453,7 @@ class BlindPracticeFlowEngine {
     if (_disposed) return;
     _updateState(
       _state.copyWith(
-        phase: BlindWaitingInterval(
+        phase: SentencePracticeWaitingInterval(
           remaining: total,
           total: total,
           isBetweenSentences: isBetweenSentences,
@@ -454,7 +464,8 @@ class BlindPracticeFlowEngine {
     final token = _state.flowToken;
     await _countdown.start(total);
 
-    if (token != _state.flowToken || _state.phase is! BlindWaitingInterval) {
+    if (token != _state.flowToken ||
+        _state.phase is! SentencePracticeWaitingInterval) {
       return;
     }
     if (_disposed) return;
@@ -469,7 +480,9 @@ class BlindPracticeFlowEngine {
         'event=session-completed sentenceIndex=${_state.sentenceIndex} '
         'flowToken=${_state.flowToken}',
       );
-      _updateState(_state.copyWith(phase: const BlindSessionCompleted()));
+      _updateState(
+        _state.copyWith(phase: const SentencePracticeSessionCompleted()),
+      );
       return;
     }
     AppLogger.log(
@@ -498,7 +511,7 @@ class BlindPracticeFlowEngine {
     final sentence = _sentences[index];
     _updateState(
       _state.copyWith(
-        phase: const BlindIdle(),
+        phase: const SentencePracticeIdle(),
         sentenceIndex: index,
         repeatIndex: 0,
         totalRepeats: _config.getRepeatCount(sentence),
@@ -515,7 +528,7 @@ class BlindPracticeFlowEngine {
     _countdown.cancel();
   }
 
-  void _updateState(BlindPracticeFlowState newState) {
+  void _updateState(SentencePracticeFlowState newState) {
     if (_disposed) return;
     _state = newState;
     onStateChanged(newState);

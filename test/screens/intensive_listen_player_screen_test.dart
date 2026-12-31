@@ -109,7 +109,7 @@ class _RecordingIntensiveListenPlayer extends TestIntensiveListenPlayer {
   int resumeCalls = 0;
   int replayInDetailsCalls = 0;
   int replayDuringCountdownCalls = 0;
-  int blindWaitCalls = 0;
+  int flowWaitCalls = 0;
   int goToNextCalls = 0;
   int goToPreviousCalls = 0;
   int goToSentenceCalls = 0;
@@ -145,9 +145,9 @@ class _RecordingIntensiveListenPlayer extends TestIntensiveListenPlayer {
   }
 
   @override
-  void enterWaitingForUserInBlindMode() {
-    blindWaitCalls += 1;
-    super.enterWaitingForUserInBlindMode();
+  void enterWaitingForUserInSentenceFlow() {
+    flowWaitCalls += 1;
+    super.enterWaitingForUserInSentenceFlow();
   }
 
   @override
@@ -1789,7 +1789,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(player.blindWaitCalls, 1);
+      expect(player.flowWaitCalls, 1);
       expect(player.replayDuringCountdownCalls, 0);
     });
 
@@ -1870,15 +1870,15 @@ void main() {
         await selectMode(tester, 'Full Dictation');
         expect(
           find.text(
-            'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
+            'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
           ),
           findsNothing,
         );
 
-        await selectMode(tester, 'Word Selection');
+        await selectMode(tester, 'Word Bank Dictation');
         await pumpUntilToast(
           tester,
-          'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
+          'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
         );
         await dismissToasts(tester);
       });
@@ -1894,7 +1894,7 @@ void main() {
         );
         await pumpUntilToast(
           tester,
-          'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
+          'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
         );
         await dismissToasts(tester);
 
@@ -1904,7 +1904,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.text(
-            'Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
+            'Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.',
           ),
           findsNothing,
         );
@@ -1913,7 +1913,7 @@ void main() {
       testWidgets('底部菜单与设置面板共用同一份模式', (tester) async {
         await tester.pumpWidget(createTestWidget());
         await tester.pumpAndSettle();
-        await selectMode(tester, 'Word Selection');
+        await selectMode(tester, 'Word Bank Dictation');
         await dismissToasts(tester);
 
         await tester.tap(find.byIcon(Icons.tune));

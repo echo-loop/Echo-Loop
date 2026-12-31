@@ -5,16 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
-import 'package:echo_loop/providers/blind_flow/blind_practice_flow_engine.dart';
-import 'package:echo_loop/providers/blind_flow/blind_practice_flow_phase.dart';
+import 'package:echo_loop/providers/sentence_practice_flow/sentence_practice_flow_engine.dart';
+import 'package:echo_loop/providers/sentence_practice_flow/sentence_practice_flow_phase.dart';
 
 void main() {
   test('恢复句子时传递精确位置且保留当前重复轮次', () async {
     final firstPlayback = Completer<SentencePlaybackResult>();
     final resumeOffsets = <Duration>[];
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (_, _) => firstPlayback.future,
         resumeSentence: (_, _, startAt) async {
@@ -35,7 +35,7 @@ void main() {
 
     expect(resumeOffsets, [pausedAt]);
     expect(engine.state.repeatIndex, 0);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
     engine.dispose();
   });
 
@@ -47,9 +47,9 @@ void main() {
     final playedIndices = <int>[];
     final resumedOffsets = <({int sentenceIndex, Duration startAt})>[];
     var holdResumeStart = false;
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (sentence, _) async {
           playedIndices.add(sentence.index);
@@ -69,7 +69,7 @@ void main() {
     );
     engine.prepare(
       sentences: _sentences(),
-      config: BlindPracticeFlowConfig(
+      config: SentencePracticeFlowConfig(
         getRepeatCount: (_) => 1,
         getRepeatIntervalDuration: (_) => Duration.zero,
         getSentenceIntervalDuration: (_) => Duration.zero,
@@ -81,7 +81,7 @@ void main() {
           }
           return true;
         },
-        isManualMode: () => true,
+        waitsForUserToAdvance: () => true,
       ),
     );
 
@@ -109,16 +109,16 @@ void main() {
     fakeAsync((async) {
       final playedIndices = <int>[];
       final startedRounds = <int>[];
-      BlindPracticeFlowPhase? previousPhase;
-      final engine = BlindPracticeFlowEngine(
+      SentencePracticeFlowPhase? previousPhase;
+      final engine = SentencePracticeFlowEngine(
         onStateChanged: (state) {
-          if (state.phase is BlindPlayingPrompt &&
-              previousPhase is! BlindPlayingPrompt) {
+          if (state.phase is SentencePracticePlayingPrompt &&
+              previousPhase is! SentencePracticePlayingPrompt) {
             startedRounds.add(state.repeatIndex);
           }
           previousPhase = state.phase;
         },
-        callbacks: BlindPracticeFlowCallbacks(
+        callbacks: SentencePracticeFlowCallbacks(
           pauseAudio: () {},
           playSentence: (sentence, _) async {
             playedIndices.add(sentence.index);
@@ -134,19 +134,19 @@ void main() {
       unawaited(engine.startPlaying());
       async.flushMicrotasks();
       expect(playedIndices, [0]);
-      expect(engine.state.phase, isA<BlindWaitingInterval>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingInterval>());
       expect(engine.state.repeatIndex, 1);
 
       async.elapse(const Duration(milliseconds: 100));
       async.flushMicrotasks();
       expect(playedIndices, [0, 0]);
-      expect(engine.state.phase, isA<BlindWaitingInterval>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingInterval>());
       expect(engine.state.repeatIndex, 2);
 
       async.elapse(const Duration(milliseconds: 100));
       async.flushMicrotasks();
       expect(playedIndices, [0, 0, 0]);
-      expect(engine.state.phase, isA<BlindWaitingForUser>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
       expect(engine.state.sentenceIndex, 0);
       expect(engine.state.repeatIndex, 2);
 
@@ -155,7 +155,7 @@ void main() {
       expect(playedIndices, [0, 0, 0, 0]);
       expect(startedRounds, [0, 1, 2, 0]);
       expect(engine.state.repeatIndex, 1);
-      expect(engine.state.phase, isA<BlindWaitingInterval>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingInterval>());
 
       unawaited(engine.nextSentence());
       async.flushMicrotasks();
@@ -168,9 +168,9 @@ void main() {
   test('手动模式无限循环时等待用户切句', () {
     fakeAsync((async) {
       final playedIndices = <int>[];
-      final engine = BlindPracticeFlowEngine(
+      final engine = SentencePracticeFlowEngine(
         onStateChanged: (_) {},
-        callbacks: BlindPracticeFlowCallbacks(
+        callbacks: SentencePracticeFlowCallbacks(
           pauseAudio: () {},
           playSentence: (sentence, _) async {
             playedIndices.add(sentence.index);
@@ -186,12 +186,12 @@ void main() {
       unawaited(engine.startPlaying());
       async.flushMicrotasks();
       expect(engine.state.isInfiniteRepeat, true);
-      expect(engine.state.phase, isA<BlindWaitingInterval>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingInterval>());
 
       async.elapse(const Duration(milliseconds: 100));
       async.flushMicrotasks();
       expect(playedIndices, [0, 0]);
-      expect(engine.state.phase, isA<BlindWaitingInterval>());
+      expect(engine.state.phase, isA<SentencePracticeWaitingInterval>());
       expect(engine.state.sentenceIndex, 0);
 
       unawaited(engine.nextSentence());
@@ -206,9 +206,9 @@ void main() {
     final firstResult = Completer<SentencePlaybackResult>();
     final started = Completer<void>();
     final playedIndices = <int>[];
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (sentence, _) async {
           playedIndices.add(sentence.index);
@@ -229,7 +229,7 @@ void main() {
     await initialPlay;
 
     expect(engine.state.sentenceIndex, 1);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
     expect(playedIndices, [0, 1]);
   });
 
@@ -237,9 +237,9 @@ void main() {
     final firstResult = Completer<SentencePlaybackResult>();
     final started = Completer<void>();
     final playedIndices = <int>[];
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (sentence, _) async {
           playedIndices.add(sentence.index);
@@ -264,14 +264,14 @@ void main() {
     await initialPlay;
 
     expect(engine.state.sentenceIndex, 0);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
     expect(playedIndices, [1, 0]);
   });
 
   test('当前 flow 播放失败时仍跳过不可播放句', () async {
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (sentence, _) async => sentence.index == 0
             ? SentencePlaybackResult.failed
@@ -283,13 +283,13 @@ void main() {
     await engine.startPlaying();
 
     expect(engine.state.sentenceIndex, 1);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
   });
 
   test('当前句播放被取消时停留在该句等待用户，不自动跳过', () async {
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (_, _) async => SentencePlaybackResult.cancelled,
       ),
@@ -299,15 +299,15 @@ void main() {
     await engine.startPlaying();
 
     expect(engine.state.sentenceIndex, 0);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
   });
 
   test('最后一句播放中暂停后，取消结果不会完成流程', () async {
     final playbackResult = Completer<SentencePlaybackResult>();
     final started = Completer<void>();
-    final engine = BlindPracticeFlowEngine(
+    final engine = SentencePracticeFlowEngine(
       onStateChanged: (_) {},
-      callbacks: BlindPracticeFlowCallbacks(
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () {},
         playSentence: (_, _) async {
           started.complete();
@@ -324,16 +324,16 @@ void main() {
     await playing;
 
     expect(engine.state.sentenceIndex, 0);
-    expect(engine.state.phase, isA<BlindWaitingForUser>());
+    expect(engine.state.phase, isA<SentencePracticeWaitingForUser>());
   });
 }
 
-BlindPracticeFlowConfig _manualConfig({int repeatCount = 1}) =>
-    BlindPracticeFlowConfig(
+SentencePracticeFlowConfig _manualConfig({int repeatCount = 1}) =>
+    SentencePracticeFlowConfig(
       getRepeatCount: (_) => repeatCount,
       getRepeatIntervalDuration: (_) => Duration.zero,
       getSentenceIntervalDuration: (_) => Duration.zero,
-      isManualMode: () => true,
+      waitsForUserToAdvance: () => true,
     );
 
 List<Sentence> _sentences() => [

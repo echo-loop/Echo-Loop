@@ -1386,6 +1386,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get intensiveListenBriefingTip => '逐句盲听，听不懂时点击「听不懂」查看文本和讲解。';
 
   @override
+  String get intensiveListenScopeLabel => '精听范围';
+
+  @override
+  String get exitWithoutResumePointMessage => '本次练习范围不记录断点，下次从头开始。';
+
+  @override
   String intensiveListenBriefingSentenceCount(int count) {
     return '共 $count 个句子';
   }
@@ -1397,7 +1403,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get intensiveListenNoSubtitleMessage => '该音频没有字幕，请先上传字幕文件。';
 
   @override
-  String get practiceModeTitle => '精听模式';
+  String get practiceModeTitle => '练习模式';
 
   @override
   String get practiceModeDragHint => '上下滑动 · 松手应用';
@@ -1424,7 +1430,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get practiceModeTypedClozeDesc => '写出空缺的单词，播完停在当前句';
 
   @override
-  String get practiceModeWordBankClozeDesc => '从候选词中选词填空，播完停在当前句';
+  String get practiceModeWordBankClozeDesc => '从候选词中选出空缺的单词，播完停在当前句';
 
   @override
   String get practiceModeWordBankClozeCaution => '选词听写易产生听懂的错觉，建议优先使用填空或整句听写。';

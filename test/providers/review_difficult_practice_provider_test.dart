@@ -15,7 +15,7 @@ import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
-import 'package:echo_loop/providers/blind_flow/blind_practice_flow_phase.dart';
+import 'package:echo_loop/providers/sentence_practice_flow/sentence_practice_flow_phase.dart';
 import 'package:echo_loop/providers/learning_progress_provider.dart';
 import 'package:echo_loop/providers/learning_session/learning_session_provider.dart';
 import 'package:echo_loop/providers/learning_session/intensive_listen_playback_driver.dart';
@@ -779,7 +779,10 @@ void main() {
 
       final state = container.read(reviewDifficultPracticeProvider);
       expect(state.currentSentenceIndex, 0);
-      expect(state.blindFlowState?.phase, isA<BlindWaitingForUser>());
+      expect(
+        state.sentenceFlowState?.phase,
+        isA<SentencePracticeWaitingForUser>(),
+      );
       expect(playback.playedSentences.map((sentence) => sentence.index), [0]);
     });
 
@@ -901,8 +904,11 @@ void main() {
       );
       await onPause();
       expect(
-        container.read(reviewDifficultPracticeProvider).blindFlowState?.phase,
-        isA<BlindWaitingForUser>(),
+        container
+            .read(reviewDifficultPracticeProvider)
+            .sentenceFlowState
+            ?.phase,
+        isA<SentencePracticeWaitingForUser>(),
       );
       expect(playback.activeStates.last, isFalse);
     });
@@ -1055,12 +1061,15 @@ void main() {
 
       await notifier.startPlaying();
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      notifier.enterWaitingForUserInBlindMode();
+      notifier.enterWaitingForUserInSentenceFlow();
       await Future<void>.delayed(const Duration(milliseconds: 1));
 
       expect(
-        container.read(reviewDifficultPracticeProvider).blindFlowState?.phase,
-        isA<BlindWaitingForUser>(),
+        container
+            .read(reviewDifficultPracticeProvider)
+            .sentenceFlowState
+            ?.phase,
+        isA<SentencePracticeWaitingForUser>(),
       );
 
       await notifier.updateSettings(
@@ -1072,7 +1081,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 1));
 
       final state = container.read(reviewDifficultPracticeProvider);
-      expect(state.blindFlowState?.phase, isA<BlindWaitingForUser>());
+      expect(
+        state.sentenceFlowState?.phase,
+        isA<SentencePracticeWaitingForUser>(),
+      );
       expect(state.isPlaying, isFalse);
     });
 
@@ -1118,16 +1130,22 @@ void main() {
       unawaited(notifier.startPlaying());
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
-      notifier.enterWaitingForUserInBlindMode();
+      notifier.enterWaitingForUserInSentenceFlow();
 
       final duringPlayback = container.read(reviewDifficultPracticeProvider);
       expect(duringPlayback.isPlaying, isTrue);
-      expect(duringPlayback.blindFlowState?.phase, isA<BlindPlayingPrompt>());
+      expect(
+        duringPlayback.sentenceFlowState?.phase,
+        isA<SentencePracticePlayingPrompt>(),
+      );
 
       await Future<void>.delayed(const Duration(milliseconds: 120));
 
       final afterPrompt = container.read(reviewDifficultPracticeProvider);
-      expect(afterPrompt.blindFlowState?.phase, isA<BlindWaitingForUser>());
+      expect(
+        afterPrompt.sentenceFlowState?.phase,
+        isA<SentencePracticeWaitingForUser>(),
+      );
       expect(afterPrompt.isPlaying, isFalse);
       expect(afterPrompt.isPauseBetweenPlays, isFalse);
     });
@@ -1173,8 +1191,11 @@ void main() {
       unawaited(notifier.startPlaying());
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(
-        container.read(reviewDifficultPracticeProvider).blindFlowState?.phase,
-        isA<BlindPlayingPrompt>(),
+        container
+            .read(reviewDifficultPracticeProvider)
+            .sentenceFlowState
+            ?.phase,
+        isA<SentencePracticePlayingPrompt>(),
       );
 
       await notifier.disposePlayer();
@@ -1185,7 +1206,10 @@ void main() {
 
       final state = container.read(reviewDifficultPracticeProvider);
       expect(state.totalSentences, 1);
-      expect(state.blindFlowState?.phase, isA<BlindPlayingPrompt>());
+      expect(
+        state.sentenceFlowState?.phase,
+        isA<SentencePracticePlayingPrompt>(),
+      );
       expect(state.isPlaying, isTrue);
     });
 
@@ -1427,7 +1451,10 @@ void main() {
 
       final state = container.read(reviewDifficultPracticeProvider);
       expect(state.currentSentenceIndex, 0);
-      expect(state.blindFlowState?.phase, isA<BlindWaitingForUser>());
+      expect(
+        state.sentenceFlowState?.phase,
+        isA<SentencePracticeWaitingForUser>(),
+      );
       expect(playback.playedSentences.map((sentence) => sentence.index), [0]);
     });
 
@@ -1514,7 +1541,10 @@ void main() {
 
       final state = container.read(reviewDifficultPracticeProvider);
       expect(state.currentSentenceIndex, 0);
-      expect(state.blindFlowState?.phase, isA<BlindWaitingForUser>());
+      expect(
+        state.sentenceFlowState?.phase,
+        isA<SentencePracticeWaitingForUser>(),
+      );
     });
 
     test('练习模式存入共享槽位，换轮次进入时保留', () async {

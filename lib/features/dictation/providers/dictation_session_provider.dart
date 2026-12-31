@@ -1,6 +1,6 @@
 /// 听写作答的页面级状态。
 ///
-/// 按练习会话（通常是素材 id）隔离，页面存续期间保留每句的作答，切句或临时切换
+/// 按素材 id 隔离，页面存续期间保留每句的作答，切句或临时切换
 /// 模式后回来不丢失；页面关闭后自动释放，不写入本地存储。
 library;
 
@@ -44,14 +44,14 @@ class DictationSession {
 }
 
 class DictationSessionNotifier extends Notifier<DictationSession> {
-  DictationSessionNotifier(this.sessionId);
+  DictationSessionNotifier(this.itemId);
 
-  final String sessionId;
+  final String itemId;
 
   @override
   DictationSession build() => const DictationSession();
 
-  /// 更新完整听写的输入。
+  /// 更新整句听写的输入。
   void updateInput(DictationExerciseKey key, String input) {
     final attempt = state.attemptFor(key);
     if (attempt is! FullDictationAttempt || attempt.isChecked) return;
@@ -60,21 +60,25 @@ class DictationSessionNotifier extends Notifier<DictationSession> {
   }
 
   /// 更新填空听写中一个空的输入。
-  void updateBlank(DictationExerciseKey key, int blankIndex, String answer) {
+  void updateBlankInput(
+    DictationExerciseKey key,
+    int blankIndex,
+    String input,
+  ) {
     final attempt = state.attemptFor(key);
     if (attempt is! TypedClozeAttempt || attempt.isChecked) return;
-    if (attempt.answers[blankIndex] == answer) return;
-    _save(key, attempt.withAnswer(blankIndex, answer));
+    if (attempt.inputs[blankIndex] == input) return;
+    _save(key, attempt.withInputAt(blankIndex, input));
   }
 
-  /// 选词填空：把候选词填入当前空位。
+  /// 选词听写：把候选词填入当前空位。
   void placeOption(DictationExerciseKey key, int optionIndex) {
     final attempt = state.attemptFor(key);
     if (attempt is! WordBankClozeAttempt || attempt.isChecked) return;
     _save(key, attempt.withOptionPlaced(optionIndex));
   }
 
-  /// 选词填空：选中一个空作为填写目标，已填的词退回候选。
+  /// 选词听写：选中一个空作为填写目标，已填的词退回候选。
   void selectBlank(DictationExerciseKey key, int blankIndex) {
     final attempt = state.attemptFor(key);
     if (attempt is! WordBankClozeAttempt || attempt.isChecked) return;
@@ -90,10 +94,10 @@ class DictationSessionNotifier extends Notifier<DictationSession> {
     // 只记录数量，不记录句子和用户输入。
     AppLogger.log(
       _logTag,
-      'event=check session=$sessionId sentenceIndex=${key.sentenceIndex} '
+      'event=check itemId=$itemId sentenceIndex=${key.sentenceIndex} '
       'mode=${key.mode.name} blankRatio=${key.blankRatioPercent} '
       'correct=${checked.correctCount} total=${checked.totalCount} '
-      'blank=${checked.isBlank}',
+      'unanswered=${checked.isUnanswered}',
     );
   }
 
@@ -102,7 +106,7 @@ class DictationSessionNotifier extends Notifier<DictationSession> {
     _save(key, state.attemptFor(key).restarted());
     AppLogger.log(
       _logTag,
-      'event=restart session=$sessionId sentenceIndex=${key.sentenceIndex} '
+      'event=restart itemId=$itemId sentenceIndex=${key.sentenceIndex} '
       'mode=${key.mode.name}',
     );
   }
@@ -111,7 +115,7 @@ class DictationSessionNotifier extends Notifier<DictationSession> {
       state = state._withAttempt(key, attempt);
 }
 
-/// 听写作答 Provider，参数为练习会话 id。
+/// 听写作答 Provider，参数为素材 id。
 final dictationSessionProvider = NotifierProvider.autoDispose
     .family<DictationSessionNotifier, DictationSession, String>(
       DictationSessionNotifier.new,

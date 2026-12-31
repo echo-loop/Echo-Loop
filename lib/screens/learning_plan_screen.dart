@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import '../database/enums.dart';
 import '../features/cloud_drive/cloud_failure.dart';
 import '../widgets/cloud_access_gate.dart';
+import '../models/intensive_listen_settings.dart';
 import '../models/practice_completion_result.dart';
 import '../features/community_collections/models/community_collection_models.dart';
 import '../features/community_collections/widgets/community_difficulty_badge.dart';
@@ -281,6 +282,19 @@ String formatCompletedStageTimeLabel(
   final ago = formatTimeAgo(context, completedAt);
   final isZh = Localizations.localeOf(context).languageCode == 'zh';
   return isZh ? '完成于$ago' : 'Completed $ago';
+}
+
+/// 读取当前素材中已收藏的句子，供逐句精听入口展示「仅收藏」范围的数量与时长。
+Future<List<Sentence>> _loadSavedSentences(
+  WidgetRef ref,
+  String itemId,
+  List<Sentence> sentences,
+) async {
+  final indices = await BookmarkManager.loadBookmarks(
+    itemId,
+    dao: ref.read(bookmarkDaoProvider),
+  );
+  return sentences.where((s) => indices.contains(s.index)).toList();
 }
 
 /// 逐句精听入口弹窗的「停顿下拉显示值」← 已解析设置。
@@ -1435,19 +1449,34 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     );
     final prefs = ref.read(intensiveListenPrefsProvider.notifier);
     final defaults = prefs.resolve(slot, smartSpeed: 1.0);
+    final repeatCount = defaults.isManualMode ? 1 : defaults.repeatCount;
     final intensiveEstimate = estimateIntensiveListenDuration(
       sentenceDuration: totalSentenceDuration,
-      repeatCount: defaults.isManualMode ? 1 : defaults.repeatCount,
+      repeatCount: repeatCount,
     );
+    final savedSentences = await _loadSavedSentences(
+      ref,
+      widget.audioItemId,
+      sentences,
+    );
+    if (!context.mounted) return;
     showIntensiveListenBriefingSheet(
       context: context,
       sentenceCount: sentences.length,
+      savedCount: savedSentences.length,
       estimatedDuration: intensiveEstimate,
+      savedEstimatedDuration: estimateIntensiveListenDuration(
+        sentenceDuration: savedSentences.fold<Duration>(
+          Duration.zero,
+          (sum, s) => sum + s.duration,
+        ),
+        repeatCount: repeatCount,
+      ),
       defaultPlaybackSpeed: defaults.playbackSpeed,
       defaultPause: intensivePauseChoiceFromSettings(defaults),
       // 改完即记(与 🔧 面板一致):无论是否「开始练习」、即使关闭弹窗都已持久化。
       onSelectionChanged: intensivePrefsRecorder(prefs, slot, defaults),
-      onStartPractice: (playbackSpeed, pause) async {
+      onStartPractice: (playbackSpeed, pause, scope) async {
         final session = ref.read(learningSessionProvider.notifier);
         final resolved = prefs.resolve(slot, smartSpeed: 1.0);
         if (!context.mounted) return;
@@ -1463,6 +1492,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
               sentences,
               settings: resolved,
               settingsSlot: slot,
+              scope: scope,
             ),
             cancel: session.cancelIntensiveListenEntry,
             showVideoLoading: audioItem.isVideo,
@@ -1558,11 +1588,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
     final repeatEstimate = playCount == 0
         ? null
         : difficultDuration * playCount * 2;
-    final defaultScope = prefs.listenAndRepeatScopeFor(slot);
     // 大阶段内可乱序：逐句精听（标记难句的环节）尚未处理时，「仅收藏」范围
     // 没有可练内容（简报开始按钮置灰），提示先做精听或改选全文跟读。
-    if (difficultIndices.isEmpty &&
-        defaultScope == ListenAndRepeatScope.difficultOnly) {
+    if (difficultIndices.isEmpty) {
       final progressState = ref.read(learningProgressProvider);
       final isIntensiveHandled =
           progressState.progressMap[widget.audioItemId]?.isSubStageHandled(
@@ -1574,7 +1602,7 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       AppLogger.log(
         'LearningPlan',
         '难句跟读入口无难句 audio=${widget.audioItemId} '
-            'scope=${defaultScope.name} intensiveHandled=$isIntensiveHandled '
+            'intensiveHandled=$isIntensiveHandled '
             'hint=${!isIntensiveHandled}',
       );
       if (!isIntensiveHandled) {
@@ -1597,20 +1625,9 @@ class _LearningPlanScreenState extends ConsumerState<LearningPlanScreen> {
       fullTextEstimatedDuration: playCount == 0
           ? null
           : fullTextDuration * playCount * 2,
-      defaultScope: defaultScope,
       defaultPlaybackSpeed: defaults.playbackSpeed,
       defaultPause: intensivePauseChoiceFromSettings(defaults),
       onSelectionChanged: intensivePrefsRecorder(prefs, slot, defaults),
-      onScopeChanged: (scope) {
-        prefs.setListenAndRepeatScope(slot, scope);
-        ref
-            .read(learningProgressProvider.notifier)
-            .saveShadowingSentenceIndex(
-              widget.audioItemId,
-              null,
-              isFreePlay: false,
-            );
-      },
       onStartPractice: (playbackSpeed, pause, scope) async {
         if (scope == ListenAndRepeatScope.difficultOnly &&
             difficultIndices.isEmpty) {
@@ -2868,18 +2885,33 @@ class _FirstStudySection extends ConsumerWidget {
     );
     final prefs = ref.read(intensiveListenPrefsProvider.notifier);
     final defaults = prefs.resolve(slot, smartSpeed: 1.0);
+    final repeatCount = defaults.isManualMode ? 1 : defaults.repeatCount;
     final intensiveEstimate = estimateIntensiveListenDuration(
       sentenceDuration: totalSentenceDuration,
-      repeatCount: defaults.isManualMode ? 1 : defaults.repeatCount,
+      repeatCount: repeatCount,
     );
+    final savedSentences = await _loadSavedSentences(
+      ref,
+      audioItemId,
+      sentences,
+    );
+    if (!context.mounted) return;
     showIntensiveListenBriefingSheet(
       context: context,
       sentenceCount: sentences.length,
+      savedCount: savedSentences.length,
       estimatedDuration: intensiveEstimate,
+      savedEstimatedDuration: estimateIntensiveListenDuration(
+        sentenceDuration: savedSentences.fold<Duration>(
+          Duration.zero,
+          (sum, s) => sum + s.duration,
+        ),
+        repeatCount: repeatCount,
+      ),
       defaultPlaybackSpeed: defaults.playbackSpeed,
       defaultPause: intensivePauseChoiceFromSettings(defaults),
       onSelectionChanged: intensivePrefsRecorder(prefs, slot, defaults),
-      onStartPractice: (playbackSpeed, pause) async {
+      onStartPractice: (playbackSpeed, pause, scope) async {
         final notifier = ref.read(learningSessionProvider.notifier);
         final resolved = prefs.resolve(slot, smartSpeed: 1.0);
         if (!context.mounted) return;
@@ -2894,6 +2926,7 @@ class _FirstStudySection extends ConsumerWidget {
                 isFreePlay: true,
                 settings: resolved,
                 settingsSlot: slot,
+                scope: scope,
               );
               if (result == MediaLoadResult.ready) {
                 // 补做语义：跳过的精听完成后回收为已完成。
@@ -2970,7 +3003,6 @@ class _FirstStudySection extends ConsumerWidget {
     final repeatEstimate = playCount == 0
         ? null
         : difficultDuration * playCount * 2;
-    final defaultScope = prefs.listenAndRepeatScopeFor(slot);
     final fullTextDuration = sentences.fold<Duration>(
       Duration.zero,
       (sum, sentence) => sum + sentence.duration,
@@ -2984,16 +3016,9 @@ class _FirstStudySection extends ConsumerWidget {
       fullTextEstimatedDuration: playCount == 0
           ? null
           : fullTextDuration * playCount * 2,
-      defaultScope: defaultScope,
       defaultPlaybackSpeed: defaults.playbackSpeed,
       defaultPause: intensivePauseChoiceFromSettings(defaults),
       onSelectionChanged: intensivePrefsRecorder(prefs, slot, defaults),
-      onScopeChanged: (scope) {
-        prefs.setListenAndRepeatScope(slot, scope);
-        ref
-            .read(learningProgressProvider.notifier)
-            .saveShadowingSentenceIndex(audioItemId, null, isFreePlay: true);
-      },
       onStartPractice: (playbackSpeed, pause, scope) async {
         if (scope == ListenAndRepeatScope.difficultOnly &&
             difficultIndices.isEmpty) {

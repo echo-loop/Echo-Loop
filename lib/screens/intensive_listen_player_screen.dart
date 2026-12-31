@@ -233,7 +233,11 @@ class _IntensiveListenPlayerScreenState
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(l10n.exitIntensiveListenTitle),
-          content: Text(l10n.exitIntensiveListenMessage),
+          content: Text(
+            session.savedScopeFullTextCount == null
+                ? l10n.exitIntensiveListenMessage
+                : l10n.exitWithoutResumePointMessage,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -277,6 +281,10 @@ class _IntensiveListenPlayerScreenState
 
   /// 保存精听断点进度
   Future<void> _saveSentenceProgress({required bool isFreePlay}) async {
+    // 仅收藏范围的下标与全文不一致，不覆盖全文断点。
+    if (ref.read(learningSessionProvider).savedScopeFullTextCount != null) {
+      return;
+    }
     final player = ref.read(intensiveListenPlayerProvider.notifier);
     await ref
         .read(learningProgressProvider.notifier)
@@ -486,7 +494,7 @@ class _IntensiveListenPlayerScreenState
       return;
     }
 
-    player.enterWaitingForUserInBlindMode();
+    player.enterWaitingForUserInSentenceFlow();
     await showUnclearAutoSaveDialog(context);
     if (!mounted) return;
     await ref
@@ -543,13 +551,15 @@ class _IntensiveListenPlayerScreenState
           await ref
               .read(learningSessionProvider.notifier)
               .recordCatchUpCompletionIfAny(widget.audioItemId);
-          await ref
-              .read(learningProgressProvider.notifier)
-              .saveIntensiveListenSentenceIndex(
-                widget.audioItemId,
-                null,
-                isFreePlay: true,
-              );
+          if (session.savedScopeFullTextCount == null) {
+            await ref
+                .read(learningProgressProvider.notifier)
+                .saveIntensiveListenSentenceIndex(
+                  widget.audioItemId,
+                  null,
+                  isFreePlay: true,
+                );
+          }
           await ref.read(learningSessionProvider.notifier).exitLearningMode();
           await recordRatingTaskCompletion(
             () => ref.read(ratingPromptTaskCompletionStoreProvider),
@@ -616,7 +626,7 @@ class _IntensiveListenPlayerScreenState
     // 用户确认后：按难句比例自动判定难度 + 清除断点 + 标记完成
     try {
       final autoDifficulty = difficultyFromDifficultRatio(
-        playerState.totalSentences,
+        session.savedScopeFullTextCount ?? playerState.totalSentences,
         totalDifficultCount,
       );
       await ref
@@ -769,7 +779,7 @@ class _IntensiveListenPlayerScreenState
                                 if (playerState.annotationState != null) {
                                   player.onAnnotationUserInteraction();
                                 } else {
-                                  player.enterWaitingForUserInBlindMode();
+                                  player.enterWaitingForUserInSentenceFlow();
                                 }
                               },
                             ),
@@ -779,7 +789,7 @@ class _IntensiveListenPlayerScreenState
                                 if (playerState.annotationState != null) {
                                   player.onAnnotationUserInteraction();
                                 } else {
-                                  player.enterWaitingForUserInBlindMode();
+                                  player.enterWaitingForUserInSentenceFlow();
                                 }
                                 showIntensiveListenSettingsSheet(
                                   context: context,
@@ -932,9 +942,9 @@ class _IntensiveListenPlayerScreenState
                                           )
                                         : practiceMode.isDictation
                                         ? DictationPracticeView(
-                                            sessionId: widget.audioItemId,
+                                            itemId: widget.audioItemId,
                                             exerciseKey: (
-                                              sentenceIndex: sentenceIndex,
+                                              sentenceIndex: sentence.index,
                                               text: sentence.text,
                                               mode: practiceMode,
                                               blankRatioPercent: playerState
@@ -946,14 +956,14 @@ class _IntensiveListenPlayerScreenState
                                                 sentenceIndex >=
                                                 playerState.totalSentences - 1,
                                             lookupOrigin: lookupOrigin,
-                                            onAnswerChanged:
+                                            onInputChanged:
                                                 player.markStudyActivity,
                                             onChecked: player
-                                                .enterWaitingForUserInBlindMode,
+                                                .enterWaitingForUserInSentenceFlow,
                                             onNext: _handleNext,
                                             onUnclear: _handleUnclear,
                                             onBeforeLookup: player
-                                                .enterWaitingForUserInBlindMode,
+                                                .enterWaitingForUserInSentenceFlow,
                                           )
                                         : PracticeNormalModeView(
                                             l10n: l10n,
@@ -974,7 +984,7 @@ class _IntensiveListenPlayerScreenState
                                                 .contains(sentenceIndex),
                                             onPeekToggle: () {
                                               player
-                                                  .enterWaitingForUserInBlindMode();
+                                                  .enterWaitingForUserInSentenceFlow();
                                               player.setTextRevealed(
                                                 !playerState.isTextRevealed,
                                               );
@@ -987,7 +997,7 @@ class _IntensiveListenPlayerScreenState
                                                 wordHighlightBinding,
                                             lookupOrigin: lookupOrigin,
                                             onBeforeLookup: () => player
-                                                .enterWaitingForUserInBlindMode(),
+                                                .enterWaitingForUserInSentenceFlow(),
                                             onContextMenuRequested:
                                                 (position) => unawaited(
                                                   _showSentenceContextMenu(
@@ -1201,7 +1211,7 @@ extension on _IntensiveListenPlayerScreenState {
     }
     // 盲听自动间隙：点击即停止自动推进，进入等待用户。
     if (_isAutoLoopInterval(playerState) && !playerState.isAnnotationMode) {
-      player.enterWaitingForUserInBlindMode();
+      player.enterWaitingForUserInSentenceFlow();
       return;
     }
     if (playerState.isPauseBetweenPlays) {

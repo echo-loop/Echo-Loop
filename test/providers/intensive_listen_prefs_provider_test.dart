@@ -15,6 +15,7 @@ import 'package:echo_loop/providers/learning_settings_provider.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../helpers/mock_providers.dart';
 
 void main() {
@@ -53,8 +54,7 @@ void main() {
 
     test('SP 已写入时按槽位同步注入', () async {
       SharedPreferences.setMockInitialValues({
-        'intensive_listen_prefs_v2':
-            '{"intensiveListen:firstLearn":{"pauseMode":"fixed","fixedPauseSeconds":5}}',
+        'intensive_listen_prefs_v2': '{"intensiveListen:firstLearn":{"pauseMode":"fixed","fixedPauseSeconds":5}}',
       });
       final prefs = await SharedPreferences.getInstance();
       final container = makeContainer(prefs);
@@ -67,34 +67,6 @@ void main() {
   });
 
   group('细粒度 setter（按槽位）', () {
-    test('跟读范围默认仅难句并只写入跟读槽位', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final container = makeContainer(prefs);
-      addTearDown(container.dispose);
-
-      final notifier = container.read(intensiveListenPrefsProvider.notifier);
-      expect(
-        notifier.listenAndRepeatScopeFor(repeatSlot),
-        ListenAndRepeatScope.difficultOnly,
-      );
-      await notifier.setListenAndRepeatScope(
-        repeatSlot,
-        ListenAndRepeatScope.fullText,
-      );
-
-      expect(
-        notifier.listenAndRepeatScopeFor(repeatSlot),
-        ListenAndRepeatScope.fullText,
-      );
-      expect(notifier.prefsFor(intensiveSlot).listenAndRepeatScope, isNull);
-      expect(
-        intensiveListenPrefsFromPrefsSync(
-          prefs,
-        ).maybe(repeatSlot)?.listenAndRepeatScope,
-        ListenAndRepeatScope.fullText,
-      );
-    });
     test('难句跟读的原文遮蔽开关写盘后可读回，关闭时保留 false', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -106,9 +78,9 @@ void main() {
       for (final value in [true, false]) {
         await notifier.setSubtitleMasked(intensiveSlot, value);
         expect(
-          intensiveListenPrefsFromPrefsSync(
-            prefs,
-          ).maybe(intensiveSlot)?.isSubtitleMasked,
+          intensiveListenPrefsFromPrefsSync(prefs)
+              .maybe(intensiveSlot)
+              ?.isSubtitleMasked,
           value,
         );
       }
@@ -145,9 +117,9 @@ void main() {
         true,
       );
       expect(
-        intensiveListenPrefsFromPrefsSync(
-          prefs,
-        ).maybe(intensiveSlot)?.annotationReplayUsesRepeatCount,
+        intensiveListenPrefsFromPrefsSync(prefs)
+            .maybe(intensiveSlot)
+            ?.annotationReplayUsesRepeatCount,
         true,
       );
       expect(
@@ -227,9 +199,9 @@ void main() {
         ),
       );
 
-      final resolved = intensiveListenPrefsFromPrefsSync(
-        prefs,
-      ).maybe(intensiveSlot)!.resolve(smartSpeed: 1);
+      final resolved = intensiveListenPrefsFromPrefsSync(prefs)
+          .maybe(intensiveSlot)!
+          .resolve(smartSpeed: 1);
       expect(resolved.practiceMode, SentencePracticeMode.typedCloze);
       expect(resolved.blankRatioPercent, 60);
       expect(notifier.prefsFor(repeatSlot).practiceMode, isNull);

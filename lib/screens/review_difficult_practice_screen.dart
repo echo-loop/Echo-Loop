@@ -517,7 +517,7 @@ class _ReviewDifficultPracticeScreenState
           s.repeatFlowState?.repeatIndex,
           s.repeatFlowState?.isReviewPlaybackActive,
           s.repeatFlowState?.recordingScore,
-          s.blindFlowState?.phase.runtimeType,
+          s.sentenceFlowState?.phase.runtimeType,
           s.hasVideo,
         ),
       ),
@@ -626,7 +626,8 @@ class _ReviewDifficultPracticeScreenState
                                     if (playerState.isAnnotationMode) {
                                       player.repeatEngine?.onUserInteraction();
                                     } else {
-                                      player.enterWaitingForUserInBlindMode();
+                                      player
+                                          .enterWaitingForUserInSentenceFlow();
                                     }
                                   },
                                 ),
@@ -639,7 +640,8 @@ class _ReviewDifficultPracticeScreenState
                                     if (playerState.isAnnotationMode) {
                                       player.repeatEngine?.onUserInteraction();
                                     } else {
-                                      player.enterWaitingForUserInBlindMode();
+                                      player
+                                          .enterWaitingForUserInSentenceFlow();
                                     }
                                     showDifficultPracticeSettingsSheet(
                                       context: context,
@@ -804,7 +806,7 @@ class _ReviewDifficultPracticeScreenState
                                           'review-difficult-dictation-'
                                           '$sentenceIndex-${practiceMode.name}',
                                         ),
-                                        sessionId: widget.audioItemId,
+                                        itemId: widget.audioItemId,
                                         exerciseKey: (
                                           // 难句列表会增删，用原文句序区分题目。
                                           sentenceIndex: sentence.index,
@@ -827,15 +829,15 @@ class _ReviewDifficultPracticeScreenState
                                           sentenceEndMs:
                                               sentence.endTime.inMilliseconds,
                                         ),
-                                        onAnswerChanged:
+                                        onInputChanged:
                                             player.markStudyActivity,
                                         onChecked: player
-                                            .enterWaitingForUserInBlindMode,
+                                            .enterWaitingForUserInSentenceFlow,
                                         onNext: () =>
                                             _handleNext(source: 'dictation'),
                                         onUnclear: player.enterAnnotationMode,
                                         onBeforeLookup: player
-                                            .enterWaitingForUserInBlindMode,
+                                            .enterWaitingForUserInSentenceFlow,
                                       );
                                     }
 
@@ -847,7 +849,8 @@ class _ReviewDifficultPracticeScreenState
                                           isActivePage &&
                                           playerState.isTextRevealed,
                                       onPeekToggle: () {
-                                        player.enterWaitingForUserInBlindMode();
+                                        player
+                                            .enterWaitingForUserInSentenceFlow();
                                         player.setTextRevealed(
                                           !playerState.isTextRevealed,
                                         );
@@ -870,7 +873,7 @@ class _ReviewDifficultPracticeScreenState
                                             sentence.endTime.inMilliseconds,
                                       ),
                                       onBeforeLookup: () => player
-                                          .enterWaitingForUserInBlindMode(),
+                                          .enterWaitingForUserInSentenceFlow(),
                                     );
                                   },
                                 ),
@@ -1026,7 +1029,7 @@ class _ReviewDifficultPracticeScreenState
           ? PlaybackToggleIcon.pause
           : PlaybackToggleIcon.play;
     }
-    return _isBlindSentencePlaybackActive(playerState)
+    return _isSentenceFlowPlaybackActive(playerState)
         ? PlaybackToggleIcon.pause
         : PlaybackToggleIcon.play;
   }
@@ -1036,8 +1039,8 @@ class _ReviewDifficultPracticeScreenState
     return flowState.phase is PlayingPrompt || flowState.isCountingDown;
   }
 
-  bool _isBlindSentencePlaybackActive(ReviewDifficultPracticeState state) {
-    if (_isAutoBlindInterval(state)) return true;
+  bool _isSentenceFlowPlaybackActive(ReviewDifficultPracticeState state) {
+    if (_isAutoFlowInterval(state)) return true;
     return state.isPlaying &&
         !state.isPauseBetweenPlays &&
         !state.isPauseBetweenSentences;
@@ -1048,7 +1051,7 @@ class _ReviewDifficultPracticeScreenState
     if (state.isAnnotationMode && repeatState != null) {
       return _isRepeatPromptPlaybackActive(repeatState);
     }
-    return _isBlindSentencePlaybackActive(state);
+    return _isSentenceFlowPlaybackActive(state);
   }
 
   String _buildPlayCountText(
@@ -1086,7 +1089,7 @@ class _ReviewDifficultPracticeScreenState
     AppLogger.log(
       'RDP-Navigation',
       'event=previous-request source=$source '
-          'mode=${playerState.isAnnotationMode ? 'annotation' : 'blind'} '
+          'mode=${playerState.isAnnotationMode ? 'annotation' : 'practice'} '
           'fromIndex=${playerState.currentSentenceIndex} targetIndex=$target '
           'totalSentences=${playerState.totalSentences}',
     );
@@ -1116,7 +1119,7 @@ class _ReviewDifficultPracticeScreenState
     AppLogger.log(
       'RDP-Navigation',
       'event=next-request source=$source '
-          'mode=${playerState.isAnnotationMode ? 'annotation' : 'blind'} '
+          'mode=${playerState.isAnnotationMode ? 'annotation' : 'practice'} '
           'fromIndex=${playerState.currentSentenceIndex} targetIndex=$target '
           'totalSentences=${playerState.totalSentences} action=${isLast ? 'complete' : 'navigate'}',
     );
@@ -1171,9 +1174,9 @@ class _ReviewDifficultPracticeScreenState
       }
       return;
     }
-    // 盲听自动间隙：点击即停止自动推进，进入等待用户。
-    if (_isAutoBlindInterval(playerState)) {
-      player.enterWaitingForUserInBlindMode();
+    // 自动间隙：点击即停止自动推进，进入等待用户。
+    if (_isAutoFlowInterval(playerState)) {
+      player.enterWaitingForUserInSentenceFlow();
       return;
     }
     if (playerState.isPauseBetweenPlays) {
@@ -1187,8 +1190,8 @@ class _ReviewDifficultPracticeScreenState
   }
 }
 
-/// 盲听自动间隙（句间倒计时）。手动模式不自动推进，不属于此类。
-bool _isAutoBlindInterval(ReviewDifficultPracticeState state) =>
+/// 逐句练习页的自动间隙（遍间或句间倒计时）。手动模式的间隙不属于此类。
+bool _isAutoFlowInterval(ReviewDifficultPracticeState state) =>
     !state.isAnnotationMode && state.isPauseBetweenPlays && !state.isManualMode;
 
 /// 主播放按钮外圈倒计时的参数：跟读遍间取自重复流程阶段，盲听取自句间停顿。
@@ -1205,7 +1208,7 @@ bool _isAutoBlindInterval(ReviewDifficultPracticeState state) =>
       isFastForward: phase.speed > 1.0,
     );
   }
-  if (!_isAutoBlindInterval(state)) return null;
+  if (!_isAutoFlowInterval(state)) return null;
   return (
     total: state.pauseDuration,
     isPaused: state.isCountdownPaused,

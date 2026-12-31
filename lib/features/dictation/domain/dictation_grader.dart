@@ -1,11 +1,11 @@
-/// 完整听写判分：把用户输入与原句按单词对齐。
+/// 整句听写判分：把用户输入与原句按单词对齐。
 library;
 
 import 'dart:math' as math;
 
 import 'dictation_word.dart';
 
-/// 完整听写的判分结果。
+/// 整句听写的判分结果。
 class DictationGrade {
   const DictationGrade({
     required this.referenceWords,

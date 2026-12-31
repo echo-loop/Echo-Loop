@@ -38,7 +38,7 @@ appId: ${APP_ID}
 # 选词听写：不作答时可直接查看答案，之后可以重做。
 - tapOn:
     id: 'practice-mode-button'
-- tapOn: '选词听写|Word Selection'
+- tapOn: '选词听写|Word Bank Dictation'
 - tapOn: '显示答案|Show answer'
 - tapOn: '重做|Redo'
 - extendedWaitUntil:

@@ -1,7 +1,7 @@
 /// 复习难句补练 Provider
 ///
 /// 两种模式：
-/// 1. **盲听模式**：使用 [SentencePlaybackDriver] 播放 N 遍，句间停顿后自动推进。
+/// 1. **逐句练习模式**（盲听或听写）：使用 [SentencePlaybackDriver] 播放 N 遍，句间停顿后自动推进。
 /// 2. **跟读模式**：使用 [RepeatFlowEngine] 驱动 play→record→interval 流程。
 ///
 /// 用户可随时「偷看」字幕或按「听不懂」进入跟读模式。
@@ -26,9 +26,9 @@ import '../../models/study_stage.dart';
 import '../../services/app_logger.dart';
 import '../../services/study_session_timer.dart';
 import '../../services/study_time_service.dart';
-import '../blind_flow/blind_practice_flow_engine.dart';
-import '../blind_flow/blind_practice_flow_phase.dart';
-import '../blind_flow/blind_practice_flow_state.dart';
+import '../sentence_practice_flow/sentence_practice_flow_engine.dart';
+import '../sentence_practice_flow/sentence_practice_flow_phase.dart';
+import '../sentence_practice_flow/sentence_practice_flow_state.dart';
 import '../learning_progress_provider.dart';
 import '../learning_settings_provider.dart';
 import '../difficult_practice_prefs_provider.dart';
@@ -68,7 +68,7 @@ void recordDifficultPracticeChange(
 
 /// 难句补练状态
 ///
-/// 盲听模式使用 [BlindPracticeFlowState]，跟读模式使用 [RepeatFlowState]。
+/// 逐句练习页使用 [SentencePracticeFlowState]，跟读模式使用 [RepeatFlowState]。
 class ReviewDifficultPracticeState {
   /// 当前句子索引
   final int currentSentenceIndex;
@@ -107,10 +107,10 @@ class ReviewDifficultPracticeState {
   /// 是否偷看字幕
   final bool isTextRevealed;
 
-  /// 倒计时是否暂停中（盲听模式用）
+  /// 倒计时是否暂停中（逐句练习页用）
   final bool isCountdownPaused;
 
-  /// 倒计时是否快进中（盲听模式用）
+  /// 倒计时是否快进中（逐句练习页用）
   final bool isCountdownFastForward;
 
   /// 是否处于评估后倒计时中（跟读模式已由 RepeatFlowEngine 处理，保留供收藏复习兼容）
@@ -128,14 +128,20 @@ class ReviewDifficultPracticeState {
   /// 跟读模式下的流程状态（annotation mode 时有值）
   final RepeatFlowState? repeatFlowState;
 
-  /// 盲听模式下的流程状态（blind mode 时有值）
-  final BlindPracticeFlowState? blindFlowState;
+  /// 逐句练习页的流程状态（非跟读页时有值）
+  final SentencePracticeFlowState? sentenceFlowState;
 
   /// 当前材料是否为视频；所有原句均由共享 MediaEngine 播放。
   final bool hasVideo;
 
   /// 是否处于手动模式
   bool get isManualMode => settings.isManualMode || isManualForSentence;
+
+  /// 逐句练习页播完设定遍数后是否等待用户切句。
+  ///
+  /// 听写要等用户作答后再切句；跟读页的控制模式不受影响。
+  bool get waitsForUserToAdvance =>
+      isManualMode || settings.practiceMode.isDictation;
 
   const ReviewDifficultPracticeState({
     this.currentSentenceIndex = 0,
@@ -156,7 +162,7 @@ class ReviewDifficultPracticeState {
     this.bookmarkVersion = 0,
     this.isManualForSentence = false,
     this.repeatFlowState,
-    this.blindFlowState,
+    this.sentenceFlowState,
     this.hasVideo = false,
   });
 
@@ -179,10 +185,10 @@ class ReviewDifficultPracticeState {
     int? bookmarkVersion,
     bool? isManualForSentence,
     RepeatFlowState? repeatFlowState,
-    BlindPracticeFlowState? blindFlowState,
+    SentencePracticeFlowState? sentenceFlowState,
     bool? hasVideo,
     bool clearRepeatFlowState = false,
-    bool clearBlindFlowState = false,
+    bool clearSentenceFlowState = false,
   }) {
     return ReviewDifficultPracticeState(
       currentSentenceIndex: currentSentenceIndex ?? this.currentSentenceIndex,
@@ -207,9 +213,9 @@ class ReviewDifficultPracticeState {
       repeatFlowState: clearRepeatFlowState
           ? null
           : (repeatFlowState ?? this.repeatFlowState),
-      blindFlowState: clearBlindFlowState
+      sentenceFlowState: clearSentenceFlowState
           ? null
-          : (blindFlowState ?? this.blindFlowState),
+          : (sentenceFlowState ?? this.sentenceFlowState),
       hasVideo: hasVideo ?? this.hasVideo,
     );
   }
@@ -253,21 +259,21 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
 
   /// 跟读流程引擎（跟读模式时创建，退出时销毁）
   RepeatFlowEngine? _repeatEngine;
-  Duration? _blindResumePosition;
+  Duration? _sentenceResumePosition;
   Duration? _repeatResumePosition;
 
-  /// 盲听流程引擎
-  late BlindPracticeFlowEngine _blindEngine;
+  /// 逐句练习流程引擎
+  late SentencePracticeFlowEngine _sentenceEngine;
 
-  BlindPracticeFlowEngine _createBlindEngine() {
-    return BlindPracticeFlowEngine(
-      onStateChanged: _onBlindFlowStateChanged,
-      callbacks: BlindPracticeFlowCallbacks(
+  SentencePracticeFlowEngine _createSentenceEngine() {
+    return SentencePracticeFlowEngine(
+      onStateChanged: _onSentenceFlowStateChanged,
+      callbacks: SentencePracticeFlowCallbacks(
         pauseAudio: () => unawaited(_playback.pause()),
-        playSentence: _playSentenceForBlind,
-        resumeSentence: _resumeSentenceForBlind,
+        playSentence: _playSentenceForFlow,
+        resumeSentence: _resumeSentenceForFlow,
       ),
-      logTag: 'RDP-Blind',
+      logTag: 'RDP-Sentence',
     );
   }
 
@@ -279,7 +285,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     _playback = MediaSentencePlaybackDriver(
       ref.read(mediaEngineProvider.notifier),
     );
-    _blindEngine = _createBlindEngine();
+    _sentenceEngine = _createSentenceEngine();
 
     // 监听录音状态变化 → 桥接到跟读引擎
     ref.listen(speechRecordingControllerProvider, _onRecordingStateChanged);
@@ -325,8 +331,8 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
           engine: ref.read(mediaEngineProvider.notifier),
           playbackSpeed: () => state.settings.playbackSpeed,
         );
-    _blindEngine.dispose();
-    _blindEngine = _createBlindEngine();
+    _sentenceEngine.dispose();
+    _sentenceEngine = _createSentenceEngine();
     _repeatEngine?.dispose();
     _repeatEngine = null;
     _sentences = sentences.map((s) => s.copyWith()).toList();
@@ -343,7 +349,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       settings: _withSharedPracticePrefs(settings),
       hasVideo: hasVideo,
     );
-    _prepareBlindFlow(startIndex: validIndex);
+    _prepareSentenceFlow(startIndex: validIndex);
     ref.read(analyticsServiceProvider).track(Events.difficultPracticeStart, {
       ...ref.audioEventParams(ref.read(learningSessionProvider).audioItemId),
       EventParams.totalDifficultSentences: _sentences.length,
@@ -441,7 +447,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     final old = state.settings;
     if (newSettings.practiceMode != old.practiceMode ||
         newSettings.blankRatioPercent != old.blankRatioPercent) {
-      await _applyPracticeSettings(newSettings);
+      await _applyPracticeModeSettings(newSettings);
       return;
     }
     final speedOnly =
@@ -462,20 +468,20 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     final annotationWaitingForUser =
         state.repeatFlowState?.phase is WaitingForUser ||
         (_repeatEngine?.willEnterWaitingAfterCurrentPrompt ?? false);
-    final blindWaitingForUser =
-        state.blindFlowState?.phase is BlindWaitingForUser ||
-        _blindEngine.willEnterWaitingAfterCurrentPrompt;
+    final sentenceWaitingForUser =
+        state.sentenceFlowState?.phase is SentencePracticeWaitingForUser ||
+        _sentenceEngine.willEnterWaitingAfterCurrentPrompt;
     if (wasAnnotation &&
         _repeatEngine?.willEnterWaitingAfterCurrentPrompt == true) {
       state = state.copyWith(settings: newSettings);
       return;
     }
-    if (!wasAnnotation && _blindEngine.willEnterWaitingAfterCurrentPrompt) {
+    if (!wasAnnotation && _sentenceEngine.willEnterWaitingAfterCurrentPrompt) {
       state = state.copyWith(settings: newSettings);
       return;
     }
     unawaited(_playback.invalidateSession());
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _exitAnnotationMode();
     state = state.copyWith(
       settings: newSettings,
@@ -486,24 +492,24 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       isCountdownPaused: false,
       isCountdownFastForward: false,
       clearRepeatFlowState: true,
-      clearBlindFlowState: true,
+      clearSentenceFlowState: true,
     );
-    // 重新开始当前句（跟读模式→重新进入跟读，盲听模式→重新盲听）
+    // 重新开始当前句（跟读模式→重新进入跟读，逐句练习模式→重新播放）
     if (wasAnnotation) {
       _startRepeatFlow(autoplay: !annotationWaitingForUser);
     } else {
-      await _startBlindFlow(autoplay: !blindWaitingForUser);
+      await _startSentenceFlow(autoplay: !sentenceWaitingForUser);
     }
   }
 
   /// 应用练习模式或挖空比例：停在当前句，不打断正在播放的原句。
-  Future<void> _applyPracticeSettings(
+  Future<void> _applyPracticeModeSettings(
     DifficultPracticeSettings newSettings,
   ) async {
     final from = state.settings.practiceMode;
     final modeChanged = newSettings.practiceMode != from;
     final wasAnnotation = state.isAnnotationMode;
-    final phase = state.blindFlowState?.phase;
+    final phase = state.sentenceFlowState?.phase;
     AppLogger.log(
       'RDP-Practice',
       'event=practice-settings-changed from=${from.name} '
@@ -530,14 +536,14 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
         isPauseBetweenPlays: false,
         clearRepeatFlowState: true,
       );
-      await _startBlindFlow(autoplay: false);
+      await _startSentenceFlow(autoplay: false);
       return;
     }
     // 句间倒计时结束会切到下一句，听写需要留在当前句。
     if (newSettings.practiceMode.isDictation &&
-        phase is BlindWaitingInterval &&
+        phase is SentencePracticeWaitingInterval &&
         phase.isBetweenSentences) {
-      _blindEngine.enterWaitingForUser();
+      _sentenceEngine.enterWaitingForUser();
     }
   }
 
@@ -548,7 +554,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     if (state.isAnnotationMode) {
       _repeatEngine?.enterWaitingForUser();
     } else {
-      unawaited(_blindEngine.restartCurrentSentence(autoplay: false));
+      unawaited(_sentenceEngine.restartCurrentSentence(autoplay: false));
     }
   }
 
@@ -568,12 +574,12 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
   RepeatFlowEngine? get repeatEngine => _repeatEngine;
 
   bool get hasPausedPlaybackPosition =>
-      _blindResumePosition != null || _repeatResumePosition != null;
+      _sentenceResumePosition != null || _repeatResumePosition != null;
 
   /// 开始播放
   Future<void> startPlaying() async {
     if (_sentences.isEmpty) return;
-    await _startBlindFlow();
+    await _startSentenceFlow();
   }
 
   /// 外部中断通知
@@ -585,7 +591,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
 
   /// 暂停
   void pause() {
-    _blindResumePosition = null;
+    _sentenceResumePosition = null;
     _repeatResumePosition = null;
     final sentence = currentSentence;
     final position = _playback.currentPosition;
@@ -606,14 +612,14 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       if (state.isAnnotationMode) {
         _repeatResumePosition = resumePosition;
       } else {
-        _blindResumePosition = resumePosition;
+        _sentenceResumePosition = resumePosition;
       }
     }
     unawaited(_playback.invalidateSession());
     if (state.isAnnotationMode) {
       _repeatEngine?.enterWaitingForUser();
     } else {
-      _blindEngine.enterWaitingForUser();
+      _sentenceEngine.enterWaitingForUser();
     }
     state = state.copyWith(
       isPlaying: false,
@@ -636,12 +642,12 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       }
       return;
     }
-    final resumePosition = _blindResumePosition;
-    _blindResumePosition = null;
+    final resumePosition = _sentenceResumePosition;
+    _sentenceResumePosition = null;
     if (resumePosition != null) {
-      await _blindEngine.resumeCurrentSentence(resumePosition);
+      await _sentenceEngine.resumeCurrentSentence(resumePosition);
     } else {
-      await _blindEngine.replayCurrentSentence();
+      await _sentenceEngine.replayCurrentSentence();
     }
   }
 
@@ -654,10 +660,10 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     AppLogger.log(
       'RDP-Navigation',
       'event=annotation-enter sentenceIndex=${state.currentSentenceIndex} '
-          'fromMode=blind media=true',
+          'fromMode=practice media=true',
     );
     unawaited(_playback.invalidateSession());
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _startRepeatFlow();
   }
 
@@ -677,10 +683,10 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     state = state.copyWith(isTextRevealed: revealed);
   }
 
-  /// 盲听模式下，用户显式接管流程（设置/偷看/查词）。
-  void enterWaitingForUserInBlindMode() {
+  /// 逐句练习页中，用户显式接管流程（设置/偷看/查词）。
+  void enterWaitingForUserInSentenceFlow() {
     if (state.isAnnotationMode) return;
-    _blindEngine.enterWaitingForUser(afterCurrentPrompt: true);
+    _sentenceEngine.enterWaitingForUser(afterCurrentPrompt: true);
   }
 
   /// 取消难句标记
@@ -688,7 +694,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     if (_sentences.isEmpty) return null;
 
     unawaited(_playback.invalidateSession());
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _exitAnnotationMode();
 
     final removedIndex = state.currentSentenceIndex;
@@ -714,7 +720,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       isPauseBetweenSentences: false,
       currentPlayCount: 1,
       clearRepeatFlowState: true,
-      clearBlindFlowState: true,
+      clearSentenceFlowState: true,
     );
 
     return removed;
@@ -773,7 +779,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       return;
     }
     final target = index.clamp(0, state.totalSentences - 1);
-    final mode = state.isAnnotationMode ? 'annotation' : 'blind';
+    final mode = state.isAnnotationMode ? 'annotation' : 'practice';
     AppLogger.log(
       'RDP-Navigation',
       'event=request id=$requestId source=goToSentence mode=$mode '
@@ -798,11 +804,11 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     AppLogger.log(
       'RDP-Navigation',
       'event=complete id=$requestId currentIndex=${state.currentSentenceIndex} '
-          'phase=${state.blindFlowState?.phase.runtimeType}',
+          'phase=${state.sentenceFlowState?.phase.runtimeType}',
     );
   }
 
-  /// 切换到指定句子并重启盲听 flow（goToNext/goToPrevious/goToSentence 共用）
+  /// 切换到指定句子并重启逐句练习流程（goToNext/goToPrevious/goToSentence 共用）
   Future<void> _goToSentenceIndex(
     int target, {
     required int requestId,
@@ -816,7 +822,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
           'media=true',
     );
     _exitAnnotationMode();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     state = state.copyWith(
       currentSentenceIndex: target,
       currentPlayCount: 1,
@@ -828,30 +834,30 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       isCountdownFastForward: false,
       isManualForSentence: false,
       clearRepeatFlowState: true,
-      clearBlindFlowState: true,
+      clearSentenceFlowState: true,
     );
-    await _startBlindFlow(navigationId: requestId);
+    await _startSentenceFlow(navigationId: requestId);
   }
 
-  /// 暂停盲听倒计时
+  /// 暂停句间倒计时
   void pauseCountdown() {
-    _blindEngine.pauseInterval();
+    _sentenceEngine.pauseInterval();
   }
 
-  /// 恢复盲听倒计时
+  /// 恢复句间倒计时
   void resumeCountdown() {
-    _blindEngine.resumeInterval();
+    _sentenceEngine.resumeInterval();
   }
 
-  /// 盲听倒计时快进（动态速度，~1.5 秒内结束）
+  /// 句间倒计时快进（动态速度，~1.5 秒内结束）
   void toggleCountdownFastForward() {
     final isFF = !state.isCountdownFastForward;
     if (isFF) {
-      _blindEngine.fastForwardInterval();
+      _sentenceEngine.fastForwardInterval();
     } else {
-      _blindEngine.setIntervalSpeed(1.0);
+      _sentenceEngine.setIntervalSpeed(1.0);
     }
-    if (state.isCountdownPaused) _blindEngine.resumeInterval();
+    if (state.isCountdownPaused) _sentenceEngine.resumeInterval();
     state = state.copyWith(
       isCountdownFastForward: isFF,
       isCountdownPaused: false,
@@ -864,20 +870,20 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     if (state.isAnnotationMode) {
       _repeatEngine?.replayCurrentSentence();
     } else {
-      await _blindEngine.replayCurrentSentence();
+      await _sentenceEngine.replayCurrentSentence();
     }
   }
 
   /// 停止播放
   void stopPlayback() {
     unawaited(_playback.invalidateSession());
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _exitAnnotationMode();
     state = state.copyWith(
       isPlaying: false,
       isPauseBetweenPlays: false,
       isPauseBetweenSentences: false,
-      clearBlindFlowState: true,
+      clearSentenceFlowState: true,
     );
   }
 
@@ -910,7 +916,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       );
     }
     _playback.unbindLockScreen();
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _repeatEngine?.dispose();
     _repeatEngine = null;
 
@@ -950,7 +956,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
   Future<void> _disposePlayerOnProviderDispose() async {
     _studySessionGeneration += 1;
     _speechController.setRecordingCompletionHandler(null);
-    _blindEngine.dispose();
+    _sentenceEngine.dispose();
     _repeatEngine?.dispose();
     _repeatEngine = null;
     _playback.unbindLockScreen();
@@ -1022,7 +1028,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
   Future<void> resetToStart() async {
     await _playback.invalidateSession();
     if (!ref.mounted) return;
-    _blindEngine.stopSession();
+    _sentenceEngine.stopSession();
     _exitAnnotationMode();
     state = ReviewDifficultPracticeState(
       currentSentenceIndex: 0,
@@ -1030,7 +1036,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       settings: state.settings,
       hasVideo: state.hasVideo,
     );
-    _prepareBlindFlow();
+    _prepareSentenceFlow();
     await startPlaying();
   }
 
@@ -1283,14 +1289,14 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     return ref.read(speechRecordingControllerProvider).hasDetectedSpeech;
   }
 
-  // ========== 盲听模式（BlindPracticeFlowEngine） ==========
+  // ========== 逐句练习（SentencePracticeFlowEngine） ==========
 
-  /// 准备盲听引擎当前句数据。
-  void _prepareBlindFlow({int? startIndex}) {
-    _blindEngine.prepare(
+  /// 准备逐句练习引擎当前句数据。
+  void _prepareSentenceFlow({int? startIndex}) {
+    _sentenceEngine.prepare(
       sentences: _sentences,
       startIndex: startIndex ?? state.currentSentenceIndex,
-      config: BlindPracticeFlowConfig(
+      config: SentencePracticeFlowConfig(
         getRepeatCount: (_) =>
             state.isManualMode ? 1 : state.settings.blindListenRepeatCount,
         getRepeatIntervalDuration: (sentence) =>
@@ -1298,21 +1304,19 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
         getSentenceIntervalDuration: (sentence) =>
             state.settings.calculateInterSentencePause(sentence.duration),
         onSentencePlayed: _recordSentencePlayback,
-        // 听写要等用户作答后再切句；跟读页的控制模式不受影响。
-        isManualMode: () =>
-            state.isManualMode || state.settings.practiceMode.isDictation,
+        waitsForUserToAdvance: () => state.waitsForUserToAdvance,
       ),
     );
   }
 
-  /// 启动盲听流程。
-  Future<void> _startBlindFlow({
+  /// 启动逐句练习流程。
+  Future<void> _startSentenceFlow({
     bool autoplay = true,
     int? navigationId,
   }) async {
     if (_sentences.isEmpty) return;
     _clearResumePositions();
-    _prepareBlindFlow();
+    _prepareSentenceFlow();
     // 准备阶段会异步暂停旧流程的音频。等播放器收尾完成后再启动新句，
     // 避免旧会话的 pause 抢停刚启动的目标句。
     final invalidation = Stopwatch()..start();
@@ -1343,17 +1347,17 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     if (!ref.mounted) return;
     _persistCurrentSentenceIndexAsync();
     if (autoplay) {
-      await _blindEngine.startPlaying();
+      await _sentenceEngine.startPlaying();
       return;
     }
-    await _blindEngine.restartCurrentSentence(autoplay: false);
+    await _sentenceEngine.restartCurrentSentence(autoplay: false);
   }
 
-  /// 盲听引擎状态变化回调。
-  void _onBlindFlowStateChanged(BlindPracticeFlowState flowState) {
+  /// 逐句练习引擎状态变化回调。
+  void _onSentenceFlowStateChanged(SentencePracticeFlowState flowState) {
     final previousIndex = state.currentSentenceIndex;
     final phase = flowState.phase;
-    final interval = phase is BlindWaitingInterval ? phase : null;
+    final interval = phase is SentencePracticeWaitingInterval ? phase : null;
     final sentenceChanged = previousIndex != flowState.sentenceIndex;
 
     if (sentenceChanged) {
@@ -1366,10 +1370,10 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     }
 
     state = state.copyWith(
-      blindFlowState: flowState,
+      sentenceFlowState: flowState,
       currentSentenceIndex: flowState.sentenceIndex,
       currentPlayCount: flowState.repeatIndex + 1,
-      isPlaying: phase is BlindPlayingPrompt,
+      isPlaying: phase is SentencePracticePlayingPrompt,
       isPauseBetweenPlays: interval != null,
       isPauseBetweenSentences: interval?.isBetweenSentences ?? false,
       pauseDuration: interval?.total ?? Duration.zero,
@@ -1379,16 +1383,18 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
           ? false
           : state.isCountdownFastForward,
       isAnnotationMode: false,
-      stepFinished: phase is BlindSessionCompleted,
+      stepFinished: phase is SentencePracticeSessionCompleted,
       isTextRevealed: sentenceChanged ? false : state.isTextRevealed,
       isManualForSentence: sentenceChanged ? false : state.isManualForSentence,
     );
 
     final inInterval = interval != null;
-    _playback.setSessionActive(phase is BlindPlayingPrompt || inInterval);
+    _playback.setSessionActive(
+      phase is SentencePracticePlayingPrompt || inInterval,
+    );
     _playback.setProgressFrozen(inInterval);
 
-    if (phase is BlindSessionCompleted) {
+    if (phase is SentencePracticeSessionCompleted) {
       _trackDifficultPracticeComplete();
     }
 
@@ -1397,15 +1403,15 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     }
   }
 
-  /// 播放一遍盲听原句。
-  Future<SentencePlaybackResult> _playSentenceForBlind(
+  /// 播放一遍原句。
+  Future<SentencePlaybackResult> _playSentenceForFlow(
     Sentence sentence,
     int flowToken,
   ) async {
     final playback = _playback;
     final sessionId = playback.newSession();
     AppLogger.log(
-      'RDP-Blind',
+      'RDP-Sentence',
       'event=play-request-start sentenceIndex=${sentence.index} '
           'flowToken=$flowToken playbackSessionId=$sessionId '
           'driver=media',
@@ -1416,17 +1422,17 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       result = await playback.playSentence(sentence, sessionId);
     } catch (error) {
       AppLogger.log(
-        'RDP-Blind',
+        'RDP-Sentence',
         'event=play-request-failed sentenceIndex=${sentence.index} '
             'flowToken=$flowToken playbackSessionId=$sessionId '
             'errorType=${error.runtimeType}',
       );
       rethrow;
     }
-    final currentFlowToken = _blindEngine.state.flowToken;
+    final currentFlowToken = _sentenceEngine.state.flowToken;
     final sessionActive = playback.isActiveSession(sessionId);
     AppLogger.log(
-      'RDP-Blind',
+      'RDP-Sentence',
       'event=play-request-result sentenceIndex=${sentence.index} '
           'flowToken=$flowToken currentFlowToken=$currentFlowToken '
           'playbackSessionId=$sessionId sessionActive=$sessionActive '
@@ -1436,7 +1442,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
     return result;
   }
 
-  Future<SentencePlaybackResult> _resumeSentenceForBlind(
+  Future<SentencePlaybackResult> _resumeSentenceForFlow(
     Sentence sentence,
     int flowToken,
     Duration startAt,
@@ -1449,7 +1455,7 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       sessionId,
       startAt: startAt,
     );
-    if (flowToken != _blindEngine.state.flowToken) {
+    if (flowToken != _sentenceEngine.state.flowToken) {
       return SentencePlaybackResult.cancelled;
     }
     return result;
@@ -1474,11 +1480,11 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
 
   /// 清理暂停断点，避免它跨句子或播放模式继续生效。
   void _clearResumePositions() {
-    _blindResumePosition = null;
+    _sentenceResumePosition = null;
     _repeatResumePosition = null;
   }
 
-  /// 跟读完成后直接进入下一句，不回到当前句的盲听倒计时。
+  /// 跟读完成后直接进入下一句，不回到当前句的句间倒计时。
   Future<void> _advanceAfterAnnotationCompleted() async {
     final fromIndex = state.currentSentenceIndex;
     final requestId = ++_navigationRequestSequence;
@@ -1513,9 +1519,9 @@ class ReviewDifficultPractice extends _$ReviewDifficultPractice {
       isAnnotationMode: false,
       isManualForSentence: false,
       clearRepeatFlowState: true,
-      clearBlindFlowState: true,
+      clearSentenceFlowState: true,
     );
-    await _startBlindFlow(navigationId: requestId);
+    await _startSentenceFlow(navigationId: requestId);
   }
 
   /// 上报完成事件

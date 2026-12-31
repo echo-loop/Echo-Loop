@@ -23,6 +23,7 @@ import '../../models/retell_settings.dart';
 import '../../models/sentence.dart';
 import '../../database/providers.dart';
 import '../daily_study_time_provider.dart';
+import '../../utils/breakpoint_validity.dart';
 import '../../services/learned_vocabulary_tracker.dart';
 import '../learned_vocabulary_tracker_provider.dart';
 import '../study_stats_provider.dart';
@@ -94,6 +95,11 @@ class LearningSessionState {
   /// 自由练习时用户点击的目标子步骤（与 [catchUpStage] 配套）。
   final SubStageType? catchUpSubStage;
 
+  /// 逐句精听「仅收藏」范围下的全文句子总数；null 表示练习全文。
+  ///
+  /// 仅收藏时不读写句子断点（下标与全文不一致），难度仍按全文句数计算。
+  final int? savedScopeFullTextCount;
+
   const LearningSessionState({
     this.learningMode,
     this.blindListenCompleted = false,
@@ -103,6 +109,7 @@ class LearningSessionState {
     this.targetBlindListenPasses = 1,
     this.catchUpStage,
     this.catchUpSubStage,
+    this.savedScopeFullTextCount,
   });
 
   /// 是否处于学习模式中
@@ -123,6 +130,8 @@ class LearningSessionState {
     int? targetBlindListenPasses,
     LearningStage? catchUpStage,
     SubStageType? catchUpSubStage,
+    int? savedScopeFullTextCount,
+    bool clearSavedScope = false,
     bool clearLearningMode = false,
     bool clearAudioItemId = false,
     bool clearCatchUp = false,
@@ -141,6 +150,9 @@ class LearningSessionState {
       catchUpSubStage: clearCatchUp
           ? null
           : (catchUpSubStage ?? this.catchUpSubStage),
+      savedScopeFullTextCount: clearSavedScope
+          ? null
+          : (savedScopeFullTextCount ?? this.savedScopeFullTextCount),
     );
   }
 }
@@ -352,10 +364,10 @@ class LearningSession extends _$LearningSession {
     }
 
     int? startSentenceIndex;
-    if (isFreePlay && _isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
+    if (isFreePlay && isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
       startSentenceIndex = progress.freePlayBlindListenSentenceIndex;
     } else if (!isFreePlay &&
-        _isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
+        isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
       startSentenceIndex = progress.blindListenSentenceIndex;
     }
     var startParagraphIndex = 0;
@@ -522,6 +534,7 @@ class LearningSession extends _$LearningSession {
     bool isFreePlay = false,
     IntensiveListenSettings settings = const IntensiveListenSettings(),
     String? settingsSlot,
+    IntensiveListenScope scope = IntensiveListenScope.fullText,
   }) async {
     final generation = ++_intensiveListenEntryGeneration;
     bool isCurrentGeneration() => generation == _intensiveListenEntryGeneration;
@@ -530,7 +543,8 @@ class LearningSession extends _$LearningSession {
       'IntensiveListen',
       'event=entry-start generation=$generation itemId=${mediaItem.id} '
           'mediaType=$mediaType source=${isFreePlay ? 'free-practice' : 'planned'} '
-          'sentenceCount=${sentences.length} speed=${settings.playbackSpeed}',
+          'sentenceCount=${sentences.length} speed=${settings.playbackSpeed} '
+          'scope=${scope.name}',
     );
 
     final progressNotifier = ref.read(learningProgressProvider.notifier);
@@ -557,17 +571,23 @@ class LearningSession extends _$LearningSession {
       );
       return MediaLoadResult.cancelled;
     }
-    final sessionSentences = BookmarkManager.createSentenceBookmarkSnapshot(
+    final savedOnly = scope == IntensiveListenScope.savedOnly;
+    final snapshot = BookmarkManager.createSentenceBookmarkSnapshot(
       sentences,
       bookmarkedIndices,
     );
+    final sessionSentences = savedOnly
+        ? snapshot.where((sentence) => sentence.isBookmarked).toList()
+        : snapshot;
 
     var startIndex = 0;
-    if (isFreePlay && _isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
-      startIndex = progress.freePlayIntensiveListenSentenceIndex ?? 0;
-    } else if (!isFreePlay &&
-        _isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
-      startIndex = progress.intensiveListenSentenceIndex ?? 0;
+    if (!savedOnly) {
+      if (isFreePlay && isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
+        startIndex = progress.freePlayIntensiveListenSentenceIndex ?? 0;
+      } else if (!isFreePlay &&
+          isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
+        startIndex = progress.intensiveListenSentenceIndex ?? 0;
+      }
     }
     AppLogger.log(
       'IntensiveListen',
@@ -632,6 +652,8 @@ class LearningSession extends _$LearningSession {
       learningMode: LearningMode.intensiveListen,
       audioItemId: mediaItem.id,
       isFreePlay: isFreePlay,
+      savedScopeFullTextCount: savedOnly ? sentences.length : null,
+      clearSavedScope: !savedOnly,
     );
 
     final playbackRanges = resolveSentencePlaybackRanges(
@@ -882,11 +904,11 @@ class LearningSession extends _$LearningSession {
   }
 
   int? _retellStartSentenceIndex(LearningProgress progress, bool isFreePlay) {
-    if (isFreePlay && _isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
+    if (isFreePlay && isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
       return progress.freePlayRetellSentenceIndex;
     }
     if (!isFreePlay &&
-        _isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
+        isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
       return progress.retellSentenceIndex;
     }
     return null;
@@ -942,11 +964,10 @@ class LearningSession extends _$LearningSession {
       if (!isCurrentGeneration()) return MediaLoadResult.cancelled;
 
       var startIndex = 0;
-      if (isFreePlay &&
-          _isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
+      if (isFreePlay && isBreakpointValid(progress.freePlayBreakpointSavedAt)) {
         startIndex = progress.freePlayDifficultPracticeSentenceIndex ?? 0;
       } else if (!isFreePlay &&
-          _isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
+          isBreakpointValid(progress.newLearningBreakpointSavedAt)) {
         startIndex = progress.difficultPracticeSentenceIndex ?? 0;
       }
 
@@ -1207,11 +1228,5 @@ class LearningSession extends _$LearningSession {
       '🎬 $mode: targetId=$audioItemId, sentences=$sentenceCount, '
           'first="$preview"',
     );
-  }
-
-  /// 断点是否有效（距今 ≤3 天）
-  bool _isBreakpointValid(DateTime? savedAt) {
-    if (savedAt == null) return false;
-    return DateTime.now().difference(savedAt).inDays <= 3;
   }
 }

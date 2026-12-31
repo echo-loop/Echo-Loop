@@ -42,7 +42,7 @@ sealed class DictationAttempt {
   final bool isChecked;
 
   /// 用户是否还没有填写任何内容。
-  bool get isBlank;
+  bool get isUnanswered;
 
   int get correctCount;
 
@@ -55,7 +55,7 @@ sealed class DictationAttempt {
   DictationAttempt restarted();
 }
 
-/// 完整听写作答。
+/// 整句听写作答。
 final class FullDictationAttempt extends DictationAttempt {
   FullDictationAttempt({
     required this.reference,
@@ -76,7 +76,7 @@ final class FullDictationAttempt extends DictationAttempt {
       FullDictationAttempt(reference: reference, input: value);
 
   @override
-  bool get isBlank => input.trim().isEmpty;
+  bool get isUnanswered => input.trim().isEmpty;
 
   @override
   int get correctCount => grade.correctCount;
@@ -103,18 +103,18 @@ sealed class ClozeAttempt extends DictationAttempt {
   final ClozeExercise exercise;
 
   /// 第 [blankIndex] 个空的填写内容，未填写为空字符串。
-  String answerAt(int blankIndex);
+  String inputAt(int blankIndex);
 
   bool isCorrectAt(int blankIndex) =>
-      normalizeDictationAnswer(answerAt(blankIndex)) ==
+      normalizeBlankInput(inputAt(blankIndex)) ==
       exercise.blanks[blankIndex].normalized;
 
   Iterable<int> get _blankIndexes =>
       Iterable<int>.generate(exercise.blanks.length);
 
   @override
-  bool get isBlank =>
-      _blankIndexes.every((index) => answerAt(index).trim().isEmpty);
+  bool get isUnanswered =>
+      _blankIndexes.every((index) => inputAt(index).trim().isEmpty);
 
   @override
   int get correctCount => _blankIndexes.where(isCorrectAt).length;
@@ -130,36 +130,33 @@ sealed class ClozeAttempt extends DictationAttempt {
 final class TypedClozeAttempt extends ClozeAttempt {
   const TypedClozeAttempt({
     required super.exercise,
-    required this.answers,
+    required this.inputs,
     super.isChecked = false,
   });
 
   TypedClozeAttempt.empty(ClozeExercise exercise)
-    : this(
-        exercise: exercise,
-        answers: List.filled(exercise.blanks.length, ''),
-      );
+    : this(exercise: exercise, inputs: List.filled(exercise.blanks.length, ''));
 
-  final List<String> answers;
+  final List<String> inputs;
 
   @override
-  String answerAt(int blankIndex) => answers[blankIndex];
+  String inputAt(int blankIndex) => inputs[blankIndex];
 
-  TypedClozeAttempt withAnswer(int blankIndex, String value) =>
+  TypedClozeAttempt withInputAt(int blankIndex, String value) =>
       TypedClozeAttempt(
         exercise: exercise,
-        answers: [...answers]..[blankIndex] = value,
+        inputs: [...inputs]..[blankIndex] = value,
       );
 
   @override
   TypedClozeAttempt checked() =>
-      TypedClozeAttempt(exercise: exercise, answers: answers, isChecked: true);
+      TypedClozeAttempt(exercise: exercise, inputs: inputs, isChecked: true);
 
   @override
   TypedClozeAttempt restarted() => TypedClozeAttempt.empty(exercise);
 }
 
-/// 选词填空作答。
+/// 选词听写作答。
 final class WordBankClozeAttempt extends ClozeAttempt {
   const WordBankClozeAttempt({
     required super.exercise,
@@ -192,7 +189,7 @@ final class WordBankClozeAttempt extends ClozeAttempt {
   bool isOptionUsed(int optionIndex) => placements.contains(optionIndex);
 
   @override
-  String answerAt(int blankIndex) {
+  String inputAt(int blankIndex) {
     final option = placements[blankIndex];
     return option == null ? '' : options[option];
   }

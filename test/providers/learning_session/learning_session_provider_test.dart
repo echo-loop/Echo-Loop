@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/database/enums.dart';
 import 'package:echo_loop/models/learning_progress.dart';
 import 'package:echo_loop/models/audio_item.dart' as model;
@@ -519,6 +520,50 @@ void main() {
 
       expect(mediaEngine.releaseCalls, 1);
       expect(container.read(learningSessionProvider).isInLearningMode, isFalse);
+    });
+
+    test('仅收藏范围只练收藏句，并从头开始', () async {
+      final player = TestIntensiveListenPlayer();
+      final container = ProviderContainer(
+        overrides: dedupeOverrides([
+          appDatabaseProvider.overrideWithValue(_createTestDb()),
+          learningProgressProvider.overrideWith(
+            () => TestLearningProgressNotifier(),
+          ),
+          intensiveListenPlayerProvider.overrideWith(() => player),
+          blindListenPlayerProvider.overrideWith(() => TestBlindListenPlayer()),
+          dailyStudyTimeProvider.overrideWith(() => TestDailyStudyTime()),
+          bookmarkDaoProvider.overrideWithValue(_TestBookmarkDao({1, 3})),
+          mediaEngineProvider.overrideWith(() => _SuccessfulMediaEngine()),
+          analyticsOverride(),
+        ]),
+      );
+      addTearDown(container.dispose);
+      final allSentences = List.generate(
+        5,
+        (index) => Sentence(
+          index: index,
+          text: 'Sentence $index',
+          startTime: Duration(seconds: index * 2),
+          endTime: Duration(seconds: index * 2 + 1),
+        ),
+      );
+
+      final result = await container
+          .read(learningSessionProvider.notifier)
+          .enterIntensiveListenMode(
+            testAudioItem('audio-saved'),
+            allSentences,
+            scope: IntensiveListenScope.savedOnly,
+          );
+
+      expect(result, MediaLoadResult.ready);
+      expect(player.sentences.map((s) => s.index), [1, 3]);
+      expect(player.state.currentSentenceIndex, 0);
+      expect(
+        container.read(learningSessionProvider).savedScopeFullTextCount,
+        5,
+      );
     });
 
     test('媒体精听用收藏快照初始化，不修改共享字幕句子', () async {

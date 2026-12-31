@@ -104,16 +104,6 @@ class IntensiveListenPrefsNotifier
   Future<void> setBlankRatioPercent(String slot, int value) =>
       updateSlot(slot, prefsFor(slot).copyWith(blankRatioPercent: value));
 
-  /// 读取难句跟读入口范围；缺省时保持既有“仅难句”行为。
-  ListenAndRepeatScope listenAndRepeatScopeFor(String slot) =>
-      prefsFor(slot).listenAndRepeatScope ?? ListenAndRepeatScope.difficultOnly;
-
-  /// 记录难句跟读入口范围，不参与 [IntensiveListenSettings] 的解析。
-  Future<void> setListenAndRepeatScope(
-    String slot,
-    ListenAndRepeatScope value,
-  ) => updateSlot(slot, prefsFor(slot).copyWith(listenAndRepeatScope: value));
-
   /// 记录难句跟读是否遮蔽原文。
   Future<void> setSubtitleMasked(String slot, bool value) =>
       updateSlot(slot, prefsFor(slot).copyWith(isSubtitleMasked: value));

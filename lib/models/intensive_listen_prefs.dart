@@ -16,12 +16,6 @@ import '../features/dictation/domain/sentence_practice_mode.dart';
 import '../utils/playback_speed.dart';
 import 'intensive_listen_settings.dart';
 
-/// 难句跟读入口的句子范围。
-///
-/// 该值只存于 `listenAndRepeat:*` 槽位；不属于播放器运行时设置，
-/// 因此不会进入 [IntensiveListenSettings] 或任务页设置面板。
-enum ListenAndRepeatScope { fullText, difficultOnly }
-
 /// 逐句精听用户偏好覆盖(不可变,全字段可空)。
 ///
 /// 字段对应 [IntensiveListenSettings] 的可改项;`null` = 用默认值。
@@ -47,12 +41,9 @@ class IntensiveListenPrefs {
   /// 讲解页是否按循环次数播放覆盖（`null`=关闭）。
   final bool? annotationReplayUsesRepeatCount;
 
-  /// 难句跟读入口范围覆盖（`null`=默认仅难句）。
-  final ListenAndRepeatScope? listenAndRepeatScope;
-
   /// 难句跟读是否遮蔽原文（`null`=不遮蔽）。
   ///
-  /// 与 [listenAndRepeatScope] 一样只存于 `listenAndRepeat:*` 槽位、不进入运行时设置，
+  /// 只存于 `listenAndRepeat:*` 槽位、不进入运行时设置，
   /// 避免切换时触发跟读流程重建。
   final bool? isSubtitleMasked;
 
@@ -70,7 +61,6 @@ class IntensiveListenPrefs {
     this.controlMode,
     this.repeatCount,
     this.annotationReplayUsesRepeatCount,
-    this.listenAndRepeatScope,
     this.isSubtitleMasked,
     this.practiceMode,
     this.blankRatioPercent,
@@ -85,7 +75,6 @@ class IntensiveListenPrefs {
       controlMode = null,
       repeatCount = null,
       annotationReplayUsesRepeatCount = null,
-      listenAndRepeatScope = null,
       isSubtitleMasked = null,
       practiceMode = null,
       blankRatioPercent = null;
@@ -121,7 +110,6 @@ class IntensiveListenPrefs {
     ShadowingControlMode? controlMode,
     int? repeatCount,
     bool? annotationReplayUsesRepeatCount,
-    ListenAndRepeatScope? listenAndRepeatScope,
     bool? isSubtitleMasked,
     SentencePracticeMode? practiceMode,
     int? blankRatioPercent,
@@ -134,7 +122,6 @@ class IntensiveListenPrefs {
     repeatCount: repeatCount ?? this.repeatCount,
     annotationReplayUsesRepeatCount:
         annotationReplayUsesRepeatCount ?? this.annotationReplayUsesRepeatCount,
-    listenAndRepeatScope: listenAndRepeatScope ?? this.listenAndRepeatScope,
     isSubtitleMasked: isSubtitleMasked ?? this.isSubtitleMasked,
     practiceMode: practiceMode ?? this.practiceMode,
     blankRatioPercent: blankRatioPercent ?? this.blankRatioPercent,
@@ -150,8 +137,6 @@ class IntensiveListenPrefs {
     if (repeatCount != null) 'repeatCount': repeatCount,
     if (annotationReplayUsesRepeatCount != null)
       'annotationReplayUsesRepeatCount': annotationReplayUsesRepeatCount,
-    if (listenAndRepeatScope != null)
-      'listenAndRepeatScope': listenAndRepeatScope!.name,
     if (isSubtitleMasked != null) 'isSubtitleMasked': isSubtitleMasked,
     if (practiceMode != null) 'practiceMode': practiceMode!.name,
     if (blankRatioPercent != null) 'blankRatioPercent': blankRatioPercent,
@@ -168,9 +153,6 @@ class IntensiveListenPrefs {
         repeatCount: _parseRepeatCount(json['repeatCount']),
         annotationReplayUsesRepeatCount: _parseBool(
           json['annotationReplayUsesRepeatCount'],
-        ),
-        listenAndRepeatScope: _parseListenAndRepeatScope(
-          json['listenAndRepeatScope'],
         ),
         isSubtitleMasked: _parseBool(json['isSubtitleMasked']),
         practiceMode: SentencePracticeMode.tryParse(json['practiceMode']),
@@ -217,11 +199,6 @@ class IntensiveListenPrefs {
   /// 布尔开关：类型错误视作未设置，使用默认关闭。
   static bool? _parseBool(dynamic raw) => raw is bool ? raw : null;
 
-  static ListenAndRepeatScope? _parseListenAndRepeatScope(dynamic raw) =>
-      raw is String
-      ? ListenAndRepeatScope.values.where((e) => e.name == raw).firstOrNull
-      : null;
-
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -235,7 +212,6 @@ class IntensiveListenPrefs {
           repeatCount == other.repeatCount &&
           annotationReplayUsesRepeatCount ==
               other.annotationReplayUsesRepeatCount &&
-          listenAndRepeatScope == other.listenAndRepeatScope &&
           isSubtitleMasked == other.isSubtitleMasked &&
           practiceMode == other.practiceMode &&
           blankRatioPercent == other.blankRatioPercent;
@@ -249,7 +225,6 @@ class IntensiveListenPrefs {
     controlMode,
     repeatCount,
     annotationReplayUsesRepeatCount,
-    listenAndRepeatScope,
     isSubtitleMasked,
     practiceMode,
     blankRatioPercent,

@@ -291,7 +291,11 @@ class _ListenAndRepeatPlayerScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.exitListenAndRepeatTitle),
-        content: Text(l10n.exitListenAndRepeatMessage),
+        content: Text(
+          ctrl.keepsBreakpoint
+              ? l10n.exitListenAndRepeatMessage
+              : l10n.exitWithoutResumePointMessage,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

@@ -47,8 +47,8 @@ List<DictationWord> tokenizeDictationWords(String text) => [
 ];
 
 /// 把用户在一个空里填写的内容归一化，供与答案比较。
-String normalizeDictationAnswer(String answer) =>
-    tokenizeDictationWords(answer).map((word) => word.normalized).join(' ');
+String normalizeBlankInput(String input) =>
+    tokenizeDictationWords(input).map((word) => word.normalized).join(' ');
 
 String _normalize(String word) {
   final lower = word.toLowerCase().replaceAll(_apostrophes, "'");

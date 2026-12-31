@@ -6,13 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:drift/native.dart';
 
+import 'package:echo_loop/models/learning_progress.dart';
+import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
 import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/models/audio_item.dart' as model;
 import 'package:echo_loop/models/media_engine_state.dart';
 import 'package:echo_loop/models/media_load_result.dart';
-import 'package:echo_loop/models/intensive_listen_prefs.dart';
 import 'package:echo_loop/models/sentence.dart';
 import 'package:echo_loop/models/sentence_playback_result.dart';
 import 'package:echo_loop/models/study_stage.dart';
@@ -280,6 +281,7 @@ void main() {
     studyTimeService = _RecordingStudyTimeService();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        learningProgressProvider.overrideWith(TestLearningProgressNotifier.new),
         mediaEngineProvider.overrideWith(_InstantMediaEngine.new),
         appDatabaseProvider.overrideWithValue(database),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
@@ -490,6 +492,9 @@ void main() {
       studyTimeService = _RecordingStudyTimeService();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          learningProgressProvider.overrideWith(
+            TestLearningProgressNotifier.new,
+          ),
           mediaEngineProvider.overrideWith(() => controlledEngine),
           appDatabaseProvider.overrideWithValue(database),
           studyTimeServiceProvider.overrideWithValue(studyTimeService),
@@ -513,6 +518,78 @@ void main() {
 
       expect(studyTimeService.sentencePlaybacks, isEmpty);
     });
+
+    for (final (label, scope, age, expectedStart) in [
+      ('仅收藏从有效断点续练', ListenAndRepeatScope.difficultOnly, 1, 1),
+      ('仅收藏忽略过期断点', ListenAndRepeatScope.difficultOnly, 5, 0),
+      ('全文不读断点', ListenAndRepeatScope.fullText, 1, 0),
+    ]) {
+      test('$label，并按范围在播放时保存断点', () async {
+        final bookmarkDao = _MockBookmarkDao();
+        when(() => bookmarkDao.getBookmarkedIndices('test-audio'))
+            .thenAnswer((_) async => {0, 1, 2});
+        final savedAt = DateTime.now().subtract(Duration(days: age));
+        final progressNotifier = TestLearningProgressNotifier(
+          LearningProgressState(
+            progressMap: {
+              'test-audio': LearningProgress(
+                audioItemId: 'test-audio',
+                shadowingSentenceIndex: 1,
+                newLearningBreakpointSavedAt: savedAt,
+                updatedAt: savedAt,
+              ),
+            },
+          ),
+        );
+        final scopeContainer = ProviderContainer(
+          overrides: dedupeOverrides([
+            appDatabaseProvider.overrideWithValue(database),
+            mediaEngineProvider.overrideWith(() => _ControlledMediaEngine()),
+            bookmarkDaoProvider.overrideWithValue(bookmarkDao),
+            learningProgressProvider.overrideWith(() => progressNotifier),
+            studyTimeServiceProvider.overrideWithValue(studyTimeService),
+            studyStatsProvider.overrideWith(_TestStudyStatsNotifier.new),
+            speechRecordingControllerProvider.overrideWith(
+              TestSpeechRecordingController.new,
+            ),
+            analyticsOverride(),
+          ]),
+        );
+        addTearDown(scopeContainer.dispose);
+        listenToController(scopeContainer);
+        final scopeController = scopeContainer.read(
+          listenAndRepeatControllerProvider.notifier,
+        );
+
+        await scopeController.initialize(
+          mediaItem: model.AudioItem(
+            id: 'test-audio',
+            name: 'Test Audio',
+            audioPath: 'test-audio.mp3',
+            addedDate: DateTime(2026, 8, 3),
+          ),
+          allSentences: createTestSentences(count: 3),
+          isFreePlay: false,
+          scope: scope,
+        );
+        expect(scopeController.currentIndex, expectedStart);
+
+        unawaited(scopeController.startPlaying());
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        final progress = scopeContainer
+            .read(learningProgressProvider)
+            .progressMap['test-audio']!;
+        expect(
+          progress.shadowingSentenceIndex,
+          scope == ListenAndRepeatScope.fullText ? 1 : expectedStart,
+        );
+        expect(
+          progress.newLearningBreakpointSavedAt == savedAt,
+          scope == ListenAndRepeatScope.fullText,
+        );
+        await scopeController.exitLearningMode();
+      });
+    }
 
     test('页面计时在退出时写入总时长并刷写统计队列', () async {
       final bookmarkDao = _MockBookmarkDao();
@@ -669,6 +746,9 @@ void main() {
       container.dispose();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          learningProgressProvider.overrideWith(
+            TestLearningProgressNotifier.new,
+          ),
           mediaEngineProvider.overrideWith(() => mediaEngine),
           appDatabaseProvider.overrideWithValue(database),
           speechRecordingControllerProvider.overrideWith(
@@ -705,6 +785,9 @@ void main() {
       container.dispose();
       container = ProviderContainer(
         overrides: dedupeOverrides([
+          learningProgressProvider.overrideWith(
+            TestLearningProgressNotifier.new,
+          ),
           mediaEngineProvider.overrideWith(() => mediaEngine),
           appDatabaseProvider.overrideWithValue(database),
           speechRecordingControllerProvider.overrideWith(
@@ -921,6 +1004,9 @@ void main() {
       _stubBookmarkRemoval(bookmarkDao);
       final controlledContainer = ProviderContainer(
         overrides: dedupeOverrides([
+          learningProgressProvider.overrideWith(
+            TestLearningProgressNotifier.new,
+          ),
           mediaEngineProvider.overrideWith(() => controlledEngine),
           appDatabaseProvider.overrideWithValue(database),
           bookmarkDaoProvider.overrideWithValue(bookmarkDao),
@@ -1055,6 +1141,7 @@ void main() {
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        learningProgressProvider.overrideWith(TestLearningProgressNotifier.new),
         mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
@@ -1091,6 +1178,7 @@ void main() {
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        learningProgressProvider.overrideWith(TestLearningProgressNotifier.new),
         mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),
@@ -1131,6 +1219,7 @@ void main() {
     container.dispose();
     container = ProviderContainer(
       overrides: dedupeOverrides([
+        learningProgressProvider.overrideWith(TestLearningProgressNotifier.new),
         mediaEngineProvider.overrideWith(() => mediaEngine),
         appDatabaseProvider.overrideWithValue(database),
         studyTimeServiceProvider.overrideWithValue(studyTimeService),

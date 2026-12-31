@@ -1,12 +1,12 @@
-/// 盲听练习流程状态
+/// 逐句练习流程状态
 library;
 
-import 'blind_practice_flow_phase.dart';
+import 'sentence_practice_flow_phase.dart';
 
-/// 盲听流程状态
-class BlindPracticeFlowState {
+/// 逐句练习流程状态
+class SentencePracticeFlowState {
   /// 当前阶段
-  final BlindPracticeFlowPhase phase;
+  final SentencePracticeFlowPhase phase;
 
   /// 当前句索引（0-based）
   final int sentenceIndex;
@@ -23,8 +23,8 @@ class BlindPracticeFlowState {
   /// 流程令牌（异步回调校验用）
   final int flowToken;
 
-  const BlindPracticeFlowState({
-    this.phase = const BlindIdle(),
+  const SentencePracticeFlowState({
+    this.phase = const SentencePracticeIdle(),
     this.sentenceIndex = 0,
     this.totalSentences = 0,
     this.repeatIndex = 0,
@@ -32,15 +32,15 @@ class BlindPracticeFlowState {
     this.flowToken = 0,
   });
 
-  BlindPracticeFlowState copyWith({
-    BlindPracticeFlowPhase? phase,
+  SentencePracticeFlowState copyWith({
+    SentencePracticeFlowPhase? phase,
     int? sentenceIndex,
     int? totalSentences,
     int? repeatIndex,
     int? totalRepeats,
     int? flowToken,
   }) {
-    return BlindPracticeFlowState(
+    return SentencePracticeFlowState(
       phase: phase ?? this.phase,
       sentenceIndex: sentenceIndex ?? this.sentenceIndex,
       totalSentences: totalSentences ?? this.totalSentences,
@@ -58,7 +58,7 @@ class BlindPracticeFlowState {
 
   bool get isLastRepeat => !isInfiniteRepeat && repeatIndex >= totalRepeats - 1;
 
-  bool get isCountingDown => phase is BlindWaitingInterval;
+  bool get isCountingDown => phase is SentencePracticeWaitingInterval;
 
-  bool get isWaitingForUser => phase is BlindWaitingForUser;
+  bool get isWaitingForUser => phase is SentencePracticeWaitingForUser;
 }

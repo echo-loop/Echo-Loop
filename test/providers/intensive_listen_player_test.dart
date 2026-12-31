@@ -1172,11 +1172,11 @@ void main() {
       unawaited(notifier.startPlaying());
       await Future<void>.delayed(Duration.zero);
 
-      // 播放中（BlindPlayingPrompt）：进度不冻结
+      // 播放中（SentencePracticePlayingPrompt）：进度不冻结
       expect(container.read(intensiveListenPlayerProvider).isPlaying, true);
       expect(audioEngine.progressFrozen, false);
 
-      // 本句播完 → 进入停顿倒计时（BlindWaitingInterval）：进度冻结
+      // 本句播完 → 进入停顿倒计时（SentencePracticeWaitingInterval）：进度冻结
       audioEngine.completeSentence(0);
       await Future<void>.delayed(const Duration(milliseconds: 1));
 
@@ -1831,7 +1831,7 @@ void main() {
 
       expect(state.isPlaying, false);
       expect(state.currentPlayCount, 2);
-      expect(state.blindFlowState?.totalRepeats, 3);
+      expect(state.sentenceFlowState?.totalRepeats, 3);
       expect(state.isPauseBetweenPlays, true);
       expect(state.pauseDuration, const Duration(seconds: 5));
       expect(state.isPauseBetweenSentences, false);

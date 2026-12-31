@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/widgets/listen_and_repeat/listen_and_repeat_briefing_sheet.dart';
 import 'package:echo_loop/widgets/common/briefing_action_row.dart';
-import 'package:echo_loop/models/intensive_listen_prefs.dart';
 
 import '../helpers/test_app.dart';
 
@@ -239,8 +239,7 @@ void main() {
     expect(selectedScope, ListenAndRepeatScope.difficultOnly);
   });
 
-  testWidgets('切换范围立即更新统计并回调范围', (tester) async {
-    ListenAndRepeatScope? changedScope;
+  testWidgets('范围默认仅收藏，切换后立即更新统计', (tester) async {
     await tester.pumpWidget(
       createTestApp(
         Builder(
@@ -252,7 +251,6 @@ void main() {
               playCount: 3,
               difficultEstimatedDuration: const Duration(minutes: 2),
               fullTextEstimatedDuration: const Duration(minutes: 5),
-              onScopeChanged: (scope) => changedScope = scope,
               onStartPractice: (_, _, _) {},
             ),
             child: const Text('Open'),
@@ -272,7 +270,6 @@ void main() {
     await tester.tap(find.text('Full Text').last);
     await tester.pumpAndSettle();
 
-    expect(changedScope, ListenAndRepeatScope.fullText);
     expect(find.text('12 sentences'), findsOneWidget);
     expect(find.text('Est. 5 min'), findsOneWidget);
   });

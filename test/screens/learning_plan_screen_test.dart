@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart' show CancelToken;
+import 'package:echo_loop/models/intensive_listen_settings.dart';
 import 'package:echo_loop/features/audio_import/audio_import_models.dart';
 import 'package:echo_loop/features/audio_import/audio_import_provider.dart';
 import 'package:echo_loop/features/audio_import/audio_import_service.dart';
@@ -411,6 +412,7 @@ void main() {
               TestLearningProgressNotifier(withAutoCompletions(progressState)),
         ),
         learningSessionProvider.overrideWith(() => TestLearningSession()),
+        bookmarkDaoProvider.overrideWithValue(_EmptyBookmarkDao()),
         audioSentencesProvider(item.id).overrideWith(
           (ref) =>
               sentences ??

@@ -1,4 +1,4 @@
-/// 选词填空的作答界面。
+/// 选词听写的作答界面。
 library;
 
 import 'package:flutter/material.dart';
@@ -34,7 +34,7 @@ class WordBankClozeInput extends StatelessWidget {
           style: style,
           blankBuilder: (context, index) => _BlankSlot(
             index: index,
-            answer: attempt.answerAt(index),
+            input: attempt.inputAt(index),
             isActive: index == attempt.activeBlank,
             style: style,
             onTap: () => onBlankSelected(index),
@@ -73,14 +73,14 @@ class WordBankClozeInput extends StatelessWidget {
 class _BlankSlot extends StatelessWidget {
   const _BlankSlot({
     required this.index,
-    required this.answer,
+    required this.input,
     required this.isActive,
     required this.style,
     required this.onTap,
   });
 
   final int index;
-  final String answer;
+  final String input;
 
   /// 是否为下一个候选词会填入的空位。
   final bool isActive;
@@ -117,7 +117,7 @@ class _BlankSlot extends StatelessWidget {
                 widthFactor: 1,
                 heightFactor: 1,
                 child: Text(
-                  answer,
+                  input,
                   style: style.copyWith(
                     height: 1.2,
                     color: colorScheme.primary,

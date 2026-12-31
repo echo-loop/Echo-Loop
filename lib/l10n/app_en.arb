@@ -681,6 +681,8 @@
   "exitIntensiveListenMessage": "Your progress will be saved. You can continue where you left off.",
   "intensiveListenBriefingTitle": "Listen sentence by sentence",
   "intensiveListenBriefingTip": "Listen sentence by sentence. Tap 'Unclear' to view transcript and analysis.",
+  "intensiveListenScopeLabel": "Listening Scope",
+  "exitWithoutResumePointMessage": "This practice scope keeps no resume point. Next time starts from the beginning.",
   "intensiveListenBriefingSentenceCount": "{count} sentences",
   "@intensiveListenBriefingSentenceCount": {
     "placeholders": {
@@ -694,12 +696,12 @@
   "practiceModeBlindListening": "Listen Only",
   "practiceModeFullDictation": "Full Dictation",
   "practiceModeTypedCloze": "Gap-fill Dictation",
-  "practiceModeWordBankCloze": "Word Selection",
+  "practiceModeWordBankCloze": "Word Bank Dictation",
   "practiceModeBlindListeningDesc": "Listen without the text. Peek whenever you need to.",
   "practiceModeFullDictationDesc": "Type the whole sentence. Playback stays on the current sentence.",
   "practiceModeTypedClozeDesc": "Type the missing words. Playback stays on the current sentence.",
   "practiceModeWordBankClozeDesc": "Pick the missing words. Playback stays on the current sentence.",
-  "practiceModeWordBankClozeCaution": "Word selection can give you a false sense of comprehension. Try gap-fill or full dictation instead.",
+  "practiceModeWordBankClozeCaution": "Word bank dictation can give you a false sense of comprehension. Try gap-fill or full dictation instead.",
   "dictationBlankRatio": "Blank ratio",
   "dictationBlankRatioHint": "Up to {count} blanks per sentence",
   "@dictationBlankRatioHint": {
