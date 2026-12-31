@@ -68,8 +68,6 @@ class ParagraphPracticeScaffold extends StatelessWidget {
   final VoidCallback onCenter;
   final bool isManualMode;
   final String playCountText;
-  final String? statusSuffixText;
-
   /// 可选：当前播放速度，与 [onPlaybackSpeedChanged] 同时提供时显示速度按钮。
   final double? playbackSpeed;
 
@@ -114,7 +112,6 @@ class ParagraphPracticeScaffold extends StatelessWidget {
     required this.onCenter,
     required this.isManualMode,
     required this.playCountText,
-    this.statusSuffixText,
     this.playbackSpeed,
     this.onPlaybackSpeedChanged,
     this.centerRing,
@@ -163,7 +160,6 @@ class ParagraphPracticeScaffold extends StatelessWidget {
           onCenter: onCenter,
           isManualMode: isManualMode,
           playCountText: playCountText,
-          statusSuffixText: statusSuffixText,
           playbackSpeed: playbackSpeed,
           onPlaybackSpeedChanged: onPlaybackSpeedChanged,
           centerRing: centerRing,

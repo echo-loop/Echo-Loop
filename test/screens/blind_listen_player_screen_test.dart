@@ -352,7 +352,7 @@ void main() {
       expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
     });
 
-    testWidgets('底部状态标签显示当前播放速度', (tester) async {
+    testWidgets('底部状态标签不显示播放速度', (tester) async {
       await tester.pumpWidget(
         createTestWidget(
           playerState: const BlindListenPlayerState(
@@ -366,7 +366,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto · Round 1/1 · 1.3x'), findsOneWidget);
+      expect(find.text('Auto · Round 1/1'), findsOneWidget);
     });
 
     testWidgets('默认不显示速度按钮', (tester) async {
@@ -390,7 +390,7 @@ void main() {
       await tester.tap(find.text('1.2x'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto · Round 1/1 · 1.2x'), findsOneWidget);
+      expect(find.text('1.2x'), findsOneWidget);
     });
 
     testWidgets('文本显隐开关位于句子列表下方', (tester) async {

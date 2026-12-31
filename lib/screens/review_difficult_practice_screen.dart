@@ -31,7 +31,6 @@ import '../features/chatbot/widgets/sentence_chat_button.dart';
 import '../features/chatbot/sentence_passage.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../l10n/app_localizations.dart';
-import '../utils/playback_speed.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
 import '../providers/learning_settings_provider.dart';
@@ -830,9 +829,6 @@ class _ReviewDifficultPracticeScreenState
                                   playerState,
                                   l10n,
                                 ),
-                                statusSuffixText: _formatSpeed(
-                                  playerState.settings.playbackSpeed,
-                                ),
                                 playbackSpeed: showPlaybackSpeedButton
                                     ? playerState.settings.playbackSpeed
                                     : null,
@@ -1096,6 +1092,3 @@ bool _isAutoBlindInterval(ReviewDifficultPracticeState state) =>
     isFastForward: state.isCountdownFastForward,
   );
 }
-
-/// 统一显示速度标签：始终保留一位小数。
-String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);

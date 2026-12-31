@@ -30,7 +30,6 @@ import '../models/intensive_listen_settings.dart';
 import '../models/media_learning_startup.dart';
 import '../models/word_highlight_binding.dart';
 import '../utils/wakelock_mixin.dart';
-import '../utils/playback_speed.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/learning_plan_provider.dart';
 import '../providers/learning_progress_provider.dart';
@@ -852,7 +851,6 @@ class _ListenAndRepeatPlayerScreenState
                                   currentCount: ctrlState.repeatIndex + 1,
                                   totalCount: ctrlState.totalRepeats,
                                 ),
-                                statusSuffixText: _formatSpeed(playbackSpeed),
                                 playbackSpeed: showPlaybackSpeedButton
                                     ? playbackSpeed
                                     : null,
@@ -874,6 +872,3 @@ class _ListenAndRepeatPlayerScreenState
     );
   }
 }
-
-/// 统一显示速度标签：始终保留一位小数。
-String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);

@@ -53,9 +53,6 @@ class PracticePlaybackFooter extends StatelessWidget {
   /// 但仍保留同样的高度，使各页按钮与屏幕底边的距离保持一致。
   final String? playCountText;
 
-  /// 可选状态后缀（如盲听播放速度）
-  final String? statusSuffixText;
-
   /// 本地化
   final AppLocalizations l10n;
 
@@ -92,7 +89,6 @@ class PracticePlaybackFooter extends StatelessWidget {
     required this.isManualMode,
     this.modeLabel,
     this.playCountText,
-    this.statusSuffixText,
     required this.l10n,
     required this.theme,
     this.centerGuideStep,
@@ -155,7 +151,6 @@ class PracticePlaybackFooter extends StatelessWidget {
             isManualMode: isManualMode,
             modeLabel: modeLabel,
             playCountText: countText,
-            statusSuffixText: statusSuffixText,
             l10n: l10n,
             theme: theme,
           );

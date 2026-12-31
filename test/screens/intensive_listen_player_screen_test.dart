@@ -645,7 +645,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto · Round 1/1 · 1.0x'), findsOneWidget);
+      expect(find.text('Auto · Round 1/1'), findsOneWidget);
     });
 
     testWidgets('自定义遍数正确显示', (tester) async {
@@ -659,7 +659,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto · Round 2/3 · 1.0x'), findsOneWidget);
+      expect(find.text('Auto · Round 2/3'), findsOneWidget);
     });
 
     testWidgets('手动模式显示当前遍数和设置的总次数', (tester) async {
@@ -676,7 +676,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Manual · Round 2/3 · 1.0x'), findsOneWidget);
+      expect(find.text('Manual · Round 2/3'), findsOneWidget);
     });
 
     testWidgets('详情模式右侧显示下一句按钮，不再显示继续按钮', (tester) async {
@@ -855,7 +855,7 @@ void main() {
       await tester.tap(find.text('1.2x'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Auto · Round 1/1 · 1.2x'), findsOneWidget);
+      expect(find.text('1.2x'), findsOneWidget);
       expect(find.text('Playback speed 1.2x'), findsNothing);
       // 只改速度，仍处于播放中（显示暂停图标）
       expect(
@@ -880,7 +880,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Auto · Round 1/1 · 1.5x'), findsOneWidget);
+      expect(find.text('1.5x'), findsOneWidget);
     });
 
     testWidgets('速度按钮与上一句、播放、下一句四个按钮中心等距，360 宽度下不溢出', (tester) async {
@@ -1854,13 +1854,13 @@ void main() {
         expect(find.byType(DictationPracticeView), findsOneWidget);
         expect(find.byType(PracticeNormalModeView), findsNothing);
         expect(
-          find.text('Full Dictation · Round 1/1 · 1.0x'),
+          find.text('Full Dictation · Round 1/1'),
           findsOneWidget,
         );
 
         await selectMode(tester, 'Listen Only');
         expect(find.byType(PracticeNormalModeView), findsOneWidget);
-        expect(find.text('Auto · Round 1/1 · 1.0x'), findsOneWidget);
+        expect(find.text('Auto · Round 1/1'), findsOneWidget);
       });
 
       testWidgets('选中选词听写弹出提醒，选中其他模式不弹出', (tester) async {

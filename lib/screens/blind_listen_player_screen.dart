@@ -19,7 +19,6 @@ import '../features/auth/sign_in_required_dialog.dart';
 import '../features/rating_prompt/rating_prompt_providers.dart';
 import '../router/app_router.dart';
 import '../database/enums.dart';
-import '../utils/playback_speed.dart';
 import '../utils/wakelock_mixin.dart';
 import '../l10n/app_localizations.dart';
 import '../models/media_learning_startup.dart';
@@ -864,7 +863,6 @@ class _BlindListenPlayerScreenState
               currentCount: playerState.currentRepeatCount,
               totalCount: playerState.settings.repeatCount,
             ),
-            statusSuffixText: _formatSpeed(playerState.settings.playbackSpeed),
             playbackSpeed: showPlaybackSpeedButton
                 ? playerState.settings.playbackSpeed
                 : null,
@@ -903,9 +901,6 @@ String _formatDurationText(
   AppLocalizations l10n, {
   required Duration paragraphDuration,
 }) => _formatHumanDuration(l10n, paragraphDuration);
-
-/// 统一显示速度标签：始终保留一位小数。
-String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);
 
 bool _isBlindMainPlaybackActive(BlindListenPlayerState state) {
   // 段间倒计时仍是播放循环的一部分，主按钮显示暂停。

@@ -1,7 +1,6 @@
 /// 练习页面共享的遍数 + 模式标签
 ///
 /// 自动和手动模式均显示模式与遍数，沿用相同的弱化样式。
-/// 可选 [statusSuffixText] 用于追加当前会话参数，例如播放速度。
 /// 用于所有学习页面（精听、跟读、难句补练、收藏复习、复述、盲听）。
 library;
 
@@ -36,9 +35,6 @@ class PracticePlayCountLabel extends StatelessWidget {
   /// 预格式化的遍数文本（如 "第 1/3 遍" / "第 2/∞ 遍"）
   final String playCountText;
 
-  /// 可选状态后缀（如 "1.3x"），由具体练习页面决定是否展示。
-  final String? statusSuffixText;
-
   /// 本地化
   final AppLocalizations l10n;
 
@@ -50,7 +46,6 @@ class PracticePlayCountLabel extends StatelessWidget {
     required this.isManualMode,
     this.modeLabel,
     required this.playCountText,
-    this.statusSuffixText,
     required this.l10n,
     required this.theme,
   });
@@ -62,10 +57,8 @@ class PracticePlayCountLabel extends StatelessWidget {
         (isManualMode
             ? l10n.practiceControlModeManual
             : l10n.practiceControlModeAuto);
-    final suffix = statusSuffixText;
-    final label = '$modeLabel · $playCountText';
     return Text(
-      suffix == null ? label : '$label · $suffix',
+      '$modeLabel · $playCountText',
       style: theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
       ),

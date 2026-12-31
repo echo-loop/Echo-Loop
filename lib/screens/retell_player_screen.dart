@@ -22,7 +22,6 @@ import '../features/subscription/widgets/feature_gate.dart' show openPaywall;
 import '../l10n/app_localizations.dart';
 import '../providers/audio_library_provider.dart';
 import '../widgets/common/playback_controls.dart';
-import '../utils/playback_speed.dart';
 import '../models/retell_review_sample.dart';
 import '../models/media_learning_startup.dart';
 import '../models/retell_settings.dart';
@@ -1932,7 +1931,6 @@ class _RetellPlayerScreenState extends ConsumerState<RetellPlayerScreen>
                     currentCount: state.currentRepeatCount,
                     totalCount: state.settings.repeatCount,
                   ),
-                  statusSuffixText: _formatSpeed(state.settings.playbackSpeed),
                   playbackSpeed: showPlaybackSpeedButton
                       ? state.settings.playbackSpeed
                       : null,
@@ -1974,9 +1972,6 @@ String _formatDurationText(
   AppLocalizations l10n, {
   required Duration paragraphDuration,
 }) => _formatHumanDuration(l10n, paragraphDuration);
-
-/// 统一显示速度标签：始终保留一位小数。
-String _formatSpeed(double speed) => formatPlaybackSpeedLabel(speed);
 
 bool _isRetellMainPlaybackActive(RetellPlayerState state) {
   // 段间倒计时仍是播放循环的一部分，主按钮显示暂停。

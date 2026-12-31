@@ -54,7 +54,6 @@ void main() {
                     currentCount: 1,
                     totalCount: 2,
                   ),
-                  statusSuffixText: '0.6x',
                   studyElapsed: () => elapsed,
                   l10n: l10n,
                   theme: Theme.of(context),
@@ -67,7 +66,7 @@ void main() {
       ),
     );
 
-    expect(find.text('自动 · 第 1/2 遍 · 0.6x'), findsOneWidget);
+    expect(find.text('自动 · 第 1/2 遍'), findsOneWidget);
     expect(find.text('05:32'), findsOneWidget);
 
     elapsed = const Duration(minutes: 5, seconds: 33);
@@ -190,7 +189,6 @@ void main() {
                     currentCount: 1,
                     totalCount: 1,
                   ),
-                  statusSuffixText: '1.0x',
                   l10n: l10n,
                   theme: Theme.of(context),
                 ),

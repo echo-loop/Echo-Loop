@@ -1345,85 +1345,84 @@ class _MediaInfoBar extends StatelessWidget {
     final captionStyle = AppTextStyles.caption(context)
         .copyWith(color: mutedColor);
     final groupSpacing = MediaQuery.sizeOf(context).width <= 360 ? 4.0 : 12.0;
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (state.hasSentences) ...[
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+    final items = <Widget>[
+      if (state.hasSentences) ...[
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              key: const ValueKey('media-info-playlist-mode-icon'),
+              state.playlistMode == PlaylistMode.bookmarks
+                  ? Icons.bookmarks
+                  : Icons.article,
+              size: 14,
+              color: mutedColor,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              state.playlistMode == PlaylistMode.bookmarks
+                  ? l10n.bookmarked
+                  : l10n.fullText,
+              style: captionStyle,
+            ),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (state.settings.singleSentenceMode)
+              Icon(Icons.format_quote, size: 14, color: mutedColor)
+            else
               Icon(
-                key: const ValueKey('media-info-playlist-mode-icon'),
-                state.playlistMode == PlaylistMode.bookmarks
-                    ? Icons.bookmarks
-                    : Icons.article,
+                key: const ValueKey('media-info-sentence-mode-icon'),
+                Icons.menu,
                 size: 14,
                 color: mutedColor,
               ),
-              const SizedBox(width: 3),
-              Text(
-                state.playlistMode == PlaylistMode.bookmarks
-                    ? l10n.bookmarked
-                    : l10n.fullText,
-                style: captionStyle,
-              ),
-            ],
-          ),
-          SizedBox(width: groupSpacing),
+            const SizedBox(width: 3),
+            Text(
+              state.settings.singleSentenceMode
+                  ? l10n.singleSentenceMode
+                  : l10n.listMode,
+              style: captionStyle,
+            ),
+          ],
+        ),
+      ],
+      if (state.settings.loopWhole)
+        _loopBadge(
+          Icons.repeat,
+          state.settings.wholeLoopCount,
+          state.wholeLoopsDone,
+          captionStyle,
+          mutedColor,
+        ),
+      if (state.settings.loopSentence)
+        _loopBadge(
+          Icons.repeat_one,
+          state.settings.sentenceLoopCount,
+          state.sentenceRepeatsDone,
+          captionStyle,
+          mutedColor,
+        ),
+    ];
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (items.isNotEmpty) ...[
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: [
-              if (state.settings.singleSentenceMode)
-                Icon(Icons.format_quote, size: 14, color: mutedColor)
-              else
-                Icon(
-                  key: const ValueKey('media-info-sentence-mode-icon'),
-                  Icons.menu,
-                  size: 14,
-                  color: mutedColor,
-                ),
-              const SizedBox(width: 3),
-              Text(
-                state.settings.singleSentenceMode
-                    ? l10n.singleSentenceMode
-                    : l10n.listMode,
-                style: captionStyle,
-              ),
-            ],
+            spacing: groupSpacing,
+            children: items,
           ),
-          SizedBox(width: groupSpacing),
-        ],
-        Text(
-          formatPlaybackSpeedLabel(state.settings.playbackSpeed),
-          style: captionStyle,
-        ),
-        if (state.settings.loopWhole) ...[
-          SizedBox(width: groupSpacing),
-          _loopBadge(
-            Icons.repeat,
-            state.settings.wholeLoopCount,
-            state.wholeLoopsDone,
-            captionStyle,
-            mutedColor,
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: groupSpacing),
+            child: SizedBox(
+              height: 12,
+              child: VerticalDivider(width: 1, thickness: 1, color: mutedColor),
+            ),
           ),
         ],
-        if (state.settings.loopSentence) ...[
-          SizedBox(width: groupSpacing),
-          _loopBadge(
-            Icons.repeat_one,
-            state.settings.sentenceLoopCount,
-            state.sentenceRepeatsDone,
-            captionStyle,
-            mutedColor,
-          ),
-        ],
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: groupSpacing),
-          child: SizedBox(
-            height: 12,
-            child: VerticalDivider(width: 1, thickness: 1, color: mutedColor),
-          ),
-        ),
         StudyElapsedLabel(
           key: const ValueKey('media-info-study-elapsed'),
           elapsed: studyElapsed,
