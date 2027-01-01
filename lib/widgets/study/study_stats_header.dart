@@ -27,6 +27,9 @@ const kOutputColor = Color(0xFF10B981);
 /// 其它（思考、停顿等）主题色 — 灰色
 const kOtherColor = Color(0xFFD1D5DB);
 
+/// 今日卡片与本周柱状图并排显示所需的最小可用宽度
+const double _kTwoColumnMinWidth = 840;
+
 /// 学习统计头部组件
 ///
 /// 分三层信息层次：
@@ -54,49 +57,67 @@ class StudyStatsHeader extends ConsumerWidget {
     return statsAsync.when(
       loading: () => const SizedBox.shrink(),
       error: (_, __) => const SizedBox.shrink(),
-      data: (stats) => Column(
-        children: [
-          _TodayCard(
-            stats: stats,
-            goalMinutes: goalMinutes,
-            studyTimeService: ref.read(studyTimeServiceProvider),
-            onShareTap: ref.watch(dailyShareUserIdProvider) == null
-                ? null
-                : () => showDailyCheckInShareDialog(context, ref),
-            onStudyTimeTap: () => ref
-                .read(analyticsServiceProvider)
-                .track(Events.studyTimeViewed),
-          ),
-          if (showWeeklyChart && stats.dailySeconds.any((s) => s > 0)) ...[
-            const SizedBox(height: AppSpacing.s),
-            _WeeklyBarChart(
-              onCardTap: onOpenCalendar,
-              onHide: () => ref
-                  .read(learningSettingsProvider.notifier)
-                  .setShowWeeklyStudyChart(false),
-              weekTotalSeconds: stats.weekTotalSeconds,
-              dailyInputSeconds: stats.dailyInputSeconds,
-              dailyOutputSeconds: stats.dailyOutputSeconds,
-              dailyTotalSeconds: stats.dailySeconds,
-              onBarTap: (date) {
-                ref.read(analyticsServiceProvider).track(
-                  Events.dayBreakdownViewed,
-                  {
-                    EventParams.dateParam:
-                        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
-                  },
-                );
-                final service = ref.read(studyTimeServiceProvider);
-                showDayStageBreakdownSheet(
-                  context: context,
-                  date: date,
-                  studyTimeService: service,
-                );
-              },
-            ),
-          ],
-        ],
-      ),
+      data: (stats) {
+        final todayCard = _TodayCard(
+          stats: stats,
+          goalMinutes: goalMinutes,
+          studyTimeService: ref.read(studyTimeServiceProvider),
+          onShareTap: ref.watch(dailyShareUserIdProvider) == null
+              ? null
+              : () => showDailyCheckInShareDialog(context, ref),
+          onStudyTimeTap: () =>
+              ref.read(analyticsServiceProvider).track(Events.studyTimeViewed),
+        );
+        if (!showWeeklyChart || !stats.dailySeconds.any((s) => s > 0)) {
+          return todayCard;
+        }
+        final weeklyChart = _WeeklyBarChart(
+          onCardTap: onOpenCalendar,
+          onHide: () => ref
+              .read(learningSettingsProvider.notifier)
+              .setShowWeeklyStudyChart(false),
+          weekTotalSeconds: stats.weekTotalSeconds,
+          dailyInputSeconds: stats.dailyInputSeconds,
+          dailyOutputSeconds: stats.dailyOutputSeconds,
+          dailyTotalSeconds: stats.dailySeconds,
+          onBarTap: (date) {
+            ref.read(analyticsServiceProvider).track(Events.dayBreakdownViewed, {
+              EventParams.dateParam:
+                  '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+            });
+            final service = ref.read(studyTimeServiceProvider);
+            showDayStageBreakdownSheet(
+              context: context,
+              date: date,
+              studyTimeService: service,
+            );
+          },
+        );
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < _kTwoColumnMinWidth) {
+              return Column(
+                children: [
+                  todayCard,
+                  const SizedBox(height: AppSpacing.s),
+                  weeklyChart,
+                ],
+              );
+            }
+            // 两张卡片并排时取较高者的高度对齐
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: todayCard),
+                  const SizedBox(width: AppSpacing.s),
+                  Expanded(child: weeklyChart),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -131,6 +152,8 @@ class _TodayCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
+          // 双列时卡片被拉高，多出的高度均分到行间
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             // 第一行：今日时长（点击弹出阶段总览）
             GestureDetector(

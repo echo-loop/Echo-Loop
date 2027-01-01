@@ -257,6 +257,33 @@ void main() {
       expect(find.byType(Card), findsNWidgets(2));
     });
 
+    for (final (width, isTwoColumn) in [(1200.0, true), (400.0, false)]) {
+      testWidgets('宽度 $width 时两张卡片${isTwoColumn ? '并排等高' : '上下排列'}', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          createTestWidget(
+            stats: const StudyStats(dailySeconds: [0, 0, 0, 0, 0, 0, 600]),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final today = tester.getRect(find.byType(Card).first);
+        final weekly = tester.getRect(find.byType(Card).last);
+        if (isTwoColumn) {
+          expect(weekly.left, greaterThan(today.right));
+          expect(weekly.top, today.top);
+          expect(weekly.height, today.height);
+        } else {
+          expect(weekly.top, greaterThan(today.bottom));
+        }
+      });
+    }
+
     testWidgets('全零数据不显示柱状图卡片', (tester) async {
       await tester.pumpWidget(
         createTestWidget(
