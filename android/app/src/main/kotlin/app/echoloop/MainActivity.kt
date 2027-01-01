@@ -15,6 +15,7 @@ class MainActivity : AudioServiceActivity() {
     private var deviceInfoChannel: MethodChannel? = null
     private var audioDecodeHandler: AndroidAudioDecodeHandler? = null
     private var localAudioPicker: AndroidLocalAudioPicker? = null
+    private var photoSaver: AndroidPhotoSaver? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -64,6 +65,10 @@ class MainActivity : AudioServiceActivity() {
             this,
             flutterEngine.dartExecutor.binaryMessenger,
         )
+        photoSaver = AndroidPhotoSaver(
+            applicationContext,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -77,6 +82,8 @@ class MainActivity : AudioServiceActivity() {
         audioDecodeHandler = null
         localAudioPicker?.dispose()
         localAudioPicker = null
+        photoSaver?.dispose()
+        photoSaver = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

@@ -1,7 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' show Rect;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
@@ -26,6 +25,7 @@ final dailyShareActionsProvider = Provider<DailyShareActions>((ref) {
 });
 
 class PlatformDailyShareActions implements DailyShareActions {
+  static const _photoSaver = MethodChannel('top.echo-loop/photo_saver');
   Uint8List? _lastBytes;
   String? _lastPath;
 
@@ -36,7 +36,24 @@ class PlatformDailyShareActions implements DailyShareActions {
 
   @override
   Future<bool> save(PreparedDailyCheckInShare card) async {
-    if (Platform.isIOS || Platform.isAndroid) {
+    if (Platform.isAndroid) {
+      // gal 只能写 Pictures，部分图库的「照片」页不展示，改由原生写入相机目录。
+      // Android 9 及以前需要运行时授权，新系统直接返回 true。
+      if (!await Gal.requestAccess()) {
+        throw GalException(
+          type: GalExceptionType.accessDenied,
+          platformException: PlatformException(code: 'ACCESS_DENIED'),
+          stackTrace: StackTrace.current,
+        );
+      }
+      await _photoSaver.invokeMethod<void>('saveImage', {
+        'bytes': card.image.pngBytes,
+        'name': _name(card),
+      });
+      return true;
+    }
+    if (Platform.isIOS) {
+      // iOS 写入自定义相册需要相册完整访问权限，保持只写入照片图库。
       await Gal.putImageBytes(card.image.pngBytes, name: _name(card));
       return true;
     }
