@@ -50,6 +50,8 @@ dependencies:
   record: ^7.2.0
   web_socket_channel: ^3.0.3
   audio_service: ^0.18.18
+  # Windows 系统媒体控制（SMTC）。包较新且含原生代码，锁定精确版本。
+  audio_service_win: 0.1.1
   subtitle: ^0.2.0
   file_picker: ^10.3.3
   # 头像选图：iOS/Android 走系统 Photo Picker（免相册权限），macOS 回退为文件选择。

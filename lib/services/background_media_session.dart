@@ -81,13 +81,16 @@ class BackgroundMediaSessionCoordinator {
   }
 }
 
-/// audio_service 与 audio_session 没有 Windows、Linux 实现，这些平台只保留前台播放。
-bool get _isSystemMediaSessionSupported =>
+/// audio_service 在 Windows 上由 audio_service_win 实现；Linux 没有实现，只保留前台播放。
+bool get _isSystemMediaSessionSupported => !kIsWeb && !Platform.isLinux;
+
+/// audio_session 没有 Windows、Linux 实现。
+bool get _isAudioSessionSupported =>
     !kIsWeb && !Platform.isWindows && !Platform.isLinux;
 
 /// 声明本应用的音频用途；中断与拔出耳机由当前媒体 handler 自行订阅处理。
 Future<void> _configureSpeechSession() async {
-  if (!_isSystemMediaSessionSupported) return;
+  if (!_isAudioSessionSupported) return;
   final session = await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.speech());
 }
