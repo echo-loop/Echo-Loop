@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -67,6 +68,10 @@ class MediaVisualControls {
 
 /// media_kit 视频画面的共享外壳。
 ///
+/// 悬浮控件的显示时机：鼠标移入或移动时显示、移出画面立即隐藏，单击画面切换
+/// 播放 / 暂停；触摸点按在显示与隐藏间切换。显示后一段时间无操作自动隐藏，
+/// 鼠标停在控件上时除外。
+///
 /// 隐藏、CC、全屏和悬浮控制行为只有这一份实现；播放器实例通过
 /// [buildVideoView] 注入，组件不会越过 controller 直接改变播放状态。
 class MediaVisualSurface extends StatefulWidget {
@@ -93,6 +98,9 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
   static const _buttonVisibleDuration = Duration(seconds: 3);
   bool _controlsVisible = false;
   Timer? _hideTimer;
+
+  /// 鼠标停在某个控件上：此时不自动隐藏，避免按钮在点击前消失。
+  bool _isPointerOverControl = false;
 
   @override
   void initState() {
@@ -131,16 +139,62 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
   }
 
   void _showControlsTemporarily() {
-    _hideTimer?.cancel();
-    setState(() => _controlsVisible = true);
+    if (!_controlsVisible) setState(() => _controlsVisible = true);
     _scheduleControlsHide();
   }
 
   void _scheduleControlsHide() {
+    _hideTimer?.cancel();
+    if (_isPointerOverControl) return;
     _hideTimer = Timer(_buttonVisibleDuration, () {
       if (mounted) setState(() => _controlsVisible = false);
     });
   }
+
+  /// 点按画面：鼠标靠悬浮控制显隐，单击用于播放 / 暂停；触摸没有悬浮，
+  /// 点按用于切换控件显隐。按指针类型区分，兼顾带触摸屏的桌面设备。
+  void _handleSurfaceTap(TapUpDetails details) {
+    if (details.kind == PointerDeviceKind.mouse) {
+      _showControlsTemporarily();
+      widget.actions.onPlayPause();
+    } else if (_controlsVisible) {
+      _hideControls();
+    } else {
+      _showControlsTemporarily();
+    }
+  }
+
+  /// 悬浮事件只认鼠标：部分 Android 设备的点按上报为 unknown 类型，同样会
+  /// 触发进入事件，若当作悬浮处理，随后的点按会把刚显示的控件又关掉。
+  void _handleHover(PointerEvent event) {
+    if (event.kind == PointerDeviceKind.mouse) _showControlsTemporarily();
+  }
+
+  void _handlePointerExit(PointerExitEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) return;
+    _isPointerOverControl = false;
+    _hideControls();
+  }
+
+  void _setPointerOverControl(PointerEvent event, {required bool isOver}) {
+    if (event.kind != PointerDeviceKind.mouse) return;
+    _isPointerOverControl = isOver;
+    _scheduleControlsHide();
+  }
+
+  /// 悬浮控件的统一外壳：随显隐状态淡入淡出，隐藏时不响应指针。
+  Widget _fadingControl(Widget child) => AnimatedOpacity(
+    opacity: _controlsVisible ? 1 : 0,
+    duration: const Duration(milliseconds: 180),
+    child: IgnorePointer(
+      ignoring: !_controlsVisible,
+      child: MouseRegion(
+        onEnter: (event) => _setPointerOverControl(event, isOver: true),
+        onExit: (event) => _setPointerOverControl(event, isOver: false),
+        child: child,
+      ),
+    ),
+  );
 
   VoidCallback _showControlsThen(VoidCallback action) => () {
     _showControlsTemporarily();
@@ -181,7 +235,6 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final controlsVisible = _controlsVisible;
         final subtitleMask = state.subtitleMask;
         final isSubtitleMaskEnabled = subtitleMask?.enabled ?? false;
         final controls = widget.controls;
@@ -198,11 +251,16 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
             ? maxHeight
             : math.min(preferredHeight, math.min(260.0, maxHeight));
         return MouseRegion(
-          onEnter: (_) => _showControlsTemporarily(),
-          onHover: (_) => _showControlsTemporarily(),
+          // 控件自动隐藏后连同光标一起收起，移动鼠标即恢复。
+          cursor: _controlsVisible
+              ? MouseCursor.defer
+              : SystemMouseCursors.none,
+          onEnter: _handleHover,
+          onHover: _handleHover,
+          onExit: _handlePointerExit,
           child: GestureDetector(
             key: const ValueKey('media-visual-surface'),
-            onTap: _showControlsTemporarily,
+            onTapUp: _handleSurfaceTap,
             child: Center(
               child: SizedBox(
                 width: double.infinity,
@@ -232,35 +290,30 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
                         ),
                       ),
                     Center(
-                      child: AnimatedOpacity(
-                        opacity: controlsVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: IgnorePointer(
-                          ignoring: !controlsVisible,
-                          child: Tooltip(
-                            message: state.isPlaying
-                                ? AppLocalizations.of(context)!.pause
-                                : AppLocalizations.of(context)!.play,
-                            child: Material(
-                              color: Colors.black.withValues(alpha: 0.58),
-                              shape: const CircleBorder(),
-                              clipBehavior: Clip.antiAlias,
-                              child: IconButton(
-                                key: const ValueKey(
-                                  'media-visual-play-pause-button',
-                                ),
-                                icon: Icon(
-                                  state.isPlaying
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                ),
-                                color: Colors.white,
-                                iconSize: 42,
-                                padding: const EdgeInsets.all(14),
-                                tooltip: null,
-                                onPressed: _showControlsThen(
-                                  widget.actions.onPlayPause,
-                                ),
+                      child: _fadingControl(
+                        Tooltip(
+                          message: state.isPlaying
+                              ? AppLocalizations.of(context)!.pause
+                              : AppLocalizations.of(context)!.play,
+                          child: Material(
+                            color: Colors.black.withValues(alpha: 0.58),
+                            shape: const CircleBorder(),
+                            clipBehavior: Clip.antiAlias,
+                            child: IconButton(
+                              key: const ValueKey(
+                                'media-visual-play-pause-button',
+                              ),
+                              icon: Icon(
+                                state.isPlaying
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                              color: Colors.white,
+                              iconSize: 42,
+                              padding: const EdgeInsets.all(14),
+                              tooltip: null,
+                              onPressed: _showControlsThen(
+                                widget.actions.onPlayPause,
                               ),
                             ),
                           ),
@@ -270,92 +323,76 @@ class _MediaVisualSurfaceState extends State<MediaVisualSurface> {
                     Positioned(
                       right: 10,
                       top: 10,
-                      child: AnimatedOpacity(
-                        opacity: controlsVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: IgnorePointer(
-                          ignoring: !controlsVisible,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: _spaced([
+                      child: _fadingControl(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: _spaced([
+                            _VisualControlButton(
+                              key: const ValueKey('media-subtitle-mask-button'),
+                              icon: _SubtitleMaskIcon(
+                                enabled: isSubtitleMaskEnabled,
+                              ),
+                              active: isSubtitleMaskEnabled,
+                              tooltip: isSubtitleMaskEnabled
+                                  ? AppLocalizations.of(context)!
+                                        .mediaHideSubtitleMask
+                                  : AppLocalizations.of(context)!
+                                        .mediaShowSubtitleMask,
+                              onPressed: _showControlsThen(_toggleSubtitleMask),
+                            ),
+                            if (controls.showSubtitleTrackButton)
                               _VisualControlButton(
                                 key: const ValueKey(
-                                  'media-subtitle-mask-button',
+                                  'media-subtitle-track-button',
                                 ),
-                                icon: _SubtitleMaskIcon(
-                                  enabled: isSubtitleMaskEnabled,
+                                icon: _CcTrackIcon(
+                                  enabled: state.subtitleVisible,
                                 ),
-                                active: isSubtitleMaskEnabled,
-                                tooltip: isSubtitleMaskEnabled
+                                active: state.subtitleVisible,
+                                tooltip: state.subtitleVisible
                                     ? AppLocalizations.of(context)!
-                                          .mediaHideSubtitleMask
+                                          .mediaHideVideoSubtitles
                                     : AppLocalizations.of(context)!
-                                          .mediaShowSubtitleMask,
+                                          .mediaShowVideoSubtitles,
                                 onPressed: _showControlsThen(
-                                  _toggleSubtitleMask,
+                                  widget.actions.onSubtitleToggle,
                                 ),
                               ),
-                              if (controls.showSubtitleTrackButton)
-                                _VisualControlButton(
-                                  key: const ValueKey(
-                                    'media-subtitle-track-button',
-                                  ),
-                                  icon: _CcTrackIcon(
-                                    enabled: state.subtitleVisible,
-                                  ),
-                                  active: state.subtitleVisible,
-                                  tooltip: state.subtitleVisible
-                                      ? AppLocalizations.of(context)!
-                                            .mediaHideVideoSubtitles
-                                      : AppLocalizations.of(context)!
-                                            .mediaShowVideoSubtitles,
-                                  onPressed: _showControlsThen(
-                                    widget.actions.onSubtitleToggle,
-                                  ),
+                            if (controls.showFullscreenButton)
+                              _VisualControlButton(
+                                key: const ValueKey('media-fullscreen-button'),
+                                icon: Icon(
+                                  state.expanded
+                                      ? Icons.fullscreen_exit
+                                      : Icons.fullscreen,
                                 ),
-                              if (controls.showFullscreenButton)
-                                _VisualControlButton(
-                                  key: const ValueKey(
-                                    'media-fullscreen-button',
-                                  ),
-                                  icon: Icon(
-                                    state.expanded
-                                        ? Icons.fullscreen_exit
-                                        : Icons.fullscreen,
-                                  ),
-                                  active: true,
-                                  tooltip: state.expanded
-                                      ? AppLocalizations.of(context)!
-                                            .mediaExitFullscreen
-                                      : AppLocalizations.of(context)!
-                                            .mediaEnterFullscreen,
-                                  onPressed: _showControlsThen(
-                                    widget.actions.onFullscreenToggle,
-                                  ),
+                                active: true,
+                                tooltip: state.expanded
+                                    ? AppLocalizations.of(context)!
+                                          .mediaExitFullscreen
+                                    : AppLocalizations.of(context)!
+                                          .mediaEnterFullscreen,
+                                onPressed: _showControlsThen(
+                                  widget.actions.onFullscreenToggle,
                                 ),
-                            ]),
-                          ),
+                              ),
+                          ]),
                         ),
                       ),
                     ),
                     Positioned(
                       right: 10,
                       bottom: 10,
-                      child: AnimatedOpacity(
-                        opacity: controlsVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: IgnorePointer(
-                          ignoring: !controlsVisible || state.expanded,
-                          child: Offstage(
-                            offstage: state.expanded,
-                            child: _VisualControlButton(
-                              key: const ValueKey('media-hide-visual-button'),
-                              icon: const Icon(Icons.visibility_off),
-                              active: true,
-                              tooltip: AppLocalizations.of(context)!
-                                  .videoHideTrack,
-                              onPressed: widget.actions.onHide,
-                            ),
+                      child: _fadingControl(
+                        Offstage(
+                          offstage: state.expanded,
+                          child: _VisualControlButton(
+                            key: const ValueKey('media-hide-visual-button'),
+                            icon: const Icon(Icons.visibility_off),
+                            active: true,
+                            tooltip: AppLocalizations.of(context)!
+                                .videoHideTrack,
+                            onPressed: widget.actions.onHide,
                           ),
                         ),
                       ),

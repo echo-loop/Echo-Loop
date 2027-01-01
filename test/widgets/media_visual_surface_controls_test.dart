@@ -137,7 +137,9 @@ void main() {
     final position = tester.getCenter(
       find.byKey(const ValueKey('media-visual-surface')),
     );
-    await tester.sendEventToBinding(PointerHoverEvent(position: position));
+    await tester.sendEventToBinding(
+      PointerHoverEvent(position: position, kind: PointerDeviceKind.mouse),
+    );
     await tester.pump(const Duration(milliseconds: 200));
     expect(
       isControlInteractive(
@@ -178,6 +180,98 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  const surfaceKey = ValueKey('media-visual-surface');
+  const playButton = ValueKey('media-visual-play-pause-button');
+
+  testWidgets('触摸点按在显示与隐藏间切换，不触发播放', (tester) async {
+    final calls = await pumpSurface(
+      tester,
+      controls: const MediaVisualControls(),
+      isMaskEnabled: false,
+    );
+    expect(isControlInteractive(tester, playButton), isTrue);
+
+    // 避开中央播放按钮点按画面空白处。
+    await tester.tapAt(
+      tester.getTopLeft(find.byKey(surfaceKey)) + const Offset(20, 120),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(isControlInteractive(tester, playButton), isFalse);
+    expect(calls, isEmpty);
+  });
+
+  testWidgets('鼠标移入显示、移出立即隐藏，单击画面切换播放', (tester) async {
+    final calls = await pumpSurface(
+      tester,
+      controls: const MediaVisualControls(),
+      isMaskEnabled: false,
+      tapToShow: false,
+    );
+    final rect = tester.getRect(find.byKey(surfaceKey));
+    final blank = rect.topLeft + const Offset(20, 120);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: rect.bottomRight + const Offset(20, 20));
+    addTearDown(mouse.removePointer);
+
+    await mouse.moveTo(blank);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(isControlInteractive(tester, playButton), isTrue);
+
+    await mouse.down(blank);
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(calls, ['play']);
+    expect(isControlInteractive(tester, playButton), isTrue);
+
+    await mouse.moveTo(rect.bottomRight + const Offset(20, 20));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(isControlInteractive(tester, playButton), isFalse);
+  });
+
+  testWidgets('鼠标停在控件上不自动隐藏，移开控件后重新计时', (tester) async {
+    await pumpSurface(
+      tester,
+      controls: const MediaVisualControls(),
+      isMaskEnabled: false,
+      tapToShow: false,
+    );
+    final rect = tester.getRect(find.byKey(surfaceKey));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: rect.bottomRight + const Offset(20, 20));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(rect.topLeft + const Offset(20, 120));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await mouse.moveTo(rect.center);
+    await tester.pump(const Duration(seconds: 5));
+    expect(isControlInteractive(tester, playButton), isTrue);
+
+    await mouse.moveTo(rect.topLeft + const Offset(20, 120));
+    await tester.pump(const Duration(seconds: 3, milliseconds: 200));
+    expect(isControlInteractive(tester, playButton), isFalse);
+  });
+
+  testWidgets('类型未知的指针点按不会被当作鼠标悬浮', (tester) async {
+    final calls = await pumpSurface(
+      tester,
+      controls: const MediaVisualControls(),
+      isMaskEnabled: false,
+      tapToShow: false,
+    );
+    final blank =
+        tester.getTopLeft(find.byKey(surfaceKey)) + const Offset(20, 120);
+
+    // 部分 Android 设备上报 unknown 类型，并在按下前先发一个 hover 事件。
+    await tester.sendEventToBinding(
+      PointerHoverEvent(position: blank, kind: PointerDeviceKind.unknown),
+    );
+    await tester.tapAt(blank, kind: PointerDeviceKind.unknown);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(isControlInteractive(tester, playButton), isTrue);
+    expect(calls, isEmpty);
   });
 
   const reviewControls = MediaVisualControls(
