@@ -110,10 +110,14 @@ class AiSourceButton extends ConsumerWidget {
   /// 选择回调
   final ValueChanged<String> onSelected;
 
+  /// 无选中态的独立入口使用淡紫底色突出 AI 身份
+  final bool tinted;
+
   const AiSourceButton({
     super.key,
     required this.selectedId,
     required this.onSelected,
+    this.tinted = false,
   });
 
   /// AI 品牌强调色（与句子标注卡片的 AI 配色一致）
@@ -145,7 +149,7 @@ class AiSourceButton extends ConsumerWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: isSelected
+              color: isSelected || tinted
                   ? _accent.withValues(alpha: isDark ? 0.28 : 0.14)
                   : neutralBg,
               borderRadius: BorderRadius.circular(16),

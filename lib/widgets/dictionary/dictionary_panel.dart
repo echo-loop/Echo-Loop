@@ -586,15 +586,20 @@ class _DictionaryPanelState extends ConsumerState<DictionaryPanel> {
   /// 滑入结束后套 AnimatedSize + AnimatedSwitcher，使切换数据源/切词时平滑过渡。
   Widget _buildContent(String sourceId, Widget content) {
     if (!_entered) return content;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
+    // 宽度固定占满：AnimatedSize 只过渡高度，否则窗口缩放时宽度也会做动画，
+    // 居中对齐的内容随之左右抖动。
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedSize(
         duration: const Duration(milliseconds: 200),
-        // 切源与切词都触发过渡
-        child: KeyedSubtree(
-          key: ValueKey('$_normalizedWord|$sourceId'),
-          child: content,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          // 切源与切词都触发过渡
+          child: KeyedSubtree(
+            key: ValueKey('$_normalizedWord|$sourceId'),
+            child: content,
+          ),
         ),
       ),
     );

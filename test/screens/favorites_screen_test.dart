@@ -1254,31 +1254,20 @@ void main() {
         await tester.tap(find.text('foxes'));
         await tester.pump(const Duration(milliseconds: 250));
 
+        // 等展开动画结束后再量位置。
+        await tester.pump(const Duration(milliseconds: 250));
+
         final contentRect = tester.getRect(
           find.byKey(const Key('favorite-word-expanded-content')),
-        );
-        final pronunciationRect = tester.getRect(
-          find.byKey(const Key('favorite-word-pronunciation-row')),
-        );
-        final tileRect = tester.getRect(
-          find
-              .ancestor(of: find.text('foxes'), matching: find.byType(ListTile))
-              .first,
         );
         final speakRect = tester.getRect(
           find.byKey(const Key('favorite_speak')),
         );
-        final translationRect = tester.getRect(find.text('n. 狐'));
 
-        expect(pronunciationRect.top, closeTo(contentRect.top, 0.01));
-        expect(tileRect.height, closeTo(40, 0.01));
-        expect(pronunciationRect.height, greaterThanOrEqualTo(44));
-        expect(speakRect.width, closeTo(36, 0.01));
-        expect(speakRect.height, closeTo(36, 0.01));
-        expect(
-          translationRect.top - pronunciationRect.bottom,
-          closeTo(AppSpacing.xs, 0.01),
-        );
+        // 发音按钮位于标题行，正文紧跟标题区。
+        expect(speakRect.bottom, lessThanOrEqualTo(contentRect.top));
+        expect(speakRect.size, const Size.square(40));
+        expect(find.text('n. 狐'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -1319,14 +1308,14 @@ void main() {
         await tester.tap(find.text('said they were shy.'));
         await tester.pump(const Duration(milliseconds: 250));
 
+        // 等展开动画结束后再量位置。
+        await tester.pump(const Duration(milliseconds: 250));
+
         final contentRect = tester.getRect(
           find.byKey(const Key('favorite-phrase-expanded-content')),
         );
         final speakRect = tester.getRect(
           find.byKey(const Key('favorite_phrase_speak')),
-        );
-        final pronunciationRect = tester.getRect(
-          find.byKey(const Key('favorite-phrase-pronunciation-row')),
         );
         final sourceRect = tester.getRect(
           find.byKey(const Key('favorite-phrase-source-sentence')),
@@ -1335,27 +1324,9 @@ void main() {
           find.byKey(const Key('favorite-source-audio-reference')),
         );
 
-        expect(pronunciationRect.top, closeTo(contentRect.top, 0.01));
-        expect(
-          tester
-              .getRect(
-                find
-                    .ancestor(
-                      of: find.text('said they were shy.'),
-                      matching: find.byType(ListTile),
-                    )
-                    .first,
-              )
-              .height,
-          closeTo(40, 0.01),
-        );
-        expect(speakRect.width, closeTo(36, 0.01));
-        expect(speakRect.height, closeTo(36, 0.01));
-        expect(speakRect.left, closeTo(contentRect.left + AppSpacing.m, 0.01));
-        expect(
-          sourceRect.top - pronunciationRect.bottom,
-          closeTo(AppSpacing.xs, 0.01),
-        );
+        expect(speakRect.bottom, lessThanOrEqualTo(contentRect.top));
+        expect(speakRect.size, const Size.square(40));
+        expect(sourceRect.top, closeTo(contentRect.top, 0.01));
         expect(
           contentRect.bottom - sourceAudioRect.bottom,
           closeTo(AppSpacing.s, 0.01),
@@ -1407,10 +1378,16 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('favorite-source-audio-reference')),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('单词来源句左侧与释义分隔线对齐', (tester) async {
+    testWidgets('单词来源句左侧与来源材料分隔线对齐', (tester) async {
       final sourceSentence = 'A researcher studies inherited traits.';
       await tester.pumpWidget(createTestWidget());
       await tester.tap(find.text('Vocabulary'));
@@ -1466,7 +1443,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('favorite-word-source-sentence')),
-          matching: find.byIcon(Icons.arrow_forward_ios),
+          matching: find.byIcon(Icons.chevron_right_rounded),
         ),
       );
       await tester.pumpAndSettle();
@@ -1520,7 +1497,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('favorite-word-source-sentence')),
-          matching: find.byIcon(Icons.arrow_forward_ios),
+          matching: find.byIcon(Icons.chevron_right_rounded),
         ),
       );
       await tester.pumpAndSettle();
@@ -1691,7 +1668,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('favorite-word-source-sentence')),
-          matching: find.byIcon(Icons.arrow_forward_ios),
+          matching: find.byIcon(Icons.chevron_right_rounded),
         ),
       );
       await tester.pumpAndSettle();
@@ -1721,7 +1698,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('favorite-word-source-sentence')),
-          matching: find.byIcon(Icons.arrow_forward_ios),
+          matching: find.byIcon(Icons.chevron_right_rounded),
         ),
         findsNothing,
       );

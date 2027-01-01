@@ -295,15 +295,15 @@ class _FavoritesColumn extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 6),
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: AppSpacing.s),
               Flexible(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -673,7 +673,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                         ? FavoritesSplitView(
                             left: _FavoritesColumn(
                               guideStep: stepSentencesList,
-                              icon: CupertinoIcons.text_bubble_fill,
+                              icon: CupertinoIcons.text_bubble,
                               title: l10n.favoritesSentences,
                               count: sentenceCount,
                               countKey: const Key('favorites-sentences-count'),
@@ -683,7 +683,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
                             ),
                             right: _FavoritesColumn(
                               guideStep: stepWordsList,
-                              icon: CupertinoIcons.book_fill,
+                              icon: CupertinoIcons.book,
                               title: l10n.favoritesVocabulary,
                               count: vocabCount,
                               countKey: const Key('favorites-vocabulary-count'),
@@ -984,6 +984,100 @@ class _FloatingReviewButton extends StatelessWidget {
   }
 }
 
+/// 收藏页统一的可展开卡片：细描边，展开后标题区铺浅色底、正文保持卡片底色。
+class _FavoriteExpansionCard extends StatefulWidget {
+  const _FavoriteExpansionCard({
+    required this.titleBuilder,
+    required this.children,
+    this.subtitle,
+    this.actionsBuilder,
+    this.controller,
+  });
+
+  final Widget Function(bool isExpanded) titleBuilder;
+
+  /// 仅收起时显示的预览行
+  final Widget? subtitle;
+
+  /// 展开箭头左侧的内容（数量、发音与 AI 按钮等）
+  final List<Widget> Function(bool isExpanded)? actionsBuilder;
+  final ExpansibleController? controller;
+  final List<Widget> children;
+
+  @override
+  State<_FavoriteExpansionCard> createState() => _FavoriteExpansionCardState();
+}
+
+class _FavoriteExpansionCardState extends State<_FavoriteExpansionCard> {
+  static const Duration _chevronDuration = Duration(milliseconds: 200);
+
+  bool _isExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.s),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      // 深色沿用主题自带描边；浅色主题卡片无描边，这里补一条细线。
+      shape: theme.brightness == Brightness.dark
+          ? null
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+      child: ExpansionTile(
+        controller: widget.controller,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        backgroundColor: AppTheme.settingsExpandedBackground(theme.brightness),
+        childrenPadding: EdgeInsets.zero,
+        minTileHeight: 52,
+        tilePadding: const EdgeInsets.only(
+          left: AppSpacing.m,
+          right: AppSpacing.s,
+        ),
+        onExpansionChanged: (expanded) =>
+            setState(() => _isExpanded = expanded),
+        title: widget.titleBuilder(_isExpanded),
+        subtitle: _isExpanded ? null : widget.subtitle,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...?widget.actionsBuilder?.call(_isExpanded),
+            const SizedBox(width: AppSpacing.s),
+            AnimatedRotation(
+              turns: _isExpanded ? 0.5 : 0,
+              duration: _chevronDuration,
+              child: Icon(
+                Icons.expand_more,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+              ),
+            ),
+          ],
+        ),
+        children: [
+          Material(
+            color: colorScheme.surface,
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: widget.children,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 单个音频的书签分组卡片
 class _AudioBookmarkGroup extends StatelessWidget {
   final String audioId;
@@ -1001,55 +1095,38 @@ class _AudioBookmarkGroup extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.s),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: false,
-        iconColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-        collapsedIconColor: theme.colorScheme.onSurfaceVariant.withValues(
-          alpha: 0.4,
+    return _FavoriteExpansionCard(
+      titleBuilder: (_) => Text(
+        audioName,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
         ),
-        tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                audioName,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Text(
-              l10n.favoritesBookmarkCount(bookmarks.length),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        children: [
-          for (int i = 0; i < bookmarks.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                thickness: 0.5,
-                indent: AppSpacing.m,
-                endIndent: AppSpacing.m,
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-            _BookmarkSentenceTile(
-              bookmark: bookmarks[i].bookmark,
-              audioId: audioId,
-              audioName: audioName,
-              displayNumber: i + 1,
-            ),
-          ],
-        ],
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
+      actionsBuilder: (_) => [
+        Text(
+          l10n.favoritesBookmarkCount(bookmarks.length),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+      children: [
+        for (int i = 0; i < bookmarks.length; i++) ...[
+          if (i > 0)
+            Divider(
+              height: 1,
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+          _BookmarkSentenceTile(
+            bookmark: bookmarks[i].bookmark,
+            audioId: audioId,
+            audioName: audioName,
+            displayNumber: i + 1,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1169,6 +1246,9 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
   final VoidCallback onPlay;
   final VoidCallback? onOpenDetail;
 
+  /// 需要在句中高亮的收藏词汇
+  final String? highlight;
+
   const _FavoriteSourceSentenceTile({
     super.key,
     required this.sentenceText,
@@ -1176,14 +1256,46 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
     this.displayNumber,
     this.displayNumberKey,
     this.onOpenDetail,
+    this.highlight,
   });
+
+  /// 按整词、忽略大小写匹配 [highlight]；匹配不到时整句按原样显示。
+  TextSpan _sentenceSpan(Color highlightColor) {
+    final target = highlight?.trim() ?? '';
+    if (target.isEmpty) return TextSpan(text: sentenceText);
+    final pattern = RegExp(
+      '(?<![A-Za-z])${RegExp.escape(target)}(?![A-Za-z])',
+      caseSensitive: false,
+    );
+    final spans = <TextSpan>[];
+    sentenceText.splitMapJoin(
+      pattern,
+      onMatch: (match) {
+        spans.add(
+          TextSpan(
+            text: match[0],
+            style: TextStyle(
+              color: highlightColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        );
+        return '';
+      },
+      onNonMatch: (text) {
+        spans.add(TextSpan(text: text));
+        return '';
+      },
+    );
+    return TextSpan(children: spans);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final number = displayNumber;
     final canOpenDetail = onOpenDetail != null;
-    final leftPadding = number == null ? 0.0 : AppSpacing.s;
+    final leftPadding = number == null ? 0.0 : AppSpacing.m;
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(10),
@@ -1200,8 +1312,8 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
                   padding: EdgeInsets.only(
                     left: leftPadding,
                     right: AppSpacing.s,
-                    top: 8,
-                    bottom: 8,
+                    top: 12,
+                    bottom: 12,
                   ),
                   child: Row(
                     children: [
@@ -1220,9 +1332,11 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
                         const SizedBox(width: 8),
                       ],
                       Expanded(
-                        child: Text(
-                          sentenceText,
-                          style: theme.textTheme.bodyMedium,
+                        child: Text.rich(
+                          _sentenceSpan(theme.colorScheme.primary),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     ],
@@ -1244,8 +1358,8 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
                       onTap: onOpenDetail,
                       child: Center(
                         child: Icon(
-                          Icons.arrow_forward_ios,
-                          size: 16,
+                          Icons.chevron_right_rounded,
+                          size: 20,
                           color: theme.colorScheme.onSurfaceVariant.withValues(
                             alpha: 0.55,
                           ),
@@ -1475,75 +1589,31 @@ class _VocabularyPhrase extends _VocabularyItem {
 }
 
 /// 收藏意群列表项（可展开，样式与 _SavedWordTile 一致）
-/// 收藏单词、词组和意群共用的发音行，保证各平台的水平位置一致。
-class _FavoritePronunciationRow extends StatelessWidget {
-  const _FavoritePronunciationRow({
-    required this.rowKey,
+/// 收藏单词、词组和意群共用的标题行发音按钮。
+class _FavoriteSpeakButton extends StatelessWidget {
+  const _FavoriteSpeakButton({
     required this.buttonKey,
     required this.text,
-    this.phonetic,
     this.speakKey,
-    this.trailing,
   });
 
-  final Key rowKey;
   final Key buttonKey;
   final String text;
-  final String? phonetic;
   final String? speakKey;
-
-  /// 行右侧的操作按钮（如 AI 查词），与发音行同高、靠右对齐
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final normalizedPhonetic = phonetic?.trim();
-    final speakButton = SpeakButton(
+    return SpeakButton(
       key: buttonKey,
       text: text,
       speakKey: speakKey,
       size: 20,
       padding: EdgeInsets.zero,
       visualDensity: VisualDensity.standard,
-      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
       style: IconButton.styleFrom(
-        fixedSize: const Size.square(36),
+        fixedSize: const Size.square(40),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-
-    final pronunciation = Align(
-      alignment: Alignment.centerLeft,
-      child: normalizedPhonetic == null || normalizedPhonetic.isEmpty
-          ? speakButton
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    '/$normalizedPhonetic/',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                speakButton,
-              ],
-            ),
-    );
-
-    return SizedBox(
-      key: rowKey,
-      width: double.infinity,
-      height: 44,
-      child: Row(
-        children: [
-          Expanded(child: pronunciation),
-          if (trailing != null) trailing!,
-        ],
       ),
     );
   }
@@ -1565,6 +1635,7 @@ class _FavoriteAiLookupButton extends StatelessWidget {
     return AiSourceButton(
       key: buttonKey,
       selectedId: '',
+      tinted: true,
       onSelected: (_) => onPressed(),
     );
   }
@@ -1698,7 +1769,6 @@ class _SavedPhraseTile extends ConsumerStatefulWidget {
 }
 
 class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
-  bool _isExpanded = false;
   String? _audioName;
   bool _sourceAudioResolved = false;
   bool _hasSubmittedPrewarm = false;
@@ -1871,7 +1941,6 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
   Widget build(BuildContext context) {
     _schedulePrewarm();
     final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context)!;
     final phrase = widget.savedPhrase;
     final aiLookupEnabled = ref
         .watch(visibleDictionarySourcesProvider)
@@ -1891,109 +1960,87 @@ class _SavedPhraseTileState extends ConsumerState<_SavedPhraseTile> {
         text: phrase.displayText,
         onEdit: _updateDisplayText,
         onUnsave: _unsave,
-        child: Card(
-          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+        child: _FavoriteExpansionCard(
+          controller: widget.expansionController,
+          titleBuilder: (_) => Text(
+            phrase.displayText,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          child: ExpansionTile(
-            controller: widget.expansionController,
-            childrenPadding: EdgeInsets.zero,
-            dense: true,
-            minTileHeight: 40,
-            iconColor: theme.colorScheme.onSurfaceVariant.withValues(
-              alpha: 0.5,
-            ),
-            collapsedIconColor: theme.colorScheme.onSurfaceVariant.withValues(
-              alpha: 0.4,
-            ),
-            tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-            onExpansionChanged: (expanded) {
-              setState(() => _isExpanded = expanded);
-            },
-            // 收起态仅预览一行来源句子，超长内容省略以保持列表紧凑。
-            title: Text(
-              phrase.displayText,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
+          // 收起时仅预览一行，超长内容省略以保持列表紧凑。
+          subtitle: phrase.sentenceText != null
+              ? Text(
+                  phrase.sentenceText!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : null,
+          // 发音与 AI 查词仅在展开后出现在标题行。
+          actionsBuilder: (isExpanded) => [
+            if (isExpanded) ...[
+              _FavoriteSpeakButton(
+                buttonKey: const Key('favorite_phrase_speak'),
+                text: phrase.displayText,
+                speakKey: 'favorite-phrase:${phrase.id}',
               ),
-            ),
-            subtitle: !_isExpanded && phrase.sentenceText != null
-                ? Text(
-                    phrase.sentenceText!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                : null,
-            // 展开状态：来源句子 + 来源音频
-            children: [
-              SizedBox(
-                key: const Key('favorite-phrase-expanded-content'),
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.m,
-                    0,
-                    AppSpacing.m,
-                    AppSpacing.s,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 词组和意群没有音标，播放入口与单词卡保持左对齐。
-                      _FavoritePronunciationRow(
-                        rowKey: const Key('favorite-phrase-pronunciation-row'),
-                        buttonKey: const Key('favorite_phrase_speak'),
-                        text: phrase.displayText,
-                        speakKey: 'favorite-phrase:${phrase.id}',
-                        trailing: aiLookupEnabled
-                            ? _FavoriteAiLookupButton(
-                                buttonKey: const Key(
-                                  'favorite_phrase_ai_lookup',
-                                ),
-                                onPressed: _lookupWithAi,
-                              )
-                            : null,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      // 来源句复用收藏句行：正文试听，箭头打开讲解。
-                      if (phrase.sentenceText != null) ...[
-                        _FavoriteSourceSentenceTile(
-                          key: const Key('favorite-phrase-source-sentence'),
-                          sentenceText: phrase.sentenceText!,
-                          onPlay: _playSentence,
-                          onOpenDetail: _audioName != null
-                              ? () => unawaited(_openSourceSentenceDetail())
-                              : null,
-                        ),
-                      ],
-
-                      // 来源音频
-                      if (_audioName != null && phrase.audioItemId != null) ...[
-                        const SizedBox(height: AppSpacing.s),
-                        _SourceAudioReference(
-                          key: const Key('favorite-source-audio-reference'),
-                          label: l10n.bookmarkReviewFromAudio(_audioName!),
-                          onTap: () => context.push(
-                            AppRoutes.audioLearningPlan(phrase.audioItemId!),
-                          ),
-                        ),
-                      ] else if (phrase.sentenceText != null &&
-                          _sourceAudioResolved) ...[
-                        const SizedBox(height: AppSpacing.s),
-                        const _MissingSourceAudioReference(),
-                      ],
-                    ],
-                  ),
+              if (aiLookupEnabled) ...[
+                const SizedBox(width: AppSpacing.s),
+                _FavoriteAiLookupButton(
+                  buttonKey: const Key('favorite_phrase_ai_lookup'),
+                  onPressed: _lookupWithAi,
                 ),
-              ),
+              ],
             ],
-          ),
+          ],
+          children: [
+            Padding(
+              key: const Key('favorite-phrase-expanded-content'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.m,
+                0,
+                AppSpacing.s,
+                AppSpacing.s,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 来源句复用收藏句行：正文试听，箭头打开讲解。
+                  if (phrase.sentenceText != null)
+                    _FavoriteSourceSentenceTile(
+                      key: const Key('favorite-phrase-source-sentence'),
+                      sentenceText: phrase.sentenceText!,
+                      highlight: phrase.displayText,
+                      onPlay: _playSentence,
+                      onOpenDetail: _audioName != null
+                          ? () => unawaited(_openSourceSentenceDetail())
+                          : null,
+                    ),
+
+                  // 来源材料
+                  if (_audioName != null && phrase.audioItemId != null) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    _SourceAudioReference(
+                      key: const Key('favorite-source-audio-reference'),
+                      label: _audioName!,
+                      onTap: () => context.push(
+                        AppRoutes.audioLearningPlan(phrase.audioItemId!),
+                      ),
+                    ),
+                  ] else if (phrase.sentenceText != null &&
+                      _sourceAudioResolved) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    const _MissingSourceAudioReference(),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2032,8 +2079,6 @@ class _SavedWordTile extends ConsumerStatefulWidget {
 }
 
 class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
-  bool _isExpanded = false;
-
   /// 源音频名称（异步加载）
   String? _audioName;
   bool _sourceAudioResolved = false;
@@ -2205,9 +2250,9 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
   Widget build(BuildContext context) {
     _schedulePrewarm();
     final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context)!;
     final word = widget.savedWord;
-    final previewText = _collapsedPreviewText(word, widget.dictEntry);
+    final dictEntry = widget.dictEntry;
+    final previewText = _collapsedPreviewText(word, dictEntry);
     final aiLookupEnabled = ref
         .watch(visibleDictionarySourcesProvider)
         .any((source) => source.id == AiDictionarySource.sourceId);
@@ -2225,136 +2270,116 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
         text: word.effectiveDisplayText,
         onEdit: _updateDisplayText,
         onUnsave: _unsave,
-        child: Card(
-          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+        child: _FavoriteExpansionCard(
+          controller: widget.expansionController,
+          titleBuilder: (_) => Text(
+            word.effectiveDisplayText,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          child: ExpansionTile(
-            controller: widget.expansionController,
-            childrenPadding: EdgeInsets.zero,
-            dense: true,
-            minTileHeight: 40,
-            iconColor: theme.colorScheme.onSurfaceVariant.withValues(
-              alpha: 0.5,
-            ),
-            collapsedIconColor: theme.colorScheme.onSurfaceVariant.withValues(
-              alpha: 0.4,
-            ),
-            tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.m),
-            onExpansionChanged: (expanded) {
-              setState(() => _isExpanded = expanded);
-            },
-            // 收起状态：单词 + 收藏图标 + 音标 + 简释
-            title: Text(
-              word.effectiveDisplayText,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
+          // 收起时仅预览一行，超长内容省略以保持列表紧凑。
+          subtitle: previewText != null
+              ? Text(
+                  previewText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : null,
+          // 发音与 AI 查词仅在展开后出现在标题行。
+          actionsBuilder: (isExpanded) => [
+            if (isExpanded) ...[
+              _FavoriteSpeakButton(
+                buttonKey: const Key('favorite_speak'),
+                text: word.effectiveDisplayText,
               ),
-            ),
-            subtitle: !_isExpanded && previewText != null
-                ? Text(
-                    previewText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                : null,
-            // 展开状态：完整释义（仅多行时）+ 柯林斯星级 + 考试标签 + 来源句子
-            children: [
-              SizedBox(
-                key: const Key('favorite-word-expanded-content'),
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.m,
-                    0,
-                    AppSpacing.m,
-                    AppSpacing.s,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 播放入口不依赖在线词典命中，固定跟随音标左侧排列。
-                      _FavoritePronunciationRow(
-                        rowKey: const Key('favorite-word-pronunciation-row'),
-                        buttonKey: const Key('favorite_speak'),
-                        text: word.effectiveDisplayText,
-                        phonetic: widget.dictEntry?.phonetic,
-                        trailing: aiLookupEnabled
-                            ? _FavoriteAiLookupButton(
-                                buttonKey: const Key('favorite_word_ai_lookup'),
-                                onPressed: _lookupWithAi,
-                              )
-                            : null,
-                      ),
-                      // 完整释义仅在在线词典精确命中时展示。
-                      if (widget.dictEntry != null) ...[
-                        if (widget.dictEntry!.translation != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            widget.dictEntry!.translation!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              height: 1.6,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ],
-
-                      // 柯林斯星级 + 考试标签
-                      if (widget.dictEntry != null &&
-                          (widget.dictEntry!.collins > 0 ||
-                              widget.dictEntry!.examTags.isNotEmpty)) ...[
-                        const SizedBox(height: AppSpacing.s),
-                        _buildMetaTags(theme, widget.dictEntry!),
-                      ],
-
-                      // 来源句复用收藏句行：正文试听，箭头打开讲解。
-                      if (word.sentenceText != null) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        Divider(
-                          height: 1,
-                          color: theme.colorScheme.outlineVariant.withValues(
-                            alpha: 0.7,
-                          ),
-                        ),
-                        const SizedBox(height: 0),
-                        _FavoriteSourceSentenceTile(
-                          key: const Key('favorite-word-source-sentence'),
-                          sentenceText: word.sentenceText!,
-                          onPlay: _playSentence,
-                          onOpenDetail: _audioName != null
-                              ? () => unawaited(_openSourceSentenceDetail())
-                              : null,
-                        ),
-                      ],
-
-                      // 源音频引用
-                      if (_audioName != null && word.audioItemId != null) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        _SourceAudioReference(
-                          key: const Key('favorite-source-audio-reference'),
-                          label: l10n.bookmarkReviewFromAudio(_audioName!),
-                          onTap: () => context.push(
-                            AppRoutes.audioLearningPlan(word.audioItemId!),
-                          ),
-                        ),
-                      ] else if (word.sentenceText != null &&
-                          _sourceAudioResolved) ...[
-                        const SizedBox(height: AppSpacing.s),
-                        const _MissingSourceAudioReference(),
-                      ],
-                    ],
-                  ),
+              if (aiLookupEnabled) ...[
+                const SizedBox(width: AppSpacing.s),
+                _FavoriteAiLookupButton(
+                  buttonKey: const Key('favorite_word_ai_lookup'),
+                  onPressed: _lookupWithAi,
                 ),
-              ),
+              ],
             ],
-          ),
+          ],
+          children: [
+            Padding(
+              key: const Key('favorite-word-expanded-content'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.m,
+                0,
+                AppSpacing.s,
+                AppSpacing.s,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 音标与完整释义仅在在线词典精确命中时展示。
+                  if (dictEntry != null) ...[
+                    if (dictEntry.phonetic.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.s),
+                      Text(
+                        '/${dictEntry.phonetic}/',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (dictEntry.translation != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        dictEntry.translation!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.6,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+
+                    // 柯林斯星级 + 考试标签
+                    if (dictEntry.collins > 0 ||
+                        dictEntry.examTags.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.s),
+                      _buildMetaTags(theme, dictEntry),
+                    ],
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  // 来源句复用收藏句行：正文试听，箭头打开讲解。
+                  if (word.sentenceText != null)
+                    _FavoriteSourceSentenceTile(
+                      key: const Key('favorite-word-source-sentence'),
+                      sentenceText: word.sentenceText!,
+                      highlight: word.effectiveDisplayText,
+                      onPlay: _playSentence,
+                      onOpenDetail: _audioName != null
+                          ? () => unawaited(_openSourceSentenceDetail())
+                          : null,
+                    ),
+
+                  // 来源材料
+                  if (_audioName != null && word.audioItemId != null) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    _SourceAudioReference(
+                      key: const Key('favorite-source-audio-reference'),
+                      label: _audioName!,
+                      onTap: () => context.push(
+                        AppRoutes.audioLearningPlan(word.audioItemId!),
+                      ),
+                    ),
+                  ] else if (word.sentenceText != null &&
+                      _sourceAudioResolved) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    const _MissingSourceAudioReference(),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2424,7 +2449,7 @@ class _SavedWordTileState extends ConsumerState<_SavedWordTile> {
   }
 }
 
-/// 来源音频固定为单行右对齐，并以箭头提示该行可跳转。
+/// 来源音频固定为整行单行显示，并以右侧箭头提示可跳转。
 class _SourceAudioReference extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
@@ -2438,40 +2463,40 @@ class _SourceAudioReference extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.outline.withValues(alpha: 0.7);
+    final color = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
       label: '打开来源材料 $label',
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            mouseCursor: SystemMouseCursors.click,
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xs,
-                vertical: 3,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.headphones, size: 14, color: color),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(color: color),
-                    ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+            child: Row(
+              children: [
+                Icon(Icons.headphones_outlined, size: 16, color: color),
+                const SizedBox(width: AppSpacing.s),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: color),
                   ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Icon(Icons.chevron_right_rounded, size: 18, color: color),
-                ],
-              ),
+                ),
+                // 与来源句的箭头操作区同宽，两个箭头上下对齐。
+                SizedBox(
+                  width: 42,
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -2491,24 +2516,19 @@ class _MissingSourceAudioReference extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Semantics(
       label: l10n.favoriteSourceMaterialNotFound,
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: 3,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.headphones, size: 14, color: color),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.s),
+        child: Row(
+          children: [
+            Icon(Icons.headphones_outlined, size: 16, color: color),
+            const SizedBox(width: AppSpacing.s),
+            Expanded(
+              child: Text(
                 l10n.favoriteSourceMaterialNotFound,
-                style: theme.textTheme.labelSmall?.copyWith(color: color),
+                style: theme.textTheme.bodySmall?.copyWith(color: color),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

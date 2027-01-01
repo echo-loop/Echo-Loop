@@ -2354,7 +2354,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String favoritesBookmarkCount(int count) {
-    return '$count 个句子';
+    return '$count 句';
   }
 
   @override

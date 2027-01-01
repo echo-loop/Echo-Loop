@@ -172,6 +172,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('宽屏面板限宽居中，缩放窗口时内容不左右抖动', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpPanelHost(tester);
+
+    final surface = find.byKey(const Key('dict_panel_surface'));
+    expect(tester.getSize(surface).width, 640);
+    expect(tester.getCenter(surface).dx, 600);
+
+    // 缩到窄于上限再放宽：过渡途中内容左边缘应始终贴合面板，不做宽度动画。
+    final content = find.text('奔跑');
+    tester.view.physicalSize = const Size(420, 800);
+    await tester.pumpAndSettle();
+    final inset = tester.getTopLeft(content).dx - tester.getTopLeft(surface).dx;
+
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      tester.getTopLeft(content).dx - tester.getTopLeft(surface).dx,
+      closeTo(inset, 0.01),
+    );
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('网页源默认 3/5 屏高，上拉指示条放大、下拉缩小', (tester) async {
     await withLinux(() async {
       await tester.pumpWidget(wrap());

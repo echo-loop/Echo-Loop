@@ -103,6 +103,9 @@ class DictionaryPanelQuery {
   );
 }
 
+/// 面板最大宽度：宽屏居中显示，避免整行过长（与 Material 底部面板一致）。
+const double _kPanelMaxWidth = 640;
+
 /// 词典面板宿主。用法：`Scaffold(body: DictionaryPanelHost(child: 原body))`。
 ///
 /// [handleBackButton] 为 true 时自带 PopScope（面板开着时返回键先关面板）；
@@ -369,7 +372,7 @@ class DictionaryPanelHostState extends State<DictionaryPanelHost>
           ),
         if (_query != null)
           // 非 Positioned 子节点拿 Stack 的宽松约束：面板最大高度天然
-          // 不超过正文区域，宽度经内部拉满。
+          // 不超过正文区域，宽度经内部拉满到上限。
           Align(
             alignment: Alignment.bottomCenter,
             child: SlideTransition(
@@ -381,13 +384,16 @@ class DictionaryPanelHostState extends State<DictionaryPanelHost>
                     CurvedAnimation(parent: _slide, curve: Curves.easeOutCubic),
                   ),
               child: TextFieldTapRegion(
-                child: SizedBox(
-                  key: const Key('dict_panel_surface'),
-                  width: double.infinity,
-                  child: DictionaryPanel(
-                    query: _query!,
-                    onClose: close,
-                    entryAnimation: _slide.view,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _kPanelMaxWidth),
+                  child: SizedBox(
+                    key: const Key('dict_panel_surface'),
+                    width: double.infinity,
+                    child: DictionaryPanel(
+                      query: _query!,
+                      onClose: close,
+                      entryAnimation: _slide.view,
+                    ),
                   ),
                 ),
               ),
