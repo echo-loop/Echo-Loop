@@ -2766,6 +2766,39 @@ void main() {
     );
   });
 
+  testMediaWidgets('单句循环开启时循环按钮带 1，同时整篇循环也保留', (tester) async {
+    await tester.pumpWidget(
+      createTestApp(
+        MediaPlaybackScreen(audioItem: item),
+        overrides: dedupeOverrides([
+          mediaBackendFactoryProvider.overrideWithValue(() => backend),
+          mediaSessionRouterProvider.overrideWithValue(router),
+          mediaSplitOverride(),
+        ]),
+      ),
+    );
+    await pumpMediaReady(tester);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MediaPlaybackScreen)),
+    );
+    final controller = container.read(mediaPlaybackProvider.notifier);
+    await updatePlaybackSettings(
+      tester,
+      controller,
+      container
+          .read(mediaPlaybackProvider)
+          .settings
+          .copyWith(loopWhole: true, loopSentence: true),
+    );
+    await tester.pump();
+
+    expect(
+      find.widgetWithIcon(IconButton, Icons.repeat_one),
+      findsOneWidget,
+    );
+  });
+
   testMediaWidgets('退出页面时异步释放媒体链路，不在 dispose 同步修改 provider', (tester) async {
     final showVideo = ValueNotifier<bool>(true);
     addTearDown(showVideo.dispose);

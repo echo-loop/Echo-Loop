@@ -1409,6 +1409,156 @@ abstract class AppLocalizations {
   /// **'{count} min'**
   String sleepTimerMinutes(int count);
 
+  /// No description provided for @miniPlayerOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Mini Player'**
+  String get miniPlayerOpen;
+
+  /// No description provided for @miniPlayerOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t switch to the mini player. Try again.'**
+  String get miniPlayerOpenFailed;
+
+  /// No description provided for @miniPlayerRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Window'**
+  String get miniPlayerRestore;
+
+  /// No description provided for @miniPlayerSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Mini player settings'**
+  String get miniPlayerSettings;
+
+  /// No description provided for @miniPlayerShowControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Show playback controls'**
+  String get miniPlayerShowControls;
+
+  /// No description provided for @miniPlayerCloseSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Close mini player settings'**
+  String get miniPlayerCloseSettings;
+
+  /// No description provided for @miniPlayerShowSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles'**
+  String get miniPlayerShowSubtitle;
+
+  /// No description provided for @miniPlayerShowVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get miniPlayerShowVideo;
+
+  /// No description provided for @miniPlayerOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get miniPlayerOpacity;
+
+  /// No description provided for @miniPlayerSubtitleSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Text size'**
+  String get miniPlayerSubtitleSize;
+
+  /// No description provided for @miniPlayerAutoSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get miniPlayerAutoSize;
+
+  /// No description provided for @miniPlayerLoopSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop settings'**
+  String get miniPlayerLoopSettings;
+
+  /// No description provided for @miniPlayerRewind.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 10 seconds'**
+  String get miniPlayerRewind;
+
+  /// No description provided for @miniPlayerFastForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 10 seconds'**
+  String get miniPlayerFastForward;
+
+  /// No description provided for @miniPlayerSubtitleColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get miniPlayerSubtitleColor;
+
+  /// No description provided for @miniPlayerStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Style'**
+  String get miniPlayerStyle;
+
+  /// No description provided for @miniPlayerStyleLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get miniPlayerStyleLight;
+
+  /// No description provided for @miniPlayerStyleDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get miniPlayerStyleDark;
+
+  /// No description provided for @miniPlayerStyleAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get miniPlayerStyleAuto;
+
+  /// No description provided for @miniPlayerColorDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get miniPlayerColorDefault;
+
+  /// No description provided for @miniPlayerColorYellow.
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow'**
+  String get miniPlayerColorYellow;
+
+  /// No description provided for @miniPlayerColorGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get miniPlayerColorGreen;
+
+  /// No description provided for @miniPlayerColorBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get miniPlayerColorBlue;
+
+  /// No description provided for @miniPlayerColorOrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get miniPlayerColorOrange;
+
+  /// No description provided for @miniPlayerColorPink.
+  ///
+  /// In en, this message translates to:
+  /// **'Pink'**
+  String get miniPlayerColorPink;
+
   /// No description provided for @sleepTimerRemaining.
   ///
   /// In en, this message translates to:

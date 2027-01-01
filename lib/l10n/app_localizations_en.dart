@@ -747,6 +747,82 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get miniPlayerOpen => 'Mini Player';
+
+  @override
+  String get miniPlayerOpenFailed =>
+      'Couldn’t switch to the mini player. Try again.';
+
+  @override
+  String get miniPlayerRestore => 'Restore Window';
+
+  @override
+  String get miniPlayerSettings => 'Mini player settings';
+
+  @override
+  String get miniPlayerShowControls => 'Show playback controls';
+
+  @override
+  String get miniPlayerCloseSettings => 'Close mini player settings';
+
+  @override
+  String get miniPlayerShowSubtitle => 'Subtitles';
+
+  @override
+  String get miniPlayerShowVideo => 'Video';
+
+  @override
+  String get miniPlayerOpacity => 'Opacity';
+
+  @override
+  String get miniPlayerSubtitleSize => 'Text size';
+
+  @override
+  String get miniPlayerAutoSize => 'Auto';
+
+  @override
+  String get miniPlayerLoopSettings => 'Loop settings';
+
+  @override
+  String get miniPlayerRewind => 'Back 10 seconds';
+
+  @override
+  String get miniPlayerFastForward => 'Forward 10 seconds';
+
+  @override
+  String get miniPlayerSubtitleColor => 'Color';
+
+  @override
+  String get miniPlayerStyle => 'Style';
+
+  @override
+  String get miniPlayerStyleLight => 'Light';
+
+  @override
+  String get miniPlayerStyleDark => 'Dark';
+
+  @override
+  String get miniPlayerStyleAuto => 'Auto';
+
+  @override
+  String get miniPlayerColorDefault => 'Default';
+
+  @override
+  String get miniPlayerColorYellow => 'Yellow';
+
+  @override
+  String get miniPlayerColorGreen => 'Green';
+
+  @override
+  String get miniPlayerColorBlue => 'Blue';
+
+  @override
+  String get miniPlayerColorOrange => 'Orange';
+
+  @override
+  String get miniPlayerColorPink => 'Pink';
+
+  @override
   String get sleepTimerRemaining => 'Time remaining';
 
   @override

@@ -7,6 +7,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../features/auth/providers/auth_providers.dart';
 import '../features/auth/sign_in_required_dialog.dart';
+import '../features/mini_player/providers/mini_player_provider.dart';
+import '../features/mini_player/widgets/mini_player_button.dart';
 import '../l10n/app_localizations.dart';
 import '../models/audio_item.dart';
 import '../models/listening_practice_state.dart';
@@ -75,6 +77,7 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
   late final MediaPlayback _controller;
   late final int _studyPageGeneration;
   late final MediaSleepTimer _sleepTimer;
+  late final MiniPlayer _miniPlayer;
   late final MediaFullscreenService _fullscreenService;
   late final StreamSubscription<bool> _fullscreenSubscription;
   ModalRoute<void>? _observedRoute;
@@ -92,6 +95,7 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
     _controller = ref.read(mediaPlaybackProvider.notifier);
     _studyPageGeneration = _controller.beginStudyPage();
     _sleepTimer = ref.read(mediaSleepTimerProvider.notifier);
+    _miniPlayer = ref.read(miniPlayerProvider.notifier);
     _fullscreenService = MediaFullscreenService();
     _fullscreenSubscription = _fullscreenService.changes.listen((expanded) {
       if (!mounted) return;
@@ -125,6 +129,8 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
       return;
     }
     setState(() => _routeVisible = false);
+    // 小窗期间被新页面覆盖（如点击通知跳转）时还原主窗口，让用户看到新页面。
+    scheduleMicrotask(_miniPlayer.close);
   }
 
   @override
@@ -185,6 +191,7 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
     _playlistViewController.dispose();
     _scheduleStudyPageFinish();
     scheduleMicrotask(_sleepTimer.cancel);
+    scheduleMicrotask(_miniPlayer.close);
     super.dispose();
   }
 
@@ -236,7 +243,13 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
               : AppBar(
                   titleSpacing: 0,
                   title: _buildAppBarTitle(state, l10n),
-                  actions: const [SleepTimerButton()],
+                  actions: [
+                    MiniPlayerButton(
+                      enabled: state.hasMedia && !state.isLoading,
+                      hasVideo: widget.audioItem.isVideo,
+                    ),
+                    const SleepTimerButton(),
+                  ],
                 ),
           body: PracticeMediaStartupHost(
             startup: MediaLearningStartup(
@@ -338,7 +351,11 @@ class _MediaPlaybackScreenState extends ConsumerState<MediaPlaybackScreen>
     // 讲解子路由正在显示同一个 media_kit 会话时，父路由不再同时创建第二个
     // Video 纹理；但必须保留同尺寸黑色画布，避免路由交接首帧露出下方字幕区。
     // 返回后由本页面恢复唯一画面宿主。
-    if (_isNavigatingToDetail) {
+    // 小窗打开后同理；切换动画途中两边都要看得到画面，不让出，避免出现黑块。
+    final isMiniPlayerOpen = ref.watch(
+      miniPlayerProvider.select((state) => state.phase == MiniPlayerPhase.open),
+    );
+    if (_isNavigatingToDetail || isMiniPlayerOpen) {
       return _MediaVisualHandoffCanvas(
         fillAvailableHeight: fillAvailableHeight,
         expanded: state.visualTrackExpanded,
@@ -1316,9 +1333,8 @@ class _MediaLoopButtonState extends ConsumerState<_MediaLoopButton> {
   Widget build(BuildContext context) {
     final settings = ref.watch(mediaPlaybackProvider.select((s) => s.settings));
     final active = settings.loopWhole || settings.loopSentence;
-    final icon = settings.loopSentence && !settings.loopWhole
-        ? Icons.repeat_one
-        : Icons.repeat;
+    // 单句循环开启时图标带 1，不因同时开启整篇循环而消失。
+    final icon = settings.loopSentence ? Icons.repeat_one : Icons.repeat;
     final colorScheme = Theme.of(context).colorScheme;
     return AnchoredBubble(
       controller: _portalController,

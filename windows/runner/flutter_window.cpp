@@ -25,6 +25,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  RegisterWindowChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -37,6 +38,46 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::RegisterWindowChannel() {
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "top.echo-loop/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() != "setMiniWindowMode") {
+      result->NotImplemented();
+      return;
+    }
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (args) {
+      const auto enabled = args->find(flutter::EncodableValue("enabled"));
+      if (enabled != args->end()) {
+        if (const auto* value = std::get_if<bool>(&enabled->second)) {
+          SetMiniWindowMode(*value);
+          result->Success();
+          return;
+        }
+      }
+    }
+    result->Error("bad_args", "missing enabled");
+  });
+}
+
+void FlutterWindow::SetMiniWindowMode(bool enabled) {
+  HWND window = GetHandle();
+  const LONG_PTR style = ::GetWindowLongPtr(window, GWL_EXSTYLE);
+  const LONG_PTR next = enabled ? (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+                                : style & ~WS_EX_TOOLWINDOW;
+  if (next == style) {
+    return;
+  }
+  const bool was_foreground = ::GetForegroundWindow() == window;
+  // 任务栏和切换列表只在窗口重新显示时读取样式。
+  ::ShowWindow(window, SW_HIDE);
+  ::SetWindowLongPtr(window, GWL_EXSTYLE, next);
+  ::ShowWindow(window, was_foreground ? SW_SHOW : SW_SHOWNA);
 }
 
 void FlutterWindow::OnDestroy() {

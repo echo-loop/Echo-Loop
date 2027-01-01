@@ -1,4 +1,7 @@
 import 'features/english_level/providers/english_level_provider.dart';
+import 'features/mini_player/providers/mini_player_provider.dart';
+import 'features/mini_player/services/mini_window_service.dart';
+import 'features/mini_player/widgets/mini_player_host.dart';
 import 'features/local_account/providers/local_account_providers.dart';
 import 'features/user_sync/providers/user_sync_providers.dart';
 import 'features/user_sync/providers/user_sync_settings_providers.dart';
@@ -80,6 +83,9 @@ void main() async {
   startupTrace.mark('flutter_binding_ready');
   final appWindowActivator = WindowManagerAppWindowActivator();
   await appWindowActivator.initialize();
+  if (isMiniPlayerSupported) {
+    await WindowManagerMiniWindowService().ensureMainWindow();
+  }
   startupTrace.runSync('timeago_initialize', initTimeago);
 
   final packageInfo = await startupTrace.run(
@@ -672,14 +678,16 @@ class _EchoLoopAppState extends ConsumerState<EchoLoopApp>
         GlobalCupertinoLocalizations.delegate,
       ],
       routerConfig: router,
-      builder: (context, child) => DailyGoalCheckInPresenter(
-        child: AppStartupGate(
-          child: AppNoticePresenter(
-            child: AiPacePresenter(
-              router: router,
-              child: CancellationSurveyPresenter(
+      builder: (context, child) => MiniPlayerHost(
+        child: DailyGoalCheckInPresenter(
+          child: AppStartupGate(
+            child: AppNoticePresenter(
+              child: AiPacePresenter(
                 router: router,
-                child: child ?? const SizedBox.shrink(),
+                child: CancellationSurveyPresenter(
+                  router: router,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

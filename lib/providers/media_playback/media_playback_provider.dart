@@ -1221,6 +1221,10 @@ class MediaPlayback extends Notifier<MediaPlaybackState> {
     }
   }
 
+  /// 控制器仍有效且当前材料是 [itemId]；供延后执行的操作确认目标没有变化。
+  bool isCurrentItem(String? itemId) =>
+      ref.mounted && state.audioItem?.id == itemId;
+
   Future<void> setVisualTrackVisible(bool visible) async {
     AppLogger.log('MediaPlayback', 'visual track visible=$visible');
     state = state.copyWith(
