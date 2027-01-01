@@ -5,7 +5,7 @@ import 'practice_media_split_geometry.dart';
 
 /// 视频与内容之间的拖动分隔条：整条都是热区，中间的短条是视觉提示。
 ///
-/// 学习任务页与字幕编辑页共用，拖动、双击恢复默认、悬停光标的手感保持一致；
+/// 学习任务页、字幕编辑页与收藏页双列布局共用，拖动、双击恢复默认、悬停光标的手感保持一致；
 /// 尺寸如何换算与保存由使用方决定。
 class MediaSplitDivider extends StatefulWidget {
   const MediaSplitDivider({

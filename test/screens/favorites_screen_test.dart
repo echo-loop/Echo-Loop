@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show kDoubleTapMinTime, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +24,9 @@ import 'package:echo_loop/l10n/app_localizations.dart';
 import 'package:echo_loop/models/favorite_review_settings.dart';
 import 'package:echo_loop/providers/favorite_review_settings_provider.dart';
 import 'package:echo_loop/screens/favorites_screen.dart';
+import 'package:echo_loop/providers/favorites_split_provider.dart';
+import 'package:echo_loop/widgets/common/media_split_divider.dart';
+import 'package:echo_loop/widgets/favorites/favorites_split_view.dart';
 import 'package:echo_loop/screens/sentence_detail_screen.dart';
 import 'package:echo_loop/database/daos/audio_item_dao.dart';
 import 'package:echo_loop/database/daos/bookmark_dao.dart';
@@ -290,7 +293,12 @@ void main() {
   late StreamController<List<SavedSenseGroup>> phraseController;
   SentenceDetailArgs? openedSentenceDetailArgs;
 
-  setUp(() {
+  late SharedPreferences testPrefs;
+
+  setUp(() async {
+    // 关闭新手引导，避免其定时器干扰与引导无关的断言。
+    SharedPreferences.setMockInitialValues({GuideRegistry.enabledKey: false});
+    testPrefs = await SharedPreferences.getInstance();
     bookmarkController = StreamController<List<BookmarkWithAudio>>.broadcast();
     wordController = StreamController<List<SavedWord>>.broadcast();
     phraseController = StreamController<List<SavedSenseGroup>>.broadcast();
@@ -403,8 +411,8 @@ void main() {
           favoriteVocabularyDueCountProvider.overrideWith(
             (ref) => vocabularyDueFuture,
           ),
+        sharedPreferencesProvider.overrideWithValue(guidePrefs ?? testPrefs),
         if (guidePrefs != null) ...[
-          sharedPreferencesProvider.overrideWithValue(guidePrefs),
           guideRegistryProvider.overrideWithValue(
             GuideRegistry(prefs: guidePrefs),
           ),
@@ -439,6 +447,112 @@ void main() {
     );
   }
 
+  group('FavoritesScreen — 宽屏双列', () {
+    /// 将测试窗口设为指定逻辑宽度。
+    void setViewWidth(WidgetTester tester, double width) {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> pumpFavorites(WidgetTester tester) async {
+      await tester.pumpWidget(
+        createTestWidget(sentenceDueCount: 1, vocabularyDueCount: 2),
+      );
+      bookmarkController.add([
+        BookmarkWithAudio(
+          bookmark: _createBookmark(id: 1, audioItemId: 'audio-1', endTime: 3),
+          audioName: 'Audio One',
+        ),
+      ]);
+      wordController.add([_createSavedWord(id: 1, word: 'apple')]);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('并排展示句子与词汇及各自的复习按钮', (tester) async {
+      setViewWidth(tester, 1200);
+      await pumpFavorites(tester);
+
+      expect(
+        find.byKey(const Key('favorites-segmented-control-shell')),
+        findsNothing,
+      );
+      expect(
+        tester.getRect(find.text('Audio One')).right,
+        lessThan(tester.getRect(find.text('apple')).left),
+      );
+      expect(find.byType(FilledButton), findsNWidgets(2));
+    });
+
+    testWidgets('默认等宽，拖动分隔条后记住比例，双击恢复', (tester) async {
+      setViewWidth(tester, 1200);
+      await pumpFavorites(tester);
+      final divider = find.byType(MediaSplitDivider);
+      expect(tester.getCenter(divider).dx, 600);
+
+      await tester.drag(divider, const Offset(120, 0));
+      await tester.pumpAndSettle();
+      final draggedX = tester.getCenter(divider).dx;
+      expect(draggedX, greaterThan(650));
+      expect(
+        testPrefs.getDouble(FavoritesSplitNotifier.storageKey),
+        closeTo((draggedX - 8) / (1200 - 16), 0.02),
+      );
+
+      await tester.tap(divider);
+      await tester.pump(kDoubleTapMinTime);
+      await tester.tap(divider);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(divider).dx, 600);
+      expect(testPrefs.getDouble(FavoritesSplitNotifier.storageKey), isNull);
+    });
+
+    testWidgets('恢复已保存的比例，并保证单列最小宽度', (tester) async {
+      await testPrefs.setDouble(FavoritesSplitNotifier.storageKey, 0.9);
+      setViewWidth(tester, 1200);
+      await pumpFavorites(tester);
+
+      expect(
+        tester.getSize(find.byType(MediaSplitDivider)).width +
+            tester.getRect(find.byType(MediaSplitDivider)).left,
+        closeTo(1200 - FavoritesSplitView.minColumnWidth, 0.01),
+      );
+    });
+
+    testWidgets('手机横屏宽度够但高度不足时保持单列', (tester) async {
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpFavorites(tester);
+
+      expect(
+        find.byKey(const Key('favorites-segmented-control-shell')),
+        findsOneWidget,
+      );
+      expect(find.byType(MediaSplitDivider), findsNothing);
+    });
+
+    testWidgets('跨越断点时保留句子分组的展开状态', (tester) async {
+      setViewWidth(tester, 600);
+      await pumpFavorites(tester);
+      await tester.tap(find.text('Audio One'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test sentence.'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(1200, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('Test sentence.'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(600, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('Test sentence.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('favorites-segmented-control-shell')),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('FavoritesScreen — SegmentedButton 切换', () {
     testWidgets('新手引导目标绑定到两个收藏 Tab 而不是列表首项', (tester) async {
       await tester.pumpWidget(createTestWidget());
@@ -469,6 +583,7 @@ void main() {
 
     testWidgets('首次进入收藏页按句子再词汇顺序展示两个 Tab 引导', (tester) async {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(GuideRegistry.enabledKey);
       await tester.pumpWidget(createTestWidget(guidePrefs: prefs));
       await tester.pump();
 
@@ -665,10 +780,7 @@ void main() {
       await tester.tap(find.text('Vocabulary'));
       await tester.pumpAndSettle();
       expect(tester.getRect(thumb), words);
-      expect(
-        iconColor(CupertinoIcons.text_bubble_fill),
-        isNot(selectedColor),
-      );
+      expect(iconColor(CupertinoIcons.text_bubble_fill), isNot(selectedColor));
       expect(iconColor(CupertinoIcons.book_fill), selectedColor);
     });
 
@@ -1517,7 +1629,9 @@ void main() {
 
     testWidgets('素材正在下载时点击收藏句提示下载进度', (tester) async {
       await tester.pumpWidget(
-        createTestWidget(sourceReadiness: const MediaDownloading(progress: 0.3)),
+        createTestWidget(
+          sourceReadiness: const MediaDownloading(progress: 0.3),
+        ),
       );
       bookmarkController.add([
         BookmarkWithAudio(

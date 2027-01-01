@@ -1,7 +1,7 @@
 /// 收藏页面
 ///
 /// 聚合两类核心资产：收藏句子（按音频分组）和收藏单词（按时间倒序）。
-/// 通过顶部分段控件在句子/单词视图间切换。
+/// 宽屏左右并排展示两者；窄屏通过顶部分段控件在句子/单词视图间切换。
 library;
 
 import 'dart:async';
@@ -54,9 +54,9 @@ import '../router/app_router.dart';
 import '../theme/app_theme.dart';
 import '../models/favorites_export/favorites_export_options.dart';
 import '../widgets/favorites/favorites_export_dialog.dart';
-import '../widgets/favorites/sentence_recycle_bin_sheet.dart';
+import '../widgets/favorites/favorites_recycle_bin_sheet.dart';
+import '../widgets/favorites/favorites_split_view.dart';
 import '../widgets/favorites/source_sentence_detail_navigation.dart';
-import '../widgets/favorites/vocabulary_recycle_bin_sheet.dart';
 import '../widgets/bookmark_review/bookmark_review_settings_sheet.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/common/app_popup_menu.dart';
@@ -91,6 +91,12 @@ String _favoritePrewarmCacheKey(String text) {
   }
   return 'sentences/$locale/${speakSentenceFileName(text)}';
 }
+
+/// 句子与词汇并排显示所需的最小可用宽度
+const double _kTwoColumnMinWidth = 840;
+
+/// 并排显示所需的最小窗口高度：手机横屏宽度可能够用但高度不足，仍用单列。
+const double _kTwoColumnMinHeight = 480;
 
 /// 收藏页面视图模式
 enum _FavoritesView { sentences, words }
@@ -251,6 +257,82 @@ class _FavoritesSegment extends StatelessWidget {
   }
 }
 
+/// 宽屏单列：标题（图标、名称、收藏数量）、列表和悬浮复习按钮。
+class _FavoritesColumn extends StatelessWidget {
+  final GuideStep guideStep;
+  final IconData icon;
+  final String title;
+  final int? count;
+  final Key countKey;
+  final Widget list;
+  final Widget reviewButton;
+
+  const _FavoritesColumn({
+    required this.guideStep,
+    required this.icon,
+    required this.title,
+    required this.count,
+    required this.countKey,
+    required this.list,
+    required this.reviewButton,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    final countValue = count;
+
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.m,
+        vertical: AppSpacing.xs,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: GuideTarget(
+          step: guideStep,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (countValue != null && countValue > 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '$countValue',
+                  key: countKey,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 13,
+                    color: color,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      children: [
+        header,
+        Expanded(child: Stack(children: [list, reviewButton])),
+      ],
+    );
+  }
+}
+
 /// 收藏页 AppBar 的更多操作。
 enum _FavoritesMoreAction { recycleBin, reviewSettings, export }
 
@@ -337,6 +419,10 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   final GlobalKey _keySentencesTab = GlobalKey();
   final GlobalKey _keyVocabularyTab = GlobalKey();
 
+  /// 窗口跨越分栏断点时两个列表会换父节点，用 GlobalKey 保留展开与滚动状态。
+  final GlobalKey _keySentencesView = GlobalKey();
+  final GlobalKey _keyWordsView = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -354,6 +440,19 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
   void dispose() {
     _lifecycleListener.dispose();
     super.dispose();
+  }
+
+  /// 上一次排版是否为双列，仅用于在布局切换时记录一次日志。
+  bool? _loggedTwoColumn;
+
+  void _logLayoutChange(bool isTwoColumn, double width) {
+    if (_loggedTwoColumn == isTwoColumn) return;
+    _loggedTwoColumn = isTwoColumn;
+    AppLogger.log(
+      'FavoritesLayout',
+      '布局切换: columns=${isTwoColumn ? 2 : 1}, '
+          'width=${width.toStringAsFixed(0)}',
+    );
   }
 
   /// 收藏页重新可见时同时刷新两类入口，避免 StatefulShell 保留旧 Future。
@@ -397,13 +496,9 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
     );
   }
 
-  /// 打开当前收藏类型对应的回收站，并在返回后刷新待复习数量。
+  /// 打开收藏回收站，并在返回后刷新待复习数量。
   Future<void> _openRecycleBin() async {
-    if (_currentView == _FavoritesView.sentences) {
-      await showSentenceRecycleBinSheet(context: context);
-    } else {
-      await showVocabularyRecycleBinSheet(context: context);
-    }
+    await showFavoritesRecycleBinSheet(context: context);
     if (mounted) _refreshDueCounts();
   }
 
@@ -454,135 +549,169 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
     return GuideFlowSequenceHost(
       flows: flows,
-      child: Scaffold(
-        appBar: AppBar(
-          actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
-          title: UserSyncShortcutTitle(title: l10n.favorites),
-          actions: [
-            IconButton(
-              key: const Key('favorites-statistics'),
-              icon: SvgPicture.asset(
-                'assets/icon/bar-chart.svg',
-                width: 21,
-                height: 21,
-                colorFilter: ColorFilter.mode(
-                  Theme.of(context).colorScheme.onSurfaceVariant,
-                  BlendMode.srcIn,
-                ),
-              ),
-              tooltip: '复习统计',
-              onPressed: () async {
-                await context.push<void>(AppRoutes.reviewStatistics);
-                if (mounted) _refreshDueCounts();
-              },
-            ),
-            PopupMenuButton<_FavoritesMoreAction>(
-              key: const Key('favorites-more'),
-              icon: const Icon(Icons.more_horiz),
-              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-              onSelected: (action) {
-                switch (action) {
-                  case _FavoritesMoreAction.recycleBin:
-                    unawaited(_openRecycleBin());
-                  case _FavoritesMoreAction.reviewSettings:
-                    unawaited(_openReviewSettings());
-                  case _FavoritesMoreAction.export:
-                    unawaited(_exportFavorites());
-                }
-              },
-              itemBuilder: (context) => [
-                appPopupMenuItem(
-                  context,
-                  value: _FavoritesMoreAction.reviewSettings,
-                  icon: const Icon(Icons.tune),
-                  label: l10n.bookmarkReviewSettingsTitle,
-                ),
-                appPopupMenuItem(
-                  context,
-                  value: _FavoritesMoreAction.export,
-                  icon: const SvgActionIcon(
-                    assetName: 'assets/icon/upload.svg',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 高度取整个窗口而非约束高度，避免键盘弹出时切换布局。
+          final isTwoColumn =
+              constraints.maxWidth >= _kTwoColumnMinWidth &&
+              MediaQuery.sizeOf(context).height >= _kTwoColumnMinHeight;
+          _logLayoutChange(isTwoColumn, constraints.maxWidth);
+          final sentencesView = _SentencesView(key: _keySentencesView);
+          final wordsView = _WordsView(
+            key: _keyWordsView,
+            // 仅词汇列表可见时才预热（单列下 IndexedStack 会同时构建两个列表，
+            // 不门控则停在句子 tab 也会为词汇起引擎合成、浪费 CPU）。
+            isActive:
+                isMainTabActive &&
+                (isTwoColumn || _currentView == _FavoritesView.words),
+          );
+
+          return Scaffold(
+            appBar: AppBar(
+              actionsPadding: const EdgeInsets.only(right: AppSpacing.s),
+              title: UserSyncShortcutTitle(title: l10n.favorites),
+              actions: [
+                IconButton(
+                  key: const Key('favorites-statistics'),
+                  icon: SvgPicture.asset(
+                    'assets/icon/bar-chart.svg',
+                    width: 21,
+                    height: 21,
+                    colorFilter: ColorFilter.mode(
+                      Theme.of(context).colorScheme.onSurfaceVariant,
+                      BlendMode.srcIn,
+                    ),
                   ),
-                  label: l10n.favoritesExportMenu,
+                  tooltip: '复习统计',
+                  onPressed: () async {
+                    await context.push<void>(AppRoutes.reviewStatistics);
+                    if (mounted) _refreshDueCounts();
+                  },
                 ),
-                appPopupMenuItem(
-                  context,
-                  value: _FavoritesMoreAction.recycleBin,
-                  icon: const Icon(Icons.restore),
-                  label: l10n.recycleBinTitle,
+                PopupMenuButton<_FavoritesMoreAction>(
+                  key: const Key('favorites-more'),
+                  icon: const Icon(Icons.more_horiz),
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  onSelected: (action) {
+                    switch (action) {
+                      case _FavoritesMoreAction.recycleBin:
+                        unawaited(_openRecycleBin());
+                      case _FavoritesMoreAction.reviewSettings:
+                        unawaited(_openReviewSettings());
+                      case _FavoritesMoreAction.export:
+                        unawaited(_exportFavorites());
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    appPopupMenuItem(
+                      context,
+                      value: _FavoritesMoreAction.reviewSettings,
+                      icon: const Icon(Icons.tune),
+                      label: l10n.bookmarkReviewSettingsTitle,
+                    ),
+                    appPopupMenuItem(
+                      context,
+                      value: _FavoritesMoreAction.export,
+                      icon: const SvgActionIcon(
+                        assetName: 'assets/icon/upload.svg',
+                      ),
+                      label: l10n.favoritesExportMenu,
+                    ),
+                    appPopupMenuItem(
+                      context,
+                      value: _FavoritesMoreAction.recycleBin,
+                      icon: const Icon(Icons.restore),
+                      label: l10n.recycleBinTitle,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
-        body: Column(
-          children: [
-            // 句子 / 词汇切换
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.m,
-                vertical: AppSpacing.s,
-              ),
-              child: _FavoritesSegmentedControl(
-                key: const Key('favorites-segmented-control-shell'),
-                selected: _currentView,
-                sentences: _FavoritesSegment(
-                  guideStep: stepSentencesList,
-                  segmentKey: const Key('favorites-sentences-segment'),
-                  selected: _currentView == _FavoritesView.sentences,
-                  // 图标与学习页的收藏复习入口一致。
-                  icon: CupertinoIcons.text_bubble_fill,
-                  title: l10n.favoritesSentences,
-                  count: sentenceCount,
-                  countKey: const Key('favorites-sentences-count'),
-                  onTap: () => _selectFavoritesView(_FavoritesView.sentences),
-                ),
-                words: _FavoritesSegment(
-                  guideStep: stepWordsList,
-                  segmentKey: const Key('favorites-vocabulary-segment'),
-                  selected: _currentView == _FavoritesView.words,
-                  icon: CupertinoIcons.book_fill,
-                  title: l10n.favoritesVocabulary,
-                  count: vocabCount,
-                  countKey: const Key('favorites-vocabulary-count'),
-                  onTap: () => _selectFavoritesView(_FavoritesView.words),
-                ),
-              ),
-            ),
-
-            // 内容区域（Stack：列表 + 底部悬浮按钮）
-            // 词汇列表的 AI 查词面板挂在这里，层级高于底部悬浮按钮
-            Expanded(
-              child: DictionaryPanelHost(
-                handleBackButton: true,
-                child: Stack(
-                  children: [
-                    // 列表（IndexedStack 保留两个 tab 的状态，切换不重建）
-                    IndexedStack(
-                      index: _currentView.index,
-                      children: [
-                        const _SentencesView(),
-                        _WordsView(
-                          // 仅词汇 tab 激活时才预热（IndexedStack 会同时构建两个 tab，
-                          // 不门控则停在句子 tab 也会为词汇起引擎合成、浪费 CPU）。
-                          isActive:
-                              isMainTabActive &&
-                              _currentView == _FavoritesView.words,
-                        ),
-                      ],
+            body: Column(
+              children: [
+                // 句子 / 词汇切换（仅单列）
+                if (!isTwoColumn)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.m,
+                      vertical: AppSpacing.s,
                     ),
+                    child: _FavoritesSegmentedControl(
+                      key: const Key('favorites-segmented-control-shell'),
+                      selected: _currentView,
+                      sentences: _FavoritesSegment(
+                        guideStep: stepSentencesList,
+                        segmentKey: const Key('favorites-sentences-segment'),
+                        selected: _currentView == _FavoritesView.sentences,
+                        // 图标与学习页的收藏复习入口一致。
+                        icon: CupertinoIcons.text_bubble_fill,
+                        title: l10n.favoritesSentences,
+                        count: sentenceCount,
+                        countKey: const Key('favorites-sentences-count'),
+                        onTap: () =>
+                            _selectFavoritesView(_FavoritesView.sentences),
+                      ),
+                      words: _FavoritesSegment(
+                        guideStep: stepWordsList,
+                        segmentKey: const Key('favorites-vocabulary-segment'),
+                        selected: _currentView == _FavoritesView.words,
+                        icon: CupertinoIcons.book_fill,
+                        title: l10n.favoritesVocabulary,
+                        count: vocabCount,
+                        countKey: const Key('favorites-vocabulary-count'),
+                        onTap: () => _selectFavoritesView(_FavoritesView.words),
+                      ),
+                    ),
+                  ),
 
-                    // 底部悬浮复习按钮
-                    if (_currentView == _FavoritesView.sentences)
-                      const _FloatingSentenceReviewButton()
-                    else if (_currentView == _FavoritesView.words)
-                      const _FloatingFlashcardButton(),
-                  ],
+                // 内容区域
+                // 词汇列表的 AI 查词面板挂在这里，层级高于底部悬浮按钮
+                Expanded(
+                  child: DictionaryPanelHost(
+                    handleBackButton: true,
+                    child: isTwoColumn
+                        ? FavoritesSplitView(
+                            left: _FavoritesColumn(
+                              guideStep: stepSentencesList,
+                              icon: CupertinoIcons.text_bubble_fill,
+                              title: l10n.favoritesSentences,
+                              count: sentenceCount,
+                              countKey: const Key('favorites-sentences-count'),
+                              list: sentencesView,
+                              reviewButton:
+                                  const _FloatingSentenceReviewButton(),
+                            ),
+                            right: _FavoritesColumn(
+                              guideStep: stepWordsList,
+                              icon: CupertinoIcons.book_fill,
+                              title: l10n.favoritesVocabulary,
+                              count: vocabCount,
+                              countKey: const Key('favorites-vocabulary-count'),
+                              list: wordsView,
+                              reviewButton: const _FloatingFlashcardButton(),
+                            ),
+                          )
+                        : Stack(
+                            children: [
+                              // IndexedStack 保留两个 tab 的状态，切换不重建
+                              IndexedStack(
+                                index: _currentView.index,
+                                children: [sentencesView, wordsView],
+                              ),
+
+                              // 底部悬浮复习按钮
+                              if (_currentView == _FavoritesView.sentences)
+                                const _FloatingSentenceReviewButton()
+                              else
+                                const _FloatingFlashcardButton(),
+                            ],
+                          ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -605,7 +734,7 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
 /// 句子视图 — 按音频分组展示收藏的书签句子
 class _SentencesView extends ConsumerStatefulWidget {
-  const _SentencesView();
+  const _SentencesView({super.key});
 
   @override
   ConsumerState<_SentencesView> createState() => _SentencesViewState();
@@ -1141,11 +1270,11 @@ class _FavoriteSourceSentenceTile extends StatelessWidget {
 ///
 /// 批量预加载字典释义，所有释义一次性渲染（不会逐个闪烁）。
 class _WordsView extends ConsumerStatefulWidget {
-  /// 词汇 tab 当前是否激活（IndexedStack 会同时构建两个 tab，用此门控预热——
-  /// 仅激活时才为词汇起引擎合成，停在句子 tab 不预热）。
+  /// 词汇列表当前是否可见（单列下 IndexedStack 会同时构建两个列表，用此门控预热——
+  /// 仅可见时才为词汇起引擎合成）。
   final bool isActive;
 
-  const _WordsView({this.isActive = false});
+  const _WordsView({super.key, this.isActive = false});
 
   @override
   ConsumerState<_WordsView> createState() => _WordsViewState();

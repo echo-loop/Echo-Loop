@@ -10,8 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:echo_loop/features/media_readiness/media_readiness.dart';
+import 'package:echo_loop/features/onboarding_survey/providers/onboarding_survey_provider.dart'
+    show sharedPreferencesProvider;
 import 'package:echo_loop/features/media_readiness/media_readiness_provider.dart';
 import 'package:echo_loop/database/app_database.dart';
 import 'package:echo_loop/database/daos/audio_item_dao.dart';
@@ -23,6 +26,7 @@ import 'package:echo_loop/database/providers.dart';
 import 'package:echo_loop/features/auth/providers/auth_providers.dart';
 import 'package:echo_loop/models/dict_entry.dart';
 import 'package:echo_loop/l10n/app_localizations.dart';
+import 'package:echo_loop/providers/new_user_guide_provider.dart';
 import 'package:echo_loop/providers/short_audio_player_provider.dart';
 import 'package:echo_loop/providers/dictionary/visible_sources_provider.dart';
 import 'package:echo_loop/providers/pronunciation/pronunciation_providers.dart';
@@ -296,7 +300,12 @@ void main() {
   late ValueNotifier<int> activeMainTab;
   late ValueNotifier<bool> rootRouteVisible;
 
-  setUp(() {
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    // 关闭新手引导，避免其定时器干扰与引导无关的断言。
+    SharedPreferences.setMockInitialValues({GuideRegistry.enabledKey: false});
+    prefs = await SharedPreferences.getInstance();
     bookmarkC = StreamController<List<BookmarkWithAudio>>.broadcast();
     wordC = StreamController<List<SavedWord>>.broadcast();
     phraseC = StreamController<List<SavedSenseGroup>>.broadcast();
@@ -355,6 +364,7 @@ void main() {
     return ProviderScope(
       overrides: dedupeOverrides([
         analyticsOverride(),
+        sharedPreferencesProvider.overrideWithValue(prefs),
         isAuthenticatedProvider.overrideWithValue(true),
         ...studyTimeOverrides(),
         dictionaryServiceOverride(dictionaryService),
@@ -390,7 +400,10 @@ void main() {
     );
   }
 
-  testWidgets('停在句子 tab 不预热词汇', (tester) async {
+  testWidgets('单列停在句子 tab 不预热词汇', (tester) async {
+    tester.view.physicalSize = const Size(600, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(createWidget());
     bookmarkC.add([]);
     wordC.add([_word(1, 'tomorrow'), _word(2, 'finished')]);
@@ -399,6 +412,19 @@ void main() {
 
     // 默认在句子 tab：IndexedStack 虽构建 _WordsView，但未激活不应预热。
     expect(pronunciationPlayback.prewarmCalls, isEmpty);
+  });
+
+  testWidgets('宽屏双列下词汇列表可见即预热', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(createWidget());
+    bookmarkC.add([]);
+    wordC.add([_word(1, 'tomorrow')]);
+    phraseC.add([]);
+    await tester.pumpAndSettle();
+
+    expect(pronunciationPlayback.prewarmCalls, isNotEmpty);
   });
 
   testWidgets('切到词汇 tab 后为已创建的 tile 增量预热', (tester) async {

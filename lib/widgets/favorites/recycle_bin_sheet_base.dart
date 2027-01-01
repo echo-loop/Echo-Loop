@@ -1,7 +1,6 @@
 /// 回收站弹窗公共组件
 ///
-/// 提供弹窗骨架、左滑操作组件和排序枚举，
-/// 供句子回收站和词汇回收站弹窗复用。
+/// 提供收藏回收站的弹窗骨架、左滑操作组件和排序枚举。
 library;
 
 import 'package:flutter/material.dart';
@@ -31,7 +30,7 @@ Future<void> showRecycleBinSheet({
 /// 回收站弹窗骨架
 ///
 /// 包含拖动指示条、标题行（标题+数量+清空按钮+排序按钮）、
-/// 以及列表/空状态内容区。
+/// 筛选栏，以及列表/空状态内容区。
 class RecycleBinSheetScaffold extends StatelessWidget {
   /// 条目总数
   final int itemCount;
@@ -48,6 +47,9 @@ class RecycleBinSheetScaffold extends StatelessWidget {
   /// 清空回收站回调（null 表示禁用）
   final VoidCallback? onClearAll;
 
+  /// 标题下方的筛选栏，筛选结果为空时仍保留。
+  final Widget filterBar;
+
   /// 列表内容区
   final Widget child;
 
@@ -58,6 +60,7 @@ class RecycleBinSheetScaffold extends StatelessWidget {
     required this.sortMode,
     required this.onSortChanged,
     required this.onClearAll,
+    required this.filterBar,
     required this.child,
   });
 
@@ -128,7 +131,9 @@ class RecycleBinSheetScaffold extends StatelessWidget {
                   _SortButton(sortMode: sortMode, onSortChanged: onSortChanged),
                 ],
               ),
-              const SizedBox(height: AppSpacing.m),
+              const SizedBox(height: AppSpacing.s),
+              filterBar,
+              const SizedBox(height: AppSpacing.s),
               // 内容区
               Expanded(
                 child: isLoading
