@@ -183,7 +183,7 @@ void main() {
           fileName: fileName,
         );
 
-    test('收藏往返保留目录、文件与文件名，且不带来源句文字', () {
+    test('收藏往返保留目录、文件与文件名', () {
       final sample = FavoriteWordData(
         word: 'run',
         audio: identity(),
@@ -193,15 +193,6 @@ void main() {
       final audio = FavoriteWordData.decode(sample.toData()).audio;
       expect(audio, identity());
       expect((audio as CloudDriveAudioIdentity).fileName, '第一课.mp3');
-      expect(
-        () => FavoriteWordData(
-          word: 'run',
-          audio: identity(),
-          context: const FavoriteSourceContext(startMs: 1000, endMs: 2000),
-          sentenceText: 'Run.',
-        ),
-        throwsFormatException,
-      );
     });
 
     test('文件名不参与身份比较，过长时不上传', () {
@@ -252,20 +243,48 @@ void main() {
       );
     });
 
-    test('a podcast favorite does not carry sentence text yet', () {
-      expect(
-        () => FavoriteWordData(
-          word: 'run',
-          audio: PodcastAudioIdentity(
-            podcastKey: podcastKey,
-            episodeGuid: 'episode-guid-1',
-          ),
-          context: const FavoriteSourceContext(startMs: null, endMs: null),
+    for (final audio in [
+      PodcastAudioIdentity(
+        podcastKey: podcastKey,
+        episodeGuid: 'episode-guid-1',
+      ),
+      CloudDriveAudioIdentity(
+        folderKey: 'baidu:123456:/英语/BBC',
+        fileId: '987654321.mp3',
+      ),
+    ]) {
+      test('${audio.runtimeType} 的句子、单词与意群都携带文字', () {
+        const context = FavoriteSourceContext(startMs: 1000, endMs: 3000);
+        final sentence = FavoriteSentenceData(
+          memorySubjectId: subject,
+          audio: audio,
+          startMs: 1000,
+          endMs: 3000,
           sentenceText: 'Run fast.',
-        ),
-        throwsFormatException,
-      );
-    });
+        );
+        final word = FavoriteWordData(
+          word: 'run',
+          audio: audio,
+          context: context,
+          sentenceText: 'Run fast.',
+        );
+        final senseGroup = FavoriteSenseGroupData(
+          phraseText: 'run fast',
+          displayText: 'Run fast',
+          audio: audio,
+          context: context,
+          groupStartMs: null,
+          groupEndMs: null,
+          sentenceText: 'Run fast.',
+        );
+
+        expect([
+          FavoriteSentenceData.decode(sentence.toData()).sentenceText,
+          FavoriteWordData.decode(word.toData()).sentenceText,
+          FavoriteSenseGroupData.decode(senseGroup.toData()).sentenceText,
+        ], everyElement('Run fast.'));
+      });
+    }
 
     test('a payload written before the text field decodes with no text', () {
       final decoded = FavoriteSentenceData.decode({

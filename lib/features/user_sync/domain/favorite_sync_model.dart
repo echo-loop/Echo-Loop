@@ -221,7 +221,7 @@ class FavoriteSentenceData {
   }) : memorySubjectId = _uuid(memorySubjectId),
        startMs = _milliseconds(startMs),
        endMs = _milliseconds(endMs),
-       sentenceText = _validatedSentenceText(sentenceText, audio) {
+       sentenceText = _validatedSentenceText(sentenceText) {
     if (this.endMs <= this.startMs) {
       throw const FormatException('收藏句区间结束必须大于开始');
     }
@@ -266,7 +266,7 @@ class FavoriteWordData {
     String? sentenceText,
   }) : word = _label(word),
        displayText = displayText == null ? null : _label(displayText),
-       sentenceText = _validatedSentenceText(sentenceText, audio) {
+       sentenceText = _validatedSentenceText(sentenceText) {
     _validateContext(context);
   }
 
@@ -317,7 +317,7 @@ class FavoriteSenseGroupData {
        displayText = _label(displayText),
        groupStartMs = groupStartMs == null ? null : _milliseconds(groupStartMs),
        groupEndMs = groupEndMs == null ? null : _milliseconds(groupEndMs),
-       sentenceText = _validatedSentenceText(sentenceText, audio) {
+       sentenceText = _validatedSentenceText(sentenceText) {
     _validateContext(context);
     if ((this.groupStartMs == null) != (this.groupEndMs == null) ||
         (this.groupStartMs != null &&
@@ -403,14 +403,11 @@ FavoriteSourceContext _contextFrom(Map<String, Object?> data) =>
       endMs: _nullableMilliseconds(data['endMs']),
     );
 
-/// 句子文字只随社区音频上传；播客与网盘的字幕属于用户自己的材料，暂不上传。空文字视为没有文字。
-String? _validatedSentenceText(String? value, FavoriteAudioIdentity audio) {
+/// 句子文字的规则对所有来源一致；空文字视为没有文字。
+String? _validatedSentenceText(String? value) {
   if (value == null || value.isEmpty) return null;
   if (value.length > favoriteSentenceTextMaxLength) {
     throw const FormatException('句子文字超出同步范围');
-  }
-  if (audio is! CommunityAudioIdentity) {
-    throw const FormatException('播客与网盘文字暂不上传');
   }
   return value;
 }

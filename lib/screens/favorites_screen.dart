@@ -1336,7 +1336,7 @@ class _BookmarkSentenceTileState extends ConsumerState<_BookmarkSentenceTile> {
         unawaited(sentenceLifecycle.removeBookmark(bm));
       },
       child: _FavoriteSourceSentenceTile(
-        // 同步来的播客与网盘收藏不带文字，素材未下载时既无文字也无法试听：
+        // 旧版本同步的播客与网盘收藏可能不带文字，素材未下载时既无文字也无法试听：
         // 显示说明，点击正文与箭头一样打开讲解页并下载。
         sentenceText: hasText
             ? bm.sentenceText

@@ -18,7 +18,7 @@
 - `CollectionSubscriptionSyncHandler` 校验 `collectionId` 与 Natural Key 为同一个小写 UUID，并将最终活跃订阅 UUID 集合传给 `writeSubscriptions`；订阅未生效时调用 `detachSubscription` 解除账号归属，保留为仅本机合集（被拒绝为已下架/不存在时同时标记下架）。删除本机资料只能由云端真实取消触发。
 - `PodcastSubscriptionSyncHandler` 使用 `podcast_subscription` 与 `podcastKey`。新订阅的自然键为完整 HTTP(S) 来源链接，最多 2048 UTF-8 字节。Apple 链接用于查找 Feed，其它链接直接用作 Feed 地址。本机操作与待传记录同事务，远端投影只写占位记录，资料在事务外补全。失败时解除账号归属并保留本机资料。
 - `CloudDriveSubscriptionSyncHandler` 使用 `cloud_drive_subscription` 与 `folderKey`。自然键为 `服务商:账号:目录路径`，路径原样保留，最多 2048 UTF-8 字节；字段不合法或超长的目录只保存在本机。只同步订阅关系：其它设备投影为以目录名命名的合集，由网盘刷新补全文件列表（需在该设备连接同一网盘账号）；合集名称和封面只保存在本机。播客与网盘订阅共用 `KeyedSubscriptionRepository` 的本机读写、首次规划和订阅入口，取消订阅统一走 `unsubscribeFeedCollection`。
-- 收藏与学习进度的音频身份为 `FavoriteAudioIdentity`：社区文件、播客单集和网盘文件三种，规则一致。网盘文件以 `cloudFolderKey`（与网盘订阅的 `folderKey` 相同）加 `cloudFileId`（`<文件 ID>.<扩展名>`）定位，`cloudFileName` 只供其它设备显示，不参与身份、自然键和快照比较。播客与网盘的来源句文字不上传，由本机字幕补全。
+- 收藏与学习进度的音频身份为 `FavoriteAudioIdentity`：社区文件、播客单集和网盘文件三种，规则一致。网盘文件以 `cloudFolderKey`（与网盘订阅的 `folderKey` 相同）加 `cloudFileId`（`<文件 ID>.<扩展名>`）定位，`cloudFileName` 只供其它设备显示，不参与身份、自然键和快照比较。收藏句与来源句文字对三种来源都随收藏上传，云端缺少文字时由有文字的设备补传；App 1.1.6 及以前的版本收到播客或网盘文字会中止同步，需升级。
 - 网盘文件不要求先列出目录：合集已在本机而文件不存在时，`CloudDriveItemResolver` 写入占位条目，未授权的设备也能看到收藏和进度；目录刷新按同一地址沿用占位条目并补全名称、日期和字幕。占位条目只在会话对账之后由 `reprojectPending` 与 `projectNewMaterials` 写入，并先补投影收藏：对账以「材料可用而本机没有收藏」判断本机删除，提前写入会误删云端收藏。
 - 每次 Pull 与 Bootstrap 以 `audioSources` 声明可解码的音频来源，服务端不向未声明的旧版本下发新来源。计划中的 `InitialSyncPlan.audioSources` 记录建立基线时声明的来源；升级后来源变多时，共享 Cursor 已越过旧版本拿不到的记录，会话启动时置回 `bootstrapCompleted` 重建一次基线。重建前先入队本机存量收藏，避免被云端旧的删除记录清除。新增来源时，扩展 `FavoriteAudioIdentity` 并加入 `syncedAudioSources` 即可触发。
 - `writeSubscriptions` 必须使用创建 `SyncRepository` 的同一 `AppDatabase` 连接，只完成当前账号的业务表写入。网络、目录创建、文件删除和元数据补全必须在事务外执行。

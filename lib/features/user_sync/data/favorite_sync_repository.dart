@@ -227,7 +227,7 @@ class FavoriteSyncRepository {
     return projections;
   }
 
-  /// 从本地字幕补全收藏的句子文字。云端不保存文字，文字由本机按时间区间取得。
+  /// 云端没有文字的收藏（旧数据）从本地字幕补全句子文字，按时间区间取得。
   ///
   /// 只改本机行，不产生同步变更；返回改动的行数。
   Future<int> backfillTexts() async {
@@ -922,7 +922,7 @@ class FavoriteSyncRepository {
       audio: identity,
       startMs: _toMilliseconds(row.startTime),
       endMs: _toMilliseconds(row.endTime),
-      sentenceText: _sourceText(row.sentenceText, identity),
+      sentenceText: row.sentenceText,
     );
   }
 
@@ -937,14 +937,8 @@ class FavoriteSyncRepository {
       startMs: row.sentenceStartMs,
       endMs: row.sentenceEndMs,
     ),
-    sentenceText: _sourceText(row.sentenceText, identity),
+    sentenceText: row.sentenceText,
   );
-
-  /// 句子文字只随社区音频上传；播客与网盘暂不上传，文字留在本机。
-  String? _sourceText(String? text, FavoriteAudioIdentity identity) =>
-      identity is CommunityAudioIdentity && text != null && text.isNotEmpty
-      ? text
-      : null;
 
   /// 本机缺少来源句文字而云端有。只补缺失，已有文字不因两端不同而改写。
   bool _canFillText(String? localText, String? cloudText) =>
@@ -971,7 +965,7 @@ class FavoriteSyncRepository {
     ),
     groupStartMs: row.groupStartMs,
     groupEndMs: row.groupEndMs,
-    sentenceText: _sourceText(row.sentenceText, identity),
+    sentenceText: row.sentenceText,
   );
 
   /// 构建失败（数据无效）时记录原因并返回 null，由调用方决定跳过哪一条。

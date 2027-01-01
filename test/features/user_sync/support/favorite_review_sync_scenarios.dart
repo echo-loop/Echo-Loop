@@ -795,10 +795,15 @@ void favoriteReviewSyncScenarios() {
       await a.addCloudItem('cloud-item', '1.mp3');
       await a.start();
       await a.favoriteSentence(_sentence, audioId: 'cloud-item');
+      await a.saveVocabulary(
+        word: 'run',
+        phrase: 'in fact',
+        audioId: 'cloud-item',
+      );
       await a.sync();
       final payload = server.dataOf(favoriteSentenceEntityType, _sentence)!;
       expect(payload['audioSource'], 'cloud_drive');
-      expect(payload['sentenceText'], isNull);
+      expect(payload['sentenceText'], 'Hello there.');
 
       final b = await device('B');
       await b.start();
@@ -813,7 +818,15 @@ void favoriteReviewSyncScenarios() {
       await b.start();
       await b.sync();
       final bookmark = await b.favorites.bookmarkByMemorySubjectId(_sentence);
-      expect(bookmark, isNotNull);
+      expect(bookmark?.sentenceText, 'Hello there.');
+      expect(
+        (await b.favorites.savedWordByKey('run'))?.sentenceText,
+        'Hello there.',
+      );
+      expect(
+        (await b.favorites.senseGroupByKey('in fact'))?.sentenceText,
+        'Hello there.',
+      );
       final item = await b.database.audioItemDao.getById(bookmark!.audioItemId);
       expect(item!.podcastEnclosureUrl, 'cloud://baidu/123456/1.mp3');
       await b.restartService();
