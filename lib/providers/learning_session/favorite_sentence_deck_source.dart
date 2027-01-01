@@ -17,12 +17,16 @@ final class FavoriteSentenceDeckSource
     required FavoriteReviewDao favoriteReviewDao,
     required MemoryScheduler scheduler,
     required FavoriteReviewSettings settings,
+    String? audioItemId,
     DateTime Function()? now,
-  }) : _favoriteReviewDao = favoriteReviewDao,
+  }) : _audioItemId = audioItemId,
+       _favoriteReviewDao = favoriteReviewDao,
        _scheduler = scheduler,
        _settings = settings,
        _now = now;
 
+  /// 非空时队列只含该材料的收藏句。
+  final String? _audioItemId;
   final FavoriteReviewDao _favoriteReviewDao;
   final MemoryScheduler _scheduler;
   final FavoriteReviewSettings _settings;
@@ -39,7 +43,10 @@ final class FavoriteSentenceDeckSource
 
   Future<FavoriteReviewDeckSource<BookmarkSentence>> _source() async {
     final now = (_now ?? DateTime.now)().toUtc();
-    final rows = await _favoriteReviewDao.getDueSentences(now);
+    final rows = await _favoriteReviewDao.getDueSentences(
+      now,
+      audioItemId: _audioItemId,
+    );
     final items = <FavoriteReviewDeckItem<BookmarkSentence>>[];
     for (final row in rows) {
       final schedule = _scheduleMapper.scheduleFromRow(row.schedule);

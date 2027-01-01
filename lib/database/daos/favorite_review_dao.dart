@@ -124,9 +124,12 @@ class FavoriteReviewDao extends DatabaseAccessor<AppDatabase>
   }
 
   /// 一条 SQL 查询已到期、有效且来源音频未删除的收藏句。
+  ///
+  /// 传入 [audioItemId] 时只返回该材料的收藏句。
   Future<List<DueFavoriteSentenceRow>> getDueSentences(
-    DateTime dueBeforeOrAt,
-  ) async {
+    DateTime dueBeforeOrAt, {
+    String? audioItemId,
+  }) async {
     final query =
         select(memorySchedules).join([
           innerJoin(
@@ -145,6 +148,9 @@ class FavoriteReviewDao extends DatabaseAccessor<AppDatabase>
               memorySchedules.status.equals('active') &
               memorySchedules.dueAt.isSmallerOrEqualValue(dueBeforeOrAt),
         );
+    if (audioItemId != null) {
+      query.where(bookmarks.audioItemId.equals(audioItemId));
+    }
 
     final rows = await query.get();
     return [

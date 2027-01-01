@@ -59,7 +59,9 @@ void main() {
 
   FavoriteSentenceDeckSource source({
     FavoriteReviewSettings settings = const FavoriteReviewSettings(),
+    String? audioItemId,
   }) => FavoriteSentenceDeckSource(
+    audioItemId: audioItemId,
     favoriteReviewDao: database.favoriteReviewDao,
     scheduler: scheduler,
     settings: settings,
@@ -226,6 +228,29 @@ void main() {
 
     final secondLoad = await source(settings: settings).load();
     expect(secondLoad, hasLength(2));
+  });
+
+  test('限定材料时只返回该材料的到期收藏句', () async {
+    await persistBookmarks([_bookmark('first', 1)]);
+    await database.audioItemDao.upsert(
+      AudioItemsCompanion.insert(
+        id: 'audio-2',
+        name: 'Other',
+        addedDate: now,
+        updatedAt: now,
+      ),
+    );
+    final other = _bookmark('second', 2);
+    await persistBookmarks([
+      BookmarkWithAudio(
+        bookmark: other.bookmark.copyWith(audioItemId: 'audio-2'),
+        audioName: 'Other',
+      ),
+    ]);
+
+    final due = await source(audioItemId: 'audio-2').load();
+
+    expect(due.map((c) => c.subject.subjectId), ['second']);
   });
 
   test('随机排序不丢卡也不重复', () async {

@@ -159,15 +159,18 @@ class _DeferredBookmarkReview extends BookmarkReview {
   BookmarkReviewState build() => const BookmarkReviewState();
 
   @override
-  Future<void> initialize() => initialized.future;
+  Future<void> initialize({String? audioItemId}) => initialized.future;
 }
 
 class _ImmediateBookmarkReview extends BookmarkReview {
+  final initializedItemIds = <String?>[];
+
   @override
   BookmarkReviewState build() => const BookmarkReviewState();
 
   @override
-  Future<void> initialize() async {}
+  Future<void> initialize({String? audioItemId}) async =>
+      initializedItemIds.add(audioItemId);
 }
 
 /// 创建测试用 Bookmark 数据
@@ -321,6 +324,7 @@ void main() {
     int? sentenceDueCount,
     Future<int> Function()? sentenceDueLoader,
     int? vocabularyDueCount,
+    int itemDueCount = 0,
     Future<int>? vocabularyDueFuture,
     SharedPreferences? guidePrefs,
     DictionaryService? dictionaryService,
@@ -366,6 +370,9 @@ void main() {
       overrides: dedupeOverrides([
         analyticsOverride(),
         ...studyTimeOverrides(),
+        favoriteSentenceItemDueCountProvider.overrideWith(
+          (ref, audioItemId) async => itemDueCount,
+        ),
         dictionaryServiceOverride(dictionaryService),
         visibleDictionarySourcesProvider.overrideWithValue(
           visibleDictionarySources,
@@ -812,6 +819,89 @@ void main() {
   });
 
   group('FavoritesScreen — 句子视图', () {
+    for (final (locale, dueCount) in [
+      (const Locale('zh'), 0),
+      (const Locale('en'), 128),
+    ]) {
+      testWidgets('窄屏放大字号时本篇复习按钮不撑破标题行 $locale $dueCount', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          createTestWidget(
+            locale: locale,
+            textScaler: const TextScaler.linear(1.6),
+            itemDueCount: dueCount,
+          ),
+        );
+        bookmarkController.add([
+          BookmarkWithAudio(
+            bookmark: _createBookmark(id: 1, audioItemId: 'audio-1'),
+            audioName: 'A very long material name that needs two lines',
+          ),
+        ]);
+        wordController.add([]);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('A very long material'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('展开材料分组后可只复习本篇，收起时不显示按钮', (tester) async {
+      final review = _ImmediateBookmarkReview();
+      await tester.pumpWidget(
+        createTestWidget(bookmarkReview: review, itemDueCount: 2),
+      );
+      bookmarkController.add([
+        BookmarkWithAudio(
+          bookmark: _createBookmark(id: 1, audioItemId: 'audio-1', endTime: 3),
+          audioName: 'Audio One',
+        ),
+      ]);
+      wordController.add([]);
+      await tester.pumpAndSettle();
+      final button = find.byKey(const ValueKey('favorite-item-review-audio-1'));
+      expect(button, findsNothing);
+
+      await tester.tap(find.text('Audio One'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: button, matching: find.text('Review')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: button, matching: find.text('2')),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(review.initializedItemIds, ['audio-1']);
+      expect(find.text('Bookmark Review'), findsOneWidget);
+    });
+
+    testWidgets('底部复习按钮仍复习全部材料', (tester) async {
+      final review = _ImmediateBookmarkReview();
+      await tester.pumpWidget(
+        createTestWidget(bookmarkReview: review, sentenceDueCount: 1),
+      );
+      bookmarkController.add([
+        BookmarkWithAudio(
+          bookmark: _createBookmark(id: 1, audioItemId: 'audio-1', endTime: 3),
+          audioName: 'Audio One',
+        ),
+      ]);
+      wordController.add([]);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FilledButton).last);
+      await tester.pumpAndSettle();
+
+      expect(review.initializedItemIds, [null]);
+    });
+
     testWidgets('关闭句子复习后刷新待复习数量', (tester) async {
       var dueCount = 1;
       var requests = 0;

@@ -174,6 +174,13 @@ class BookmarkReview extends _$BookmarkReview {
   late final AppLifecycleListener _lifecycleListener;
   StudySessionTimer? _studySessionTimer;
   ScheduledFlashcardController<BookmarkSentence>? _controller;
+
+  /// 本次会话限定的材料；null 表示复习全部收藏句。
+  String? _audioItemId;
+
+  /// 单材料复习的埋点标记；复习全部时不携带任何额外参数。
+  Map<String, Object> get _scopeParams =>
+      _audioItemId == null ? const {} : const {EventParams.reviewScope: 'item'};
   bool _hasSession = false;
   int _orderGeneration = 0;
   ReviewSessionSummary _summary = const ReviewSessionSummary();
@@ -271,7 +278,9 @@ class BookmarkReview extends _$BookmarkReview {
   }
 
   /// 建立只含 FSRS 到期收藏句的本次复习快照。
-  Future<void> initialize() async {
+  ///
+  /// 传入 [audioItemId] 时只复习该材料的收藏句。
+  Future<void> initialize({String? audioItemId}) async {
     // 上次会话的收尾会清空 controller 与状态；等它结束再建新会话，避免退出后
     // 立即重新打开时新会话被旧收尾清掉。
     await _disposeSessionInFlight;
@@ -284,6 +293,7 @@ class BookmarkReview extends _$BookmarkReview {
 
     _controller?.dispose();
     _hasSession = true;
+    _audioItemId = audioItemId;
     _orderGeneration++;
     final scheduler = ref.read(memorySchedulerProvider);
     final reviewSettings = ref.read(favoriteReviewSettingsProvider);
@@ -292,6 +302,7 @@ class BookmarkReview extends _$BookmarkReview {
         favoriteReviewDao: ref.read(favoriteReviewDaoProvider),
         scheduler: scheduler,
         settings: reviewSettings,
+        audioItemId: audioItemId,
       ),
       ratingPort: MemorySchedulerFlashcardRatingPort(scheduler),
       operationIdGenerator: ref.read(memoryIdGeneratorProvider),
@@ -301,7 +312,8 @@ class BookmarkReview extends _$BookmarkReview {
     _controller = controller;
     AppLogger.log(
       'FavoriteSentenceReview',
-      'load.start source=memory_schedules providerGeneration=$_generation',
+      'load.start source=memory_schedules providerGeneration=$_generation '
+          'item=${audioItemId ?? 'all'}',
     );
     await controller.load();
     if (!identical(_controller, controller)) return;
@@ -326,6 +338,7 @@ class BookmarkReview extends _$BookmarkReview {
     timer.start();
     ref.read(analyticsServiceProvider).track(Events.bookmarkReviewStart, {
       EventParams.totalSentencesCount: state.initialTotal,
+      ..._scopeParams,
     });
   }
 
@@ -346,6 +359,7 @@ class BookmarkReview extends _$BookmarkReview {
         favoriteReviewDao: ref.read(favoriteReviewDaoProvider),
         scheduler: scheduler,
         settings: settings,
+        audioItemId: _audioItemId,
       ).loadForReordering();
       if (generation != _orderGeneration ||
           !identical(_controller, controller)) {
@@ -726,6 +740,7 @@ class BookmarkReview extends _$BookmarkReview {
               analyticsParams: {
                 EventParams.totalSentencesCount: initialTotal,
                 EventParams.durationMs: 0,
+                ..._scopeParams,
               },
             );
       }

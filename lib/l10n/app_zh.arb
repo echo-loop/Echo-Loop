@@ -986,6 +986,7 @@
   "favoritesNoSentencesHint": "在精听或跟读中标记难句",
   "favoritesNoVocabulary": "暂无收藏词汇",
   "favoritesNoVocabularyHint": "在学习中点击单词查词并收藏",
+  "favoritesItemReview": "复习",
   "favoritesBookmarkCount": "{count} 句",
   "undo": "撤销",
   "favoritesSaveVocabulary": "收藏",

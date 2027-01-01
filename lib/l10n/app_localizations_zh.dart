@@ -2353,6 +2353,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favoritesNoVocabularyHint => '在学习中点击单词查词并收藏';
 
   @override
+  String get favoritesItemReview => '复习';
+
+  @override
   String favoritesBookmarkCount(int count) {
     return '$count 句';
   }

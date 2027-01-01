@@ -4421,6 +4421,12 @@ abstract class AppLocalizations {
   /// **'Tap a word to look it up and save it'**
   String get favoritesNoVocabularyHint;
 
+  /// No description provided for @favoritesItemReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get favoritesItemReview;
+
   /// No description provided for @favoritesBookmarkCount.
   ///
   /// In en, this message translates to:

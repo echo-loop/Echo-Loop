@@ -177,7 +177,7 @@ class FavoriteSentenceLifecycle {
 
   /// 生命周期写入提交后立即失效入口缓存，滑删和普通取消共享此时机。
   void _invalidateDueCount() =>
-      _ref.invalidate(favoriteSentenceDueCountProvider);
+      invalidateFavoriteSentenceDueCounts(_ref.invalidate);
 
   Future<void> _ensureActive(String subjectId) async {
     final scheduler = _ref.read(memorySchedulerProvider);

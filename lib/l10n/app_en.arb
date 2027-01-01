@@ -1187,6 +1187,7 @@
   "favoritesNoSentencesHint": "Bookmark challenging sentences during listening sentence by sentence or repeating",
   "favoritesNoVocabulary": "No saved vocabulary yet",
   "favoritesNoVocabularyHint": "Tap a word to look it up and save it",
+  "favoritesItemReview": "Review",
   "favoritesBookmarkCount": "{count} sentences",
   "@favoritesBookmarkCount": {
     "placeholders": { "count": { "type": "int" } }

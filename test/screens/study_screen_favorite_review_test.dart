@@ -27,7 +27,7 @@ class _FakeBookmarkReview extends BookmarkReview {
   BookmarkReviewState build() => const BookmarkReviewState();
 
   @override
-  Future<void> initialize() {
+  Future<void> initialize({String? audioItemId}) {
     initializeCalls++;
     return _initialized;
   }

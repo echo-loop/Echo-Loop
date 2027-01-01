@@ -405,6 +405,9 @@ abstract class EventParams {
   // ── 复习会话 ──
   static const totalCards = 'total_cards';
   static const totalSentencesCount = 'total_sentences_count';
+
+  /// 收藏句复习范围；仅只复习单个材料时携带，值为 'item'。
+  static const reviewScope = 'review_scope';
   static const sentenceIndex = 'sentence_index';
   static const action = 'action'; // 'add' 或 'remove'
 

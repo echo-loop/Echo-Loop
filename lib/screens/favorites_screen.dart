@@ -815,36 +815,125 @@ class _FloatingSentenceReviewButton extends ConsumerWidget {
           ? l10n.bookmarkReviewNothingToReview
           : l10n.bookmarkReviewDueCount(dueCount),
       enabled: dueCount != null && dueCount > 0,
-      onPressed: () async {
-        ref
-            .read(usageTrackerProvider)
-            .record(
-              UsageEvent.bookmarkReviewButtonTapped,
-              analyticsParams: {
-                EventParams.totalSentencesCount: validBookmarks.length,
-              },
-            );
-        await maybePromptFavoriteAutoAdvance(context: context, ref: ref);
-        if (!context.mounted) return;
-        final sw = Stopwatch()..start();
-        final provider = ref.read(bookmarkReviewProvider.notifier);
-        debugPrint(
-          '[PERF] bookmark review read providers: ${sw.elapsedMilliseconds}ms',
-        );
-        await provider.initialize();
-        debugPrint(
-          '[PERF] bookmark review initialize: ${sw.elapsedMilliseconds}ms',
-        );
-        if (!context.mounted) return;
-        await context.push<void>(AppRoutes.bookmarkReview);
-        if (context.mounted) {
-          // 返回收藏页时重新计算，覆盖评分、取消收藏及会话停留期间到期的卡片。
-          refreshFavoriteReviewDueCounts(ref);
-        }
-        debugPrint(
-          '[PERF] bookmarkReview returned: ${sw.elapsedMilliseconds}ms',
-        );
-      },
+      onPressed: () => _startSentenceReview(
+        context,
+        ref,
+        sentenceCount: validBookmarks.length,
+      ),
+    );
+  }
+}
+
+/// 进入收藏句复习并在返回后刷新待复习数量；[audioItemId] 非空时只复习该材料。
+Future<void> _startSentenceReview(
+  BuildContext context,
+  WidgetRef ref, {
+  required int sentenceCount,
+  String? audioItemId,
+}) async {
+  ref
+      .read(usageTrackerProvider)
+      .record(
+        UsageEvent.bookmarkReviewButtonTapped,
+        analyticsParams: {
+          EventParams.totalSentencesCount: sentenceCount,
+          if (audioItemId != null) EventParams.reviewScope: 'item',
+        },
+      );
+  final item = audioItemId ?? 'all';
+  AppLogger.log('FavoriteSentenceReview', 'entry.tap item=$item');
+  await maybePromptFavoriteAutoAdvance(context: context, ref: ref);
+  if (!context.mounted) return;
+  final stopwatch = Stopwatch()..start();
+  await ref
+      .read(bookmarkReviewProvider.notifier)
+      .initialize(audioItemId: audioItemId);
+  AppLogger.log(
+    'FavoriteSentenceReview',
+    'entry.initialized item=$item elapsedMs=${stopwatch.elapsedMilliseconds}',
+  );
+  if (!context.mounted) return;
+  await context.push<void>(AppRoutes.bookmarkReview);
+  AppLogger.log('FavoriteSentenceReview', 'entry.returned item=$item');
+  if (context.mounted) {
+    // 返回收藏页时重新计算，覆盖评分、取消收藏及会话停留期间到期的卡片。
+    refreshFavoriteReviewDueCounts(ref);
+  }
+}
+
+/// 展开的材料分组上的「只复习本篇」按钮。
+class _ItemReviewButton extends ConsumerWidget {
+  const _ItemReviewButton({
+    required this.audioItemId,
+    required this.sentenceCount,
+  });
+
+  final String audioItemId;
+  final int sentenceCount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final dueCount = ref
+        .watch(favoriteSentenceItemDueCountProvider(audioItemId))
+        .value;
+
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    // 胶囊形按钮，数量单独放在深一级的角标里；高度与词汇卡片的 AI 按钮一致。
+    // 主色实底：展开后的标题区是灰底，浅色底对比不足。
+    return FilledButton.icon(
+      key: ValueKey('favorite-item-review-$audioItemId'),
+      style: FilledButton.styleFrom(
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        // 悬浮与按下只加深同色底，不加阴影。
+        overlayColor: colorScheme.onPrimary,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.fromLTRB(12, 4, 5, 4),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        shape: const StadiumBorder(),
+        textStyle: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      onPressed: dueCount == null || dueCount == 0
+          ? null
+          : () => _startSentenceReview(
+              context,
+              ref,
+              sentenceCount: sentenceCount,
+              audioItemId: audioItemId,
+            ),
+      icon: const Icon(Icons.style_outlined, size: 16),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.favoritesItemReview),
+          // 数量尚未读到时不显示角标。
+          if (dueCount != null) ...[
+            const SizedBox(width: AppSpacing.s),
+            Container(
+              // 只约束最小尺寸，系统放大字体时角标随文字增高。
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: colorScheme.onPrimary.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text('$dueCount'),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1011,6 +1100,9 @@ class _FavoriteExpansionCard extends StatefulWidget {
 class _FavoriteExpansionCardState extends State<_FavoriteExpansionCard> {
   static const Duration _chevronDuration = Duration(milliseconds: 200);
 
+  /// 标题行右侧内容最多占卡片宽度的比例
+  static const double _maxTrailingFraction = 0.6;
+
   bool _isExpanded = false;
 
   @override
@@ -1031,48 +1123,63 @@ class _FavoriteExpansionCardState extends State<_FavoriteExpansionCard> {
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               ),
             ),
-      child: ExpansionTile(
-        controller: widget.controller,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        backgroundColor: AppTheme.settingsExpandedBackground(theme.brightness),
-        childrenPadding: EdgeInsets.zero,
-        minTileHeight: 52,
-        tilePadding: const EdgeInsets.only(
-          left: AppSpacing.m,
-          right: AppSpacing.s,
-        ),
-        onExpansionChanged: (expanded) =>
-            setState(() => _isExpanded = expanded),
-        title: widget.titleBuilder(_isExpanded),
-        subtitle: _isExpanded ? null : widget.subtitle,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, constraints) => ExpansionTile(
+          controller: widget.controller,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          backgroundColor: AppTheme.settingsExpandedBackground(
+            theme.brightness,
+          ),
+          childrenPadding: EdgeInsets.zero,
+          minTileHeight: 52,
+          tilePadding: const EdgeInsets.only(
+            left: AppSpacing.m,
+            right: AppSpacing.s,
+          ),
+          onExpansionChanged: (expanded) =>
+              setState(() => _isExpanded = expanded),
+          title: widget.titleBuilder(_isExpanded),
+          subtitle: _isExpanded ? null : widget.subtitle,
+          // 窄屏或放大字号时右侧内容等比缩小，给标题留出空间。
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: constraints.maxWidth * _maxTrailingFraction,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...?widget.actionsBuilder?.call(_isExpanded),
+                  const SizedBox(width: AppSpacing.s),
+                  AnimatedRotation(
+                    turns: _isExpanded ? 0.5 : 0,
+                    duration: _chevronDuration,
+                    child: Icon(
+                      Icons.expand_more,
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.6,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           children: [
-            ...?widget.actionsBuilder?.call(_isExpanded),
-            const SizedBox(width: AppSpacing.s),
-            AnimatedRotation(
-              turns: _isExpanded ? 0.5 : 0,
-              duration: _chevronDuration,
-              child: Icon(
-                Icons.expand_more,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            Material(
+              color: colorScheme.surface,
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: widget.children,
+                ),
               ),
             ),
           ],
         ),
-        children: [
-          Material(
-            color: colorScheme.surface,
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: widget.children,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1104,13 +1211,20 @@ class _AudioBookmarkGroup extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      actionsBuilder: (_) => [
+      actionsBuilder: (isExpanded) => [
         Text(
           l10n.favoritesBookmarkCount(bookmarks.length),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
+        if (isExpanded) ...[
+          const SizedBox(width: AppSpacing.s),
+          _ItemReviewButton(
+            audioItemId: audioId,
+            sentenceCount: bookmarks.length,
+          ),
+        ],
       ],
       children: [
         for (int i = 0; i < bookmarks.length; i++) ...[

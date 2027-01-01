@@ -2481,6 +2481,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap a word to look it up and save it';
 
   @override
+  String get favoritesItemReview => 'Review';
+
+  @override
   String favoritesBookmarkCount(int count) {
     return '$count sentences';
   }

@@ -249,7 +249,7 @@ class AudioLibrary extends _$AudioLibrary {
           'targetAudios=${ids.length} elapsedMs=${stopwatch.elapsedMilliseconds}',
     );
     if (!ref.mounted) return;
-    ref.invalidate(favoriteSentenceDueCountProvider);
+    invalidateFavoriteSentenceDueCounts(ref.invalidate);
     ref.invalidate(favoriteVocabularyDueCountProvider);
 
     state = state.copyWith(
