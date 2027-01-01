@@ -66,26 +66,27 @@ class _MiniPlayerHostState extends ConsumerState<MiniPlayerHost> {
     );
     final (:phase, :frame) = ref.watch(miniPlayerProvider);
     final showsMiniPlayer = phase.showsMiniPlayer;
-    final isTransitioning = showsMiniPlayer && phase != MiniPlayerPhase.open;
+    // 窗口已到位时直接显示小窗：Windows 不做缩放动画，窗口尺寸还含透明留白。
+    final isTransitioning =
+        showsMiniPlayer &&
+        phase != MiniPlayerPhase.open &&
+        !(frame?.isSettled ?? false);
     final mediaQuery = MediaQuery.of(context);
     final mainMediaQuery = showsMiniPlayer
         ? _mainMediaQuery ?? mediaQuery
         : _mainMediaQuery = mediaQuery;
     final windowSize = mediaQuery.size;
     final mainSize = mainMediaQuery.size;
-    final progress = switch (phase) {
-      MiniPlayerPhase.closed => 0.0,
-      MiniPlayerPhase.open => 1.0,
-      // 小窗范围还没确定时保持主界面。
-      MiniPlayerPhase.opening || MiniPlayerPhase.closing =>
-        frame == null
-            ? 0.0
-            : miniWindowTransitionProgress(
-                current: windowSize,
-                main: mainSize,
-                mini: frame.windowSize,
-              ),
-    };
+    final progress = !showsMiniPlayer || frame == null
+        // 小窗范围还没确定时保持主界面。
+        ? 0.0
+        : !isTransitioning
+        ? 1.0
+        : miniWindowTransitionProgress(
+            current: windowSize,
+            main: mainSize,
+            mini: frame.windowSize,
+          );
 
     // 各层始终保持相同结构，只改变参数，主界面才不会被重建。
     // 不用 TickerMode 暂停后台动画：单句分页靠动画跟随当前句，暂停会使其停在旧句。

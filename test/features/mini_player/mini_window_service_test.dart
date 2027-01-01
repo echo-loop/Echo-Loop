@@ -17,7 +17,22 @@ class _FakeNativeWindow {
           nativeDragCalls++;
           return null;
         }
-        isMiniWindowMode = (call.arguments as Map)['enabled'] as bool;
+        final args = call.arguments as Map;
+        switch (call.method) {
+          case 'setMiniWindowMode':
+            isMiniWindowMode = args['enabled'] as bool;
+          case 'setCloaked':
+            isCloaked = args['cloaked'] as bool;
+          case 'setWindowRegion':
+            region = args.isEmpty
+                ? null
+                : Rect.fromLTRB(
+                    (args['left'] as int).toDouble(),
+                    (args['top'] as int).toDouble(),
+                    (args['right'] as int).toDouble(),
+                    (args['bottom'] as int).toDouble(),
+                  );
+        }
         return null;
       });
   }
@@ -46,6 +61,13 @@ class _FakeNativeWindow {
   bool failsOnAlwaysOnTop = false;
   bool isMouseButtonDown = false;
   int nativeDragCalls = 0;
+  bool isCloaked = false;
+
+  /// 可见区域（相对窗口左上角）；null 表示整个窗口。
+  Rect? region;
+
+  /// 屏幕上实际可见的范围。
+  Rect get visibleBounds => region?.shift(bounds.topLeft) ?? bounds;
 
   Map<String, Object> get state => {
     'bounds': bounds,
@@ -58,6 +80,8 @@ class _FakeNativeWindow {
     'maximumSize': maximumSize,
     'isFrameless': isFrameless,
     'titleBarStyle': titleBarStyle,
+    'isCloaked': isCloaked,
+    'region': ?region,
   };
 
   Future<void> emit(String event) => messenger.handlePlatformMessage(
@@ -149,6 +173,14 @@ class _FakeNativeWindow {
   }
 }
 
+/// 测试里没有渲染循环，不等待出帧。
+WindowManagerMiniWindowService createService({
+  Duration transitionDuration = Duration.zero,
+}) => WindowManagerMiniWindowService(
+  transitionDuration: transitionDuration,
+  waitForRender: () async {},
+);
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late _FakeNativeWindow window;
@@ -169,9 +201,7 @@ void main() {
   test('macOS 进入后置顶并缩小，还原后窗口状态与进入前一致', () async {
     useWindow(TargetPlatform.macOS);
     final before = window.state;
-    final service = WindowManagerMiniWindowService(
-      transitionDuration: Duration.zero,
-    );
+    final service = createService();
 
     await service.enter(
       layout: MiniWindowLayout.compact,
@@ -193,9 +223,7 @@ void main() {
   test('macOS 从系统全屏进入，还原后回到全屏', () async {
     useWindow(TargetPlatform.macOS);
     window.isFullScreen = true;
-    final service = WindowManagerMiniWindowService(
-      transitionDuration: Duration.zero,
-    );
+    final service = createService();
 
     await service.enter(
       layout: MiniWindowLayout.compact,
@@ -213,9 +241,7 @@ void main() {
   test('两个平台进入小窗时都通知原生层，还原后撤销', () async {
     for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
       useWindow(platform);
-      final service = WindowManagerMiniWindowService(
-        transitionDuration: Duration.zero,
-      );
+      final service = createService();
       await service.enter(
         layout: MiniWindowLayout.compact,
         size: MiniWindowLayout.compact.defaultSize,
@@ -236,9 +262,7 @@ void main() {
       ..isMaximized = true
       ..bounds = const Rect.fromLTWH(-101, 83, 1301, 1801);
     final before = window.state;
-    final service = WindowManagerMiniWindowService(
-      transitionDuration: Duration.zero,
-    );
+    final service = createService();
 
     await service.enter(
       layout: MiniWindowLayout.compact,
@@ -248,7 +272,9 @@ void main() {
       onBoundsChanged: (_, _, _) {},
     );
     expect(window.isMaximized, isFalse);
-    expect(window.bounds.size, const Size(720, 192));
+    // 窗口比可见内容大一圈透明画布。
+    expect(window.visibleBounds.size, const Size(720, 192));
+    expect(window.isCloaked, isFalse);
 
     await service.exit();
     expect(window.state, before);
@@ -256,9 +282,7 @@ void main() {
 
   test('还原时回报最终位置，下次进入使用该位置', () async {
     useWindow(TargetPlatform.macOS);
-    final service = WindowManagerMiniWindowService(
-      transitionDuration: Duration.zero,
-    );
+    final service = createService();
     final reported = <Rect>[];
 
     await service.enter(
@@ -316,7 +340,7 @@ void main() {
     window.failsOnAlwaysOnTop = true;
 
     await expectLater(
-      WindowManagerMiniWindowService(transitionDuration: Duration.zero).enter(
+      createService().enter(
         layout: MiniWindowLayout.compact,
         size: MiniWindowLayout.compact.defaultSize,
         onFrameChanged: (_) {},
@@ -334,18 +358,51 @@ void main() {
     await WindowManagerMiniWindowService().ensureMainWindow();
     expect(window.state, normal);
 
-    await WindowManagerMiniWindowService(transitionDuration: Duration.zero)
-        .enter(
-          layout: MiniWindowLayout.orb,
-          size: MiniWindowLayout.orb.defaultSize,
-          onFrameChanged: (_) {},
-          savedBounds: null,
-          onBoundsChanged: (_, _, _) {},
-        );
+    await createService().enter(
+      layout: MiniWindowLayout.orb,
+      size: MiniWindowLayout.orb.defaultSize,
+      onFrameChanged: (_) {},
+      savedBounds: null,
+      onBoundsChanged: (_, _, _) {},
+    );
     // 新实例没有进入小窗前的记录，等同于重新启动后的状态。
     await WindowManagerMiniWindowService().ensureMainWindow();
     expect(window.bounds.size, const Size(1100, 750));
     expect({...window.state}..remove('bounds'), {...normal}..remove('bounds'));
+  });
+
+  test('Windows 打开浮窗、展开按钮只改可见区域，不改变窗口大小', () async {
+    useWindow(TargetPlatform.windows, scale: 3);
+    final service = createService();
+    const content = Rect.fromLTWH(600, 600, 720, 192);
+    await service.enter(
+      layout: MiniWindowLayout.compact,
+      size: MiniWindowLayout.compact.defaultSize,
+      savedBounds: content,
+      onFrameChanged: (_) {},
+      onBoundsChanged: (_, _, _) {},
+    );
+    final canvas = window.bounds;
+    expect(window.visibleBounds, content);
+
+    for (final (panel, isActive) in [
+      (null, true),
+      (MiniPanel.settings, true),
+      (MiniPanel.loop, true),
+      (null, false),
+    ]) {
+      window.boundsHistory.clear();
+      await service.update(
+        layout: MiniWindowLayout.compact,
+        size: MiniWindowLayout.compact.defaultSize,
+        panel: panel,
+        isActive: isActive,
+      );
+      expect(window.boundsHistory, everyElement(canvas));
+    }
+    expect(window.visibleBounds, content);
+    await service.exit();
+    expect(window.region, isNull);
   });
 
   group('小窗内调整', () {
@@ -358,9 +415,7 @@ void main() {
     ) async {
       frames.clear();
       reported.clear();
-      final service = WindowManagerMiniWindowService(
-        transitionDuration: Duration.zero,
-      );
+      final service = createService();
       await service.enter(
         layout: layout,
         size: savedBounds.size,

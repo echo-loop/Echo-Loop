@@ -240,21 +240,24 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
   ) {
     // 调整窗口途中按目标尺寸摆放，避免内容被压缩。
     final fixedSize = frame.isSettled ? null : frame.windowSize;
-    return OverflowBox(
-      alignment: frame.anchor,
-      minWidth: fixedSize?.width,
-      maxWidth: fixedSize?.width,
-      minHeight: fixedSize?.height,
-      maxHeight: fixedSize?.height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Padding(
-            padding: frame.insets,
-            child: _buildContent(frame, info, controls),
-          ),
-          if (frame.panel case final panel?) _buildPanel(frame, panel, info),
-        ],
+    return Padding(
+      padding: frame.hidden,
+      child: OverflowBox(
+        alignment: frame.anchor,
+        minWidth: fixedSize?.width,
+        maxWidth: fixedSize?.width,
+        minHeight: fixedSize?.height,
+        maxHeight: fixedSize?.height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Padding(
+              padding: frame.insets,
+              child: _buildContent(frame, info, controls),
+            ),
+            if (frame.panel case final panel?) _buildPanel(frame, panel, info),
+          ],
+        ),
       ),
     );
   }
@@ -269,7 +272,9 @@ class _MiniPlayerViewState extends ConsumerState<MiniPlayerView> {
     final theme = _styleTheme();
     // 到位后用户可能缩放过小窗，自适应字号按当前内容尺寸计算。
     final contentSize = frame.isSettled
-        ? (frame.insets + frame.chrome).deflateSize(MediaQuery.sizeOf(context))
+        ? (frame.hidden + frame.insets + frame.chrome).deflateSize(
+            MediaQuery.sizeOf(context),
+          )
         : frame.contentSize;
     return Positioned(
       left: 0,

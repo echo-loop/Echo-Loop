@@ -82,6 +82,7 @@ class MiniWindowFrame {
     required this.isSettled,
     this.panel,
     this.chrome = EdgeInsets.zero,
+    this.hidden = EdgeInsets.zero,
   });
 
   final MiniWindowLayout layout;
@@ -90,6 +91,9 @@ class MiniWindowFrame {
   /// 小窗卡片在内容上下扩展出的部分。[contentSize] 不含它，位置和尺寸的记录因此
   /// 不受按钮显隐影响。
   final EdgeInsets chrome;
+
+  /// 系统窗口中位于可见范围外的透明留白；不计入 [windowSize]。
+  final EdgeInsets hidden;
 
   /// 打开中的浮窗；没有时为 null。
   final MiniPanel? panel;
@@ -103,7 +107,7 @@ class MiniWindowFrame {
   /// 窗口是否已调整到位；到位后内容跟随窗口尺寸，用户可以缩放。
   final bool isSettled;
 
-  /// 整个窗口的尺寸（逻辑像素），包含设置浮窗。
+  /// 窗口可见部分的尺寸（逻辑像素），包含设置浮窗。
   Size get windowSize => (insets + chrome).inflateSize(contentSize);
 
   bool get showsPanel => panel != null;
@@ -116,7 +120,19 @@ class MiniWindowFrame {
     anchor: anchor,
     panel: panel,
     chrome: chrome,
+    hidden: hidden,
     isSettled: true,
+  );
+
+  MiniWindowFrame withHidden(EdgeInsets hidden) => MiniWindowFrame(
+    layout: layout,
+    contentSize: contentSize,
+    insets: insets,
+    anchor: anchor,
+    panel: panel,
+    chrome: chrome,
+    hidden: hidden,
+    isSettled: isSettled,
   );
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -70,6 +71,10 @@ class _MainWindowSnapshot {
 
 /// 基于 window_manager 的实现，支持 macOS 与 Windows。
 ///
+/// Windows 改变窗口大小时，界面画出新画面之前系统会把旧画面贴在新窗口左上角，表现为
+/// 闪烁。因此 Windows 的小窗使用一块比可见内容大的透明窗口（画布），打开浮窗、展开
+/// 按钮只改变窗口的可见区域，不改变窗口大小；进出小窗时先隐藏窗口，画好后再显示。
+///
 /// 窗口范围统一使用系统坐标（macOS 为点，Windows 为物理像素）。window_manager 在
 /// Windows 上用当前屏幕的缩放比换算逻辑坐标，跨不同缩放比的屏幕时同一逻辑坐标会
 /// 指向不同位置，不能直接保存。
@@ -80,7 +85,9 @@ class WindowManagerMiniWindowService
     WindowManager? manager,
     ScreenRetriever? screens,
     this._transitionDuration = const Duration(milliseconds: 280),
-  }) : _manager = manager ?? windowManager,
+    Future<void> Function()? waitForRender,
+  }) : _waitForRender = waitForRender ?? _waitForNextFrame,
+       _manager = manager ?? windowManager,
        _screens = screens ?? screenRetriever;
 
   static const _logTag = 'MiniWindow';
@@ -97,7 +104,26 @@ class WindowManagerMiniWindowService
   /// 动画期间调整窗口的间隔；实际帧率由系统的窗口刷新决定。
   static const _transitionStepInterval = Duration(milliseconds: 8);
 
+  /// 画布在可见内容四周预留的空间（逻辑像素），须放得下浮窗、扩展部分，以及圆球
+  /// 展开成的控制条。
+  static const _canvasMargin = EdgeInsets.symmetric(
+    horizontal: 200,
+    vertical: 256,
+  );
+
+  /// 界面完成布局到画面真正呈现之间的余量。
+  static const _presentDelay = Duration(milliseconds: 48);
+  static const _renderTimeout = Duration(milliseconds: 500);
+
+  static Future<void> _waitForNextFrame() async {
+    final binding = WidgetsBinding.instance..scheduleFrame();
+    // 窗口不可见时系统可能不再出帧，不能无限等待。
+    await binding.endOfFrame.timeout(_renderTimeout, onTimeout: () {});
+    await Future<void>.delayed(_presentDelay);
+  }
+
   final Duration _transitionDuration;
+  final Future<void> Function() _waitForRender;
   final WindowManager _manager;
   final ScreenRetriever _screens;
 
@@ -105,6 +131,9 @@ class WindowManagerMiniWindowService
   MiniWindowBoundsCallback? _onBoundsChanged;
   ValueChanged<MiniWindowFrame>? _onFrameChanged;
   MiniWindowFrame? _frame;
+
+  /// 画布中可见内容四周不显示的部分（逻辑像素）；macOS 和主窗口恒为零。
+  EdgeInsets _hidden = EdgeInsets.zero;
 
   /// 为放进屏幕而挪动的距离，以及挪动后的窗口范围。
   Offset _shift = Offset.zero;
@@ -165,7 +194,11 @@ class WindowManagerMiniWindowService
       : _manager.startDragging();
 
   @override
-  Future<void> startResizing(ResizeEdge edge) => _manager.startResizing(edge);
+  Future<void> startResizing(ResizeEdge edge) async {
+    // 缩放途中界面跟着变大，先取消可见区域限制，停稳后再恢复。
+    if (!_isMacOS) await _setNativeRegion(null);
+    await _manager.startResizing(edge);
+  }
 
   Future<void> _enter({
     required MiniWindowLayout layout,
@@ -178,6 +211,7 @@ class WindowManagerMiniWindowService
     await _manager.ensureInitialized();
     final snapshot = await _captureMainWindow();
     _snapshot = snapshot;
+    _onFrameChanged = onFrameChanged;
     try {
       final workAreas = await _readWorkAreas();
       final content =
@@ -190,6 +224,7 @@ class WindowManagerMiniWindowService
           snapshot.bounds.topLeft & size * _nativeScale;
       _keepsRight =
           findWorkArea(workAreas, content)?.isOnRightHalf(content) ?? false;
+      if (!_isMacOS) await _setNativeCloaked(true);
       await _applyMiniWindowStyle();
       final frame = MiniWindowFrame(
         layout: layout,
@@ -199,19 +234,25 @@ class WindowManagerMiniWindowService
         isSettled: false,
       );
       await _manager.setAlwaysOnTop(true);
-      // 最大尺寸要等缩小后再限制，否则 Windows 会让窗口直接跳到小窗尺寸。
-      await _manager.setMinimumSize(layout.minimumSize);
-      onFrameChanged(frame);
-      await _animateNativeBounds(snapshot.bounds, content);
-      await _applySizeLimits(frame);
-      _frame = frame.settle();
-      onFrameChanged(frame.settle());
+      if (_isMacOS) {
+        await _manager.setMinimumSize(layout.minimumSize);
+        _emit(frame);
+        await _animateNativeBounds(snapshot.bounds, content);
+        await _applySizeLimits(frame);
+        _emit(frame.settle());
+      } else {
+        _hidden = _canvasMargin;
+        await _applySizeLimits(frame);
+        await _setNativeBounds(content);
+        _emit(frame.settle());
+        await _showRegion();
+        await _setNativeCloaked(false);
+      }
     } catch (error) {
       AppLogger.log(_logTag, '进入小窗失败，恢复主窗口 error=$error');
       await _exit();
       rethrow;
     }
-    _onFrameChanged = onFrameChanged;
     _onBoundsChanged = onBoundsChanged;
     _manager.addListener(this);
     AppLogger.log(_logTag, '已进入小窗 saved=$savedBounds main=${snapshot.bounds}');
@@ -314,15 +355,77 @@ class WindowManagerMiniWindowService
       ),
       isSettled: false,
     );
-    // 界面先按目标布局摆放，再调整窗口，途中不会出现内容被压缩的画面。
-    _frame = frame;
-    _onFrameChanged?.call(frame);
-    await _applySizeLimits(frame);
-    await _setNativeBounds(window);
+    if (_isMacOS) {
+      // 界面先按目标布局摆放，再调整窗口，途中不会出现内容被压缩的画面。
+      _emit(frame);
+      await _applySizeLimits(frame);
+      await _setNativeBounds(window);
+      _emit(frame.settle());
+    } else {
+      _frame = frame.settle();
+      await _placeOnCanvas(window);
+    }
     _shift = window.topLeft - target.topLeft;
     _shiftedWindow = await _getNativeBounds();
-    _frame = frame.settle();
-    _onFrameChanged?.call(frame.settle());
+  }
+
+  void _emit(MiniWindowFrame frame) {
+    final placed = frame.withHidden(_hidden);
+    _frame = placed;
+    _onFrameChanged?.call(placed);
+  }
+
+  /// 把可见内容放到 [visible]。画布放得下时只改可见区域；放不下才换一块画布。
+  Future<void> _placeOnCanvas(Rect visible) async {
+    final frame = _frame!;
+    final scale = _nativeScale;
+    final canvas = await _getCanvasBounds();
+    final current = (_hidden * scale).deflateRect(canvas);
+    final isMove = visible.size == current.size;
+    final fits =
+        isMove ||
+        (canvas.left <= visible.left &&
+            canvas.top <= visible.top &&
+            canvas.right >= visible.right &&
+            canvas.bottom >= visible.bottom);
+    if (!fits) await _setNativeCloaked(true);
+    try {
+      if (!isMove) {
+        _hidden = fits
+            ? EdgeInsets.fromLTRB(
+                    visible.left - canvas.left,
+                    visible.top - canvas.top,
+                    canvas.right - visible.right,
+                    canvas.bottom - visible.bottom,
+                  ) /
+                  scale
+            : _canvasMargin;
+      }
+      await _applySizeLimits(frame);
+      // 大小不变时整块平移，画布内的画面不受影响。
+      if (isMove || !fits) {
+        await _setNativeBounds(visible);
+      } else {
+        // 扩大的部分先放开（此时还是透明的），缩小的部分画好后再收起，
+        // 途中不会裁掉已经画出的内容。
+        await _setNativeRegion(
+          current.expandToInclude(visible).shift(-canvas.topLeft),
+        );
+      }
+      _emit(frame);
+      await _showRegion();
+    } finally {
+      if (!fits) await _setNativeCloaked(false);
+    }
+  }
+
+  /// 等界面按新布局画好后，把窗口的可见区域设为内容部分。
+  Future<void> _showRegion() async {
+    await _waitForRender();
+    final canvas = await _getCanvasBounds();
+    await _setNativeRegion(
+      (_hidden * _nativeScale).deflateRect(Offset.zero & canvas.size),
+    );
   }
 
   /// 去掉窗口边框和背景，只留下界面自己绘制的内容。
@@ -346,6 +449,7 @@ class WindowManagerMiniWindowService
     // macOS 必须先恢复标题栏，插件设置标题栏样式时要访问其中的按钮。
     await _setNativeMiniWindowMode(false);
     if (!_isMacOS) {
+      await _setNativeRegion(null);
       await _manager.setBackgroundColor(const Color(0xFF000000));
     }
     await _manager.setTitleBarStyle(TitleBarStyle.normal);
@@ -356,7 +460,7 @@ class WindowManagerMiniWindowService
   Future<void> _applySizeLimits(MiniWindowFrame frame) async {
     final layout = frame.layout;
     // 扩展部分也要计入，否则展开时缩放会把内容压没。
-    final minimum = (frame.insets + frame.chrome).inflateSize(
+    final minimum = (frame.insets + frame.chrome + _hidden).inflateSize(
       layout.minimumSize,
     );
     await _manager.setMinimumSize(minimum);
@@ -421,9 +525,11 @@ class WindowManagerMiniWindowService
     }
     if (_isMacOS && await _manager.isFullScreen()) await _exitFullScreen();
     await _manager.setMaximumSize(_unlimitedSize);
+    if (!_isMacOS) await _setNativeCloaked(true);
     final frame = _frame;
     if (frame != null && onFrameChanged != null) {
       final window = await _getNativeBounds();
+      _hidden = EdgeInsets.zero;
       // 用户可能缩放过小窗，动画从当前尺寸开始。
       onFrameChanged(
         MiniWindowFrame(
@@ -436,15 +542,21 @@ class WindowManagerMiniWindowService
           isSettled: false,
         ),
       );
-      await _animateNativeBounds(window, snapshot.bounds);
+      if (_isMacOS) await _animateNativeBounds(window, snapshot.bounds);
     }
+    _hidden = EdgeInsets.zero;
     await _manager.setAlwaysOnTop(snapshot.isAlwaysOnTop);
     await _restoreMainWindowStyle();
     await _setNativeBounds(snapshot.bounds);
     await _manager.setMinimumSize(appWindowMinimumSize);
     if (snapshot.isMaximized) await _manager.maximize();
     if (snapshot.isFullScreen) await _manager.setFullScreen(true);
+    if (!_isMacOS) {
+      await _waitForRender();
+      await _setNativeCloaked(false);
+    }
     _snapshot = null;
+    _onFrameChanged = null;
     _frame = null;
     _shiftedWindow = null;
     _keepsTop = false;
@@ -563,7 +675,11 @@ class WindowManagerMiniWindowService
 
   double get _nativeScale => _isMacOS ? 1 : _manager.getDevicePixelRatio();
 
-  Future<Rect> _getNativeBounds() async {
+  /// 可见内容在屏幕上的范围；macOS 和主窗口即整个窗口。
+  Future<Rect> _getNativeBounds() async =>
+      (_hidden * _nativeScale).deflateRect(await _getCanvasBounds());
+
+  Future<Rect> _getCanvasBounds() async {
     final scale = _nativeScale;
     final bounds = await _manager.getBounds();
     final native = bounds.topLeft * scale & bounds.size * scale;
@@ -577,11 +693,13 @@ class WindowManagerMiniWindowService
     );
   }
 
+  /// 让可见内容位于 [bounds]，画布四周的留白保持不变。
   Future<void> _setNativeBounds(Rect bounds) async {
-    await _applyNativeBounds(bounds);
+    final canvas = (_hidden * _nativeScale).inflateRect(bounds);
+    await _applyNativeBounds(canvas);
     if (_isMacOS) return;
     // 移到缩放比不同的屏幕时，系统会按新缩放比改写窗口尺寸，需要再设置一次。
-    if (await _getNativeBounds() != bounds) await _applyNativeBounds(bounds);
+    if (await _getCanvasBounds() != canvas) await _applyNativeBounds(canvas);
   }
 
   /// 平滑地把窗口从 [from] 调整到 [to]；系统要求减少动态效果时直接到位。
@@ -653,10 +771,27 @@ class WindowManagerMiniWindowService
     if (area != null) {
       final visible = fitInside(window, area.bounds);
       if (visible != window) await _setNativeBounds(visible);
+      // 用户缩放后可见区域已取消，需要重新设置。
+      if (!_isMacOS) await _showRegion();
       _adoptUserMove(await _getNativeBounds(), area);
     }
     await _reportBounds();
   }
+
+  /// 隐藏时窗口照常绘制，只是不呈现到屏幕上。
+  Future<void> _setNativeCloaked(bool isCloaked) =>
+      _nativeChannel.invokeMethod<void>('setCloaked', {'cloaked': isCloaked});
+
+  /// 窗口只显示并响应 [region]（相对窗口左上角的物理像素）；null 表示整个窗口。
+  Future<void> _setNativeRegion(Rect? region) =>
+      _nativeChannel.invokeMethod<void>('setWindowRegion', {
+        if (region != null) ...{
+          'left': region.left.round(),
+          'top': region.top.round(),
+          'right': region.right.round(),
+          'bottom': region.bottom.round(),
+        },
+      });
 
   Future<bool> _isMouseButtonDown() async =>
       await _nativeChannel.invokeMethod<bool>('isMouseButtonDown') ?? false;
